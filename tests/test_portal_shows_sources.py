@@ -75,7 +75,6 @@ NOT_NAMED = {
     ("ministry_consultation", "status_as_written"): "the site's own word for the state, kept by hand there; the deadline says more",
     ("circular_requirement", "circular_kind"): _ANOTHER,
     ("circular_requirement", "settled_by"): "the model that settled seven of the rows; the page names the two that read every row",
-    ("change_text", "rests_on"): "the ids of the changes a text rests on; the page puts the text at the change, and names the changes of a pattern",
     ("outdated_reference", "set_aside"): "the page's answer leaves out the rows set aside and says so; the reason for each stands in the data (issue #559)",
     ("outdated_reference", "method_version"): _VERSION, ("outdated_reference_check", "reference_id"): _ID,
     ("link_status", "carried_by"): "where the address stands, for the one who mends it; the note stands at the link itself",

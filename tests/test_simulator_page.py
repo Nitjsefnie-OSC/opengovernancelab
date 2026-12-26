@@ -18,7 +18,7 @@ import pytest
 from ogl_publish.export import export
 from ogl_publish.store import load
 
-from test_simulator import ROOT, built
+from test_simulator import DRAFTS, ROOT, built
 
 CHROME = next(filter(None, map(shutil.which, ("google-chrome", "chromium", "chromium-browser", "chrome"))), None)
 SRC = ROOT / "site" / "portal" / "src"
@@ -28,10 +28,14 @@ const wait = ms => new Promise(r => setTimeout(r, ms)), f = document.getElementB
 (async () => {
   const until = async of => { for (let i = 0; i < 200 && !of(); i++) await wait(50); return of(); };
   await until(() => d() && d().querySelector(".sim-chart path")); const out = {}, sim = d().querySelector(".sim"), press = n => { n.click(); return wait(300); };
-  out.first = words(sim).slice(0, 1600); out.all = words(sim); const over = () => d().documentElement.scrollWidth - d().documentElement.clientWidth; out.wide = over(); out.at = f.contentWindow.location.hash;
-  await press(d().querySelectorAll(".sim-question button")[1]); out.tried = [f.contentWindow.location.hash, words(d().querySelector(".sim [role=status]"))];
+  const top = sim.cloneNode(true); top.querySelectorAll("details > :not(summary)").forEach(n => n.remove()); out.first = words(top).slice(0, 1600);   // as it stands before anything is opened
+  out.all = words(sim); const over = () => d().documentElement.scrollWidth - d().documentElement.clientWidth; out.wide = over(); out.at = f.contentWindow.location.hash;
+  await press(d().querySelectorAll(".sim-question button")[1]); out.tried = [f.contentWindow.location.hash, words(d().querySelector("#sim-spill [role=status]"))];
   const tax = d().getElementById("sim-tax"); tax.value = 99; tax.dispatchEvent(new Event("input", { bubbles: true })); await wait(400); out.taxed = f.contentWindow.location.hash;
   await press([...d().querySelectorAll(".sim button")].find(b => b.textContent === "Lag en ny vei herfra")); out.paths = d().querySelectorAll('[aria-label="Veiene dine"] button').length;
+  const field = d().getElementById("sim-a-fund_return"), said = () => words(d().querySelector("#sim-antakelser [role=status]")), set = v => { field.value = v; field.dispatchEvent(new Event("change", { bubbles: true })); return wait(500); };
+  out.fields = d().querySelectorAll("#sim-antakelser .sim-fields input").length; out.groups = [...d().querySelectorAll("#sim-antakelser .sim-assumed")].map(words); await set("4"); out.changed = [said(), words(sim), f.contentWindow.location.hash]; await set(""); out.refused = [said(), field.value];
+  out.tables = [...d().querySelectorAll(".sim table")].map(t => [...t.querySelectorAll("thead th")].map(h => h.textContent));
   f.style.width = "375px"; await wait(400); out.narrow = over();
   f.contentWindow.location.hash = "simnorge/n1:tull"; await wait(900); out.bad = words(d().querySelector(".sim .error"));
   document.getElementById("out").textContent = JSON.stringify(out);
@@ -61,6 +65,11 @@ def drawn(tmp_path_factory) -> dict:
     return json.loads(html.unescape(re.search(r'<pre id="out">(.*?)</pre>', done.stdout, re.S).group(1)))
 
 
+@pytest.fixture(scope="module")
+def assumptions() -> list[dict]:
+    return [line for line in DRAFTS if line["kind"] == "simulator_assumption"]
+
+
 def test_the_page_opens_with_what_happens_when_how_much_and_what_must_be_chosen(drawn):
     first = drawn["first"]
     assert "ikke en prognose" in first and first.index("Hva skjer hvis vi fortsetter som i dag?") < first.index("Dette må Norge velge")
@@ -69,10 +78,24 @@ def test_the_page_opens_with_what_happens_when_how_much_and_what_must_be_chosen(
 
 def test_figure_model_assumption_and_proposal_are_told_apart_in_words(drawn):
     page = drawn["all"]
-    for mark in ("Regnet ut av modellen", "Fra kilden", "Forslag fra KI", "Skrevet av KI", "Ikke validert", "Fasit modellen måles mot", "Claude Opus 5.6"):
+    for mark in ("Regnet ut av modellen", "Fra kilden", "Forslag fra KI", "Antakelse foreslått av KI", "Bygger på KI-antakelser, ikke validert", "ingen kilde – skjønn", "Ikke validert", "Fasit modellen måles mot", "Claude Opus 5.6"):
         assert mark in page, mark
     assert "NaN" not in page and "undefined" not in page and "Infinity" not in page
     assert "Hvis KI ikke leverer" in page   # what a proposal rests on is said beside it
+
+
+def test_every_assumption_can_be_seen_and_changed_before_the_first_result(drawn, assumptions):
+    """The ruling on PR 860, points 1, 4 and 5."""
+    assert drawn["fields"] == sum(len(a["values"]) for a in assumptions) and drawn["first"].index("Se og endre antakelsene") < drawn["first"].index("Hva skjer hvis vi fortsetter som i dag?")
+    assert len(drawn["groups"]) == len(assumptions) and all("Antakelse foreslått av KI" in g and "Ikke validert" in g and "Claude Opus 5.6" in g for g in drawn["groups"])
+    said, page, address = drawn["changed"]
+    assert "KI foreslo 3." in said and "noen endret av deg" in page and address.endswith("/a:fund_return=4"), "the address says what the result rests on"
+    assert not re.search(r"I 2060 mangler det 4,\d prosent", page), "the first result is worked out again"
+    assert drawn["refused"] == ["Modellen kan ikke regne med det tallet. Det gamle står.", "4"]
+
+
+def test_no_table_has_both_adopted_budgets_and_the_models_results(drawn):
+    assert ["2026", "2027", "Endring", "Andel i 2027"] in drawn["tables"] and not any({"2026", "2027"} & set(heads) and any("vei" in h or "kurs" in h for h in heads) for heads in drawn["tables"])
 
 
 def test_a_choice_changes_the_path_and_the_address_and_never_leaves_the_rules(drawn):
@@ -90,7 +113,8 @@ def test_the_page_is_no_wider_than_the_screen(drawn):
 
 def test_a_plan_without_its_mark_is_not_drawn_and_no_measure_or_choice_lacks_words():
     assert 'p.plan && p.generated_by && p.review_status === "unreviewed"' in VIEW
-    levers = re.findall(r"(\w+): \{ min:", (SRC / "sim_model.js").read_text("utf-8"))
+    model = (SRC / "sim_model.js").read_text("utf-8")
+    levers = re.findall(r"(\w+): [\d.]", model[model.index("const STEPS = {"):model.index("const TAXES")])
     named = re.findall(r'^    (\w+): \["', VIEW[VIEW.index("const CHOICES"):VIEW.index("const GROUPS")], re.M)
     grouped = re.findall(r'"(\w+)"', " ".join(re.findall(r'", (\[[^\]]*\])', VIEW[VIEW.index("const GROUPS"):VIEW.index("const OUTSIDE")])))
     assert sorted(levers) == sorted(named) == sorted(grouped)

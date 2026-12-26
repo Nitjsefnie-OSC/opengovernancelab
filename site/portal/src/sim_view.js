@@ -2,17 +2,13 @@
 // All the reckoning is simModel's and all the figures are the build's (data/simulator.json). The page keeps four things apart in words: what a source says,
 // what the model works out, what is assumed, and what an AI proposes. The reader's ways are kept in this browser alone, and a path is also the address.
 const simPage = (() => {
-  const { START, END, YEARS, TERMS, LEVERS, INCOME, SPENDING } = simModel, FUTURES = 100, KEPT = "sim.ways", MOST_PATHS = 4, LAST = YEARS;
+  const { START, END, YEARS, TERMS, INCOME, SPENDING } = simModel, FUTURES = 100, KEPT = "sim.ways", CHANGED = "sim.assumptions", MOST_PATHS = 4, LAST = YEARS;
   const nf = (n, d = 0) => Number(n.toFixed(d)).toLocaleString("nb-NO", { minimumFractionDigits: d, maximumFractionDigits: d }).replace("-", "−").replace(/^−(?=0([.,]0+)?$)/, "");
   const signed = (n, d = 0) => { const words = nf(n, d); return Number(n.toFixed(d)) > 0 ? "+" + words : words; };
   const capital = words => words.charAt(0).toUpperCase() + words.slice(1), clone = x => JSON.parse(JSON.stringify(x));
   const kind = (words, cls) => el("span", { class: "tag sim-kind" + (cls ? " " + cls : "") }, words), sourced = () => kind("Fra kilden", "ok");
-  // Every result says that it rests on guesses nobody has validated, and leads to them.
-  const worked = () => {
-    const to = link("simnorge", "Bygger på antakelser fra KI, ikke validert");
-    to.addEventListener("click", e => { const held = document.getElementById("sim-antakelser"); e.preventDefault(); held.open = true; held.scrollIntoView(); held.querySelector("summary").focus({ preventScroll: true }); });
-    return [kind("Regnet ut av modellen"), " ", to, "."];
-  };
+  // What a single number rests on, as the data says it.
+  const RESTS_ON = { source: "satt etter kilden", today: "som i dag", judgement: "ingen kilde – skjønn" };
   const fill = (node, ...kids) => node.replaceChildren(...kids.flat(9).filter(k => k !== null && k !== undefined && k !== false && k !== ""));
 
   // ---- what the reader can choose: key, name, the value in words, what it does in the model ---------------------------------------------------------
@@ -64,8 +60,28 @@ const simPage = (() => {
     ["Evnen vår til å skape verdier", "Hva vi lever av i dag og i morgen, sammen med andre land, og hva som skal til for å holde løftene også for dem som kommer etter oss.", ["value", "trade"], ["gdpc", "sellO", "trade", "gap"], "nye bedrifter, salg av tjenester og det folk lærer", "verdier"]];
 
   function draw(body) {
-    const data = body.data, M = simModel.make(data), BASE = { id: "base", name: "Dagens kurs", plan: M.base() }, plans = (data.plans || []).map(p => ({ ...p, plan: M.planOf(p.code) })).filter(p => p.plan && p.generated_by && p.review_status === "unreviewed");
-    const players = plans.filter(p => p.about === "player").map(p => ({ id: p.id, name: p.title, plan: p.plan, row: p })), figure = key => data.figures.find(f => f.key === key), byline = p => p.generated_by.model + " " + p.generated_by.version + ", " + day(p.written_on);
+    const data = body.data, given = Object.fromEntries(data.assumptions.flatMap(a => a.values.map(v => [v.key, v.value]))), figure = key => data.figures.find(f => f.key === key), byline = p => p.generated_by.model + " " + p.generated_by.version + ", " + day(p.written_on);
+    // The model on the assumptions as they stand now. The reader can change every one, and then everything is worked out again.
+    let assumed = {}, M, BASE, plans, players, course, now, ended;
+    const made = changes => simModel.make({ ...data, assumptions: data.assumptions.map(a => ({ ...a, values: a.values.map(v => ({ ...v, value: changes[v.key] ?? v.value })) })) });
+    function build(changes) {
+      M = made(changes); assumed = changes; BASE = { id: "base", name: "Dagens kurs", plan: M.base() }; course = M.run(BASE.plan, M.WORLD, 0); now = course[0]; ended = course[LAST];
+      plans = (data.plans || []).map(p => ({ ...p, plan: M.planOf(p.code) })).filter(p => p.plan && p.generated_by && p.review_status === "unreviewed");
+      players = plans.filter(p => p.about === "player").map(p => ({ id: p.id, name: p.title, plan: p.plan, row: p }));
+    }
+    // Changes the model can work with: known names, numbers, and an answer that is a number in every year. Anything else is left out.
+    function usable(changes) {
+      const known = Object.fromEntries(Object.entries(changes || {}).filter(([k, v]) => Object.hasOwn(given, k) && Number.isFinite(v) && v !== given[k]));
+      try { const m = made(known); return m.run(m.base(), m.WORLD, 1).every(a => Object.entries(a).every(([k, v]) => typeof v === "object" || Number.isFinite(v))) && Object.values(m.LEVERS).every(L => L.min < L.max && L.most > 0) ? known : null; } catch (error) { return null; }
+    }
+    build({});
+    // Every result says that it rests on guesses nobody has validated, and leads to them.
+    const worked = () => {
+      const to = link("simnorge", "Bygger på KI-antakelser, ikke validert" + (Object.keys(assumed).length ? ", noen endret av deg" : ""));
+      to.addEventListener("click", e => { e.preventDefault(); toAssumptions(); });
+      return [kind("Regnet ut av modellen"), " ", to, "."];
+    };
+    const toAssumptions = () => { const held = document.getElementById("sim-antakelser"); held.open = true; held.scrollIntoView(); held.querySelector("summary").focus({ preventScroll: true }); };
     const st = { mine: [{ id: "mine-1", name: "Din vei", plan: M.base(), from: null }], now: 0, term: 0, year: START, seed: 0, world: { ...M.WORLD }, metric: "share", rival: "", open: new Set([0]) };
     const mine = () => st.mine[st.now], untouched = p => p.id !== "base" && M.codeOf(p.plan) === "n1:", rival = () => players.find(p => p.id === st.rival);
 
@@ -86,9 +102,16 @@ const simPage = (() => {
     // ---- the reader's ways: kept here, and in the address ---------------------------------------------------------------------------------------
     function save() {
       keep.set(KEPT, JSON.stringify(st.mine.map(p => ({ name: p.name, code: M.codeOf(p.plan), from: p.from }))));
-      if (/^#simnorge(\/|$)/.test(location.hash)) history.replaceState(null, "", "#simnorge" + (untouched(mine()) ? "" : "/" + M.codeOf(mine().plan)));
+      const other = Object.entries(assumed).map(([k, v]) => k + "=" + v).join(",");
+      keep.set(CHANGED, other);
+      if (/^#simnorge(\/|$)/.test(location.hash)) history.replaceState(null, "", "#simnorge" + (untouched(mine()) && !other ? "" : "/" + M.codeOf(mine().plan)) + (other ? "/a:" + other : ""));
     }
-    function restore(code) {
+    const changesOf = said => Object.fromEntries(String(said || "").split(",").filter(Boolean).map(x => x.split("=")).map(([k, v]) => [k, Number(v)]));
+    // A link says all that its way rests on: without changed assumptions in it, the way is shown on those AI proposed.
+    function restore(code, other) {
+      const changes = usable(changesOf(code ? String(other || "").replace(/^a:/, "") : keep.get(CHANGED)));
+      if (changes) build(changes);
+      st.world = { ...M.WORLD }; st.mine[0].plan = M.base();
       try { const old = JSON.parse(keep.get(KEPT) || "[]").map((p, i) => ({ id: "mine-" + (i + 1), name: String(p.name).slice(0, 60), plan: M.planOf(p.code), from: TERMS.includes(p.from) ? p.from : null })).filter(p => p.plan).slice(0, MOST_PATHS); if (old.length) st.mine = old; } catch (error) { /* nothing kept that can be read */ }
       const asked = code ? M.planOf(code) : null;
       if (!asked) return Boolean(code);
@@ -102,9 +125,10 @@ const simPage = (() => {
       st.mine.push({ id: "new-" + ++count, name, plan: clone(plan), from }); st.now = st.mine.length - 1;
     }
 
+    const toPlay = words => { const a = link("simnorge", words); a.addEventListener("click", e => { e.preventDefault(); part.play.scrollIntoView(); part.play.focus({ preventScroll: true }); }); return a; };
+
     // ---- the parts of the page -------------------------------------------------------------------------------------------------------------------
     const part = {}, box = (name, attrs) => part[name] = el("div", attrs || {}), status = el("p", { class: "soft", role: "status" });
-    const ended = result(BASE.plan).mid[LAST], now = result(BASE.plan).mid[0], course = result(BASE.plan).mid;
 
     function summary() {
       const short = course.find((a, i) => i > 1 && a.gap > 0 && course.slice(i).every(b => b.gap > 0)), half = course.find(a => a.oil < now.oil / 2), target = course[2050 - START];
@@ -134,7 +158,7 @@ const simPage = (() => {
     }
     function tryWay(p) {
       const plan = clone(mine().plan);
-      for (const k of Object.keys(LEVERS)) if (p.plan.some((t, i) => t[k] !== BASE.plan[i][k])) plan.forEach((t, i) => { t[k] = p.plan[i][k]; });
+      for (const k of simModel.CHOICES) if (p.plan.some((t, i) => t[k] !== BASE.plan[i][k])) plan.forEach((t, i) => { t[k] = p.plan[i][k]; });
       mine().plan = plan; refresh(); status.textContent = "«" + p.title + "» er lagt til i «" + mine().name + "».";
       part.play.scrollIntoView(); part.play.focus({ preventScroll: true });
     }
@@ -184,7 +208,7 @@ const simPage = (() => {
       return el("div", { class: "sim-choice" }, el("label", { for: id }, name), out, input, note ? el("p", { class: "soft", id: id + "-n" }, note) : null);
     };
     function choose(key, value) {
-      const p = mine(), [low, high] = M.reach(p.plan, st.term, key), L = LEVERS[key], v = Math.max(low, Math.min(high, +(Math.round(value / L.step) * L.step).toFixed(2)));
+      const p = mine(), [low, high] = M.reach(p.plan, st.term, key), L = M.LEVERS[key], v = Math.max(low, Math.min(high, +(Math.round(value / L.step) * L.step).toFixed(2)));
       for (let i = st.term; i < TERMS.length; i++) p.plan[i][key] = v;
       soon(); return v;
     }
@@ -193,7 +217,7 @@ const simPage = (() => {
       fill(part.controls, el("p", {}, "Velg en stortingsperiode. Det du velger, gjelder derfra og ut. Hver skala viser så mye som kan endres på én periode."),
         el("div", { class: "sim-terms", role: "group", "aria-label": "Stortingsperiode" }, TERMS.map((y, i) => el("button", { type: "button", "aria-pressed": String(i === st.term), onclick: e => { st.term = i; st.year = y; const at = [...e.currentTarget.parentNode.children].indexOf(e.currentTarget); controls(); when(); part.controls.querySelectorAll(".sim-terms button")[at].focus(); } }, termName(i)))),
         GROUPS.map(([name, keys], g) => { const changed = keys.filter(k => p.plan.some((t, i) => t[k] !== BASE.plan[i][k])).length, d = el("details", { open: st.open.has(g) ? "" : null }, el("summary", {}, name, changed ? el("span", { class: "soft" }, " · " + changed + " endret") : null),
-          keys.map(k => { const [low, high] = M.reach(p.plan, st.term, k); return slider("sim-" + k, CHOICES[k], low, high, p.plan[st.term][k], LEVERS[k].step, v => choose(k, v)); })); d.addEventListener("toggle", () => { if (d.open) st.open.add(g); else st.open.delete(g); }); return d; }),
+          keys.map(k => { const [low, high] = M.reach(p.plan, st.term, k); return slider("sim-" + k, CHOICES[k], low, high, p.plan[st.term][k], M.LEVERS[k].step, v => choose(k, v)); })); d.addEventListener("toggle", () => { if (d.open) st.open.add(g); else st.open.delete(g); }); return d; }),
         el("details", {}, el("summary", {}, "Verden utenfor Norge"), el("p", {}, "Dette bestemmer ingen i Norge. Den samme verden gjelder for alle veiene, så du ser hva som holder når den endrer seg."),
           el("p", { class: "sim-row" }, WORLDS.map(([name, w]) => el("button", { type: "button", onclick: () => { st.world = { ...M.WORLD, ...w }; worldNow(); refresh(); status.textContent = "Verden: " + name.toLowerCase() + "."; } }, name))), part.world = el("div")));
       worldNow();
@@ -240,8 +264,8 @@ const simPage = (() => {
     function goals() {
       const m = mine(), own = !untouched(m), a = result(m.plan).mid[LAST], b = result(BASE.plan).mid[LAST], g = futures(m.plan).goals, h = futures(BASE.plan).goals;
       fill(part.goals, VIEWS.map(([title, words, keys, measures, lacks, place]) => el("section", {}, el("h3", {}, title), el("p", {}, words),
-        el("div", { class: "datatable" }, el("table", { class: "rows plain" }, el("caption", { class: "o-sr" }, title), el("thead", {}, el("tr", {}, ["", "I dag", "Dagens kurs, " + END, own ? m.name + ", " + END : null].map((x, i) => x === null ? null : el(i ? "th" : "td", { scope: i ? "col" : null, class: i ? "num" : null }, x)))),
-          el("tbody", {}, measures.map(k => el("tr", {}, el("th", { scope: "row" }, MEASURES[k][0], el("div", { class: "soft" }, MEASURES[k][1])), el("td", { class: "num", "data-head": "I dag" }, said(k, now)), el("td", { class: "num", "data-head": "Dagens kurs, " + END }, said(k, b)), own ? el("td", { class: "num", "data-head": m.name + ", " + END }, el("strong", {}, said(k, a))) : null))))),
+        el("div", { class: "datatable" }, el("table", { class: "rows plain" }, el("caption", { class: "o-sr" }, title), el("thead", {}, el("tr", {}, ["", "Modellen, " + START, "Dagens kurs, " + END, own ? m.name + ", " + END : null].map((x, i) => x === null ? null : el(i ? "th" : "td", { scope: i ? "col" : null, class: i ? "num" : null }, x)))),
+          el("tbody", {}, measures.map(k => el("tr", {}, el("th", { scope: "row" }, MEASURES[k][0], el("div", { class: "soft" }, MEASURES[k][1])), el("td", { class: "num", "data-head": "Modellen, " + START }, said(k, now)), el("td", { class: "num", "data-head": "Dagens kurs, " + END }, said(k, b)), own ? el("td", { class: "num", "data-head": m.name + ", " + END }, el("strong", {}, said(k, a))) : null))))),
         el("div", { class: "sim-goals" }, keys.map(k => el("p", {}, el("strong", {}, GOALS[k] + ": "), nf(own ? g[k] : h[k]) + " av 100 poeng" + (own ? ", mot " + nf(h[k]) + " på dagens kurs" : ""), bar(own ? g[k] : h[k])))),
         el("p", { class: "soft" }, "Ikke med i modellen ennå: " + lacks + ". ", link("utforsk", "Se lovene bak i Tvillingen")))));
     }
@@ -255,30 +279,57 @@ const simPage = (() => {
     function budget() {
       const a = shown()[st.year - START], v = M.budget(a), title = id => id === "new" ? "Det valgene på denne veien koster" : data.budget.groups.find(g => g.id === id).title, held = id => { const g = data.budget.groups.find(x => x.id === id); return g ? [g.before, g.now] : [0, 0]; };
       const sum = ids => i => ids.reduce((x, id) => x + (i === 2 ? v[id] : held(id)[i]), 0), spent = [0, 1, 2].map(sum(SPENDING)), later = st.year > 2027 || !untouched(mine()) && st.year === 2027;
-      const line = (words, n, strong) => { const change = n[1] - n[0]; return el("tr", {}, el("th", { scope: "row" }, strong ? el("strong", {}, words) : words), [[nf(n[0], 1), "2026"], [nf(n[1], 1), "2027"], [signed(change, 1) + (n[0] ? " (" + signed(change / n[0] * 100, 1) + " %)" : ""), "Endring"], [nf(n[1] / spent[1] * 100, 1) + " %", "Andel i 2027"], later ? [nf(n[2], 0), mine().name + ", " + st.year] : null].map(c => c && el("td", { class: "num", "data-head": c[1] }, c[0]))); };
-      const table = (words, ids) => el("div", { class: "datatable" }, el("table", { class: "rows plain" }, el("caption", {}, words + ", milliarder kroner"), el("thead", {}, el("tr", {}, ["", "2026", "2027", "Endring", "Andel i 2027", later ? mine().name + ", " + st.year : null].map((h, i) => h === null ? null : el(i ? "th" : "td", { scope: i ? "col" : null, class: i ? "num" : null }, h)))),
-        el("tbody", {}, ids.filter(id => held(id)[1] || later && v[id] > .05).map(id => line(title(id), [...held(id), v[id]])), line("I alt", [0, 1, 2].map(sum(ids)), true))));
-      fill(part.budget, table("Utgifter", SPENDING), table("Inntekter", INCOME), el("p", { class: "soft" }, "Oljeinntektene går inn i oljefondet og ikke rett til budsjettet: " + nf(held("oil")[1], 1) + " milliarder kroner i 2027" + (later ? ", og " + nf(v.oil) + " i " + st.year + " på denne veien" : "") + "."),
+      const table = (words, heads, rows) => el("div", { class: "datatable" }, el("table", { class: "rows plain" }, el("caption", {}, words + ", milliarder kroner"), el("thead", {}, el("tr", {}, ["", ...heads].map((h, i) => el(i ? "th" : "td", { scope: i ? "col" : null, class: i ? "num" : null }, h)))),
+        el("tbody", {}, rows.map(([name, n], i) => el("tr", {}, el("th", { scope: "row" }, i === rows.length - 1 ? el("strong", {}, name) : name), n.map((x, c) => el("td", { class: "num", "data-head": heads[c] }, x)))))));
+      const adopted = (words, ids) => table(words, ["2026", "2027", "Endring", "Andel i 2027"], [...ids.filter(id => held(id)[1]).map(id => [title(id), held(id)]), ["I alt", [0, 1].map(sum(ids))]].map(([name, n]) => [name, [nf(n[0], 1), nf(n[1], 1), signed(n[1] - n[0], 1) + (n[0] ? " (" + signed((n[1] - n[0]) / n[0] * 100, 1) + " %)" : ""), nf(n[1] / spent[1] * 100, 1) + " %"]]));
+      const reckoned = (words, ids) => table(words + " i " + st.year + " på «" + mine().name + "»", ["Kroner", "Andel"], [...ids.filter(id => v[id] > .05).map(id => [title(id), v[id]]), ["I alt", sum(ids)(2)]].map(([name, n]) => [name, [nf(n), nf(n / spent[2] * 100, 1) + " %"]]));
+      fill(part.budget, el("h3", {}, "Vedtatt for 2026 og 2027"), el("p", {}, sourced(), " Vedtatt av Stortinget."), adopted("Utgifter", SPENDING), adopted("Inntekter", INCOME), el("p", { class: "soft" }, "Oljeinntektene går inn i oljefondet og ikke rett til budsjettet: " + nf(held("oil")[1], 1) + " milliarder kroner i 2027."),
         held("tax_people")[1] < held("tax_people")[0] ? el("p", { class: "soft" }, "Skatten fra folk faller i statsbudsjettet fra 2026 til 2027. Skattesatsen på alminnelig inntekt er den samme, men kommuner og fylker får en større del av den (", outside("https://www.stortinget.no/no/Saker-og-publikasjoner/Vedtak/Vedtak/Sak/?did=40037541&p=200450", "Stortingets skattevedtak for 2027"), "). I 2026 fikk staten også en inntekt som bare kom den ene gangen (", outside("https://www.regjeringen.no/no/dokumenter/prop.-1-ls-20262027/id3176120/", "Prop. 1 LS (2026–2027), punkt 3.7"), ").") : null,
-        el("p", { class: "soft" }, "Kilder: ", outside("https://statsregnskapet.dfo.no/", "DFØ, bevilgninger"), " og ", outside("https://www.stortinget.no/no/Saker-og-publikasjoner/Vedtak/", "Stortingets budsjettvedtak"), ". Vi har selv sortert postene i disse delene."));
+        el("p", { class: "soft" }, "Kilder: ", outside("https://statsregnskapet.dfo.no/", "DFØ, bevilgninger"), " og ", outside("https://www.stortinget.no/no/Saker-og-publikasjoner/Vedtak/", "Stortingets budsjettvedtak"), ". Vi har selv sortert postene i disse delene."),
+        el("h3", {}, "Senere år"), later ? [el("p", {}, worked(), " Kronene er i 2027-priser."), reckoned("Utgifter", SPENDING), reckoned("Inntekter", INCOME), el("p", { class: "soft" }, "Inn i oljefondet dette året: " + nf(v.oil) + " milliarder kroner.")] : el("p", {}, "Velg et senere år i spillet for å se hva veien din gjør med budsjettet. ", toPlay("Gå til spillet")));
     }
 
     // ---- what it rests on ------------------------------------------------------------------------------------------------------------------------
     function checks() {
       const where = key => figure(key).links.map((l, i) => [i ? " · " : "", outside(l.url, l.words)]);
       const held = key => Object.values(figure(key).series).map(v => nf(v, 1)).join(", ");
-      const plain = result(M.base(), M.WORLD).mid, fish = (key, words) => { const e = data.fish[key].error; return [words, "Bommer med " + nf(e.spawners * 100) + " % på bestanden i et vanlig år", "Fasit 2009 til 2026", outside(data.fish[key].url, data.fish[key].publisher)]; };
-      const rows = [["Innbyggere i " + END, nf(plain[LAST].pop), nf(data.projection.residents), outside("https://www.ssb.no/statbank/table/14740", "SSB, tabell 14740")],
-        figure("gap_2060") ? [figure("gap_2060").title, nf(plain[LAST].gap, 1) + " %", held("gap_2060") + " " + figure("gap_2060").unit, where("gap_2060")] : null, figure("power_2035") ? [figure("power_2035").title, nf(plain[9].bal, 1) + " TWh", held("power_2035") + " " + figure("power_2035").unit, where("power_2035")] : null,
-        fish("cod", "Torsk, når modellen bare kjenner årene før 2009"), fish("her", "Sild, når modellen bare kjenner årene før 2009")].filter(Boolean);
-      return el("div", { class: "datatable" }, el("table", { class: "rows plain" }, el("thead", {}, el("tr", {}, ["Det vi har sjekket", "Modellen", "Publisert", "Kilde"].map(h => el("th", { scope: "col" }, h)))), el("tbody", {}, rows.map(r => el("tr", {}, el("th", { scope: "row" }, r[0]), ["Modellen", "Publisert", "Kilde"].map((h, i) => el("td", { "data-head": h }, r[i + 1])))))));
+      const fish = (key, words) => el("li", {}, el("strong", {}, words + ". "), "Når modellen bare kjenner årene før 2009, bommer den i et vanlig år med " + nf(data.fish[key].error.spawners * 100) + " prosent på bestanden fra 2009 til 2026. Fasit: ", outside(data.fish[key].url, data.fish[key].publisher));
+      const one = (words, model, known, unit, source) => el("li", {}, el("strong", {}, words + ". "), "Modellen sier " + model + " " + unit + ". Publisert: " + known + " " + unit + " (", source, ").");
+      return [el("p", {}, worked()), el("ul", { class: "ready" }, one("Innbyggere i " + END, nf(ended.pop), nf(data.projection.residents), "innbyggere", outside("https://www.ssb.no/statbank/table/14740", "SSB, tabell 14740")),
+        figure("gap_2060") ? one(figure("gap_2060").title, nf(ended.gap, 1), held("gap_2060"), figure("gap_2060").unit, where("gap_2060")) : null, figure("power_2035") ? one(figure("power_2035").title, nf(course[9].bal, 1), held("power_2035"), figure("power_2035").unit, where("power_2035")) : null, fish("cod", "Torsk"), fish("her", "Sild"))];
     }
-    const wrote = data.assumptions[0], value = f => f.value !== null && f.value !== undefined ? f.value.toLocaleString("nb-NO", { maximumFractionDigits: 3 }) + " " + f.unit : Object.keys(f.series || {}).length + " tall, " + f.unit;
+    const value = f => f.value !== null && f.value !== undefined ? f.value.toLocaleString("nb-NO", { maximumFractionDigits: 3 }) + " " + f.unit : Object.keys(f.series || {}).length + " tall, " + f.unit;
     const FIGURE_KIND = { read: "Fra kilden", reckoned: "Regnet ut av oss", known: "Fasit modellen måles mot" };
+    // Every assumption, before the first result: marked, with what it rests on, and a field to change it in.
+    function assumptions() {
+      const said = el("p", { role: "status" }), fields = new Map(), back = el("button", { type: "button", onclick: () => { change({}); for (const [k, f] of fields) f.value = given[k]; said.textContent = "Alle antakelsene er slik KI foreslo dem."; } }, "Tilbake til det KI foreslo");
+      const count = () => { const n = Object.keys(assumed).length; back.hidden = !n; fill(part.count, n ? "Du har endret " + n + (n === 1 ? " antakelse." : " antakelser.") + " Lenken til veien din tar dem med." : ""); };
+      function change(changes) {
+        const next = usable(changes);
+        if (!next) return false;
+        const ways = st.mine.map(p => M.codeOf(p.plan)), world = M.WORLD;
+        build(next); held.clear(); st.mine.forEach((p, i) => { p.plan = M.planOf(ways[i]) || M.base(); }); st.world = Object.fromEntries(Object.entries(M.WORLD).map(([k, v]) => [k, st.world[k] === world[k] ? v : st.world[k]]));
+        count(); results(); refresh(); return true;
+      }
+      const field = v => {
+        const input = el("input", { type: "number", step: "any", id: "sim-a-" + v.key, value: assumed[v.key] ?? v.value, "aria-describedby": "sim-r-" + v.key });
+        fields.set(v.key, input);
+        input.addEventListener("change", () => {
+          const { [v.key]: old, ...rest } = assumed, n = input.value === "" ? NaN : Number(input.value);
+          if (Number.isFinite(n) && change({ ...rest, [v.key]: n })) said.textContent = capital(v.what) + ": " + input.value + (n === v.value ? ", som KI foreslo." : ". KI foreslo " + v.value.toLocaleString("nb-NO", { maximumFractionDigits: 6 }) + ".") + " Alt er regnet ut på nytt.";
+          else { input.value = old ?? v.value; said.textContent = "Modellen kan ikke regne med det tallet. Det gamle står."; }
+        });
+        return el("li", {}, el("label", { for: "sim-a-" + v.key }, capital(v.what)), input, el("span", { class: "soft", id: "sim-r-" + v.key }, RESTS_ON[v.rests_on]));
+      };
+      const all = el("details", { class: "servicegroup", id: "sim-antakelser" }, el("summary", {}, "Se og endre antakelsene (" + Object.keys(given).length + ")"),
+        el("p", {}, "Der ingen kilde har et tall, har KI foreslått ett og skrevet hvorfor. Ingen har validert dem. Den som bestemmer disse tallene, styrer mye av svaret. Endrer du et tall, blir alt på siden regnet ut på nytt."), el("div", { class: "sim-row" }, part.count, back), said,
+        data.assumptions.map(a => el("details", { class: "sim-assumed" }, el("summary", {}, a.title), el("p", {}, kind("Antakelse foreslått av KI", "draft merke-ki"), notReviewed(), el("span", { class: "soft" }, " " + byline(a))), el("p", {}, a.text),
+          a.links.length ? el("p", { class: "soft" }, "Kilder: ", a.links.map((l, i) => [i ? " · " : "", outside(l.url, l.words)])) : null, el("ul", { class: "sim-fields" }, a.values.map(field)))));
+      count(); return all;
+    }
+    const results = () => { fill(part.summary, summary()); fill(part.questions, questions()); fill(part.checks, checks()); };
     const grounds = () => [
-      el("h2", {}, "Hva modellen bygger på"), el("h3", {}, "Treffer den det andre har regnet ut?"), checks(),
-      el("details", { class: "servicegroup", id: "sim-antakelser" }, el("summary", {}, "Antakelsene (" + data.assumptions.length + ")"), el("p", {}, kind("Skrevet av KI", "draft merke-ki"), notReviewed(), el("span", { class: "soft" }, " Der ingen kilde har et tall, har KI (" + byline(wrote) + ") satt ett og skrevet hvorfor. Den som bestemmer disse tallene, styrer mye av svaret.")),
-        data.assumptions.map(a => el("section", { class: "sim-assumed" }, el("h4", {}, a.title), el("p", {}, a.text), el("ul", {}, a.values.map(v => el("li", {}, capital(v.what) + ": ", el("strong", {}, nf(v.value, Math.min(4, (String(v.value).split(".")[1] || "").length)))))), a.links.length ? el("p", { class: "soft" }, "Bygger på: ", a.links.map((l, i) => [i ? " · " : "", outside(l.url, l.words)])) : null))),
+      el("h2", {}, "Hva modellen bygger på"), el("h3", {}, "Treffer den det andre har regnet ut?"), part.checks,
       el("details", { class: "servicegroup" }, el("summary", {}, "Tallene med kilde (" + data.figures.length + ")"), el("div", { class: "datatable" }, el("table", { class: "rows plain" }, el("thead", {}, el("tr", {}, ["Tall", "Verdi", "År", "Hva slags tall", "Kilde"].map(h => el("th", { scope: "col" }, h)))),
         el("tbody", {}, data.figures.map(f => el("tr", {}, el("th", { scope: "row" }, f.title, f.how ? el("div", { class: "soft" }, f.how) : null, f.note ? el("div", { class: "soft" }, f.note) : null), el("td", { "data-head": "Verdi" }, value(f)), el("td", { "data-head": "År" }, f.year), el("td", { "data-head": "Hva slags tall" }, FIGURE_KIND[f.kind]), el("td", { "data-head": "Kilde" }, f.publisher + ": ", f.links.map((l, i) => [i ? " · " : "", outside(l.url, l.words)]), f.read_on ? " (lest " + day(f.read_on) + ")" : "")))))),
         el("h3", {}, "Regelen for hvor mye vi fisker"), Object.values(data.fish).map(f => el("p", {}, el("strong", {}, f.title + ": "), f.rule.text + " Regelen er fra " + f.rule.agreed + ". ", outside(f.rule.url, f.rule.publisher), " (lest " + day(f.rule.read_on) + ")")))];
@@ -287,28 +338,27 @@ const simPage = (() => {
     const later = () => { clearTimeout(waiting); waiting = setTimeout(() => { if (part.goals.isConnected) { goals(); board(); } }, 60); };
     function refresh() { controls(); showWays(); when(); later(); save(); }
     const soon = () => { clearTimeout(waiting); waiting = setTimeout(() => { if (!part.goals.isConnected) return; showWays(); when(); goals(); board(); save(); }, 120); };
-    return { restore, node(code) {
-      const bad = restore(code);
-      box("scene"); part.scene = el("ul", { class: "sim-scene not-in-note" }); box("luck", { class: "soft", "aria-live": "polite" }); box("controls", { class: "sim-controls not-in-note" }); box("ways", { class: "not-in-note" }); box("values"); box("goals", { class: "sim-views" }); box("board"); box("budget");
+    return { restore, node(code, other) {
+      const bad = restore(code, other);
+      box("scene"); part.scene = el("ul", { class: "sim-scene not-in-note" }); box("luck", { class: "soft", "aria-live": "polite" }); box("controls", { class: "sim-controls not-in-note" }); box("ways", { class: "not-in-note" }); box("values"); box("goals", { class: "sim-views" }); box("board"); box("budget"); box("summary"); box("questions"); box("checks"); part.count = el("span"); results();
       part.finding = el("h3", { "aria-live": "polite" }); part.unit = el("p", { class: "soft" });
       part.play = el("section", { id: "sim-spill", tabindex: "-1", "aria-label": "Spillet" }, el("h2", {}, "Styr Norge"), clock(), part.luck, part.scene, status,
         el("div", { class: "sim-two" }, part.controls, el("div", { class: "sim-see" }, part.ways, el("div", { class: "sim-picks" }, el("label", { for: "sim-metric" }, "Vis"), pick, players.length ? [el("label", { for: "sim-rival" }, "Sammenlign med"), against] : null), part.finding, part.unit, drawing,
           el("p", { class: "soft" }, worked(), " Strekene viser veiene uten hell og uhell. I det skraverte feltet ligger åtte av ti framtider for veien din. Trykk på et år for å gå dit."), el("details", {}, el("summary", {}, "Tallene bak"), part.values))));
       new ResizeObserver(() => { const w = drawing.clientWidth; if (w && w !== width) { width = w; chart(); } }).observe(drawing);
-      const page = el("div", { class: "sim" }, el("p", { class: "overline" }, "SIM Norge"), el("h1", { class: "small" }, "Styr Norge til 2060"), el("p", { class: "lead" }, "Du velger, og modellen viser hva som kan følge av valgene. Tallene ved starten er ekte. Resten er regnet ut, og er ikke en prognose. ", link("simnorge", "Gå rett til spillet")), bad ? el("p", { class: "error" }, "Lenken inneholdt ikke en vei vi kan lese. Du ser dagens kurs.") : null,
-        el("section", {}, el("h2", {}, "Hva skjer hvis vi fortsetter som i dag?"), summary()), el("section", {}, questions()), part.play,
+      const page = el("div", { class: "sim" }, el("p", { class: "overline" }, "SIM Norge"), el("h1", { class: "small" }, "Styr Norge til 2060"), el("p", { class: "lead" }, "Du velger, og modellen viser hva som kan følge av valgene. Resultatene bygger på antakelser fra KI som ingen har validert, og er ikke en prognose. ", toPlay("Gå rett til spillet")), bad ? el("p", { class: "error" }, "Lenken inneholdt ikke en vei vi kan lese. Du ser dagens kurs.") : null,
+        el("section", {}, assumptions()), el("section", {}, el("h2", {}, "Hva skjer hvis vi fortsetter som i dag?"), part.summary), el("section", {}, part.questions), part.play,
         el("section", {}, el("h2", {}, "Hvordan går det med målene?"), el("p", {}, worked(), " De tre perspektivene er de samme som i resten av portalen. Poengene er modellens. Hvor mye hver ting teller, er et valg KI har skrevet, og ikke en fasit."), part.goals),
         el("section", {}, el("h2", {}, "Du mot KI-ene"), el("p", {}, worked(), " Alle veiene møter de samme framtidene. Ingen KI kjører mens du spiller: planene er laget på forhånd."), part.board),
-        el("section", {}, el("h2", {}, "Statsbudsjettet"), el("p", {}, sourced(), " Budsjettene for 2026 og 2027 er vedtatt av Stortinget. ", worked(), " Årene etter følger av veien du er på, i 2027-kroner."), part.budget), el("section", {}, grounds()), caveats(body));
-      const jump = page.querySelector(".lead a"); jump.addEventListener("click", e => { e.preventDefault(); part.play.scrollIntoView(); part.play.focus({ preventScroll: true }); });
+        el("section", {}, el("h2", {}, "Statsbudsjettet"), part.budget), el("section", {}, grounds()), caveats(body));
       return page;
     }, start() { width = drawing.clientWidth; refresh(); } };
   }
 
-  return { async open(code) {
+  return { async open(code, other) {
     const body = await api("/simulator");
     visit("SIM Norge");
-    const page = draw(body), node = page.node(code);
+    const page = draw(body), node = page.node(code, other);
     show(trailBar(), node); page.start();
   } };
 })();

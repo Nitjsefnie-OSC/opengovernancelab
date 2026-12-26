@@ -32,7 +32,7 @@ const MEASURED_APART = [
   { route: "om-prosjektet", what: "siden om prosjektet", day: "2026-12-26", build: "b3ef7d17803850643", faults: 0, open: 9, left: 2 },
   { route: "produksjon", what: "siden om hva det koster kommunene å drive tjenestene", day: "2026-12-26", build: "b7a9ad5e084e51864", faults: 0, open: 9, left: 2 },
   { route: "produksjon-kommune", what: "det samme for én kommune", day: "2026-12-26", build: "b7a9ad5e084e51864", faults: 0, open: 9, left: 2 },
-  { route: "simnorge", what: "spillet SIM Norge", day: "2026-12-26", build: "b5d0f3b7a0f1ce1fd", faults: 0, open: 63, left: 2 },
+  { route: "simnorge", what: "spillet SIM Norge", day: "2026-12-26", build: "bd6868e1ad127d54d", faults: 0, open: 63, left: 2 },
 ];
 function measured(run, apart) {
   const more = key => apart.reduce((n, a) => n + a[key], 0);

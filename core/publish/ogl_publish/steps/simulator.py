@@ -53,7 +53,7 @@ SIMULATOR_ASSUMPTION = Table(
     name=simulator.ASSUMPTION, sources=(DRAFTS,),
     description="What SIM Norge takes for granted where no source has a figure, written by a language model with its reason. Not reviewed by anyone.",
     key=("id",),
-    columns=(Column("id", nullable=False), Column("title", nullable=False), Column("text", nullable=False, description="what is assumed and why"), Column("values", "json", nullable=False, description="key, value and what: each number and what it is"),
+    columns=(Column("id", nullable=False), Column("title", nullable=False), Column("text", nullable=False, description="what is assumed and why"), Column("values", "json", nullable=False, description="key, value, what it is, and what it rests on: source (set after a page in links), today (no change) or judgement (no source)"),
              Column("links", "json", nullable=False, description="what it rests on, where there is something"), Column("written_on", nullable=False), Column("generated_by", "json", nullable=False), Column("review_status", nullable=False), Column("mark", nullable=False)))
 SIMULATOR_PLAN = Table(
     name=simulator.PLAN, sources=(DRAFTS,),
@@ -91,12 +91,12 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     build.add(SIMULATOR_EARLIER, earlier)
     build.add(SIMULATOR_FISH, fish)
     build.add(replace(SIMULATOR_ASSUMPTION, sources=sources_of(build, SIMULATOR_ASSUMPTION, simulator.ASSUMPTION)),
-              [{**{k: a[k] for k in ("id", "title", "text", "values", "links", "written_on", "generated_by", "review_status")}, "mark": mark("description", a["generated_by"], a["written_on"])} for a in lines])
+              [{**{k: a[k] for k in ("id", "title", "text", "values", "links", "written_on", "generated_by", "review_status")}, "mark": simulator.assumed_by(a["generated_by"], a["written_on"])} for a in lines])
     build.add(replace(SIMULATOR_PLAN, sources=sources_of(build, SIMULATOR_PLAN, simulator.PLAN)),
               [{**{k: a[k] for k in ("id", "about", "question", "title", "text", "code", "links", "written_on", "generated_by", "review_status")}, "mark": mark("proposal", a["generated_by"], a["written_on"])} for a in plans])
-    for table, kind in ((simulator.ASSUMPTION, "description"), (simulator.PLAN, "proposal")):
+    for table, said in ((simulator.ASSUMPTION, simulator.assumed_by), (simulator.PLAN, lambda *by: mark("proposal", *by))):
         build.check_none(MARKS_HELD_BY[table], [r["id"] for r in build.rows(table) if not (r["generated_by"].get("model") and r["generated_by"].get("version") and r["review_status"] == REVIEW_STATUS
-                                                                                           and r["mark"] == mark(kind, r["generated_by"], r["written_on"]))])
+                                                                                           and r["mark"] == said(r["generated_by"], r["written_on"]))])
     build.check_none("simulator: every figure has a publisher and an address", [f["key"] for f in figures if not (f["publisher"] and f["links"] and all(link["words"] and link["url"] for link in f["links"]))])
     build.check_none("simulator: no figure is both read and assumed", sorted({f["key"] for f in figures} & {v["key"] for a in lines for v in a["values"]}))
     build.notes["simulator"] = {"made": True, "figures": len(figures), "assumed": sum(len(a["values"]) for a in lines), "fish_error": {r["stock"]: r["error"] for r in fish}}
