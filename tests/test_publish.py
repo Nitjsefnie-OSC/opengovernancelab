@@ -664,6 +664,7 @@ NO_SUCH_TABLE = (
     "/v1/duty-services",
     "/v1/hazard-texts",
     "/v1/kostra-functions",
+    "/v1/kostra-functions/{code}",
     "/v1/link-status",
     "/v1/meeting-steps",
     "/v1/notice-texts",
