@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import re
+import urllib.parse
 from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
@@ -232,7 +233,10 @@ def _text_faults(place: str, text: str) -> Iterator[str]:
     # What was found is not repeated in the message: a build's log is read by more people than the file.
     if any(is_national_id(m) for m in ELEVEN_DIGITS.findall(text)):
         yield f"{place}: holds a number with the check digits of a national id"
-    if place not in ADDRESSES and "@" in text and _EMAIL.search(text):
+    plain = text
+    for _ in range(3 if "%" in text else 0):   # an e-mail address in a link stands as "name%40kommune.no", and once more encoded where a link is inside a link
+        plain = urllib.parse.unquote(plain)
+    if place not in ADDRESSES and "@" in plain and _EMAIL.search(plain):
         yield f"{place}: holds an e-mail address"
 
 

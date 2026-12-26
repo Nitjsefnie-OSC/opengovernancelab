@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import urllib.parse
 from collections import Counter
 from collections.abc import Mapping
 from pathlib import Path
@@ -87,6 +88,12 @@ MEASURE = Table(
 TABLES = (SERVICE, BASIS, FORM, MEASURE)
 
 
+def _decoded(text: str) -> str:
+    for _ in range(3):   # an address inside an address is encoded once more
+        text = urllib.parse.unquote(text)
+    return text
+
+
 def _lines(path: Path) -> list[dict[str, Any]]:
     return [json.loads(line) for line in path.read_text("utf-8").splitlines() if line.strip()]
 
@@ -136,6 +143,8 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
                      [r["id"] for r in service_rows if (r["link_class"], r["review_status"]) != ("suggested", "unreviewed") or not r["generated_by"]])
     build.check_none("regelide kommune: every form belongs to a service in the list", [f["url"] for f in forms if f["service_id"] not in known])
     build.check_none("regelide kommune: every form has an address on the web", [f["url"] for f in forms if not re.match(r"https?://[^\s@/]+(?:[/?#]|$)", f["url"])])
+    # The address is not repeated in the message: a build's log is read by more people than the file (AGENTS.md rule 3).
+    build.check_none("regelide kommune: no form's address or name holds an e-mail address, not even one written in code", [f"{f['kommune_code']}: {f['service_id']}" for f in forms if "@" in _decoded(f["url"] + " " + f["name"])])
     build.check_none("regelide kommune: a basis is either set on a section or says why not", [b["eli"] for b in basis_rows if b["in_build"] == (b["not_mapped"] is not None)])
     not_mapped = sorted({(b["eli"], b["not_mapped"]) for b in basis_rows if b["not_mapped"]})
     build.notes["regelide_kommune"] = {

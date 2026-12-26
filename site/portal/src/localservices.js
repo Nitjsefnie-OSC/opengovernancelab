@@ -39,7 +39,7 @@ async function kommuneLocalView(code) {
     rules && rules.data.length ? el("section", { class: "group", id: "l-forskrifter", tabindex: "-1" }, el("h2", { class: "small" }, "Lokale forskrifter"),
       el("p", {}, "Listen viser hva kommunen har kunngjort, også endringer. Den viser ikke hva som gjelder i dag. Åpne forskriften hos Lovdata for å se det."),
       dataTable("Forskrifter kunngjort i Norsk Lovtidend, de nyeste først", [
-        { head: "Forskrift", value: r => r.title, cell: r => [localRegulation(r), r.changes ? el("div", { class: "soft" }, "Endrer eller erstatter noe tidligere") : null] },
+        { head: "Forskrift", value: r => r.title, cell: r => [localRegulation(r), r.changes ? el("div", { class: "soft" }, "Endrer en tidligere forskrift") : null] },
         { head: "Vedtatt", value: r => r.date, cell: r => day(r.date) },
         { head: "I kraft fra", value: r => r.date_in_force_raw, cell: r => (r.date_in_force_raw || "–").replace(/\d{4}-\d{2}-\d{2}/g, d => day(d)) },
         { head: "Hjemmel", value: r => lawWords(r.legal_basis), cell: r => r.legal_basis.length ? lawLinks(r.legal_basis) : "Finnes ikke i dataene våre" }],
@@ -62,7 +62,8 @@ async function regelideKommuneView() {
   show(trailBar(), regelideKommuneMark(body), el("p", { class: "overline" }, "Tjenester og lovhjemler"), el("h1", { class: "small" }, "Kommunetjenester etter loven, fra Regel-IDE"),
     el("p", { class: "lead" }, number(listed.length) + " tjenester og vedtak kommunene har ansvar for, med paragrafene bak. Listen viser også hva kommunen kan bestemme selv."),
     el("p", {}, "Listen er laget av Regel-IDE og kommer i tillegg til ", link("service-types", "vår egen liste"), ". De to er ikke slått sammen, så samme tjeneste kan stå i begge."),
-    el("p", {}, "Regel-IDE har latt KI kontrollere stikkprøver. Riktig var " + body.data.measured.map(m => number(m.right) + " av " + number(m.drawn) + " for " + (REGELIDE_RIGHT[m.what] || m.what)).join(", ") + ". KI hos oss leste 60 tilfeldige koblinger mellom skjema og tjeneste 26.12.2026: 57 passet, én passet delvis og to passet ikke. ", outside(REPO + "/blob/main/docs/lab/2026-12-26-regel-ide-form-links.md", "Se alle 60"), "."),
+    el("p", {}, "Regel-IDE har latt KI kontrollere stikkprøver. Riktig var " + body.data.measured.map(m => number(m.right) + " av " + number(m.drawn) + " for " + (REGELIDE_RIGHT[m.what] || m.what)).join(", ") + "."),
+    el("p", {}, notReviewed(), " KI (Claude Opus 5.6) leste for oss 60 tilfeldige koblinger mellom skjema og tjeneste 26.12.2026. Etter KI-ens vurdering passet 57, én passet delvis og to passet ikke. Ingen person har kontrollert det. ", outside(REPO + "/blob/main/docs/lab/2026-12-26-regel-ide-form-links.md", "Se alle 60"), "."),
     caveats(body),
     dataTable("Tjenester og vedtak i Regel-IDEs liste. Laget av KI, ikke validert.", [
       { head: "Tjeneste", value: s => s.title, cell: s => [el("strong", {}, s.title), s.purpose ? el("div", {}, s.purpose) : null, s.result ? el("div", { class: "soft" }, "Resultat: " + s.result) : null, s.recipients.length ? el("div", { class: "soft" }, "For: " + s.recipients.join(", ")) : null] },

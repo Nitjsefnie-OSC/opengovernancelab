@@ -25,7 +25,7 @@ import tarfile
 import urllib.request
 from pathlib import Path
 from typing import Any, Callable
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, unquote_plus, urlsplit, urlunsplit
 
 from .. import __version__
 from ..http import SourceError, read
@@ -38,6 +38,8 @@ PAGE = "https://finnuro.github.io/regel-ide/kommunetjenester/"  # the list as Re
 LICENCE = "NLOD 2.0 (https://data.norge.no/nlod/no/2.0)"  # the words of the list
 LARGEST = 20_000_000  # bytes of one file in the archive; the list is half a megabyte
 FEWEST_SERVICES, FEWEST_KOMMUNER, FEWEST_FORMS = 150, 340, 8_000  # 177, 357 and 11,503 at commit 2f13f259
+ADDED = re.compile(r"Lenke til et annet nettsted|åpnes i nytt vindu", re.IGNORECASE)  # what a site adds to a link's words
+SCAN = re.compile(r"_\d{8}\.\d{4}_\d{3}\.\w+$")  # "<name of a person>_01022019.1234_001.pdf": a scanner's own name for a file
 KOMMUNE_FILE = re.compile(re.escape(FOLDER) + r"/kommuner/(\d{4})\.json")
 LEVELS = ("nasjonalt_lik", "lokalt_skjonn", "lokal_forskrift_mulig", "lokal_forskrift_pakrevd")
 DUTY = {"plikt": "duty", "kompetanse": "power"}
@@ -87,8 +89,39 @@ def service_id(key: str) -> str:
 
 
 def form_name(words: Any) -> str:
-    """The link's words without what a site adds for screen readers: "… Lenke til et annet nettsted."."""
-    return re.sub(r"\s*Lenke til et annet nettsted\.?\s*$", "", words if isinstance(words, str) else "").strip() or "Skjema"
+    """The link's words without what a site adds for screen readers: "… Lenke til et annet nettsted, åpnes i nytt vindu."."""
+    text = words if isinstance(words, str) else ""
+    text = re.sub(r"[\s,.]*(?:Lenke til et annet nettsted)?[\s,.]*(?:åpnes i nytt vindu)?[\s.]*$", "", text, flags=re.IGNORECASE) if ADDED.search(text) else text
+    return text.strip() or "Skjema"
+
+
+def decoded(text: str) -> str:
+    """What stands in an address, also where one address is written inside another."""
+    for _ in range(3):
+        text = unquote_plus(text)
+    return text
+
+
+def names_a_person(url: str, words: str) -> bool:
+    """Whether the address or the words hold an e-mail address, or the file is a scan the machine named by who made it and when."""
+    text = decoded(url)
+    return "@" in text or "@" in words or bool(SCAN.search(text))
+
+
+def address_of(url: Any) -> Any:
+    """The address the link leads to: out of Outlook's wrapper, which holds the e-mail address of who got the link, and without what a site's search adds about who searched."""
+    try:
+        for _ in range(3):
+            parts = urlsplit(url if isinstance(url, str) else "")
+            inner = dict(parse_qsl(parts.query)).get("url")
+            if not (parts.hostname or "").endswith(".safelinks.protection.outlook.com") or not inner:
+                break
+            url = inner
+        parts = urlsplit(url if isinstance(url, str) else "")
+        kept = "&".join(p for p in parts.query.split("&") if not p.startswith(("_t_", "utm_")))
+        return url if kept == parts.query else urlunsplit(parts._replace(query=kept))
+    except ValueError:
+        return url
 
 
 def openable(url: Any) -> bool:
@@ -114,7 +147,7 @@ def records(files: dict[str, bytes]) -> tuple[list[dict[str, Any]], list[dict[st
     for ordinal, s in enumerate(whole.get("tilleggstyper") or [], start=len(services) + 1):  # what kommuner have forms for without a law behind
         services.append({"id": service_id(s["id"]), "ordinal": ordinal, "under_law": False, "title": s["tittel"], "area": None, "duty": None, "purpose": None, "result": None,
                          "recipients": [], "legal_basis_text": None, "legal_bases": [], "local_level": None, "local_regulation_basis": None, "local_discretion": None, "basis_unsure": False})
-    known, forms, unknown, not_openable, kommuner = {s["id"] for s in services}, [], [], [], []
+    known, forms, unknown, not_openable, kommuner, of_a_person = {s["id"] for s in services}, [], [], [], [], []
     for path in sorted(p for p in files if p != LIST):
         code = KOMMUNE_FILE.fullmatch(path)[1]  # type: ignore[index]
         own = _json(path, files[path])
@@ -124,13 +157,16 @@ def records(files: dict[str, bytes]) -> tuple[list[dict[str, Any]], list[dict[st
         for key, found in (own.get("skjema") or {}).items():
             seen = set()
             for form in found:
+                url, name = address_of(form.get("url")), form_name(form.get("navn"))
                 if service_id(key) not in known:
                     unknown.append(f"{code}: {key}")
-                elif not openable(form.get("url")):
+                elif not openable(url):
                     not_openable.append(f"{code}: {key}")
-                elif form["url"] not in seen:
-                    seen.add(form["url"])
-                    forms.append({"service_id": service_id(key), "kommune_code": code, "ordinal": len(seen), "name": form_name(form.get("navn")), "url": form["url"]})
+                elif names_a_person(url, name):
+                    of_a_person.append(f"{code}: {key}")
+                elif url not in seen:
+                    seen.add(url)
+                    forms.append({"service_id": service_id(key), "kommune_code": code, "ordinal": len(seen), "name": name, "url": url})
     measured = []
     for what, path in MEASURED:
         of: Any = whole.get("maling") or {}
@@ -147,6 +183,7 @@ def records(files: dict[str, bytes]) -> tuple[list[dict[str, Any]], list[dict[st
     return services, forms, {
         "licence_stated": whole.get("lisens"), "as_of": max(dates, default=None), "services": sum(s["under_law"] for s in services), "services_without_a_law": sum(not s["under_law"] for s in services),
         "kommuner": len(kommuner), "kommuner_with_a_form": len({f["kommune_code"] for f in forms}), "forms": len(forms), "forms_with_no_openable_address": sorted(not_openable),
+        "forms_left_out_for_naming_a_person": sorted(of_a_person),
         "forms_of_an_unknown_service": sorted(unknown), "measured": measured, "failures": failures}
 
 
