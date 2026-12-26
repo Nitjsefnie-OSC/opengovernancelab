@@ -228,6 +228,15 @@ def test_a_finding_is_added_only_with_words_that_stand_in_the_packs(tmp_path, pa
     assert run("add", str(file), "--packs", str(packs)) == 1 and "already" in capsys.readouterr().err
 
 
+def test_words_in_an_annex_are_looked_for_in_the_whole_document_and_words_in_a_section_only_there(packs):
+    annex = "<html><body><main><article class=\"legalArticle\" data-lovdata-url=\"SF/forskrift/2003-03-03-3/§1\">§ 1. Forbud.</article><section><h3>Vedlegg 1</h3><p>Unntaket utløper 31. juni 2027</p></section></main></body></html>"
+    pack(packs / keeper.PACKS["forskrift"], {"sf/sf-20030303-0003.xml": annex})
+    found = keeper.texts(packs, {"forskrift:2003-03-03-3"})
+    assert keeper.stands(found, "forskrift:2003-03-03-3", "Vedlegg 1", "utløper 31. juni 2027")
+    assert not keeper.stands(found, "forskrift:2003-03-03-3", "Vedlegg 1", "utløper 30. juni 2027")
+    assert not keeper.stands(found, "forskrift:2003-03-03-3", "§ 1", "utløper 31. juni 2027")
+
+
 def test_a_finding_is_closed_as_fixed_only_when_the_new_words_have_been_read(tmp_path, packs, capsys):
     kept, file = tmp_path / "list.jsonl", tmp_path / "finding.json"
     kept.write_text("", "utf-8")
