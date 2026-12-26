@@ -129,6 +129,30 @@ def test_the_page_draws_the_brief_with_its_mark_and_a_lost_request_is_not_told_a
     assert out["other"][0] == "Dette bygget har ingen oppsummering for dette området."
 
 
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_a_form_without_an_estimate_is_not_told_as_sent_in_zero_times(tmp_path: Path):
+    """The register may leave the number out. The list of the forms sent in most is then without the form (QA on PR 884)."""
+    parts = "\n;\n".join((ROOT / "site/portal/src" / name).read_text("utf-8") for name in ("core.js", "ki.js", "lists.js", "decision.js", "brief.js", "roles.js", "front.js"))
+    api = "const api = async () => { throw"
+    assert api in STAND_IN
+    form = {"id": "form:1", "title": "Skjema med anslag", "owner_name": "Etaten", "submissions_per_year": 1200, "only_with_employees": False}
+    asked = {"with": [{**form, "id": "form:2", "title": "Skjema uten anslag", "submissions_per_year": None}, form], "without": [{**form, "title": "Skjema uten anslag", "submissions_per_year": None}]}
+    run = STAND_IN.replace(api, "let rows = null; const api = async path => { if (path === '/forms') return { data: rows, page: { next_after: null }, provenance: [] }; throw new Error('404'); throw") + parts + """
+;(async () => {
+  const page = async forms => { rows = forms; const p = rolePage.parts("bedrift"); await p.done; return text(p.nodes[p.nodes.length - 1]); }, out = {}, asked = ASKED;
+  for (const k of Object.keys(asked)) out[k] = await page(asked[k]);
+  process.stdout.write(JSON.stringify(out));
+})();""".replace("ASKED", json.dumps(asked))
+    (tmp_path / "run.js").write_text(run, "utf-8")
+    done = subprocess.run(["node", str(tmp_path / "run.js")], capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr[-3000:]
+    out = json.loads(done.stdout)
+    assert "Skjema med anslag" in out["with"] and "200 innsendinger i året" in out["with"]
+    for said in out.values():
+        assert "Skjema uten anslag" not in said and "om lag 0" not in said
+    assert "ikke noe anslag" in out["without"]
+
+
 def test_the_first_decision_stands_open_and_not_the_ground_under_a_claim():
     """The claims and the ground under each are the first column of the box, and the decisions the last (#583 put folds in the first)."""
     drawn = (ROOT / "site/portal/src/brief.js").read_text("utf-8").split('class: "ki-top"', 1)[1]

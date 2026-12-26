@@ -617,6 +617,13 @@ def test_missing_forms_and_missing_changes_are_told_as_what_they_are():
     assert "Endringer av paragrafer i forskrifter er ikke med i dataene." in notice("letter()", changes=None, isLaw=False)
 
 
+@needs_node
+def test_a_form_without_an_estimate_is_not_told_to_the_client_as_sent_in_zero_times():
+    known, unknown = (notice("(v.choice = \"simplify\", letter())", [act(1)], forms=[one_form(minutes_electronic=20, submissions_per_year=n)]) for n in (3, None))
+    assert "og at det er 3 innsendinger i året." in str(known)
+    assert "at én innsending tar" in str(unknown) and "innsendinger" not in str(unknown)
+
+
 # --- the check of a case paper, on the plain functions ---------------------------------------------------------------------
 
 def paper(then: str, **more):
