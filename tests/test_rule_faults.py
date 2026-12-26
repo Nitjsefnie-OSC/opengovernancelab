@@ -143,6 +143,8 @@ def test_a_finding_on_the_portal_shows_the_words_the_analysis_the_proposal_and_w
     assert said.index("Fra kildene") < said.index("Analyse fra KI") < said.index("Forslag fra KI")
     assert text(find(card, "mark")[0]) == rows[0]["fix"]["from"] and rows[0]["amendment_nb"] in said
     assert "Rettet. Kilden sa dette 4.1.2027: «De nye ordene.»" in text(render("faultCard", {"__args": [rows[2]]}))
+    noted = render("faultCard", {"__args": [{**rows[0], "against_note_nb": "Funnet av noen (https://example.org/a?b=1&c=r:2) og lest her."}]})
+    assert "https://example.org/a?b=1&c=r:2" in [a["attrs"].get("href") for a in find(noted, "a")] and "Funnet av noen (se kilden" in text(noted) and "https://example.org" not in text(noted)
     changed = text(render("faultCard", {"__args": [{**rows[0], "state": "text_changed"}]}))
     assert "vi vet ikke om feilen er rettet" in changed
 
@@ -226,6 +228,15 @@ def test_a_finding_is_added_only_with_words_that_stand_in_the_packs(tmp_path, pa
     assert run("add", str(file)) == 1 and "--packs" in capsys.readouterr().err
     assert run("add", str(file), "--packs", str(packs)) == 0 and rulefaults.shape_faults(keeper.lines_of(kept)[0]) == []
     assert run("add", str(file), "--packs", str(packs)) == 1 and "already" in capsys.readouterr().err
+
+
+def test_words_in_an_annex_are_looked_for_in_the_whole_document_and_words_in_a_section_only_there(packs):
+    annex = "<html><body><main><article class=\"legalArticle\" data-lovdata-url=\"SF/forskrift/2003-03-03-3/§1\">§ 1. Forbud.</article><section><h3>Vedlegg 1</h3><p>Unntaket utløper 31. juni 2027</p></section></main></body></html>"
+    pack(packs / keeper.PACKS["forskrift"], {"sf/sf-20030303-0003.xml": annex})
+    found = keeper.texts(packs, {"forskrift:2003-03-03-3"})
+    assert keeper.stands(found, "forskrift:2003-03-03-3", "Vedlegg 1", "utløper 31. juni 2027")
+    assert not keeper.stands(found, "forskrift:2003-03-03-3", "Vedlegg 1", "utløper 30. juni 2027")
+    assert not keeper.stands(found, "forskrift:2003-03-03-3", "§ 1", "utløper 31. juni 2027")
 
 
 def test_a_finding_is_closed_as_fixed_only_when_the_new_words_have_been_read(tmp_path, packs, capsys):

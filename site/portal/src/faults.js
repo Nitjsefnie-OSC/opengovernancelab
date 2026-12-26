@@ -46,6 +46,8 @@ function faultStatus(r) {
   if (r.state === "text_changed") return "Ordene står ikke lenger i teksten vi har fra " + day(r.held_on) + ". Vi har ikke lest den nye teksten ennå, så vi vet ikke om feilen er rettet.";
   return (r.source_kind === "other" ? "Sto i kilden da den sist ble lest, " : "Står i Lovdatas tekst fra ") + day(r.held_on) + ".";
 }
+// An address in a note is a link the reader can open, not a line of characters.
+const faultNote = words => words.split(/(https:\/\/[^\s)]+)/).map((part, i) => i % 2 ? outside(part, "se kilden") : part);
 // One finding in full: facts from the sources, then KI's analysis, then KI's proposal, each with its own mark.
 function faultCard(r) {
   const say = (kind, ...words) => el("div", { class: "fault-part fault-" + kind }, el("p", {}, kind === "kilde" ? el("strong", { class: "tag" }, "Fra kildene") : kiTag(kind)), words);
@@ -53,7 +55,7 @@ function faultCard(r) {
     say("kilde", el("p", {}, el("strong", {}, r.source_kind === "other" ? r.title + ", " + r.place : r.place + " i " + r.title), " ", faultLinks(r)), el("blockquote", {}, faultQuote(r)),
       r.against.length ? [el("p", {}, "Det passer ikke med:"), r.against.map(a => el("div", {}, el("p", {}, el("strong", {}, a.place ? a.place + " i " + a.title : a.title), " ", faultLinks(a)),
         a.quote ? el("blockquote", {}, "«" + a.quote + "»") : null, a.quote && !a.stands ? el("p", { class: "soft" }, "Disse ordene er endret siden feilen ble funnet.") : null))] : null),
-    say("analyse", el("p", {}, r.wrong_nb), r.against_note_nb ? el("p", {}, r.against_note_nb) : null, el("p", {}, r.why_nb)),
+    say("analyse", el("p", {}, r.wrong_nb), r.against_note_nb ? el("p", {}, faultNote(r.against_note_nb)) : null, el("p", {}, r.why_nb)),
     say("forslag", el("p", {}, r.fix_nb), r.amendment_nb ? [el("p", { class: "soft" }, "Forslag til endringstekst:"), el("blockquote", { class: "fault-amend" }, r.amendment_nb), el("p", { class: "not-in-note" }, copyButton("Kopier endringsteksten", () => faultAmend(r), faultPlace(r)))]
       : el("p", { class: "soft" }, "Her må den ansvarlige ta et valg først, så vi har ikke skrevet noen endringstekst.")),
     r.coming_nb ? el("p", { class: "note" }, r.coming_nb) : null,

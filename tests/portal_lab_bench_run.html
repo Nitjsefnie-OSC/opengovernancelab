@@ -15,7 +15,7 @@ async function run() {
   press("Tilbake"); tell(at("#lab-ledd-0"), "Kommunen kan gjøre noe annet."); out.edited = now(); out.diff = every(".lab-diff del").length;
   const said = { paragraf: decodeURIComponent("#LAB".split("/")[1]), modell: "<b>Modell</b> 1", funn: [{ kilde: "K1", sitat: "FIRST", virkning: "<img src=x onerror=alert(1)> Noe skjer." }, { kilde: "K1", sitat: "dette står ingen steder", virkning: "Oppdiktet." }], forslag: [{ navn: "Et forslag", ledd: ["Kommunen skal gjøre dette."], kilder: ["K1"] }] };
   tell(at("#lab-svar"), JSON.stringify(said)); press("Les svaret inn"); out.told = words(at("#lab-ki details")); out.findings = every(".lab-finding").map(words); out.images = every(".lab-finding img").length;
-  press("Prøv denne"); out.tried = now(); out.compare = words(at("#lab-sammen table"));
+  press("Prøv denne"); out.tried = now(); out.compare = words(at("#lab-sammen table")); out.carried = every(".lab-finding").map(words);
   const marks = () => ({ editor: words(at(".lab-origin")), button: words(at(".lab-tries button[aria-pressed=true]")), wording: words(at("#lab-sammen")) });
   out.ai = marks(); out.aiPaper = await copied("Kopier forsøket"); out.aiPack = await copied("1. Kopier pakken");
   tell(at("#lab-ledd-0"), "Kommunen skal gjøre dette og mer."); out.aiEdited = marks(); press("Kopi av dette"); out.aiCopy = marks(); press("Slett");
