@@ -405,3 +405,6 @@ At about 15:18 the container restarted (`uptime` 0 min), and queue Y27i4 disappe
 
 ## 26 Dec 2026: an e-mail address hidden in a link as %40 (PR 873)
 Regel-IDE's list of kommune forms held Outlook "safelinks" whose `data=` part carried a staff member's first.last address, written with `%40`. The privacy check looked only for a plain `@`, so all four passed every check and reached the portal. **Check:** when a PR brings in outside URLs, decode them (also nested `url=`/`data=` parameters) and grep for `@` and `%40`. Any hit is a rule 3 blocker, unless the address is an organisation's own postmottak.
+
+## 26 Dec 2026: a minister's letter read as Riksrevisjonen's words (PR 879)
+Dokument 3 PDFs on stortinget.no carry the ministers' reply letters as an appendix ("Statsrådens svar", "Svarbrev frå statsrådane"). A sentence read from those pages is the ministry speaking, not Riksrevisjonen. PR 879 quoted one as "Riksrevisjonens rapport". **Check:** for any text quoted from a Dokument 3 PDF, open the page and confirm it is not inside the ministers' letters.
