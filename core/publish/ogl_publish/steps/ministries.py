@@ -4,13 +4,15 @@ The arithmetic is in ``ogl_publish.ministry``. Here the inputs are read, the tab
 
 - every ministry has a budget, a staff figure and today's name;
 - a ministry's chapters add up to what the source has, so no chapter is counted twice or lost without being named;
-- an audit the committee has not dealt with has no findings, and a finding is never without the address of the text it was read from.
+- an audit the committee has not dealt with has no findings, and a finding is never without the address of the text it was read from;
+- a sentence from Riksrevisjonen's own report on who is responsible names that ministry, and has its page and its address at Stortinget (issue #831).
 """
 
 from __future__ import annotations
 
 import json
 from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +22,9 @@ from ..modeltext import marking_faults
 from ..tables import Column, Table
 
 BUDGET, DECISIONS, SSB, AUDITS = "state_budget", "storting_budget", "ssb_state_services", "storting_audits"
+# Who Riksrevisjonen's own reports say is responsible, where the committee's recommendation does not. Made by scripts/audit_reports.py.
+REPORTS, REPORTS_FILE = "audit_responsible", Path(__file__).resolve().parents[2] / "sources" / "audit_responsible.jsonl"
+REPORTS_AT = "https://www.stortinget.no/globalassets/pdf/"
 
 MINISTRY_BUDGET = Table(
     name="ministry_budget", sources=(BUDGET, DECISIONS),
@@ -64,7 +69,7 @@ MINISTRY_LINE = Table(
         Column("basis", description="what the reader has to know of the figure"), Column("table", nullable=False), Column("url", nullable=False), Column("data_url", nullable=False),
     ))
 MINISTRY_AUDIT = Table(
-    name="ministry_audit", sources=(AUDITS,),
+    name="ministry_audit", sources=(AUDITS, REPORTS),
     description="An audit Riksrevisjonen has sent to Stortinget since 2023, with its own conclusions, grades and advice, word for word as the control committee's recommendation renders them.",
     key=("id",),
     columns=(
@@ -73,9 +78,24 @@ MINISTRY_AUDIT = Table(
         Column("ministries", "json", nullable=False, description="those the assessment, the advice or the conclusions name"), Column("ministries_from"),
         Column("grades", "json", nullable=False, description="Riksrevisjonen's own grades of criticism, the strongest first"), Column("graded_sentences", "json", nullable=False, description="text and items: the passages where Riksrevisjonen gives a grade, with what they lean on; items is the list a passage leads"),
         Column("grades_of", "json", nullable=False, description="ministry, grades and sentences (places in graded_sentences): those that name it, or all when the audit is of it alone. Empty lists: no graded passage names it"), Column("conclusions", "json", nullable=False),
-        Column("overall", "json", description="the audit's overall grade: grade, sentences (places in graded_sentences) and responsible (ministry and sentence: Riksrevisjonen's own that names it as responsible). Null when the text does not say which grade it is"),
+        Column("overall", "json", description="the audit's overall grade: grade, sentences (places in graded_sentences) and responsible (ministry and sentence: Riksrevisjonen's own that names it as responsible; page and url too when it is from the report itself and not from the recommendation). Null when the text does not say which grade it is"),
         Column("advice", "json", nullable=False, description="kind (paragraph or item) and text"), Column("document_url", nullable=False), Column("recommendation_url"), Column("case_url", nullable=False),
     ))
+
+
+def _with_reports(audits: list[dict[str, Any]], reports: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The audits, with the report's sentence for each ministry of an overall grade that the recommendation names nobody responsible for."""
+    said = {(r["audit"], r["ministry"]): {k: r[k] for k in ("ministry", "sentence", "page", "url")} for r in reports if r["sentence"]}
+    out = []
+    for a in audits:
+        if overall := a["overall"]:
+            have = {r["ministry"]: r for r in overall["responsible"]}
+            found = [have.get(m) or said.get((a["id"], m)) for m in a["ministries"]]
+            a = {**a, "overall": {**overall, "responsible": [r for r in found if r]}}
+        out.append(a)
+    return out
+
+
 TABLES = (MINISTRY_BUDGET, STATE_BUDGET_POST, MINISTRY_STAFF, MINISTRY_LINE, MINISTRY_AUDIT)
 
 
@@ -117,6 +137,10 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
         build.check_none("ministry lines: a line without ages is not carried forward", [r["id"] for r in lines if r["ahead"] and not r["bands"]])
     if AUDITS in held:
         audits = [{k: r.get(k) if k == "overall" else r[k] for k in (c.name for c in MINISTRY_AUDIT.columns)} for r in _lines(build, AUDITS)]
-        build.add(MINISTRY_AUDIT, audits)
+        reports = _lines(build, REPORTS) if REPORTS in held else []
+        audits = _with_reports(audits, reports)
+        build.add(replace(MINISTRY_AUDIT, sources=tuple(n for n in MINISTRY_AUDIT.sources if n in held)), audits)   # a build in a test can lack the reports
+        build.check_none("ministry audits: a sentence from a report names its ministry and the responsibility, with its page and its address at Stortinget",
+                         [f"{r['audit']} {r['ministry']}" for r in reports if r["sentence"] and not (r["ministry"] in r["sentence"] and "ansvar" in r["sentence"] and r["page"] and r["url"].startswith(REPORTS_AT))])
         build.check_none("ministry audits: findings only where the text was read, and always with its address", [r["id"] for r in audits if (r["conclusions"] or r["advice"] or r["grades"]) and not (r["read"] and r["recommendation_url"])])
         build.check_none("ministry audits: every ministry has today's name", [r["id"] for r in audits if set(r["ministries"]) - set(ministry.MINISTRIES)])

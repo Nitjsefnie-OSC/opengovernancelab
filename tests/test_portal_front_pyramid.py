@@ -82,10 +82,14 @@ def test_the_words_come_first_and_the_data_after():
 
 def test_it_stands_still_when_asked_out_of_sight_and_while_someone_is_on_it():
     assert "prefers-reduced-motion: reduce" in JS and "moving = !still()" in JS and "bevegelsen" not in JS and all(f'"{on}"' in JS for on in ("pointerenter", "pointerleave", "focusin", "focusout"))
+    assert 'e.target.matches(":focus-visible")' in JS   # a finger leaves the focus on what it pressed: that does not hold the picture still
     assert "moving && seen && !document.hidden && !canvas.closest(\"[inert]\")" in JS and "if (!canvas.isConnected) { left(); return; }" in JS
 
 
-def test_pressing_it_opens_the_pyramid_and_a_phone_still_begins_with_the_role():
+def test_pressing_it_opens_the_pyramid_and_it_stands_at_the_top_on_every_screen():
     assert JS.count('href: "#utforsk"') == 2 and '"aria-hidden": "true"' in JS
-    assert FRONT.index("small && small.beside") < FRONT.index("own ? null : roleChoice(role)") < FRONT.index("small && !small.beside")
+    # the owner looked for it at the top of a tablet, where it stood under the role cards (26 December 2026)
+    hero = FRONT[FRONT.index('class: "hero beside"'):FRONT.index("own ? null : roleChoice(role)")]
+    assert re.search(r"\n      small\),", hero) and FRONT.count("small)") == 1 and "WIDE" not in JS
+    assert re.search(r"@media \(min-width: 700px\) \{\s+\.hero\.beside \{ display: grid", CSS)
     assert "openableSources(" in JS

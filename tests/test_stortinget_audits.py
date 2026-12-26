@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from stortinget import audits
+from stortinget import auditreports, audits
 from stortinget.__main__ import AUDITS_FILE, run_audits
 from stortinget.recommendations import NotRead
 
@@ -252,3 +254,95 @@ def test_what_the_committee_and_the_minister_say_of_responsibility_is_not_the_au
           <Seksjon><Tittel>{heading}</Tittel><Seksjon><Tittel>Utdyping av konklusjoner</Tittel><A>{HOD} har ansvaret for dette.</A></Seksjon></Seksjon>
           <Seksjon><Tittel>Overordnet vurdering: Kritikkverdig</Tittel><A>Det er kritikkverdig at {HOD} venter.</A></Seksjon></Kapittel></Innstilling>""".encode()
         assert audits.read(body, 12, "2023-2024")["overall"]["responsible"] == [], heading
+
+
+# --- who is responsible, from the report itself (issue #831) -------------------------------------------------------------
+
+class Line(SimpleNamespace):
+    """A line of a PDF as kudos.pdf gives it."""
+
+
+def report(*lines: str, page: int = 7) -> list:
+    return auditreports.paragraphs([Line(page=page, y=700.0 - 12 * n, size=10.0, text=words) for n, words in enumerate(lines)])
+
+
+@pytest.mark.parametrize("words, found", [
+    (f"{HOD} har det overordnede ansvaret for sykehusene.", True), (f"Videre har {HOD} et særlig ansvar for køen.", True), (f"{HOD} fikk ansvar for å følge opp planen.", True),
+    (f"{HOD} hadde ansvaret for plattformen fram til 2025.", False), (f"{HOD} har delegert ansvaret til direktoratet.", False), (f"{HOD} har tillit til de ansvarlige etatene.", False),
+    (f"{HOD} har ikke ansvar for dette.", False), (f"Har {HOD} et ansvar for dette?", False), (f"{HOD} mener at {HOD} har et ansvar for dette.", False), ("Departementet har det overordnede ansvaret.", False),
+])
+def test_a_report_names_a_ministry_responsible_only_by_a_sentence_that_says_so(words: str, found: bool):
+    assert auditreports.responsible_in(report("Køen er lang.", words), HOD) == ({"sentence": words, "page": 7} if found else None)
+
+
+def test_the_overall_responsibility_goes_before_another_that_stands_earlier():
+    parts = [*report(f"{HOD} har ansvar for skjemaet.", page=2), *report(f"{HOD} har det overordnede ansvaret for sykehusene.", page=9)]
+    assert auditreports.responsible_in(parts, HOD) == {"sentence": f"{HOD} har det overordnede ansvaret for sykehusene.", "page": 9}
+
+
+@pytest.mark.parametrize("elsewhere, sentence", [
+    ("Nansen-programmet er stort.", f"{HOD} har ansvar for Nansen-programmet."), ("Nansenprogrammet er stort.", f"{HOD} har ansvar for Nansenprogrammet."),
+    ("Programmet er stort.", None),                                    # nobody can know whether it has a hyphen
+    ("Nansenprogrammet er stort. Nansen-programmet er dyrt.", None),   # written both ways
+])
+def test_a_word_divided_over_two_lines_is_read_as_the_report_writes_it_elsewhere(elsewhere: str, sentence: str | None):
+    found = auditreports.responsible_in(report(elsewhere, "Helse- ", "og omsorgsdepartementet har ansvar for Nansen-", "programmet."), HOD)
+    assert (found and found["sentence"]) == sentence
+
+
+def test_only_a_pair_with_an_overall_grade_and_no_sentence_needs_the_report():
+    audit = {"ministries": [HOD, OED], "overall": {"grade": "kritikkverdig", "sentences": [0], "responsible": [{"ministry": OED, "sentence": "X"}]}}
+    assert auditreports.missing(audit) == [HOD] and auditreports.missing({**audit, "overall": None}) == []
+
+
+def big(*lines: str, page: int, size: float = 20.0) -> list:
+    return auditreports.paragraphs([Line(page=page, y=700.0 - 3 * size * n, size=size, text=words) for n, words in enumerate(lines)])
+
+
+@pytest.mark.parametrize("letter", ["Svarbrev frå statsrådane", "Svar frå statsråden", "Statsrådens svar", "Statsrådenes svar", "Riksrevisjonens brev til statsråden i departementet", "Brev frå Riksrevisjonen til statsråden"])
+def test_a_ministers_letter_bound_into_the_report_is_not_riksrevisjonens_words(letter: str):
+    """As in 3:13 (2024-2025), p. 38, where a minister wrote the sentence (QA on #879)."""
+    sentence = f"{HOD} har det overordnede ansvaret for sykehusene."
+    filler = report(*(["Dette er rapportens egen tekst, og den er lang nok til at skriften er den vanlige."] * 3), page=1)
+    inside = [*filler, *big("Vedlegg 2:", letter, page=30), *report(sentence, page=31), *big("Et avsnitt i brevet", page=32, size=13.0), *report(sentence, page=33)]
+    assert auditreports.responsible_in(inside, HOD) is None
+    after = [*inside, *big("Vedlegg 3:", "Rapport", page=40), *report(sentence, page=41)]
+    assert auditreports.responsible_in(after, HOD) == {"sentence": sentence, "page": 41}
+    chapter = [*filler, *big("7 " + letter, page=5), *report(sentence, page=5), *big("8 Metode", page=6), *report(sentence, page=6)]
+    assert auditreports.responsible_in(chapter, HOD)["page"] == 6   # a chapter on the answer ends at the next chapter
+
+
+# The pairs without a sentence, by session, number and ministry: eight where the report has none, and three where it is too wide.
+NONE_FOUND = {("2023-2024-6", HOD), ("2024-2025-4", "Utenriksdepartementet"), ("2025-2026-11", "Utenriksdepartementet"), ("2025-2026-5", "Arbeids- og inkluderingsdepartementet"),
+              *(("2024-2025-16", m) for m in ("Digitaliserings- og forvaltningsdepartementet", "Forsvarsdepartementet", "Utenriksdepartementet", "Justis- og beredskapsdepartementet"))}
+WIDE = {("2024-2025-13", "Klima- og miljødepartementet"), ("2024-2025-5", "Arbeids- og inkluderingsdepartementet"), ("2024-2025-5", "Kommunal- og distriktsdepartementet")}
+
+
+def test_the_file_has_a_sentence_only_where_it_ties_the_ministry_to_what_was_audited():
+    """A sentence counts only if it, or the text in the same place, ties the ministry to what was audited (QA's ruling on #879)."""
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("audit_reports", root / "scripts" / "audit_reports.py")
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    rows = [json.loads(line) for line in script.OUT.read_text("utf-8").splitlines()]
+    short = lambda r: (r["audit"].removeprefix("storting:audit:dok3-"), r["ministry"])   # noqa: E731
+    assert len(set(map(short, rows))) == len(rows) == 24
+    assert {short(r) for r in rows if r["sentence"] is None} == NONE_FOUND | WIDE
+    assert {(r["audit"], r["ministry"]): r["page"] for r in rows if r["sentence"]} == script.TIED and len(script.TIED) == 13
+    assert {(a.removeprefix("storting:audit:dok3-"), m) for a, m in script.TOO_WIDE} == WIDE
+    for r in rows:
+        assert r["ministry"] in audits.MINISTRIES and r["url"].startswith("https://www.stortinget.no/globalassets/pdf/") and len(r["sha256"]) == 64 and r["read_on"] >= "2026-12-26"
+        assert r["sentence"] is None or r["ministry"] in auditreports._named(r["sentence"]), r["sentence"]
+
+
+def test_a_sentence_nobody_has_read_is_left_out_and_said(monkeypatch, capsys):
+    spec = importlib.util.spec_from_file_location("audit_reports", Path(__file__).resolve().parents[1] / "scripts" / "audit_reports.py")
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    sentence = f"{HOD} har det overordnede ansvaret for sykehusene."
+    monkeypatch.setattr(script.pdf, "lines", lambda body: [Line(page=7, y=700.0, size=10.0, text=sentence)])
+    audit = {"id": "storting:audit:dok3-2026-2027-9", "ministries": [HOD], "overall": {"responsible": []}}
+    assert script.rows_of(audit, b"", "https://www.stortinget.no/globalassets/pdf/x.pdf", "2026-12-26")[0]["sentence"] is None and sentence in capsys.readouterr().err
+    monkeypatch.setitem(script.TIED, (audit["id"], HOD), 7)
+    assert script.rows_of(audit, b"", "https://www.stortinget.no/globalassets/pdf/x.pdf", "2026-12-26")[0] | {"sha256": ""} == {
+        "audit": audit["id"], "ministry": HOD, "sentence": sentence, "page": 7, "url": "https://www.stortinget.no/globalassets/pdf/x.pdf", "sha256": "", "read_on": "2026-12-26"}
