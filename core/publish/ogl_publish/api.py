@@ -2083,7 +2083,7 @@ def _has_regelide(db: sqlite3.Connection) -> None:
 REGELIDE_KOMMUNE_IS = ("A service in Regel-IDE's list of kommune services, and the tie between it and a kommune's form, was made by AI. AI read samples of it; no lawyer has. The list does not "
                        "name the model. It is neither a public body's register nor this project's own list. A legal basis is set on a section only where the address names exactly one section "
                        "of a document in the data.")
-FORMS_FOUND_ARE = ("The forms are those Regel-IDE found on the kommune's own site. That none is listed does not say that the kommune has none, and a form may have been moved since.")
+FORMS_FOUND_ARE = ("The forms are those Regel-IDE found on the kommune's own site. That none is listed does not say that the kommune has none, and a form may have been moved since. The links are asked once a week, but many kommuner use a form system that lets no program in, and those links are not checked.")
 LOCAL_REGULATIONS_ARE = ("A local regulation is listed as Norsk Lovtidend announced it, from 2001 on, with the legal basis its header states. The list does not say whether it applies today: "
                          "a later one may have changed or replaced it. It is tied to a kommune of today only where the name and the county are the same, so what was made by a kommune "
                          "that has since got another name is not there.")
@@ -4131,7 +4131,7 @@ NORWEGIAN: dict[str, str] = {
     REGELIDE_KOMMUNE_IS: ("KI har laget Regel-IDEs liste over kommunetjenester og koblet skjemaene til tjenestene. KI har lest stikkprøver av listen. Ingen jurist har lest den, og den oppgir ikke hvilken "
                           "modell. Listen er verken et offentlig organs register eller vår egen liste. En hjemmel er satt på en paragraf her bare der adressen peker på nøyaktig én paragraf i "
                           "dataene våre."),
-    FORMS_FOUND_ARE: ("Skjemaene er de Regel-IDE fant på kommunens egne nettsider. At et skjema ikke står her, betyr ikke at kommunen ikke har det. Et skjema kan også være flyttet siden."),
+    FORMS_FOUND_ARE: ("Skjemaene er de Regel-IDE fant på kommunens egne nettsider. At et skjema ikke står her, betyr ikke at kommunen ikke har det. Et skjema kan også være flyttet siden. Vi sjekker lenkene en gang i uken. Mange kommuner bruker et skjemasystem som ikke slipper programmer inn, så de lenkene er ikke sjekket."),
     LOCAL_REGULATIONS_ARE: ("Forskriftene står slik Norsk Lovtidend kunngjorde dem, fra 2001, med hjemmelen forskriften selv oppgir. Listen sier ikke hva som gjelder i dag: en nyere forskrift kan ha "
                             "endret eller erstattet en eldre. En forskrift er koblet til dagens kommune bare når navnet og fylket er det samme. Forskrifter fra en kommune som siden har fått nytt navn, "
                             "er derfor ikke med."),
@@ -4325,7 +4325,7 @@ NORWEGIAN_SHORT: dict[str, str] = {
     KOMMUNE_IS: "Nøkkeltallene er SSBs egne og sier ikke om økonomien er god; oppsummeringen er skrevet av KI og ikke validert.",
     STATE_GRANTS_ARE: "Beløpene er rammetilskuddet etter Stortingets vedtak; skatt og penger som deles ut i løpet av året, er ikke med.",
     REGELIDE_KOMMUNE_IS: "KI har laget listen og kontrollert stikkprøver av den, og ingen jurist har lest den.",
-    FORMS_FOUND_ARE: "At et skjema ikke står her, betyr ikke at kommunen ikke har det.",
+    FORMS_FOUND_ARE: "At et skjema ikke står her, betyr ikke at kommunen ikke har det, og ikke alle lenkene er sjekket.",
     LOCAL_REGULATIONS_ARE: "Listen viser hva som er kunngjort siden 2001, ikke hva som gjelder i dag.",
     REGELIDE_IS: "Ifølge Regel-IDE selv et maskinelt forslag, kontrollert av KI og ikke av mennesker; ikke et offentlig register.",
 }

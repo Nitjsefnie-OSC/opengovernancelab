@@ -167,3 +167,15 @@ def test_a_document_number_under_ten_is_found_with_and_without_the_leading_zero(
     for number in ("6", "06"):
         assert place(f"https://lovdata.no/eli/lov/1981/03/13/{number}/nor/§11", laws, sections)["section_id"] == "law:1981-03-13-6:§11"
     assert place("https://lovdata.no/eli/lov/1981/03/13/60/nor/§11", laws, sections)["not_mapped"] == "document_not_in_build"
+
+
+def test_a_dead_form_link_is_no_link_on_the_plain_page():
+    """The owner on 22 Dec 2026: every link to a source is checked. A form that answered 404 is text with the day (issue #424)."""
+    from types import SimpleNamespace
+    from ogl_publish import plainpages
+    url = "https://skjema.example.no/borte"
+    own = {"service_forms": [{"id": "s", "title": "Plass", "forms": [{"url": url, "name": "Søknad"}]}], "local_regulations": []}
+    pages = SimpleNamespace(build={"has_regelide_kommune": True}, data=lambda name, default=None: own, noted={url: {"url": url, "verdict": "dead", "http_status": 404, "checked_on": "2026-12-26"}})
+    pages.web = lambda href, words: plainpages._Pages.web(pages, href, words)
+    text = "".join(plainpages._local(pages, "kommune/1820.html", "1820", "Alstahaug"))
+    assert f'href="{url}"' not in text and "Lenken svarte 404" in text and "Søknad" in text

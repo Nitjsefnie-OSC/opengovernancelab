@@ -671,7 +671,7 @@ def _local(pages: _Pages, here: str, code: str, name: str) -> list[str]:
         body += ['<h2 id="skjemaer">Skjemaer</h2>',
                  p(f'Skjemaer på kommunens egne nettsider, slik <a href="https://finnuro.github.io/regel-ide/kommunetjenester/">Regel-IDE</a> fant dem. KI har koblet hvert skjema til en tjeneste {DRAFT}. At et skjema ikke står her, betyr ikke at kommunen ikke har det.')
                  if services else p("Vi har ingen lenker til skjemaer fra kommunen. Det betyr ikke at kommunen ikke har noen."),
-                 ul(f"Forslag fra KI {DRAFT}: {escape(s['title'])}: " + ", ".join(f'<a href="{escape(f["url"])}">{escape(f["name"])}</a>' for f in s["forms"]) for s in services) if services else ""]
+                 ul(f"Forslag fra KI {DRAFT}: {escape(s['title'])}: " + ", ".join(pages.web(f["url"], f["name"]) for f in s["forms"]) for s in services) if services else ""]
     if build.get("has_local_regulations"):
         newest = rules[:LOCAL_ON_PAGE]
         more = f" Her er de {number(len(newest))} nyeste." if len(rules) > len(newest) else ""
