@@ -20,7 +20,7 @@ from ogl_publish.__main__ import DRAFTS_LICENCE
 from ogl_publish.api import MINISTRIES_ARE, MINISTRY_DUTIES_ARE, ROUTES, Api, openapi
 from ogl_publish.build import NOT_PROTECTED, OPEN_DOCUMENTS, PUBLIC_STATEMENTS, Build, BuildFailed, Input, licence_stated, publish
 from ogl_publish.portal import page as portal_page
-from ogl_publish.steps import buildbasis, changedsections, changes, comingchanges, duties, euacts, forms, hearings, kommunesources, kor, lawcases, lawgraph, moreduties, origin, regelide, reporting, rulepower, rundskrivcomments, screening, servicecosts, serviceproduction, services, supervision, topics
+from ogl_publish.steps import buildbasis, changedsections, changes, comingchanges, duties, euacts, forms, hearings, kommunesources, kor, lawcases, lawgraph, localregulations, moreduties, origin, regelide, reporting, rulepower, rundskrivcomments, screening, servicecosts, serviceproduction, services, supervision, topics
 from ogl_publish.store import load, open_readonly
 from ogl_publish.tables import Column, Table, TableError, write_table
 
@@ -406,6 +406,21 @@ ORIGINS.append(origin_record(SECOND_ACT, ORIGINS[0]["origin_text"], [(c["kind"],
 LOVTIDEND = dict(source="lovdata-lovtidend", licence="NLOD-2.0 (not stated for these files by the publisher)", licence_verified=False, reuse_basis=NOT_PROTECTED, attribution="Kilde: Lovdata, Norsk Lovtidend")
 
 
+# One local regulation as the connector reads it from the header of lf-20260211-0216 in Lovdata's pack lovtidend-avd2-2026
+# (issue #276). Its legal basis names a law that is not in the small graph here.
+LOCAL_REGULATION = {
+    "type": "local_regulation", "id": "forskrift:2026-02-11-216", "legacy_id": "FOR-2026-02-11-216", "dokid": "LTII/forskrift/2026-02-11-216",
+    "date": "2026-02-11", "title": "Forskrift om endring i forskrift om tilsyn i bygninger, Lillesand kommune, Aust-Agder", "short_title": None,
+    "published": "2026-02-17 14:25", "date_in_force_raw": "2026-03-18", "applies_to": "Lillesand kommune, Agder", "issued_by": "Lillesand bystyre",
+    "issuer_level": "kommune", "kommune_name": "Lillesand", "kommune_county": "Agder",
+    "legal_basis_text": "Fastsatt av Lillesand bystyre 11. februar 2026 med hjemmel i lov 14. juni 2002 nr. 20 om vern mot brann, eksplosjon og "
+                        "ulykker med farlig stoff og om brannvesenets redningsoppgaver (brann- og eksplosjonsvernloven) § 13 fjerde ledd.",
+    "legal_basis": [{"href": "lov/2002-06-14-20/§13", "read": True, "document": "law:2002-06-14-20", "section_number": "13"}],
+    "changes_documents": ["forskrift/2018-03-14-2322"],
+    "provenance": {"file": "ltii/2026/lf-20260211-0216.xml", "pack": "lovtidend-avd2-2026.tar.bz2"},
+}
+
+
 GUIDE_PAGES: list[dict] = []   # Helsedirektoratet's guide pages on what a service is; tests/test_service_guides.py has some
 REGELIDE_COMMIT = "1837e82729f4bf8b62116a049c8453366ac08971"
 NLOD = {"@id": "http://publications.europa.eu/resource/authority/licence/NLOD_2_0"}
@@ -474,6 +489,7 @@ def make_build(tmp_path: Path, graph: dict | None = None, drafts: list[dict] | N
     (tmp_path / "kommune_costs.jsonl").write_text("".join(json.dumps(c) + "\n" for c in KOMMUNE_COSTS), "utf-8")
     write_types(tmp_path, SERVICE_TYPES, (*basis_lines(BUILD_BASIS), *solution_lines(BUILD_SOLUTIONS), *(TIES if drafts is None else drafts)))
     (tmp_path / "comments.jsonl").write_text("".join(json.dumps(c) + "\n" for c in COMMENTS), "utf-8")
+    (tmp_path / "local_regulations.jsonl").write_text(json.dumps(LOCAL_REGULATION) + "\n", "utf-8")
     (tmp_path / "catalogue.jsonl").write_text("".join(json.dumps(c) + "\n" for c in CATALOGUE), "utf-8")
     regelide_manifest = write_regelide(tmp_path / "regelide")
     for name, rows in (("kor_duties", KOR_DUTIES), ("kor_links", KOR_LINKS)):
@@ -505,6 +521,8 @@ def make_build(tmp_path: Path, graph: dict | None = None, drafts: list[dict] | N
                          sha256_covers=services.COVERS),
                    Input(name="helsedirektoratet_commentaries", path=str(tmp_path / "comments.jsonl"), **HELSEDIR,
                          content_sha256=rundskrivcomments.records_sha256(tmp_path / "comments.jsonl"), sha256_covers=rundskrivcomments.COVERS),
+                   Input(name="local_regulations", path=str(tmp_path / "local_regulations.jsonl"), **LOVTIDEND,
+                         content_sha256=localregulations.records_sha256(tmp_path / "local_regulations.jsonl"), sha256_covers=localregulations.COVERS),
                    Input(name=regelide.INPUT, path=str(regelide_manifest), source=regelide.SOURCE, licence=regelide.LICENCE, licence_verified=True,
                          attribution=regelide.ATTRIBUTION, content_sha256=regelide.records_sha256(regelide_manifest), sha256_covers=regelide.COVERS)]
                   + ([Input(name=services.GUIDES, path=str(guides), **HELSEDIR, content_sha256=services.records_sha256(guides), sha256_covers=services.COVERS)] if GUIDE_PAGES else []))
@@ -527,6 +545,7 @@ def make_build(tmp_path: Path, graph: dict | None = None, drafts: list[dict] | N
     kor.run(build, {})
     hearings.run(build, {})
     rundskrivcomments.run(build, {"fewest_rundskriv_comments": 1})
+    localregulations.run(build, {"fewest_local_regulations": 1})  # the bound is for the packs of avd. II whole
     buildbasis.run(build, {})
     comingchanges.run(build, {})
     rulepower.run(build, {})
@@ -653,13 +672,44 @@ def test_the_database_file_is_named_by_the_build_and_cannot_be_written(tmp_path:
 
 LEGAL_SOURCES = ("/v1/sections/{id}/court-decisions", "/v1/sections/{id}/preparatory-works", "/v1/sections/{id}/bill-remarks", "/v1/sections/{id}/circular-requirements", "/v1/documents/{id}/circular-requirements")   # this build has no such tables
 
+# Routes over tables this build does not have. The test of each checks the envelope and the caveats itself. One to a line and in
+# the order of the alphabet, so that two pull requests that each add a page seldom change the same lines (issue #620).
+NO_SUCH_TABLE = (
+    "/v1/accuracy",
+    "/v1/background-texts",
+    "/v1/building-checklists",
+    "/v1/change-alternatives",
+    "/v1/decision-sheets",
+    "/v1/duty-services",
+    "/v1/hazard-texts",
+    "/v1/kostra-functions",
+    "/v1/kostra-functions/{code}",
+    "/v1/link-status",
+    "/v1/meeting-steps",
+    "/v1/notice-texts",
+    "/v1/outdated-references",
+    "/v1/role-briefs",
+    "/v1/rule-faults",
+    "/v1/sections/{id}/checklist-points",
+    "/v1/sections/{id}/duty-service",
+    "/v1/sections/{id}/kostra-indicators",
+    "/v1/service-ideas",
+    "/v1/service-prototypes",
+    "/v1/simulator",
+    "/v1/state-budget",
+)
+
+
+def test_the_routes_left_out_here_are_there_and_in_order():
+    assert list(NO_SUCH_TABLE) == sorted(set(NO_SUCH_TABLE)) and set(NO_SUCH_TABLE) <= {route.path for route in ROUTES}
+
 
 def test_every_route_answers_with_the_envelope(api: Api):
     queries = {"/v1/lookup": f"document={LAW}&number=1", "/v1/search": "q=prøving", "/v1/cite": "q=Prøveloven § 1"}
     for route in ROUTES:
         if route.path in LEGAL_SOURCES:   # tests/test_legal_sources.py and test_circular_requirements.py
             continue
-        if route.path in ("/v1/state-budget", "/v1/simulator", "/v1/building-checklists", "/v1/sections/{id}/checklist-points", "/v1/rule-faults", "/v1/service-prototypes", "/v1/background-texts", "/v1/notice-texts", "/v1/hazard-texts", "/v1/change-alternatives", "/v1/meeting-steps", "/v1/role-briefs", "/v1/service-ideas", "/v1/decision-sheets", "/v1/kostra-functions", "/v1/kostra-functions/{code}", "/v1/accuracy", "/v1/sections/{id}/kostra-indicators", "/v1/link-status", "/v1/outdated-references", "/v1/duty-services", "/v1/sections/{id}/duty-service"):   # this build has no such table; tests/test_checklists_portal.py, test_rule_faults.py, test_prototypes.py, test_change_alternatives.py, test_simulator.py, test_meeting.py, test_role_briefs.py, test_service_ideas.py, test_decision_sheet.py, test_kostra_portal.py, test_graph_accuracy.py, test_kostra_indicators.py, test_link_status_portal.py and test_portal_outdated.py check the envelope
+        if route.path in NO_SUCH_TABLE:
             continue
         path = route.path.replace("{name}", "Kunnskapsdepartementet").replace("topics/{id}", "topics/skole").replace("{id}", S1 if "/sections/" in route.path else OUT if route.path == "/v1/outside-texts/{id}" else FORM if route.path == "/v1/forms/{id}" else DECISION if "law-decisions" in route.path else AREA if "service-areas" in route.path else TYPE if "service-types" in route.path else LAW).replace("{act}", "32009l0103").replace("{code}", "0301")
         body = get(api, path, queries.get(route.path, ""))
@@ -2503,7 +2553,7 @@ def test_every_caveat_a_route_gives_has_its_norwegian_sentence(api: Api):
     for route in ROUTES:
         if route.path in LEGAL_SOURCES:   # tests/test_legal_sources.py and test_circular_requirements.py
             continue
-        if route.path in ("/v1/state-budget", "/v1/simulator", "/v1/building-checklists", "/v1/sections/{id}/checklist-points", "/v1/rule-faults", "/v1/service-prototypes", "/v1/background-texts", "/v1/notice-texts", "/v1/hazard-texts", "/v1/change-alternatives", "/v1/meeting-steps", "/v1/role-briefs", "/v1/service-ideas", "/v1/decision-sheets", "/v1/kostra-functions", "/v1/kostra-functions/{code}", "/v1/accuracy", "/v1/sections/{id}/kostra-indicators", "/v1/link-status", "/v1/outdated-references", "/v1/duty-services", "/v1/sections/{id}/duty-service"):   # this build has no such table; tests/test_checklists_portal.py, test_rule_faults.py, test_prototypes.py, test_change_alternatives.py, test_simulator.py, test_meeting.py, test_role_briefs.py, test_service_ideas.py, test_decision_sheet.py, test_kostra_portal.py, test_graph_accuracy.py, test_kostra_indicators.py, test_link_status_portal.py and test_portal_outdated.py check the caveats
+        if route.path in NO_SUCH_TABLE:
             continue
         path = route.path.replace("{name}", "Kunnskapsdepartementet").replace("topics/{id}", "topics/skole").replace("{id}", S1 if "/sections/" in route.path else OUT if route.path == "/v1/outside-texts/{id}" else FORM if route.path == "/v1/forms/{id}" else DECISION if "law-decisions" in route.path else AREA if "service-areas" in route.path else TYPE if "service-types" in route.path else LAW).replace("{act}", "32009l0103").replace("{code}", "0301")
         body = get(api, path, queries.get(route.path, ""))
