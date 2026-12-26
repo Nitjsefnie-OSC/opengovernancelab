@@ -1570,10 +1570,26 @@ def _section_blocks(section: Tag, *, act: bool = False) -> list[tuple[str, str, 
 
 _PART_IN_BRACKETS_RE = re.compile(r"[\W_]*\(\w+\)\s*")  # "(1)", also "*(3)"
 _HEADING_LIMIT = 120
+# Verbs a short ledd is written with, beside those of ``_VERB``: the ones that stand most often in the packs of 26 December 2026, and
+# "-es" ("beregnes"), but not a genitive ("partenes") or "felles". Only looked for in words that end in a full stop (issue #625).
+_SENTENCE_VERB_RE = re.compile(
+    r"\b(?:avgjør|avgjer|avviser|behandler|behandlar|beholder|bekrefter|benytter|beskriver|bestemmer|betaler|betyr|bortfaller|bruker|bør|dekker|faller|fastset|fastsetter|fatter|foreligger|foreslår|foretas|forfaller|"
+    r"forstås|fremgår|framgår|fører|følger|følgjer|gir|gjev|gjer|gjør|godkjenner|heftar|hefter|hører|inneholder|inngår|innkaller|innstiller|innebærer|kommer|krever|krev|leder|legger|medfører|menes|mister|"
+    r"mottar|omfatter|omfattar|oppfyller|opphører|oppnemner|oppnevner|oppstår|plikter|pålegger|regulerer|representerer|skjer|skriv|skriver|står|sørger|søker|tas|teller|tel|tilbyr|tilfaller|tildeler|tilsvarer|"
+    r"treffer|treng|trenger|utferdiger|utgjør|utgjer|utnemner|utpeker|utsteder|uttas|velger|vert|vil|vedtar|viser|vurderer)\b|\b(?!felles\b)[a-zæøå]{2,}(?<!en)es\b")
+_SENTENCE_WORDS = 6   # with more words than this, and a full stop, it is a sentence whatever its verb
+_ENDS_AS_A_HEADING_RE = re.compile(r"\bjf\. [^.]*(?:§+ ?[\w-]+)?\.$|\b(?:m\. ?m|m\. ?v|mv|osv|o\. ?l)\.$", re.IGNORECASE)  # "Karakterforbedring jf. forskrift … § 16.", "Inngjerding m.m."
+
+
+def _is_a_sentence(words: str) -> bool:
+    """A full stop and a verb, or a full stop and more words than a heading mostly has. Not when it stands in brackets."""
+    if not words.endswith(".") or words.startswith("("):
+        return False
+    return bool(_SENTENCE_VERB_RE.search(words)) or len(words.split()) > _SENTENCE_WORDS and not _ENDS_AS_A_HEADING_RE.search(words)
 
 
 def _opens_with_a_heading(part: Tag) -> tuple[bool, Tag | None]:
-    """Whether the words after "(1)", before any block or list in the part, are a heading: short, and without a verb of ``_VERB``. And that block."""
+    """Whether the words after "(1)", before any block or list in the part, are a heading: short, without a verb of ``_VERB`` and no sentence. And that block."""
     words, after = [], None
     for child in part.children:
         if isinstance(child, Tag) and child.name in {"article", "ol", "ul", "table"}:
@@ -1581,7 +1597,7 @@ def _opens_with_a_heading(part: Tag) -> tuple[bool, Tag | None]:
             break
         words.append(child.get_text() if isinstance(child, Tag) else str(child))
     heading = _PART_IN_BRACKETS_RE.sub("", without_markers(_norm_space("".join(words))), count=1)
-    return 0 < len(heading) <= _HEADING_LIMIT and not re.search(_VERB, f" {heading}", re.IGNORECASE), after
+    return 0 < len(heading) <= _HEADING_LIMIT and not re.search(_VERB, f" {heading}", re.IGNORECASE) and not _is_a_sentence(heading), after
 
 
 def _ledd_stand_inside_parts(element: Tag) -> bool:

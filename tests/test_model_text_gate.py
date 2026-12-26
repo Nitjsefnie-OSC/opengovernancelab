@@ -393,6 +393,12 @@ def in_parts(tmp_path: Path, *parts: str) -> list[int]:
     ("«3. I tilfelle av alvorlig risiko skal myndigheten varsle.",),
     ("(1) (Feriepengegrunnlaget)|Feriepenger beregnes av vederlaget.|Følgende inngår ikke.", "(2) (Den alminnelige prosentsats)|Arbeidstaker har rett til feriepenger."),   # ferieloven § 10
     ("(1) Generelt|Bokstavene skal være like høye.", "(2) Luftfartøy lettere enn luft"),  # forskrift 2002-11-23-1332 § 4
+    # headings that end in a full stop, or in ":" (issue #625)
+    ("(1) (Fristen regnes fra vedtaket.)|Klagen skal være skriftlig.", "(2) (Unntak)|Fristen kan forlenges."),   # in brackets, whatever stands there
+    ("(1) Gjennomføring av eksamener og løpende vurdering:|Eksamen skal være skriftlig.", "(2) Klage"),   # forskrift 2024-01-05-300 § 5-5
+    ("(1) Grensebryter.|Den skal være merket.", "(2) Overlastbryter."),                   # forskrift 1978-01-17-4 § 2-7
+    ("(1) Anvendelse av skogfond med skattefordel til skogsveier m.m.|Det kan gis tilskudd.", "(2) Generelt"),   # forskrift 1999-11-19-1158 § 8-1-2-1
+    ("(1) Rangering av søkere ved opptak til høyere utdanning jf. forskrift om høyere yrkesfaglig utdanning § 14.|Det skal søkes.", "(2) Klage"),   # as in forskrift 2024-01-05-300 § 2-8
 ])
 def test_parts_with_another_number_or_a_heading_are_not_counted_as_ledd(tmp_path: Path, parts: tuple[str, ...]):
     """The ledd stand inside such parts, and the count is not known (issue #522)."""
@@ -404,6 +410,11 @@ def test_parts_with_another_number_or_a_heading_are_not_counted_as_ledd(tmp_path
     ("(1) Banen skal merkes.", "*(2) Lysene skal være røde."),                           # an asterisk, forskrift 2006-07-06-968
     ("(1) Styret oppnevner nemnda.", "2) Klagen skal være skriftlig."),                  # a bracket left out, forskrift 2024-10-24-3634 § 6-1
     ("(1) Som selvstendig bolig regnes kun hus som<ul><li>innlagt vann</li></ul>|I boenhet der det bor flere, settes kravet til 20 kvadratmeter.", "(2) Bolig skal ha vann."),   # words before a list, forskrift 1999-11-19-1158 § 3-1-4
+    # a short ledd without a common verb, with a further paragraph in it (issue #625)
+    ("(1) Kommunestyret pålegger skatt.|Vedtaket kan påklages.", "(2) Kongen kan gi forskrift."),
+    ("(1) Anken medfører ikke utsatt iverksetting.|Retten kan bestemme noe annet.", "(2) Anken skal være skriftlig."),
+    ("(1) Avgiften beregnes per kWh.|Den skal betales hver måned.", "(2) Kongen kan gi forskrift."),
+    ("(1) Ved fravær fra en obligatorisk prøve grunngir studenten fraværet.|Det skal skje innen en uke.", "(2) Kongen kan gi forskrift."),   # a verb on no list: more than six words
     ("(1) Utregningene skal utføres.", "(2) Godkjenning av stabilitet:|Beregningene skal sendes inn."),   # one heading among ledd, forskrift 2011-02-08-130 § 9
 ])
 def test_parts_in_brackets_are_still_counted_as_ledd(tmp_path: Path, parts: tuple[str, ...]):
