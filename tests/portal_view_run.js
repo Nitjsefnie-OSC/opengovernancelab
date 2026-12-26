@@ -37,6 +37,7 @@ const code = [
   "front.js",
   "find.js",
   "history.js",
+  "earlierlaw.js",
   "lists.js",
   "dutyservices.js",
   "outdated.js",
