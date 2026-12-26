@@ -2585,6 +2585,32 @@ def ministry_texts(request: Request) -> Answer:
     return Answer(ministry_texts_of(request.db), CHANGE_ALTERNATIVE_TABLES, statements=MINISTRY_TEXTS_SAY, caveats=(MINISTRY_TEXTS_ARE,))
 
 
+# What a business can do about the forms it may have to send, and what a citizen can do about a service or a decision (issue #851). Drafts of kind proposal in
+# model_text, as above: firm-way-<kind>-<for|against> and citizen-way-<kind>-<for|against>.
+FIRM_WAY_ID, CITIZEN_WAY_ID = "firm-way-", "citizen-way-"
+FIRM_WAYS = ("self", "accountant", "system", "ask")
+CITIZEN_WAYS = ("ask", "when", "reasons", "access", "complain", "help")
+AREA_TEXTS_ARE = ("What speaks for and against each way a business can follow up its reporting, and each way a citizen can go on with a service or a decision, is written by a language model before the build, on the "
+                  "sections they cite, and is not reviewed by anyone. It is the same for every business and every citizen. No way is ranked or called the best, and none of it says that anyone has a duty or a right. People decide.")
+AREA_TEXTS_SAY = CHANGE_ALTERNATIVES_SAY
+
+
+def has_area_texts(db: sqlite3.Connection) -> bool:
+    return _has_table(db, "model_text") and any(db.execute('SELECT 1 FROM "model_text" WHERE id LIKE ?', (start + "%",)).fetchone() for start in (FIRM_WAY_ID, CITIZEN_WAY_ID))
+
+
+def area_texts_of(db: sqlite3.Connection) -> dict[str, Any]:
+    """The ways of a business and the ways of a citizen, with both their sides, each in a fixed order that is no ranking."""
+    return {"firm": _two_sided(db, FIRM_WAY_ID, FIRM_WAYS), "citizen": _two_sided(db, CITIZEN_WAY_ID, CITIZEN_WAYS)}
+
+
+def area_texts(request: Request) -> Answer:
+    """What a language model says for and against each way a business and a citizen can go (issue #851)."""
+    if not has_area_texts(request.db):
+        raise ApiError(404, "this build has no text for the workbenches of businesses and citizens")
+    return Answer(area_texts_of(request.db), CHANGE_ALTERNATIVE_TABLES, statements=AREA_TEXTS_SAY, caveats=(AREA_TEXTS_ARE,))
+
+
 LINKS_ARE = ("Each row is what one request to an outside address got on the day in checked_on. A link that did not work that day may work today, and "
              "the reverse. That a link is dead does not say that the page, the form or the duty is withdrawn: the address is the one the source gives. "
              "Only an answer of 404 or 410 is called dead. refused means that the site does not let a program look, not that the link is dead. lovdata.no is never asked.")
@@ -3700,6 +3726,9 @@ NORWEGIAN: dict[str, str] = {
     MINISTRY_TEXTS_ARE: ("Hva som taler for og mot hver måte å følge opp et funn fra Riksrevisjonen på, og hver måte å gjøre kravene til kommunene færre eller enklere på, er skrevet av KI før siden ble bygd, "
                          "ut fra paragrafene det vises til. Ingen har validert det. Teksten er den samme for alle funn, lover og departementer. Rekkefølgen er ikke en rangering, og teksten sier ikke at en lov er "
                          "unødvendig. Det er mennesker som bestemmer."),
+    AREA_TEXTS_ARE: ("Hva som taler for og mot hver måte en bedrift kan følge opp rapporteringen på, og hver måte en innbygger kan gå videre med en tjeneste eller et vedtak på, er skrevet av KI før siden ble bygd, "
+                     "ut fra paragrafene det vises til. Ingen har validert det. Teksten er den samme for alle. Rekkefølgen er ikke en rangering, og teksten sier ikke at noen har en plikt eller en rett. "
+                     "Det er mennesker som bestemmer."),
     DECISION_SHEETS_ARE: ("Et beslutningsark er skrevet av en KI før siden ble bygd, og ingen har validert det. For hvert utsagn står det om det er fakta fra en kilde, KI-ens "
                           "analyse eller KI-ens forslag, og hvilke fakta det bygger på. Arket setter «som i dag» og minst to andre valg opp mot de samme punktene. Et tomt "
                           "punkt er ikke vurdert. Ingen valg får poeng, rangeres eller kalles best, og arket sier ikke at et valg er lovlig. Om en paragraf sier skal, kan "
@@ -4194,6 +4223,7 @@ NORWEGIAN_SHORT: dict[str, str] = {
     TOPIC_TEXTS_ARE: "Spørsmålene og hva som taler for og mot, er skrevet av KI for alle kommuner og ikke validert av noen.",
     NOTICE_TEXTS_ARE: "Hva som taler for og mot, og spørsmålene til etaten, er skrevet av KI og ikke validert av noen.",
     HAZARD_TEXTS_ARE: "Hva som taler for og mot tiltakene, og spørsmålene, er skrevet av KI og ikke validert av noen.",
+    AREA_TEXTS_ARE: "Hva som taler for og mot hver måte å gå videre på, er skrevet av KI og ikke validert av noen.",
     MINISTRY_TEXTS_ARE: "Hva som taler for og mot hver handlemåte, er skrevet av KI og ikke validert av noen.",
     DECISION_SHEETS_ARE: "Arket er skrevet av KI og ikke validert; det rangerer ingen valg og sier ikke hva som er lovlig.",
     LINKS_ARE: "Lenkene er sjekket én bestemt dag; en død lenke betyr ikke at siden eller plikten er trukket tilbake.",
@@ -4333,6 +4363,8 @@ ROUTES: tuple[Route, ...] = (
           "unreviewed, each with the sections it cites (issue #769)", hazard_texts, (), CHANGE_ALTERNATIVE_TABLES),
     Route("/v1/notice-texts", "What a language model says for and against each way to go when a section a reporting form rests on is changed, and questions to the agency, unreviewed, "
           "each with the sections it cites (issue #163)", notice_texts, (), CHANGE_ALTERNATIVE_TABLES),
+    Route("/v1/area-texts", "What a language model says for and against each way a business can follow up its reporting, and a citizen can go on with a service or a decision, unreviewed, "
+          "each with the sections it cites (issue #851)", area_texts, (), CHANGE_ALTERNATIVE_TABLES),
     Route("/v1/ministry-texts", "What a language model says for and against each way to follow up a finding from Riksrevisjonen, and to ask less of kommuner, unreviewed, "
           "each with the sections it cites (issue #647)", ministry_texts, (), CHANGE_ALTERNATIVE_TABLES),
     Route("/v1/kostra-functions", "What the kommuner in the whole country spent on each KOSTRA function in the latest year, as SSB sums it, with the draft "
