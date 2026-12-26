@@ -245,14 +245,13 @@ async function home(asked) {   // asked: the role in the address #for/<role>, sh
         role === "kommuneleder" && mineKommune() && mineKommune().name ? el("p", {}, el("a", { class: "open", href: "#kommune/" + enc(mineKommune().code) }, "Åpne " + mineKommune().name)) : el("p", {}, el("a", { class: role === "kommuneleder" ? "open" : null, href: "#" + as.start()[0] }, as.start()[1])),
         own ? roleChoice(role) : el("p", { class: "soft" }, "Rollen setter oppgavene dine først. Alt annet står under, og ingenting er skjult. Valget ligger i din egen nettleser."))) : null,
     own ? own.nodes : null,
-    as ? null : el("div", { class: small.beside ? "hero beside" : "hero" },
+    as ? null : el("div", { class: "hero beside" },
       el("p", { class: "overline" }, "Åpen kunnskapsgraf over norsk regelverk"),
       el("h1", {}, "Se hva som er på vei, og hva du må ta stilling til."),
       el("p", { class: "lead" }, "Forvaltningstvilling Norge kobler lover og sentrale forskrifter med tjenester, tall og høringer. KI peker på det viktige og foreslår alternativer. Du ser kildene og bestemmer selv."),
       mineKommune() && mineKommune().name ? el("p", {}, el("a", { class: "open", href: "#kommune/" + enc(mineKommune().code) }, "Åpne " + mineKommune().name)) : null,
-      small && small.beside ? small.box : null),
+      small),   // on a tablet and a phone too: the owner looked for it at the top there (26 December 2026)
     own ? null : roleChoice(role),
-    small && !small.beside ? small.box : null,   // before the search, so that a phone shows it on the first screen; the header has a search field above it
     startSearch("start-q", EXAMPLES),
     since, seenList(),   // straight after the search, where a reader who comes back sees it without scrolling
     answer,

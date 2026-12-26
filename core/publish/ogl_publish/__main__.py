@@ -19,7 +19,7 @@ LOVTIDEND_II = "Kilde: Lovdata, Norsk Lovtidend avd. II (Lovdatas åpne data)."
 STORTINGET = "Kilde: Stortinget, data.stortinget.no (NLOD)."
 SSB = "Kilde: Statistisk sentralbyrå, KOSTRA (tabell 12367, 12368, 12364, 12143, 14522, 11980, 12275, 12003, 11758, 11970, 11975, 12160, 12269, 12292, 12596, 12597, 12870, 13995, 14523, 05973, 11974, 11995, 11996, 12183, 12216, 12559, 12905) og befolkning."
 REGJERINGEN = "Kilde: regjeringen.no"
-SSB_STATE = "Kilde: Statistisk sentralbyrå (statens ansatte, brukere av statlige tjenester, folkemengde og framskriving)."
+SSB_STATE = "Kilde: Statistisk sentralbyrå (statens ansatte, brukere av statlige tjenester, folkemengde og framskriving, og tallene SIM Norge starter fra)."
 SSB_INDICATORS = "Kilde: Statistisk sentralbyrå, KOSTRA (tabell 13124)."
 FDK = "Kilde: Digitaliseringsdirektoratet, Felles datakatalog (data.norge.no)."
 DRAFTS = "Utkast skrevet av en språkmodell, fra Lovdatas data, tallene i bygget og navngitte offentlige kilder."
@@ -81,6 +81,7 @@ def _build(args: argparse.Namespace) -> int:
         serviceideas,
         serviceproduction,
         services,
+        simulator,
         stategrants,
         supervision,
         topics,
@@ -227,6 +228,9 @@ def _build(args: argparse.Namespace) -> int:
         if path:
             inputs.append(Input(name=name, path=str(path), source=source, licence=licence, licence_verified=verified, reuse_basis=basis, attribution=attribution,
                                 retrieved_at=kostrafunctions.read_on(path), content_sha256=kostrafunctions.records_sha256(path), sha256_covers=kostrafunctions.COVERS))
+    if args.storting_audits:   # a public body's own report, published by Stortinget: open content
+        inputs.append(Input(name=ministries.REPORTS, path=str(ministries.REPORTS_FILE), source="stortinget-reports", licence=None, licence_verified=False, reuse_basis=OPEN_DOCUMENTS,
+                            attribution="Kilde: Riksrevisjonen, rapportene slik Stortinget har publisert dem.", retrieved_at=max(r["read_on"] for r in publishedguidance.rows_of(ministries.REPORTS_FILE))))
     if args.state_budget or args.state_services or args.storting_audits:
         steps.append(ministries.run)
     if args.state_services and not args.model_drafts:
@@ -376,6 +380,10 @@ def _build(args: argparse.Namespace) -> int:
             inputs.append(Input(name=buildingchecklists.INPUT, path=str(POINTS_FILE), source=buildingchecklists.SOURCE, licence=None, licence_verified=False, reuse_basis=PUBLIC_STATEMENTS,
                                 attribution=buildingchecklists.ATTRIBUTION, retrieved_at=buildingchecklists.read_on(POINTS_FILE)))
         steps.append(buildingchecklists.run)
+        if args.state_budget and args.state_services:
+            # What SIM Norge starts from: SSB's figures and the budget are inputs already, the assumptions are among the drafts, and the figures SSB lacks are kept in the repository.
+            inputs.append(Input(name=simulator.INPUT, path=str(simulator.FILE), source=simulator.SOURCE, licence=None, licence_verified=False, reuse_basis=OPEN_DOCUMENTS, attribution=simulator.ATTRIBUTION))
+            steps.append(simulator.run)  # after the ministries, which put the state budget in its table
         steps.append(prototypes.run)  # after services: a demo is of a service type
         steps.append(rulefaults.run)  # after the law graph, which the words of every finding are looked up in
     if args.duties:

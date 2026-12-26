@@ -166,6 +166,8 @@ beside dfo ask_dfo
 # allows. A session starts on 1 October.
 # A build by day takes the answers an earlier build got the same day in UTC, and never older ones (scripts/same_day.py, issue
 # #432). The nightly build is started by a build hook and always asks for every case, and so does a build with no store.
+# When a case still cannot be read after some minutes of trying, the build stops. Only a deploy preview or a build on someone's own machine goes
+# on, with the newest answers it has kept, and says which day they are from; the script refuses it to every other build (issue #832).
 # The lists of committee hearings for the same sessions, with cases and deadlines, are asked for first, one request each and in
 # every build (issues #121 and #162).
 # Set OGL_STORTINGET_DIR to a folder that already holds stortinget_law_cases_{session}.jsonl files, and OGL_HEARINGS_DIR to
@@ -177,7 +179,12 @@ ask_stortinget() {
     # shellcheck disable=SC2086  # the sessions are two words
     if "$PYTHON" scripts/same_day.py take --store "$STORE/today" --out "$CASES" $sessions; then return 0; fi
   fi
-  for session in $sessions; do from_source "Stortinget" "$PYTHON" -m stortinget law-cases "$session" --out "$CASES" || return 1; done
+  for session in $sessions; do
+    if "$PYTHON" -m stortinget law-cases "$session" --out "$CASES"; then continue; fi
+    # shellcheck disable=SC2086
+    if [ -n "$STORE" ] && "$PYTHON" scripts/same_day.py older --store "$STORE/today" --out "$CASES" $sessions; then return 0; fi
+    from_source "Stortinget" false || return 1
+  done
   # shellcheck disable=SC2086
   if [ -n "$STORE" ]; then "$PYTHON" scripts/same_day.py keep --store "$STORE/today" --out "$CASES" $sessions; fi
 }

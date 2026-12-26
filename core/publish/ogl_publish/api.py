@@ -31,7 +31,7 @@ from ogl_ontology.ids.citation import chapter_key, chapter_number, cite_names, m
 
 from . import VERSION, citedin, country, countrybrief, ssbexact
 from . import ministry as ministry_figures
-from . import ministrybrief, statebudget
+from . import ministrybrief, simulator, statebudget
 from .rulefaults import STATES as RULE_FAULT_STATES
 from .rulepower import passes_on
 from .steps import stategrants
@@ -291,6 +291,7 @@ MINISTRY_LINES_ARE = ("Which counts speak to a ministry is this project's choice
                       "The figures ahead are arithmetic: today's share of each age group times SSB's projected residents. They are no forecast, and take no view on health, rules, prices or habits.")
 MINISTRY_STAFF_IS = "Staff is SSB's count of the state's employees in a ministry and everything under it. Hospitals, state-owned companies and kommuner are not in it. Units have moved between ministries over the years."
 MINISTRY_AUDITS_ARE = ("The findings are Riksrevisjonen's own words, as the control committee's recommendation to Stortinget gives them, since the session 2023-2024. An audit stands with every ministry its assessment, advice or conclusions name. "
+                       "Where the recommendation does not say who is responsible, that one sentence is read from Riksrevisjonen's own report by a program, and the page of the report is given. "
                        "The page does not say what the ministry has done since. The yearly reports (Dokument 1, 3:1 and 3:2) are not read, and an audit the committee has not dealt with is listed without findings.")
 MINISTRY_BRIEF_IS = ("The summary and the ideas are written by a language model from these figures and from named public sources, and nobody has reviewed them: each statement says whether it is a fact, an analysis or a "
                      "proposal, and names what it rests on.")
@@ -2050,6 +2051,22 @@ def state_budget(request: Request) -> Answer:
     if found is None:
         raise ApiError(404, "this build has no state budget")
     return Answer(found, (statebudget.TABLE,), statements=STATE_BUDGET_STATEMENTS, caveats=(STATE_BUDGET_IS,))
+
+
+SIMULATOR_TABLES = (simulator.FIGURE, simulator.PEOPLE, simulator.EARLIER_PEOPLE, simulator.FISH, simulator.ASSUMPTION, statebudget.TABLE)
+SIMULATOR_IS = ("SIM Norge is a model for trying choices and not a forecast. Each figure it starts from is read from the source its row links to, or is this project's arithmetic on such figures, and then says how. What no source has a "
+                "figure for is an assumption: a guess a language model wrote, with its reason, that nobody has validated. The effects of choices rest mostly on assumptions. Amounts are in 2025 prices unless the row says otherwise.")
+SIMULATOR_STATEMENTS = {"link_class": "asserted", "review_status": "unreviewed",
+                        "meaning": "figures of kind read are the sources' own, those of kind reckoned are this project's arithmetic, and the assumptions are an AI's, unreviewed"}
+
+
+def simulated(request: Request) -> Answer:
+    """What SIM Norge starts from: the figures with their sources, the people by age, the fish, the weather and every assumption."""
+    rows = ministry_figures.rows_of(request.db)
+    found = simulator.of(rows, statebudget.of(rows(statebudget.TABLE)))
+    if found is None:
+        raise ApiError(404, "this build has no simulator")
+    return Answer(found, SIMULATOR_TABLES, statements=SIMULATOR_STATEMENTS, caveats=(SIMULATOR_IS, STATE_BUDGET_IS))
 
 
 PYRAMID_IS = ("The pyramid is every law and central regulation in the build, with the guidance, services and forms tied to them, in four layers with one side per ministry. The ministry of a law or "
@@ -4034,6 +4051,8 @@ NORWEGIAN: dict[str, str] = {
     PERSPECTIVES_ARE: ("De tre måtene å se landet på har temaer som vi har valgt. Tallene er SSBs for hele landet, og tabellen står ved hvert tall. Der vi har lagt sammen eller delt SSBs tall, står det. Tall for årene som kommer, er SSBs framskriving. "
                        "KI har valgt hvilke lover som hører til et tema, og skrevet hva som skiller seg ut og hva som kan gjøres. Det er skrevet før siden ble bygd, og ingen har validert det. Et program har sjekket at ordene står i loven, og satt inn tallene. "
                        "Det kan ikke se om en annen lov betyr mer, eller om analysen er riktig. Lovene er eksempler, og listen er ikke komplett."),
+    SIMULATOR_IS: ("SIM Norge er en modell for å prøve valg, og ikke en prognose. Hvert tall den starter fra, er lest i kilden det lenker til, eller regnet ut av oss fra slike tall, og da står det hvordan. Der ingen kilde har et tall, "
+                   "er det brukt en antakelse: en gjetning KI har skrevet, med en grunn, som ingen har validert. Hva valgene fører til, bygger mest på antakelser. Beløp er i 2025-priser når ikke noe annet står."),
     PYRAMID_GROUPS_ARE: ("Boblene rundt pyramiden viser hvilke grupper av folk og virksomheter en lov gir plikter eller rettigheter, og hvem en tjeneste er for, slik KI har lest det før siden ble bygd. Hver kobling bygger på ord "
                          "i én paragraf, eller i det tjenestelisten vår sier om hvem som får tjenesten, og et program har sjekket at ordene står der. Ingen har validert koblingene. En lov uten kobling kan gjelde en gruppe "
                          "likevel, og en lov kan si mer om gruppen enn ordene som vises. Tallet på en gruppe er SSBs tall for dem som er nevnt ved siden av, og det er ikke alltid hele gruppen."),
@@ -4164,7 +4183,7 @@ NORWEGIAN: dict[str, str] = {
                          "Tallene framover er et regnestykke: like stor del av hver aldersgruppe som i dag, ganget med SSBs framskriving av folketallet. De er ingen prognose, og sier ingenting om helse, regler, priser eller vaner."),
     MINISTRY_STAFF_IS: "Årsverkene er SSBs telling av ansatte i staten, i departementet og alt som ligger under det. Sykehus, selskaper staten eier, og kommuner er ikke med. Virksomheter har flyttet mellom departementer gjennom årene.",
     MINISTRY_AUDITS_ARE: ("Funnene er hentet ordrett fra kontroll- og konstitusjonskomiteens innstillinger til Stortinget, som gjengir Riksrevisjonens rapporter. Med er rapporter Stortinget har behandlet siden høsten 2023. En revisjon står hos hvert departement som vurderingen, "
-                          "anbefalingene eller konklusjonene nevner. Siden sier ikke hva departementet har gjort siden. De årlige rapportene (Dokument 1, 3:1 og 3:2) er ikke med, og en revisjon komiteen ikke har behandlet, står bare med tittel."),
+                          "anbefalingene eller konklusjonene nevner. Sier innstillingen ikke hvem som har ansvaret, har et program hentet den setningen fra Riksrevisjonens egen rapport, og siden i rapporten er oppgitt. Siden sier ikke hva departementet har gjort siden. De årlige rapportene (Dokument 1, 3:1 og 3:2) er ikke med, og en revisjon komiteen ikke har behandlet, står bare med tittel."),
     MINISTRY_BRIEF_IS: ("Oppsummeringen og ideene er skrevet av KI ut fra disse tallene og navngitte offentlige kilder, og ingen har validert dem. Hver påstand sier om den er et faktum, en analyse eller et forslag, og hva den bygger på."),
     MINISTRY_DUTIES_ARE: ("Paragrafene som kan legge en plikt på kommunen, er kandidater et program har funnet ut fra ordene, og ingen har validert dem. Programmet finner ikke alle pliktene, og det "
                           "mangler flere i forskrifter enn i lover. Et departement uten kandidater kan derfor likevel ha plikter for kommunene. Bare den første listen over kandidater er talt."),
@@ -4432,6 +4451,7 @@ NORWEGIAN_SHORT: dict[str, str] = {
     OUTDATED_MISSES: "Listen er ikke fullstendig: henvisninger uten lenke hos Lovdata mangler.",
     MINISTRIES_ARE: "Departementet er det Lovdata oppgir; det sier ikke hvem reglene gjelder for.",
     MINISTRY_BUDGET_IS: "Budsjettet er det Stortinget vedtok i desember, uten inntekter, lån og overføringen til oljefondet.",
+    SIMULATOR_IS: "En modell for å prøve valg, ikke en prognose, og antakelsene i den er skrevet av KI og ikke validert.",
     STATE_BUDGET_IS: "Budsjettet er det Stortinget vedtok i desember; olje og gass, overføringen til oljefondet og lån står for seg.",
     MINISTRY_LINES_ARE: "Tallene er eksempler vi har valgt, og tallene framover er regnestykker, ikke prognoser.",
     MINISTRY_STAFF_IS: "Årsverkene er SSBs, uten sykehus, statlige selskaper og kommuner.",
@@ -4532,6 +4552,7 @@ ROUTES: tuple[Route, ...] = (
           ministries, (), ("document", "duty_candidate", *ministry_figures.TABLES, ministrybrief.KIND)),
     Route("/v1/ministries/{name}", "One ministry: its state budget, its staff, the people its services are for and what the ages alone will bring, what Riksrevisjonen found, an AI summary, and its laws and regulations",
           ministry, (), ("document", "duty_candidate", *ministry_figures.TABLES, ministrybrief.KIND, "in_force_decree")),
+    Route("/v1/simulator", "What SIM Norge starts from: figures with their sources, residents by age, fish, weather, the state budget by what drives it, and every assumption an AI wrote", simulated, (), SIMULATOR_TABLES),
     Route("/v1/state-budget", "The state budget by chapter and post, spending and income, for this year and the next, with the sums per ministry and per source of income", state_budget, (), (statebudget.TABLE,)),
     Route("/v1/documents/{id}", "One law or regulation", document,
           (Param("brief", "a reader of plain files may answer from its list of documents; the API answers the same either way"),), ("document", "in_force_decree")),

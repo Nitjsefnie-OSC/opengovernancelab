@@ -279,10 +279,12 @@ def _audit_of(row: Mapping[str, Any], ministry: str) -> dict[str, Any]:
     """An audit as one ministry's page has it: the passages that are about this ministry, apart from them those that do not name it, and the audit's overall grade.
 
     A grade belongs to the audit, never to a ministry (issue #709). So nothing here is this ministry's grade, and the overall grade is there only
-    with Riksrevisjonen's own sentence that names the ministry as responsible; without one, the passages that give it are left out too."""
+    with Riksrevisjonen's own sentence that names the ministry as responsible; without one, the passages that give it are left out too. ``report`` says where that sentence stands in the
+    report itself, and is None when it is from the recommendation (issue #831)."""
     own = next((g["sentences"] for g in row["grades_of"] if g["ministry"] == ministry), [])
     overall = row.get("overall") or {"sentences": [], "responsible": []}
-    graded, summed, responsible = row["graded_sentences"], overall["sentences"], next((r["sentence"] for r in overall["responsible"] if r["ministry"] == ministry), None)
+    graded, summed, responsible = row["graded_sentences"], overall["sentences"], next((r for r in overall["responsible"] if r["ministry"] == ministry), None)
     return {**{k: v for k, v in row.items() if k not in ("grades", "grades_of", "overall")},
-            "overall": {"grade": overall["grade"], "passages": [graded[n] for n in summed], "responsible": responsible} if responsible else None,
+            "overall": {"grade": overall["grade"], "passages": [graded[n] for n in summed], "responsible": responsible["sentence"],
+                        "report": {"page": responsible["page"], "url": f"{responsible['url']}#page={responsible['page']}"} if responsible.get("url") else None} if responsible else None,
             "graded_sentences": [graded[n] for n in own if n not in summed], "other_graded_sentences": [s for n, s in enumerate(graded) if n not in own and n not in summed]}

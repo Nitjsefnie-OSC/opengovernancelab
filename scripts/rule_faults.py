@@ -91,8 +91,9 @@ def texts(packs: Path, documents: set[str]) -> dict[str, dict[str, str]]:
 
 
 def stands(found: Mapping[str, Mapping[str, str]], document_id: str, place: str | None, quote: str | None) -> bool:
+    """Words in an annex are looked for in the whole document, as the build does: an annex has no address of its own in the packs."""
     document = found.get(document_id)
-    return document is not None and (quote is None or stands_in(quote, document.get(place_key(place or ""), "")))
+    return document is not None and (quote is None or stands_in(quote, document.get(place_key(place or "") if (place or "").startswith("§") else "", "")))
 
 
 def documents_of(lines: Iterable[Mapping[str, Any]]) -> set[str]:
@@ -149,7 +150,7 @@ def report(lines: list[dict[str, Any]], found: Mapping[str, Mapping[str, str]], 
         if not there and not line["closed"]:
             changed.append({"id": line["id"], "where": f"{where['document_id']} {where['place']}", "quote": line["quote"], "wrong_nb": line["wrong_nb"], "fix": line["fix"],
                             "text_now": None if document is None else document.get(place_key(where["place"])) and " ".join(document[place_key(where["place"])].split()),
-                            "corrected_as_proposed": bool(document and line["fix"] and stands_in(line["quote"].replace(line["fix"]["from"], line["fix"]["to"], 1), document.get(place_key(where["place"]), "")))})
+                            "corrected_as_proposed": bool(line["fix"]) and stands(found, where["document_id"], where["place"], line["quote"].replace(line["fix"]["from"], line["fix"]["to"], 1))})
         elif there and line["closed"] and line["closed"]["how"] == "fixed":
             changed.append({"id": line["id"], "where": f"{where['document_id']} {where['place']}", "quote": line["quote"], "note": "closed as fixed, but the words stand again"})
         gone = [f"{a['document_id']} {a['place']}" for a in line["against"] if not stands(found, a["document_id"], a["place"], a["quote"])]
