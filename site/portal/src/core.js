@@ -59,12 +59,25 @@ const theme = {
   }
 }
 
+// Every link that leaves the portal opens in a window of its own (the owner's order, 25 Dec 2026, issue #710), so the reader keeps the
+// place: the open folds, the point in the pyramid, the text in a workbench. styles.css draws the mark and says it to a screen reader;
+// a link with a name of its own (aria-label) says it there, since that name is read in place of what is drawn.
+const NEW_WINDOW = "åpnes i nytt vindu";
+function outward(a) {
+  const to = a.getAttribute("href");
+  if (!/^https?:\/\//i.test(to || "") || to.split(/[/?#]/)[2] === location.host || a.getAttribute("target")) return;
+  a.setAttribute("target", "_blank");
+  a.setAttribute("rel", "noopener");
+  const name = a.getAttribute("aria-label");
+  if (name) a.setAttribute("aria-label", name + " (" + NEW_WINDOW + ")");
+}
 function el(tag, attrs, ...children) {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(attrs || {})) {
     if (value === null || value === undefined || value === false) continue;
     if (key === "class") node.className = value; else if (key === "onclick") node.addEventListener("click", value); else node.setAttribute(key, value);
   }
+  if (tag === "a") outward(node);
   for (const child of children.flat(Infinity)) if (child !== null && child !== undefined && child !== false) node.append(child.nodeType ? child : document.createTextNode(String(child)));
   return node;
 }
@@ -180,6 +193,7 @@ const SOURCE_PAGES = [
   ["brreg-oppgaveregisteret", "Oppgaveregisteret", "https://data.brreg.no/oppgaveregisteret/oppslag/"],
   ["brreg-kor", "Kommunalt rapporteringsregister", "https://data.brreg.no/kommunalt-rapporteringsregister/oppslag/rapporteringsplikter"],
   ["ssb-kostra", "SSB, KOSTRA", "https://www.ssb.no/offentlig-sektor/kostra"],
+  ["kdd-kostra-veileder", "Veileder til kontoplanen i KOSTRA", "https://www.regjeringen.no/contentassets/42f1f4bc92904f65abf65a7a355d7d57/veileder-til-kontoplanen-i-kostra-for-2025.docx"],
   ["ssb", "SSB, Statistikkbanken", "https://www.ssb.no/statbank"],
   ["stortinget", "Stortinget", "https://data.stortinget.no/"],
   ["dfo", "DFØ, statsregnskapet", "https://statsregnskapet.dfo.no/"],
