@@ -170,7 +170,7 @@ async function sectionBenchHome(says) {
   const areas = await api("/service-areas").catch(notThere), starts = sectionsWithAccounts(areas ? areas.data : []);
   const saved = workbench.drafts("paragraf");
   visit("Arbeidsbenk: paragrafer");
-  show(el("p", { class: "overline" }, "Arbeidsbenk · utredning"), el("h1", { class: "small" }, "Hvilken regel skal dere utrede?"), says ? el("p", { class: "note" }, says) : null,
+  show(el("p", { class: "overline" }, "Arbeidsbenk · Regelutvikling"), el("h1", { class: "small" }, "Hvilken regel skal dere utrede?"), says ? el("p", { class: "note" }, says) : null,
     el("p", { class: "lead" }, "Velg en paragraf. Du får hva som er koblet til den, alternativer til en ny regel, og et utkast til konsekvenskapittel du kan lime inn i høringsnotatet."), sectionFinder("Hvilken paragraf vil dere endre?", "arbeidsbenk/paragraf/"),
     draftList(saved, "arbeidsbenk/paragraf/"),
     starts.length ? el("section", { class: "group" }, el("h2", { class: "small" }, "Paragrafer vi også har kommunenes regnskap for"), el("p", { class: "soft" }, "Koblingen mellom paragraf og tjenesteområde er ikke validert."),
@@ -255,5 +255,5 @@ async function sectionBench(id) {
   return workbench.bench({ key: "paragraf." + id, m, areas: [], first: sectionReport.empty, parts, textOf: sectionReport.textOf, missingOf: sectionReport.missingOf, into: "høringsnotatet eller saksbehandlingssystemet", pick: "",
     nameOf: () => m.title, tidy: s => { s.out = s.out.filter(x => ways.includes(x)); s.skip = s.skip.filter(x => m.layers.some(l => l.id === x)); if (s.choice && !sectionReport.alternativesOf(s).some(a => a.id === s.choice && a.on)) s.choice = ""; },
     redraw: (ui, where) => { if (["alt-own", "alternativer"].includes(where)) drawChoice(ui); }, filled: ui => { choice.clear(); drawChoice(ui); }, visited: "Utredning: " + short(m.name, 24), bodies: found.bodies,
-    heads: () => [el("p", {}, link("arbeidsbenk/paragraf", "Velg en annen paragraf"), " · ", link("section/" + enc(id), "Paragrafen i Forvaltningstvilling Norge"), " · ", link("lab/" + enc(id), "Lovlaben")), el("p", { class: "overline" }, "Arbeidsbenk · utredning"), el("h1", { class: "small" }, "Hvem blir berørt, og hva kan dere gjøre i stedet?"), el("p", { class: "lead" }, m.name + (m.own ? ": " + m.own : ""))] });
+    heads: () => [el("p", {}, link("arbeidsbenk/paragraf", "Velg en annen paragraf"), " · ", link("section/" + enc(id), "Paragrafen i Forvaltningstvilling Norge"), " · ", link("lab/" + enc(id), "Lovlaben")), el("p", { class: "overline" }, "Arbeidsbenk · Regelutvikling"), el("h1", { class: "small" }, "Hvem blir berørt, og hva kan dere gjøre i stedet?"), el("p", { class: "lead" }, m.name + (m.own ? ": " + m.own : ""))] });
 }

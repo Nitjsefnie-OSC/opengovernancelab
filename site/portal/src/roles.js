@@ -1,4 +1,4 @@
-// ---- the landing page of a role (issue #159): what is going on, what has to be decided, and what lies ready to work on ----
+// ---- the landing page of an area of work (issue #159): what is going on, what has to be decided, and what lies ready to work on ----
 // #for/<role> is the address, and the start page shows the same when the reader has chosen the role. The kommuneleder has the kommune's own page.
 // The text is a brief a model wrote before the build (/v1/role-briefs), drawn in the same box as a kommune's. The list under it is
 // read from the build when the page opens, and has nothing of AI's in it. A part that did not come says so, and never that nothing is there.
@@ -7,7 +7,8 @@ const rolePage = (() => {
   // Where each role takes a decision further: the workbench where there is one, otherwise the list the work starts from.
   const ON = { folkevalgt: ["formotet", "Gjør deg klar til møtet"], departement: ["arbeidsbenk/departement", "Lag et oppdrag til en etat"],
     utreder: ["arbeidsbenk/paragraf", "Utred alternativene for en paragraf på arbeidsbenken"], horingsinstans: ["horinger", "Velg en høring og skriv svaret på arbeidsbenken"], storting: ["arbeidsbenk/stortinget", "Lag et bakgrunnsnotat om en paragraf"],
-    naering: ["arbeidsbenk/naering", "Lag et kundevarsel om en endring"], jurist: ["arbeidsbenk/jurist", "Gå gjennom pliktene i en lov"], skjemaeier: ["arbeidsbenk/skjema", "Gå gjennom skjemaene på arbeidsbenken"] };
+    naering: ["arbeidsbenk/naering", "Lag et kundevarsel om en endring"], jurist: ["arbeidsbenk/jurist", "Gå gjennom pliktene i en lov"], skjemaeier: ["arbeidsbenk/skjema", "Gå gjennom skjemaene på arbeidsbenken"],
+    bedrift: ["forms", "Se skjemaene staten krever av næringslivet"], innbygger: ["service-types", "Finn tjenesten det gjelder, og paragrafen som gir rett til den"] };
   const law = r => docName(r.title, r.short_title), changed = r => "Loven sist endret" + (r.in_force ? " med virkning fra " + day(r.in_force) : "");
   const row = (to, words, under, ...more) => el("li", {}, to ? link(to, words) : words, under ? el("div", { class: "soft" }, under) : null, more);
   const sectionRow = (under, at = "section/") => r => row(at + enc(r.section_id), law(r) + " " + sectionHead(r.number) + (sectionOwnTitle(r.number, r.section_title) ? " " + sectionOwnTitle(r.number, r.section_title) : ""), changed(r) + under(r));
@@ -26,7 +27,7 @@ const rolePage = (() => {
       return { title: "Paragrafer som nylig er endret", lead: "Velg en og se hva som bygger på den, hvem den berører, og alternativene.", all: ["changed-sections", "Se alle endrede paragrafer"],
         rows: body.data.map(r => row("arbeidsbenk/paragraf/" + enc(r.section_id), law(r) + " " + sectionHead(r.number), changed(r))) }; },
     horingsinstans: async get => { const d = (await get("/hearings")).data, now = Date.now(), sent = d.ministry_consultations, dated = (sent || []).some(c => c.deadline), saved = listSaved(sent);
-      return { title: "Høringer du kan svare på", lead: dated ? "Åpne høringer i Stortinget og fra departementene, den nærmeste fristen øverst." : "Åpne høringer i Stortinget først, den nærmeste fristen øverst. Så de nyeste fra departementene. Der står fristen hos regjeringen.no, og den kan ha gått ut.", all: ["horinger", "Se alle høringene"],
+      return { title: "Høringer du kan svare på", lead: dated ? "Åpne høringer i Stortinget og fra departementene, den nærmeste fristen øverst." : "Åpne høringer i Stortinget først, den nærmeste fristen øverst. Så de nyeste fra departementene. Der står fristen hos regjeringen.no, og den kan ha gått ut.", all: ["horinger", "Se alle høringene"], more: el("p", {}, "Er det ingen høring om saken? Innbyggere kan også sende et ", link("section/" + enc("section:2018-06-22-83:kapittel-3-kapittel-1-paragraf-1"), "innbyggerforslag"), " til kommunestyret."),
         without: sent ? null : "Vi fikk ikke hentet høringene fra departementene da siden ble bygget. Det kan finnes åpne høringer som ikke står her.",
         none: openWords([], sent), note: saved ? "Høringene fra departementene er fra listen hos regjeringen.no" + savedWords(saved) : null,
         rows: [...openOnes(d, now).slice(0, SHOWN).map(h => row("arbeidsbenk/horing/" + enc(h.id), hearingTitle(h), (h.committee || h.ministry) + " · frist " + dayAndHour(hearingEnd(h)) + ", " + daysLeft(hearingEnd(h), now))),
@@ -41,6 +42,14 @@ const rolePage = (() => {
       const rows = [...by].sort((a, b) => a[1].name.localeCompare(b[1].name, "nb"));
       return { title: "Skjemaer med en hjemmel vi ikke finner i dataene", lead: several(rows.length, "etat", "etater") + " har slike skjemaer. Det betyr ikke at hjemmelen er feil eller opphevet: Loven kan mangle hos oss.", all: ["arbeidsbenk/skjema", "Velg etaten din"],
         rows: [], more: el("details", {}, el("summary", {}, "Se etatene i alfabetisk rekkefølge"), el("ul", { class: "list" }, rows.map(([n, a]) => row("arbeidsbenk/skjema/etat-" + enc(n), a.name, several(a.forms.size, "skjema", "skjemaer"))))) }; },
+    // The register's own estimate of how many are sent in decides which stand here; whether a form concerns the reader's firm is for the reader to see on its page.
+    bedrift: async get => { const body = await get("/forms", null, everyRow), most = [...body.data].sort((a, b) => (b.submissions_per_year || 0) - (a.submissions_per_year || 0)).slice(0, SHOWN);
+      return { title: "Skjemaene det sendes inn flest av", lead: "Tallene er etatenes egne anslag i Oppgaveregisteret. At et skjema står her, betyr ikke at det gjelder din bedrift.", all: ["forms", "Se alle skjemaene, og søk i dem"],
+        rows: most.map(f => row("form/" + enc(f.id), f.title, f.owner_name + " · om lag " + several(f.submissions_per_year, "innsending", "innsendinger") + " i året" + (f.only_with_employees ? " · bare for dem som har ansatte" : ""))), more: el("p", {}, link("kommende-endringer", "Se lovendringer som er vedtatt og ennå ikke gjelder")) }; },
+    innbygger: async get => { const body = await get("/service-types", null, everyRow), home = mineKommune(), right = t => t.legal_basis.find(b => b.role === "right" && b.in_build), rows = body.data.filter(right).sort((a, b) => a.label.localeCompare(b.label, "nb"));
+      const item = t => { const b = right(t); return row("service-type/" + enc(t.id), t.label, "For: " + lowerFirst(t.recipients) + " · " + docName(b.document_title, b.document_short_title) + " " + sectionHead(b.section_number)); };
+      return { title: "Tjenester der loven gir noen en rett", lead: "KI har lest lovene og koblet tjenestene til paragrafene. Ikke validert, og listen er ikke fullstendig. Om retten gjelder deg, avhenger av vilkårene i paragrafen.", all: ["service-types", "Se alle tjenestene"],
+        rows: [], more: [el("details", {}, el("summary", {}, "Se de " + number(rows.length) + " tjenestene i alfabetisk rekkefølge"), el("ul", { class: "list" }, rows.map(item))), home && home.name ? el("p", {}, link("kommune/" + enc(home.code), "Se tjenestene i " + home.name)) : null] }; },
   };
   async function ready(role, box) {
     let d = null; const from = [];   // where the list's own answers come from, said beside the list
@@ -53,7 +62,7 @@ const rolePage = (() => {
     let all = null;
     try { all = await api("/role-briefs"); } catch (error) { if (error && error.failed) { box.replaceChildren(notFetched("oppsummeringen", () => said(role, box))); return; } }
     const b = all && all.data.find(x => x.role === role);
-    box.replaceChildren(b ? brief.draw(b, ROLES[role].name.toLowerCase(), null, () => el("p", { class: "go" }, link(...ON[role]))) : el("p", { class: "note" }, "Dette bygget har ingen oppsummering for denne rollen."));
+    box.replaceChildren(b ? brief.draw(b, ROLES[role].name.toLowerCase(), null, () => el("p", { class: "go" }, link(...ON[role]))) : el("p", { class: "note" }, "Dette bygget har ingen oppsummering for dette området."));
     const first = box.querySelector(".ki-top > :last-child details");   // the first decision stands open, so that a reader sees at once that there are alternatives with something for and against each. The column before it holds the claims, with the ground under each
     if (first) first.open = true;
   }

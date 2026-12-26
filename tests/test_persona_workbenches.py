@@ -46,7 +46,7 @@ STEPS = {"issue", "analysis", "alternatives", "text"}
 
 
 def test_every_persona_has_an_issue_a_decision_an_outcome_the_four_steps_and_its_cases():
-    assert [p["issue_number"] for p in PERSONAS] == [160, 161, 162, 163, 163, 163, 163, 647, 753]
+    assert [p["issue_number"] for p in PERSONAS] == [160, 161, 162, 163, 163, 163, 163, 647, 753, 851, 851]
     needs = [r["id"] for r in LIST["requirements"]]
     assert needs == [f"W-{n:02}" for n in range(1, len(needs) + 1)] and {r["step"] for r in LIST["requirements"]} >= STEPS
     for p in PERSONAS:
@@ -247,12 +247,15 @@ def test_the_cases_of_those_that_are_built_pass_on_the_page_as_it_is(runs: dict)
 @needs_browser
 def test_the_count_says_what_a_pass_means(runs: dict):
     _, said, out = runs["as it is"]
-    assert out["grounds"] == [] and "24 of 24 cases pass, 0 fail, 0 not judged, 0 not built. A pass means that the task can be done, not that it helps a real reader." in said
+    waits = [p for p in PERSONAS if p["state"] == "not built"]
+    built, not_yet = sum(len(p["cases"]) for p in PERSONAS if p not in waits), sum(len(p["cases"]) for p in waits)
+    assert {g["persona"] for g in out["grounds"]} == {p["name"] for p in waits if p.get("ground")}
+    assert f"{built} of {built + not_yet} cases pass, 0 fail, 0 not judged, {not_yet} not built. A pass means that the task can be done, not that it helps a real reader." in said
 
 
 @needs_browser
 def test_a_workbench_that_is_not_built_is_never_a_pass(runs: dict, tmp_path: Path):
-    """Every one is built today, so the program is run beside a list where one is not."""
+    """The program is run beside a list where one is not built."""
     beside = tmp_path / "core/ontology/lab/persona_workbenches/workbenches.json"
     beside.parent.mkdir(parents=True)
     (tmp_path / "scripts").mkdir()
