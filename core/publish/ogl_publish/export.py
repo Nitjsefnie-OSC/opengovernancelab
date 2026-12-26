@@ -42,6 +42,7 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/service_prototypes.json  demos of services built by a language model; each is a folder under demo/, copied from the site's own files
     data/rule_faults.json      possible faults in laws, regulations, circulars and registers, each with its proof and a proposed correction (unreviewed)
     data/change_alternatives.json  what a language model says for and against each kind of alternative to a change in the law (unreviewed)
+    data/section_alternatives.json  by section: what a language model says an alternative could be there, with what speaks for and against it (unreviewed)
     data/background_texts.json  what a language model says for and against each thing Stortinget can do about a section, and questions to the minister (unreviewed)
     data/hazard_texts.json     what a language model says for and against each thing a kommune can do about a building in a hazard zone (unreviewed)
     data/notice_texts.json     what a language model says for and against each way to warn clients of a change, and questions to the agency (unreviewed)
@@ -545,6 +546,9 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
     has_alternatives = api.has_change_alternatives(db)
     if has_alternatives:
         writer.write("data/change_alternatives.json", api.change_alternatives_of(db))
+    has_section_ways = api.has_section_ways(db)   # the alternatives written for one section (issue #202)
+    if has_section_ways:
+        writer.write("data/section_alternatives.json", api.all_section_ways(db))
     has_background = api.has_background_texts(db)
     if has_background:
         writer.write("data/background_texts.json", api.background_texts_of(db))
@@ -690,6 +694,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         "changes": [api.CHANGES_ARE, api.CHANGES_REACH, api.CURRENT_LAW_ONLY],
         "section_changes": [api.CHANGES_ARE, history_is] + ([api.ORIGIN_IS] if has_origin else []) + [api.CURRENT_LAW_ONLY],
         "document_changes": [api.CHANGES_ARE] + ([api.ORIGIN_IS] if has_origin else []),
+        "document_later_law": [api.LATER_LAW_IS],
         "document_origin": [api.ORIGIN_IS],
         "changed_sections": ([*api._changed_caveats(db), api.CURRENT_LAW_ONLY] if has_changed else []),
         "document_changed_sections": (list(api._changed_caveats(db)) if has_changed else []),
@@ -707,6 +712,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         **({name: [api.CHECKLIST_POINTS_ARE, api.CHECKLIST_READINGS_ARE, api.CHECKLIST_DOUBTS_ARE] for name in ("building_checklists", "section_checklist_points")} if has_checklists else {}),
         **({"service_prototypes": [api.PROTOTYPES_ARE]} if has_prototypes else {}),
         "change_alternatives": ([api.CHANGE_ALTERNATIVES_ARE] if has_alternatives else []),
+        "section_alternatives": ([api.SECTION_WAYS_ARE] if has_section_ways else []),
         "background_texts": ([api.BACKGROUND_TEXTS_ARE] if has_background else []),
         "hazard_texts": ([api.HAZARD_TEXTS_ARE] if has_hazard_texts else []),
         **({"topics": list(api.topic_caveats(db)), "topic_kommuner": [api.TOPICS_ARE], "kommune_topics": [api.TOPICS_ARE]} if has_topics else {}),
@@ -769,6 +775,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                        **({name: provenance(*api.CHECKLIST_TABLES) for name in ("building_checklists", "section_checklist_points")} if has_checklists else {}),
                        **({"service_prototypes": provenance(*api.PROTOTYPE_TABLES)} if has_prototypes else {}),
                        **({"change_alternatives": provenance(*api.CHANGE_ALTERNATIVE_TABLES)} if has_alternatives else {}),
+                       **({"section_alternatives": provenance(*api.CHANGE_ALTERNATIVE_TABLES)} if has_section_ways else {}),
                        **({"background_texts": provenance(*api.CHANGE_ALTERNATIVE_TABLES)} if has_background else {}),
                        **({"hazard_texts": provenance(*api.CHANGE_ALTERNATIVE_TABLES)} if has_hazard_texts else {}),
                        **({key: provenance(*api.topic_tables(db)) for key in ("topics", "topic_kommuner", "kommune_topics")} if has_topics else {}),
@@ -836,6 +843,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         "checklist_documents": api.checklist_documents_of(db) if has_checklists else None,  # only sections of these can have checklist points, so the page asks for the file only there
         "has_service_prototypes": has_prototypes,
         "has_change_alternatives": has_alternatives,
+        "has_section_alternatives": has_section_ways,
         "has_background_texts": has_background,
         "has_hazard_texts": has_hazard_texts,
         "has_notice_texts": has_notice,
@@ -858,7 +866,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         "statements": {"references": api.ASSERTED, "eu_acts": api.EU_STATEMENTS, "changes": api.ASSERTED, "section_changes": api.ASSERTED,
                        "document_changes": api.ASSERTED, "document_origin": api.ASSERTED, "law_decisions": api.ASSERTED, "law_decision": api.ASSERTED, "hearings": api.HEARINGS_STATEMENTS, "service_areas": api.CURATED, "service_area": api.CURATED, "service_types": api.CURATED_TYPES, "service_type": api.CURATED_TYPES, "section_services": api.CURATED_TYPES,
                        "build_basis": api.BUILD_BASIS_STATEMENTS, "service_build_basis": api.BUILD_BASIS_STATEMENTS,
-                       "catalogue_services": api.CATALOGUE_STATEMENTS, "regelide_services": api.REGELIDE_STATEMENTS, "regelide_section": api.REGELIDE_STATEMENTS, "decision_sheets": api.DECISION_SHEETS_SAY, "meeting_steps": api.MEETING_STEPS_SAY, "document_who_can_change": api.WHO_CAN_CHANGE_SAY, "role_briefs": api.ROLE_BRIEFS_SAY, "service_ideas": api.SERVICE_IDEAS_SAY, "change_alternatives": api.CHANGE_ALTERNATIVES_SAY, "background_texts": api.BACKGROUND_TEXTS_SAY, "hazard_texts": api.HAZARD_TEXTS_SAY, "notice_texts": api.NOTICE_TEXTS_SAY, "ministry_texts": api.MINISTRY_TEXTS_SAY, "kostra_functions": api.KOSTRA_STATEMENTS, "link_status": api.LINKS_STATEMENTS, "section_kostra_indicators": api.KOSTRA_INDICATOR_STATEMENTS, "changed_sections": api.CHANGED_STATEMENTS, "document_changed_sections": api.CHANGED_STATEMENTS, "coming_changes": api.COMING_STATEMENTS, "document_coming_changes": api.COMING_STATEMENTS,
+                       "catalogue_services": api.CATALOGUE_STATEMENTS, "regelide_services": api.REGELIDE_STATEMENTS, "regelide_section": api.REGELIDE_STATEMENTS, "decision_sheets": api.DECISION_SHEETS_SAY, "meeting_steps": api.MEETING_STEPS_SAY, "section_alternatives": api.SECTION_WAYS_SAY, "document_who_can_change": api.WHO_CAN_CHANGE_SAY, "role_briefs": api.ROLE_BRIEFS_SAY, "service_ideas": api.SERVICE_IDEAS_SAY, "change_alternatives": api.CHANGE_ALTERNATIVES_SAY, "background_texts": api.BACKGROUND_TEXTS_SAY, "hazard_texts": api.HAZARD_TEXTS_SAY, "notice_texts": api.NOTICE_TEXTS_SAY, "ministry_texts": api.MINISTRY_TEXTS_SAY, "kostra_functions": api.KOSTRA_STATEMENTS, "link_status": api.LINKS_STATEMENTS, "section_kostra_indicators": api.KOSTRA_INDICATOR_STATEMENTS, "changed_sections": api.CHANGED_STATEMENTS, "document_changed_sections": api.CHANGED_STATEMENTS, "coming_changes": api.COMING_STATEMENTS, "document_coming_changes": api.COMING_STATEMENTS,
                        "accuracy": api.ACCURACY_STATEMENTS, "building_checklists": api.CHECKLIST_STATEMENTS, "section_checklist_points": api.CHECKLIST_STATEMENTS, "service_prototypes": api.PROTOTYPE_STATEMENTS,
                        "topics": api.TOPIC_STATEMENTS, "topic_kommuner": api.TOPIC_STATEMENTS, "kommune_topics": api.TOPIC_STATEMENTS, "service_area_kommuner": api.COUNTED_FROM_SSB, "service_area_kommune": api.FORECAST_STATEMENTS, "kommune": api.KOMMUNE_STATEMENTS, "kommuner": api.COUNTED_FROM_SSB, "screening": api.COUNTED, "document_screening": api.COUNTED, "forms": api.FORMS_STATEMENTS, "forms_list": api.FORMS_STATEMENTS, "form": api.FORMS_STATEMENTS,
                        "forms_outside": api.FORMS_STATEMENTS, "form_links": api.FORMS_STATEMENTS, "explore": api.EXPLORE_STATEMENTS, "pyramid": api.PYRAMID_STATEMENTS,

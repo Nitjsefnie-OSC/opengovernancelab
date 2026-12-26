@@ -20,6 +20,7 @@ without that check, passed, the table is stopped too.
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import replace
@@ -30,7 +31,7 @@ from ogl_ontology.groups.topics import load_figures, load_topics
 from ogl_ontology.services import REASONING_ID
 
 from .. import countrybrief, decisionsheet, groups, kommunebrief, ministrybrief, rolebrief, serviceideas
-from ..api import ASSIGNMENT_WAYS, ASSIGNMENT_WAY_ID, BACKGROUND_QUESTIONS, BACKGROUND_QUESTION_ID, BACKGROUND_WAYS, BACKGROUND_WAY_ID, CHANGE_ALTERNATIVES, CHANGE_ALTERNATIVE_ID, DEMAND_WAYS, DEMAND_WAY_ID, HAZARD_QUESTIONS, HAZARD_QUESTION_ID, HAZARD_WAYS, HAZARD_WAY_ID, MEETING_STEPS, MEETING_STEP_ID, NOTICE_QUESTIONS, NOTICE_QUESTION_ID, NOTICE_WAYS, NOTICE_WAY_ID, TOPIC_ASK_ID, TOPIC_DECIDES_ID, TOPIC_ID, TOPIC_SIDES, TOPIC_WAYS, TOPIC_WAY_ID, TOPIC_WAY_PARTS
+from ..api import ASSIGNMENT_WAYS, ASSIGNMENT_WAY_ID, BACKGROUND_QUESTIONS, BACKGROUND_QUESTION_ID, BACKGROUND_WAYS, BACKGROUND_WAY_ID, CHANGE_ALTERNATIVES, CHANGE_ALTERNATIVE_ID, DEMAND_WAYS, DEMAND_WAY_ID, HAZARD_QUESTIONS, HAZARD_QUESTION_ID, HAZARD_WAYS, HAZARD_WAY_ID, MEETING_STEPS, MEETING_STEP_ID, NOTICE_QUESTIONS, NOTICE_QUESTION_ID, NOTICE_WAYS, NOTICE_WAY_ID, SECTION_WAY_ID, SECTION_WAY_SIDES, section_way_key, TOPIC_ASK_ID, TOPIC_DECIDES_ID, TOPIC_ID, TOPIC_SIDES, TOPIC_WAYS, TOPIC_WAY_ID, TOPIC_WAY_PARTS
 from ..build import Build
 from ..modeltext import OUTCOMES, REVIEW_STATUS, Sources, check_draft, mark, marking_faults
 from ..tables import Column, Table
@@ -186,6 +187,17 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     named = {f"{name}-{side}" for name in two_sided for side in ("for", "against")} | {start + kind for start, kinds in ((BACKGROUND_QUESTION_ID, BACKGROUND_QUESTIONS), (NOTICE_QUESTION_ID, NOTICE_QUESTIONS), (HAZARD_QUESTION_ID, HAZARD_QUESTIONS)) for kind in kinds}
     build.check_none("model text: every draft on an alternative is for or against one the workbench has, and is marked as a proposal",
                      [d["id"] for d in drafts if isinstance(d, dict) and str(d.get("id")).startswith((CHANGE_ALTERNATIVE_ID, "background-", "notice-", "hazard-")) and (d["id"] not in named or d.get("kind") != "proposal")])
+    # An alternative written for one section (api.section_ways_of): what it could be there, for and against. One for a section this build lacks is told of in the notes.
+    way = re.compile(rf"{SECTION_WAY_ID}({'|'.join(CHANGE_ALTERNATIVES)})-({'|'.join(SECTION_WAY_SIDES)})-(\d{{4}}-\d{{2}}-\d{{2}}-\d+-p-[a-z0-9-]+)")
+    ours = [(d, way.fullmatch(str(d.get("id")))) for d in drafts if isinstance(d, dict) and str(d.get("id")).startswith(SECTION_WAY_ID)]
+    build.check_none("model text: every draft of an alternative for one section says what, for or against, and which section, is a proposal, and names the text it was written from",
+                     [d["id"] for d, m in ours if not m or d.get("kind") != "proposal" or not all(isinstance(x, dict) and x.get("text_version") for c in d.get("claims") or [] if isinstance(c, dict) for x in c.get("citations") or [])])
+    marks: dict[str, set[str]] = {}
+    for r in rows:
+        if m := way.fullmatch(r["id"]):
+            marks.setdefault(m[1] + "-" + m[3], set()).add(r["mark"])
+    build.check_none("model text: the three parts of an alternative for one section have the same model and day", sorted(k for k, v in marks.items() if len(v) > 1))
+    keys = {section_way_key(s["document_id"], s["number"]) for s in build.rows("section") if s["number"]}
     build.check_none("model text: both sides of an alternative have the same model and day, since one mark stands for the two",
                      sorted(name for name in two_sided if len({r["mark"] for r in rows if r["id"] in (f"{name}-for", f"{name}-against")}) > 1))
     build.check_none("model text: a question to the minister or an agency is one question", [r["id"] for r in rows if r["id"].startswith((BACKGROUND_QUESTION_ID, NOTICE_QUESTION_ID, HAZARD_QUESTION_ID)) and (len(r["claims"]) != 1 or not r["claims"][0]["text"].endswith("?"))])
@@ -217,6 +229,7 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     build.notes["model_text"] = {
         "drafts": len(drafts), "shown": len(rows), "refused": sorted(refused, key=lambda r: r["id"]),
         "refused_by_reason": dict(sorted(Counter(reason for r in refused for reason in r["reasons"]).items())),
+        "alternatives_for_a_section_not_here": sorted({m[3] for _, m in ours if m} - keys),
         "shown_with_a_corrected_premise": sum(1 for r in rows if r["premise_findings"]), "reviewed": 0,
         "what_the_gate_does_not_see": "whether a claim follows from the section it cites, whether it names the right one of the section's ledd, a letter or number under a ledd, a ledd inside a numbered part (\"nr. 4 sjette ledd\"), and a false premise about what a section says",
     }

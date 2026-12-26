@@ -786,6 +786,7 @@ async function staticApi(path, params) {
       return envelope((all.sections[section.id] || []).map(n => ({ ...all.ties[n], service: all.services[all.ties[n].service_type_id] })), "section_services", { through_chapters: all.through_chapters });
     }
     if (parts[2] === "regelide-services") return envelope((await file("regelide_services.json")).filter(t => t.legal_basis.some(b => b.section_id === section.id)), "regelide_section");
+    if (parts[2] === "change-alternatives") return envelope((await file("section_alternatives.json").catch(missing("Dette bygget har ingen alternativer skrevet for en paragraf")))[section.id] || [], "section_alternatives");  // by a language model, for a few much cited sections
     if (parts[2] === "service-areas") return envelope((await file("service_areas.json")).areas.filter(a => a.sections.some(s => s.section_id === section.id)), "service_area");
     if (parts[2] === "checklist-points") {  // the file is asked for only at a section of a document the checklists name
       const on = (await file("build.json")).checklist_documents;
@@ -858,6 +859,13 @@ async function staticApi(path, params) {
     }
     if (parts[2] === "changed-sections") return envelope((await file("changed_sections.json")).rows.filter(r => r.document_id === doc.document.id), "document_changed_sections");
     if (parts[2] === "changes") return envelope((doc.last_change || []).map(r => doc.origins ? { ...r, origin: doc.origins[r.act_id] || null } : r), "document_changes");
+    if (parts[2] === "later-law") {  // a later law with the same name that is made and not in force; docs.rows has the names, and the law's own file its address
+      const nameOf = r => r[4] ? r[4].split(" – ")[0] : r[3] || "", own = docs.rows[docs.byId.get(doc.document.id)], name = nameOf(own);
+      const later = own[1] !== "law" || /^endringslov/i.test(name) ? [] : docs.rows.filter(r => r[1] === "law" && r[0] > own[0] && r[9] === "not_in_force" && nameOf(r) === name);
+      if (later.length !== 1) return envelope(null, "document_later_law");
+      const { id, title, short_title, in_force_state, eli } = (await documentFile(later[0][0])).document;
+      return envelope({ id, title, short_title, in_force_state, eli }, "document_later_law");
+    }
     if (parts[2] === "who-can-change") {  // the body that can change it, with the sentences of its basis that say so
       if (!doc.who_can_change) throw new Error("Dette bygget sier ikke hvem som kan endre en lov eller forskrift");
       return envelope({ ...doc.who_can_change, basis: doc.who_can_change.basis || (await file("build.json")).who_can_change_a_law }, "document_who_can_change");   // what holds for every law stands once

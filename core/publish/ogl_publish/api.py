@@ -2109,9 +2109,9 @@ def has_change_alternatives(db: sqlite3.Connection) -> bool:
     return _has_table(db, "model_text") and db.execute('SELECT 1 FROM "model_text" WHERE id LIKE ?', (CHANGE_ALTERNATIVE_ID + "%",)).fetchone() is not None
 
 
-def _drafts_named(db: sqlite3.Connection, start: str) -> dict[str, dict[str, Any]]:
-    """The drafts of ``model_text`` whose id begins with ``start``, by the rest of the id: every claim with the sections it cites, and the mark."""
-    texts = {r["id"].removeprefix(start): r for r in map(dict, db.execute('SELECT * FROM "model_text" WHERE id LIKE ?', (start + "%",)))}
+def _drafts_named(db: sqlite3.Connection, start: str, end: str = "") -> dict[str, dict[str, Any]]:
+    """The drafts of ``model_text`` whose id begins with ``start`` and ends with ``end``, by what is between: every claim with the sections it cites, and the mark."""
+    texts = {r["id"].removeprefix(start).removesuffix(end): r for r in map(dict, db.execute('SELECT * FROM "model_text" WHERE id LIKE ?', (start + "%" + end,)))}
     claims = {k: [(c["text"], list(dict.fromkeys(x["section_id"] for x in c["citations"]))) for c in json.loads(r["claims"])] for k, r in texts.items()}
     named = _named_sections(db, {s for rows in claims.values() for _, ids in rows for s in ids})
     # A point of an instruction has no address of its own at Lovdata: the document's stands in its place.
@@ -2138,6 +2138,67 @@ def _questions(db: sqlite3.Connection, start: str, kinds: tuple[str, ...]) -> li
 def change_alternatives_of(db: sqlite3.Connection) -> list[dict[str, Any]]:
     """Each kind of alternative with both its sides, in a fixed order that is no ranking; every claim with the sections it cites."""
     return _two_sided(db, CHANGE_ALTERNATIVE_ID, CHANGE_ALTERNATIVES)
+
+
+# The same, written for one section (issue #202): what the alternative could be there, and what speaks for and against it. The id ends with the section's key.
+SECTION_WAY_ID = "section-way-"
+SECTION_WAY_SIDES = ("what", "for", "against")
+SECTION_WAYS_ARE = ("What an alternative could be for this section, and what speaks for and against it, is written by a language model before the build, on the sections it cites, and is not reviewed "
+                    "by anyone. It is written for a few much cited sections only, it is not every alternative there is, and none is ranked or called the best. People decide.")
+SECTION_WAYS_SAY = CHANGE_ALTERNATIVES_SAY
+
+
+def section_way_key(document_id: str, number: str) -> str:
+    """The end of a draft's id that names the section: ``law:1967-02-10-0`` and ``13e`` give ``1967-02-10-0-p-13e``."""
+    return document_id.split(":")[-1].lower() + "-p-" + number.lower()
+
+
+def has_section_ways(db: sqlite3.Connection) -> bool:
+    return _has_table(db, "model_text") and db.execute('SELECT 1 FROM "model_text" WHERE id LIKE ?', (SECTION_WAY_ID + "%",)).fetchone() is not None
+
+
+def section_ways_of(db: sqlite3.Connection, key: str) -> list[dict[str, Any]]:
+    """The alternatives written for the section with this key, in a fixed order that is no ranking. One that lacks any of its three parts is left out."""
+    texts = _drafts_named(db, SECTION_WAY_ID, "-" + key)
+    return [{"id": kind, **{side: texts[f"{kind}-{side}"]["claims"] for side in SECTION_WAY_SIDES}, **texts[kind + "-what"]["marked"]}
+            for kind in CHANGE_ALTERNATIVES if all(f"{kind}-{side}" in texts for side in SECTION_WAY_SIDES)]
+
+
+def all_section_ways(db: sqlite3.Connection) -> dict[str, list[dict[str, Any]]]:
+    """Every section that has such alternatives, by the section's id: what the static export writes."""
+    keys = {r[0].split("-", 4)[4] for r in db.execute('SELECT id FROM "model_text" WHERE id LIKE ?', (SECTION_WAY_ID + "%",))}
+    of = {section_way_key(r[1], r[2]): r[0] for r in db.execute('SELECT id, document_id, number FROM "section" WHERE number IS NOT NULL')}
+    ways = {of[key]: section_ways_of(db, key) for key in sorted(keys) if key in of}
+    return {k: v for k, v in ways.items() if v}
+
+
+def section_ways(request: Request) -> Answer:
+    """What a language model says an alternative could be for this section, with what speaks for and against it (issue #202). None for nearly every section."""
+    if not has_section_ways(request.db):
+        raise ApiError(404, "this build has no alternatives written for a section")
+    row = request.one("section", request.path_args["id"])
+    return Answer(section_ways_of(request.db, section_way_key(row["document_id"], row["number"])) if row["number"] else [], CHANGE_ALTERNATIVE_TABLES, statements=SECTION_WAYS_SAY, caveats=(SECTION_WAYS_ARE,))
+
+
+# A law made to take the place of another often has its name. The name and the dates are the only sign, so the caveat says no more than that.
+LATER_LAW_IS = ("A later law with exactly the same short name that is made and not in force in this build. The name is the only sign: nobody has checked that the later law takes the place of the "
+                "one asked about, and a later law with another name is not found.")
+
+
+def later_law_of(db: sqlite3.Connection, document_id: str) -> dict[str, Any] | None:
+    """The one later law with the same name that is made and not in force. None when there is none, when there are several, and for an act that only changes others."""
+    laws = [dict(r) for r in db.execute('SELECT id, title, short_title, in_force_state, eli FROM "document" WHERE kind = \'law\'')]
+    name = next((docName(x["title"], x["short_title"]) for x in laws if x["id"] == document_id), None)
+    if name is None or name.lower().startswith("endringslov"):
+        return None
+    later = [x for x in laws if x["id"] > document_id and x["in_force_state"] == "not_in_force" and docName(x["title"], x["short_title"]) == name]
+    return later[0] if len(later) == 1 else None
+
+
+def later_law(request: Request) -> Answer:
+    """The later law with the same name, made and not in force; null for nearly every document (issue #202)."""
+    row = request.one("document", request.path_args["id"])
+    return Answer(later_law_of(request.db, row["id"]), ("document",), caveats=(LATER_LAW_IS,))
 
 
 # What a member of a kommunestyre can do with a matter before, in and after the meeting (issue #585). Drafts of kind answer in model_text; the id says when.
@@ -3625,6 +3686,10 @@ NORWEGIAN: dict[str, str] = {
     CHANGE_ALTERNATIVES_ARE: ("Hva som taler for og mot hver type alternativ til en regelendring, er skrevet av KI før siden ble bygd, ut fra paragrafene det vises til. Ingen har validert det. "
                               "Teksten er skrevet for regler som gjelder kommuner. Den er den samme for alle paragrafer og sier ingenting om paragrafen som skal endres. Rekkefølgen er ikke en rangering, og ingen er pekt ut som best. "
                               "Et alternativ som mangler en av de to sidene, er ikke med. Det er mennesker som bestemmer."),
+    LATER_LAW_IS: ("En nyere lov med akkurat samme korte navn, som er vedtatt, men ikke i kraft i dataene våre. Navnet er det eneste tegnet: ingen har kontrollert at den nye loven skal ta over for den "
+                   "gamle, og en nyere lov med et annet navn blir ikke funnet."),
+    SECTION_WAYS_ARE: ("Hva et alternativ kan være for denne paragrafen, og hva som taler for og mot det, er skrevet av KI før siden ble bygd, ut fra paragrafene det vises til. Ingen har validert det. "
+                       "Slike forslag finnes bare for noen få paragrafer som mange viser til. Det kan finnes flere alternativer, og ingen er rangert eller pekt ut som best. Det er mennesker som bestemmer."),
     BACKGROUND_TEXTS_ARE: ("Spørsmålene til statsråden, og hva som taler for og mot hver handlemåte, er skrevet av KI før siden ble bygd, ut fra paragrafene det vises til. Ingen har validert det. "
                            "Teksten er den samme for alle paragrafer. Et spørsmål blir bare foreslått ved siden av det dataene ikke sier om paragrafen. Rekkefølgen er ikke en rangering, og ingen partier får råd. "
                            "Det er mennesker som bestemmer."),
@@ -4121,6 +4186,8 @@ NORWEGIAN_SHORT: dict[str, str] = {
     ROLE_BRIEFS_ARE: "Oppsummeringen er skrevet av KI og ikke validert, og ingen i rollen er intervjuet.",
     MEETING_STEPS_ARE: "Hva du kan gjøre rundt møtet, er skrevet av KI og ikke validert, og kommunen kan ha egne regler.",
     SERVICE_IDEAS_ARE: "Ideene er skrevet av KI og ikke validert, og det som virket ett sted, trenger ikke å virke et annet.",
+    LATER_LAW_IS: "En nyere lov er funnet bare ut fra at navnet er det samme.",
+    SECTION_WAYS_ARE: "Alternativene for denne paragrafen er skrevet av KI og ikke validert av noen.",
     CHANGE_ALTERNATIVES_ARE: "Hva som taler for og mot alternativene, er skrevet av KI og ikke validert av noen.",
     BACKGROUND_TEXTS_ARE: "Spørsmålene og hva som taler for og mot, er skrevet av KI og ikke validert av noen.",
     TOPICS_ARE: "Tallene er SSBs, størrelsesgruppene er prosjektets, og høyt eller lavt er ingen dom over kommunen.",
@@ -4256,6 +4323,8 @@ ROUTES: tuple[Route, ...] = (
     Route("/v1/sections/{id}/checklist-points", "The checklist points for building permits that name a section, read by a language model, unreviewed", section_checklist_points, (), CHECKLIST_TABLES),
     Route("/v1/service-prototypes", "Demos of services built by a language model, with invented cases: how many test cases each passes, what was missing and what a professional must settle (issue #638)",
           service_prototypes, (), PROTOTYPE_TABLES),
+    Route("/v1/sections/{id}/change-alternatives", "What a language model says an alternative could be for this section, and what speaks for and against it, unreviewed, each claim with the sections it cites (issue #202)",
+          section_ways, (), CHANGE_ALTERNATIVE_TABLES),
     Route("/v1/change-alternatives", "What a language model says for and against each kind of alternative to a change in a law or regulation, unreviewed, each claim with the sections it "
           "cites (issues #161, #202)", change_alternatives, (), CHANGE_ALTERNATIVE_TABLES),
     Route("/v1/background-texts", "What a language model says for and against each thing Stortinget can do about a section, and questions to the minister, unreviewed, each with the "
@@ -4305,6 +4374,7 @@ ROUTES: tuple[Route, ...] = (
           ("storting_case_decision", "storting_case", "storting_vote", "storting_hearing")),
     Route("/v1/hearings", "Hearings of Stortinget's committees by deadline and the ministries' newest consultations, with what may concern kommuner (value case 8, issue #162)", hearings, (),
           ("storting_hearing", "ministry_consultation")),
+    Route("/v1/documents/{id}/later-law", "A later law with the same name that is made and not in force, or null (issue #202)", later_law, (), ("document",)),
     Route("/v1/documents/{id}/who-can-change", "Which body can change a law or a regulation, with the sentences of its legal basis that say so, found by a program and unreviewed (issue #593)",
           who_can_change, (), WHO_CAN_CHANGE_TABLES),
     Route("/v1/documents/{id}/origin", "Where a law came from: the proposal, the recommendation and Stortinget's law decision, for laws announced from 2001 on (value case 4)", document_origin, (), ("act_origin", "document")),

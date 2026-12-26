@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pytest
 
+from ogl_ontology.services.compliance import fingerprint
 from ogl_publish import api
 from ogl_publish.build import Build, Input, sha256_of
 from ogl_publish.decisionsheet import sections_fingerprint
@@ -32,7 +33,7 @@ from test_decision_sheet import sheet as decision_sheet
 from test_kommune_brief import held, with_briefs
 from test_meeting import on_small_build
 from test_ministry import HOD, audit, brief, built, figures_of
-from test_publish import small_graph
+from test_publish import S2, small_graph
 from test_service_ideas import idea
 from test_rundskriv_comments_portal import find, needs_node, render, text
 
@@ -141,6 +142,8 @@ FAULTS = {
     "a note with everything in it": ('const at = "l-" + l.id, whole = s.take.includes(l.id)', 'const at = "l-" + l.id, whole = true', "WB-S1", "what the reader ticks comes in whole"),
     "a question picked beforehand": ('all: false, take: [], ask: []', 'all: false, take: [], ask: ["cost"]', "WB-S2", "W-04 no question"),
     "a question without the reason for it": ('p("Grunnen til å spørre: " + q.text, at);', '', "WB-S2", "a question the reader picks"),
+    "what is written for the section lost from the text": ('if (t && t.what) for (const c of t.what)', 'if (false) for (const c of t.what)', "WB-U2", "what AI has written for this section"),
+    "words for one section told as the same for all": ('(m.texts.length ? " " + saidOf(m) : "")', '(m.texts.length ? " " + SAME_FOR_ALL : "")', "WB-U2", "what AI has written for this section"),
     "a party told what to do": ('p("Rekkefølgen er ikke en rangering." + (m.texts.length ? " " + SAME_FOR_ALL : ""), "alternativer");\n    sectionReport', 'p("Rekkefølgen er ikke en rangering. Venstre bør spørre.", "alternativer");\n    sectionReport', "WB-S2", "W-12 no party is advised"),
     "the day the act was made told as the day it applies": ('st.date ? el("span", { class: "tag" }, day(st.date)) : null, link(at + enc(r.section_id)', 'st.date ? el("span", { class: "tag" }, day(r.act_href.slice(4, 14))) : null, link(at + enc(r.section_id)', "WB-N1", "a day on the list"),
     "a notice that says what the client must do": ('p(agency ? "Lovdataene sier ikke hva', 'p("Du må sende inn skjemaet på nytt."); p(agency ? "Lovdataene sier ikke hva', "WB-N2", "nothing but the reader's own words"),
@@ -181,6 +184,13 @@ def alternatives() -> list[dict]:
     return [{**r, "claims": [{**c, "text": c["text"].replace("Kommuneloven", "Prøveloven").replace("kommuneloven", "prøveloven"), "citations": [{"citation": "Prøveloven § 1"}]} for c in r["claims"]]} for r in rows]
 
 
+def for_one_section(kinds: tuple[str, ...] = ("change", "guidance")) -> list[dict]:
+    """Two of the repository's own alternatives for one section, moved to § 2 of the small build, which has no text there."""
+    rows = [json.loads(line) for line in (ROOT / "core/publish/drafts/model_drafts.jsonl").read_text("utf-8").splitlines() if '"id": "section-way-' in line and '-2003-12-19-124-p-23"' in line]
+    return [{**r, "id": r["id"].replace("2003-12-19-124-p-23", "2001-01-01-1-p-2"), "claims": [{**c, "citations": [{"section_id": S2, "text_version": fingerprint("")}]} for c in r["claims"]]}
+            for r in rows if r["id"].split("-")[2] in kinds]
+
+
 def with_a_ministry(folder: Path, *drafts: dict) -> Build:
     """The small build where both rules are one ministry's, with an audit of it, and a summary whose ideas rest on that audit."""
     of, report = built(folder / "figures"), {**audit(7, HOD), "id": "storting:audit:dok3-2025-2026-7"}   # the first only for the figures the summary is sealed with
@@ -210,7 +220,7 @@ def a_sheet() -> dict:
 @pytest.fixture(scope="module")
 def runs(tmp_path_factory) -> dict:
     tmp = tmp_path_factory.mktemp("workbench")
-    build = with_a_ministry(tmp, held(), a_sheet(), *on_small_build(), *alternatives(), idea(id="service-idea-first"), idea(id="service-idea-second", title="Prøv hjelp på skjerm", way="digital", areas=["service_area:proving"]))
+    build = with_a_ministry(tmp, held(), a_sheet(), *on_small_build(), *alternatives(), *for_one_section(), idea(id="service-idea-first"), idea(id="service-idea-second", title="Prøv hjelp på skjerm", way="digital", areas=["service_area:proving"]))
     decisionsheet.run(build, {})
     export(load(build.write(tmp / "builds"), tmp / "served"), tmp / "dist", ROOT / "site" / "portal")
     page = (tmp / "dist" / "index.html").read_text("utf-8")
@@ -428,7 +438,7 @@ def test_a_dead_source_is_no_link_in_the_copied_text_and_the_text_says_what_it_a
 def section_report(then: str, **more):
     """What the utreder's workbench makes of one section, from rows made here. A layer that is not given is one the build does not have."""
     helpers = """const day = w => { const [y, m, d] = w.slice(0, 10).split("-").map(Number); return d + "." + m + "." + y; }, number = String, enc = encodeURIComponent, sectionHead = n => "§ " + n, sectionLabel = (n, t) => "§ " + n + " " + t, sectionOwnTitle = (n, t) => t === "§ " + n ? null : t, docName = (t, s) => s || t,
-      lowerFirst = t => t.charAt(0).toLowerCase() + t.slice(1), issuedUnder = r => r.type === "HJEMLER", basisInText = r => r.type === "HJEMMEL_IN_TEXT", lineName = l => l.label, kroner = n => n + " tusen kr", groupWords = g => g;"""
+      lowerFirst = t => t.charAt(0).toLowerCase() + t.slice(1), citedAct = p => { const [, y, m, d, n] = p.match(/lov\\/(\\d+)-(\\d+)-(\\d+)-(\\d+)/); return "lov " + Number(d) + ". " + { "06": "juni" }[m] + " " + y + " nr. " + n; }, issuedUnder = r => r.type === "HJEMLER", basisInText = r => r.type === "HJEMMEL_IN_TEXT", lineName = l => l.label, kroner = n => n + " tusen kr", groupWords = g => g;"""
     source = "".join(re.search(rf"const {name} = .+?\n}}\)\(\);\n", (ROOT / "site/portal/src" / file).read_text("utf-8"), re.S).group(0) for name, file in (("workbench", "workbench.js"), ("sectionReport", "workbench_section.js")))
     d = {"section": {"id": "s1", "number": "2", "title": "Prøving", "text": "Kommunen skal prøve.", "lovdata_url": "https://lovdata.no/lov/x/§2", "document": {"id": "law:x", "title": "Prøveloven", "short_title": None}}, "asOf": {"laws": "2026-12-22T00:00:00Z", "regulations": "2026-12-21T00:00:00Z"}, "incoming": [], **more}
     done = subprocess.run([NODE, "-e", f"{helpers}\n{source}\nconst m = sectionReport.matterOf({json.dumps(d)}), s = sectionReport.empty(), said = () => sectionReport.textOf(m, s, '2026-12-24').map(b => (b.label ? b.label + ': ' : '') + b.text), layer = id => m.layers.find(l => l.id === id);\nconsole.log(JSON.stringify({then}))"], capture_output=True, text=True)
@@ -802,3 +812,20 @@ def test_a_list_the_build_lacks_is_told_and_never_counted_as_none():
     said = assignment(f"""(() => {{ const d = ministryTask.demandsOf({json.dumps(HOD)}, {{ documents: {json.dumps([law, {**law, "id": "law:2", "duty_candidates": 0}])}, reporting: null, powers: [], more: null, texts: [], stands: "I dag" }}), c = ministryTask.emptyDemands(); c.laws = ["law:2001-01-01-1"];
       return {{ lacks: d.lacks, shared: d.rows.map(r => r.shared), row: ministryTask.demandsText({{ ...d, code: "", areas: [], lawSource: {{}} }}, c, "2026-12-25").find(b => b.kind === "table").rows }}; }})()""")
     assert said == {"lacks": ["flere mulige plikter, funnet med flere ordregler og av KI", "krav om rapportering"], "shared": [["Kunnskapsdepartementet"]], "row": [["Prøveloven", "2", "ikke data", "ikke data", "0", "https://lovdata.no/lov/2001-01-01-1"]]}
+
+
+# --- alternatives written for one section, on the plain functions (issue #202) ----------------------------------------------
+
+@needs_node
+def test_what_is_written_for_the_section_stands_in_place_of_what_is_the_same_for_all():
+    general, own = [{"id": k, "for": [], "against": []} for k in ("same", "change", "guidance")], [{"id": "change", "what": [], "for": [], "against": []}]
+    assert section_report(f"sectionReport.withOwn({json.dumps(general)}, {json.dumps(own)}).map(t => [t.id, !!t.what])") == [["change", True], ["same", False], ["guidance", False]]
+    said = f"sectionReport.saidOf({{ texts: sectionReport.withOwn({json.dumps(general)}, %s) }})"
+    assert section_report(said % json.dumps(own)).startswith("Under «Endre regelen» har KI skrevet for nettopp denne paragrafen. Resten ")
+    assert section_report(said % "[]") == "Det KI har skrevet om for og mot, er det samme for alle paragrafer, og er skrevet for regler som gjelder kommuner."
+
+
+@needs_node
+def test_a_later_law_with_the_same_name_is_told_and_no_more_than_that():
+    told = section_report("m.facts.slice(1).map(f => f.text)", later={"id": "law:2025-06-20-81", "title": "Prøveloven", "short_title": None, "eli": None})
+    assert told == ["En nyere lov har samme navn som loven paragrafen står i: lov 20. juni 2025 nr. 81. Den er vedtatt, men er ikke i kraft i dataene våre."] and section_report("[m.facts.length, m.next]") == [1, None]
