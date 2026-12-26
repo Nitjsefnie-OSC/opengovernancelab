@@ -8,7 +8,7 @@
 // from one where the reader has said no on the page "Personvern".
 const NO_COUNT = "ikke-tell", LIVE_SITE = "forvaltningstvilling.no";
 const KOMMUNE_PAGES = ["arbeidsbenk", "farekart", "folkevalgt", "kommune", "krav", "produksjon", "service-area-kommune"];   // those whose address can hold a kommune's number
-const COUNTED_PARTS = { "for": Object.keys(ROLES), arbeidsbenk: ["horing", "skjema", "paragraf", "stortinget", "naering", "motet", "jurist"] };
+const COUNTED_PARTS = { "for": Object.keys(ROLES), arbeidsbenk: ["horing", "skjema", "paragraf", "stortinget", "naering", "motet", "jurist", "departement"] };
 const teller = (() => {
   const told = new Set();   // each page once while the site is open, so that going back and forth is not many views
   let waiting = [], used = false;
@@ -46,14 +46,14 @@ const PAGE_WORDS = {
   catalogue: "Tjenestekatalogen", "changed-doc": "Endringer i én lov eller forskrift", "changed-sections": "Endrede paragrafer", changes: "Sist endrede lover og forskrifter", decision: "En beslutning i kommunen",
   departementer: "Departementene", document: "En lov eller forskrift", duties: "Kommunens plikter", "duties-doc": "Pliktene i én lov", "duty-services": "Plikter og tjenester", "eu-act": "En EU-rettsakt",
   farekart: "Farekartet", folkevalgt: "Kommunen, for folkevalgte", form: "Et skjema", formotet: "Før møtet i kommunestyret", forms: "Skjemaer", "forms-outside": "Skjemaer med hjemmel utenfor dataene",
-  horinger: "Høringer", "kommende-endringer": "Kommende regelendringer", kommune: "En kommunes side", "kor-duty": "En rapporteringsplikt", "kostra-functions": "KOSTRA-funksjoner", krav: "Lovkrav til et tjenesteområde",
+  horinger: "Høringer", "kommende-endringer": "Kommende regelendringer", kommune: "En kommunes side", konsekvens: "Hvis en bestemmelse endres", "kor-duty": "En rapporteringsplikt", "kostra-functions": "KOSTRA-funksjoner", krav: "Lovkrav til et tjenesteområde",
   lab: "Lovlab", landet: "Hele landet", "law-decision": "Et lovvedtak", "law-decisions": "Stortingets lovvedtak", lesertall: "Hva leses mest", lover: "Lover", "more-duties": "Flere mulige plikter",
   "mulige-feil": "Feil i lovverket", "om-dataene": "Om dataene", "om-prosjektet": "Om prosjektet", "outdated-references": "Mulige utdaterte henvisninger", personvern: "Personvern", produksjon: "Hva tjenestene koster å drive",
   regelide: "Tjenester i Regel-IDE", reporting: "Rapportering", screening: "Hva som viser til lover og forskrifter", "screening-doc": "Hva som viser til ett dokument", "screening-forskrift": "Hva som viser til forskrifter",
   "screening-law": "Hva som viser til lover", search: "Søk", section: "En paragraf", "service-area": "Et tjenesteområde", "service-area-kommune": "Et tjenesteområde i én kommune", "service-areas": "Tjenesteområder",
   "service-type": "En tjeneste", "service-types": "Tjenester", simnorge: "SIM Norge", "slik-er-det-bygget": "Slik er det bygget", supervision: "Tilsyn", tilgjengelighet: "Tilgjengelighetserklæring", utforsk: "Utforsk",
   "arbeidsbenk/horing": "Arbeidsbenken for høringer", "arbeidsbenk/skjema": "Arbeidsbenken for skjemaer", "arbeidsbenk/paragraf": "Arbeidsbenken for en paragraf", "arbeidsbenk/stortinget": "Arbeidsbenken for Stortinget",
-  "arbeidsbenk/naering": "Arbeidsbenken for næringsrådgivere", "arbeidsbenk/motet": "Arbeidsbenken for folkevalgte", "arbeidsbenk/jurist": "Arbeidsbenken for kommunejurister",
+  "arbeidsbenk/naering": "Arbeidsbenken for næringsrådgivere", "arbeidsbenk/motet": "Arbeidsbenken for folkevalgte", "arbeidsbenk/jurist": "Arbeidsbenken for kommunejurister", "arbeidsbenk/departement": "Arbeidsbenken for departementer",
 };
 const pageWords = page => page.startsWith("for/") && ROLES[page.slice(4)] ? "Startsiden for " + ROLES[page.slice(4)].name.toLowerCase() : PAGE_WORDS[page] || page;
 const weekWords = period => "uke " + Number(period.slice(6)) + " i " + period.slice(0, 4);
