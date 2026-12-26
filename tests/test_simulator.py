@@ -255,8 +255,24 @@ def test_every_assumption_is_marked_where_it_stands_and_says_what_it_rests_on(da
     wrong = lambda **more: simulator.assumption_faults([{**line, **more}])  # noqa: E731
     first = line["values"][0]
     assert wrong(values=[{k: v for k, v in first.items() if k != "rests_on"}]) == ["work_tax: does not say what it rests on"]
-    assert wrong(values=[{**first, "rests_on": "source"}]) == ["work_tax: rests on a source the assumption does not link to"]
+    bare = {k: v for k, v in first.items() if k not in ("links", "how", "low", "high")}
+    assert wrong(values=[{**bare, "rests_on": "reckoned"}]) == ["work_tax: rests on a source the assumption does not link to", "work_tax: does not say how it is reckoned"]
+    assert wrong(values=[{**first, "low": 3}]) == ["work_tax: outside its own range"] and wrong(values=[{**first, "links": [{"words": "SSB", "url": "https://www.ssb.no/"}]}]) == ["simulator-skatt: a link to a site's front page and not to the page itself"]
+    assert wrong(values=[{**bare, "rests_on": "source"}]) == ["work_tax: rests on a source the assumption does not link to"]
     assert wrong(links=[{"words": "Riksrevisjonen", "url": "https://www.riksrevisjonen.no/"}]) == ["simulator-skatt: a link to a site's front page and not to the page itself"]
+
+
+def test_a_number_without_a_source_says_what_was_found_instead(data):
+    values = [v for a in data["assumptions"] for v in a["values"]]
+    assert all(v.get("how") for v in values if v["rests_on"] in ("reckoned", "judgement"))
+    assert all(v["rests_on"] == "choice" for a in data["assumptions"] if a["id"] in ("simulator-malene", "simulator-grensene") for v in a["values"]), "a weight or a limit is a rule of the game"
+
+
+def test_cutting_faster_costs_every_year_after_and_a_new_field_takes_years(told):
+    """What SSB, Miljødirektoratet and Menon say about each, where the first version of the model said otherwise."""
+    assert 10 < told["way"]["cut_cost_2035"] < 60, "billion kroner a year; SSB has 45 for 15 million tonnes in 2035"
+    assert told["way"]["oil_2036"] == pytest.approx(told["way"]["oil_2036_today"]) and told["way"]["oil_2045"] > told["way"]["oil_2045_today"] * 1.1
+    assert told["way"]["robots_2060"] <= .5
 
 
 def test_the_agreed_rules_for_fishing_come_from_their_sources_and_are_followed(told, data):

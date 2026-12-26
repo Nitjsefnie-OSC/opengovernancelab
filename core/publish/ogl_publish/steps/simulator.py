@@ -53,7 +53,7 @@ SIMULATOR_ASSUMPTION = Table(
     name=simulator.ASSUMPTION, sources=(DRAFTS,),
     description="What SIM Norge takes for granted where no source has a figure, written by a language model with its reason. Not reviewed by anyone.",
     key=("id",),
-    columns=(Column("id", nullable=False), Column("title", nullable=False), Column("text", nullable=False, description="what is assumed and why"), Column("values", "json", nullable=False, description="key, value, what it is, and what it rests on: source (set after a page in links), today (no change) or judgement (no source)"),
+    columns=(Column("id", nullable=False), Column("title", nullable=False), Column("text", nullable=False, description="what is assumed and why"), Column("values", "json", nullable=False, description="key, value, what it is, and what it rests on: source (set after a page in links), reckoned (from figures in its links, with how, and low and high where the sources give a range), today (no change), choice (a rule of the game) or judgement (no source; how says the nearest thing found)"),
              Column("links", "json", nullable=False, description="what it rests on, where there is something"), Column("written_on", nullable=False), Column("generated_by", "json", nullable=False), Column("review_status", nullable=False), Column("mark", nullable=False)))
 SIMULATOR_PLAN = Table(
     name=simulator.PLAN, sources=(DRAFTS,),

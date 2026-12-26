@@ -8,7 +8,7 @@ const simPage = (() => {
   const capital = words => words.charAt(0).toUpperCase() + words.slice(1), clone = x => JSON.parse(JSON.stringify(x));
   const kind = (words, cls) => el("span", { class: "tag sim-kind" + (cls ? " " + cls : "") }, words), sourced = () => kind("Fra kilden", "ok");
   // What a single number rests on, as the data says it.
-  const RESTS_ON = { source: "satt etter kilden", today: "som i dag", judgement: "ingen kilde – skjønn" };
+  const RESTS_ON = { source: "satt etter kilden", reckoned: "regnet ut fra kilder", today: "som i dag", choice: "et valg i spillet", judgement: "ingen kilde – skjønn" };
   const fill = (node, ...kids) => node.replaceChildren(...kids.flat(9).filter(k => k !== null && k !== undefined && k !== false && k !== ""));
 
   // ---- what the reader can choose: key, name, the value in words, what it does in the model ---------------------------------------------------------
@@ -18,7 +18,7 @@ const simPage = (() => {
     open: ["Åpen kildekode og felles systemer", none(yearly("% flyttet", 0)), "Det offentlige går fra kjøpte lisenser til systemer de deler. Det koster penger først. I noen framtider blir det dyrere enn i dag."],
     health: ["KI og automatisering på sykehusene", yearly("% av arbeidet"), "Så mye arbeid blir frigjort hvert år. Det skjer bare der arbeidet legges om."],
     tech: ["Digitale hjelpemidler i eldreomsorgen", yearly("% av arbeidet"), "Så mye arbeid blir frigjort hvert år. Kjente verktøy rekker et stykke. Resten krever verktøy som ikke finnes ennå."],
-    robot: ["Roboter i omsorgen", none(v => nf(v, 1) + " på en skala til 1,5"), "Roboter som løfter, henter og flytter. De gir flere hender, men tar ikke over omsorgen."],
+    robot: ["Roboter i omsorgen", none(v => nf(v, 1) + " på en skala til 1,5"), "Roboter som løfter, henter og flytter. De gir noen flere hender, men bare opp til et tak, og de tar ikke over omsorgen."],
     school: ["KI som støtte i skolen", none(v => nf(v, 1) + " på en skala til 2"), "Virker først ti år senere, når elevene er i jobb. I noen framtider lærer elevene mindre."],
     office: ["KI på offentlige kontorer og i Nav", none(yearly("% av kontorarbeidet", 2)), "Noe av pengene blir borte fra budsjettet. Resten blir til bedre tjenester."],
     auto: ["Roboter i industri, landbruk og bygg", none(yearly("mrd. kr")), "Støtte til bedrifter som automatiserer. Løfter verdien av hver arbeidstime litt, hvert år."],
@@ -26,8 +26,8 @@ const simPage = (() => {
     pension: ["Senere pensjon", v => v < .05 ? "som i dag" : "+" + nf(v, 1) + " år", "Folk over 60 står lenger i jobb."],
     oil: ["Olje og gass", v => v < .05 ? "ingen nye felt" : v < .95 ? "mindre leting" : v < 1.05 ? "som ventet" : v < 1.95 ? "mer leting" : "lete etter alt", "Leting og nye felt. Det tar mange år før et nytt felt gir olje."],
     catch: ["Fiske etter torsk og sild", v => nf(v * 100) + " % av rådet", "Målt mot det forskerne anbefaler. Kvotene for de første årene er alt satt."],
-    climate: ["Kutt i utslipp", yearly("%"), "Gjelder utslipp utenom olje, gass og jordbruk. Hvert nytt kutt koster mer enn det forrige og krever mer kraft."],
-    power: ["Ny kraft", yearly("TWh"), "Vind, vann og sol, og naturen det tar."],
+    climate: ["Kutt i utslipp", yearly("%"), "Gjelder utslipp utenom olje, gass og jordbruk. Kutt utover dagens fart koster penger hvert år etterpå, og hvert nytt kutt koster mer enn det forrige. De krever også mer kraft."],
+    power: ["Ny kraft", yearly("TWh"), "Vind, vann og sol, og naturen det tar. Den koster omtrent det den kan selges for."],
     farm: ["Mat fra norske gårder", v => signed(v, 2) + " % i året", "Betales med støtte, og jorda setter en grense."],
     protect: ["Mer sikring mot flom og skred", none(yearly("mrd. kr")), "Kommer i tillegg til det som gjøres i dag."],
     migration: ["Netto innvandring", v => nf(v * 100) + " % av SSBs hovedbane", "De som kommer, trenger bolig og tjenester, og færre av dem er i jobb de første årene."],
@@ -319,10 +319,14 @@ const simPage = (() => {
           if (Number.isFinite(n) && change({ ...rest, [v.key]: n })) said.textContent = capital(v.what) + ": " + input.value + (n === v.value ? ", som KI foreslo." : ". KI foreslo " + v.value.toLocaleString("nb-NO", { maximumFractionDigits: 6 }) + ".") + " Alt er regnet ut på nytt.";
           else { input.value = old ?? v.value; said.textContent = "Modellen kan ikke regne med det tallet. Det gamle står."; }
         });
-        return el("li", {}, el("label", { for: "sim-a-" + v.key }, capital(v.what)), input, el("span", { class: "soft", id: "sim-r-" + v.key }, RESTS_ON[v.rests_on]));
+        return el("li", {}, el("label", { for: "sim-a-" + v.key }, capital(v.what)), input, el("span", { class: "soft", id: "sim-r-" + v.key }, RESTS_ON[v.rests_on]), v.how ? el("p", { class: "soft" }, v.how, range(v), v.links ? [" ", v.links.map((l, i) => [i ? " · " : "", outside(l.url, l.words)])] : null) : null);
       };
+      const plain = n => n.toLocaleString("nb-NO", { maximumFractionDigits: 6 }).replace("-", "−");
+      // What the sources say it could be instead, so that a reader who changes it knows how far they stretch it.
+      const range = v => v.low !== undefined && v.high !== undefined ? ` Kildene går fra ${plain(v.low)} til ${plain(v.high)}.` : v.low !== undefined ? ` Det laveste i kildene er ${plain(v.low)}.` : v.high !== undefined ? ` Det høyeste i kildene er ${plain(v.high)}.` : "";
+      const resting = kind => Object.values(data.assumptions).flatMap(a => a.values).filter(v => kind.includes(v.rests_on)).length;
       const all = el("details", { class: "servicegroup", id: "sim-antakelser" }, el("summary", {}, "Se og endre antakelsene (" + Object.keys(given).length + ")"),
-        el("p", {}, "Der ingen kilde har et tall, har KI foreslått ett og skrevet hvorfor. Ingen har validert dem. Den som bestemmer disse tallene, styrer mye av svaret. Endrer du et tall, blir alt på siden regnet ut på nytt."), el("div", { class: "sim-row" }, part.count, back), said,
+        el("p", {}, `${resting(["source", "reckoned"])} av tallene er satt eller regnet ut etter en kilde, og ${resting(["today"])} er som i dag. ${resting(["choice"])} er valg i spillet, som hvor mye hver ting teller, og kan ikke ha noen kilde. For ${resting(["judgement"])} har vi lett uten å finne en kilde som passer, så de er skjønn. KI har foreslått alle, og ingen har validert dem. Den som bestemmer disse tallene, styrer mye av svaret. Endrer du et tall, blir alt på siden regnet ut på nytt.`), el("div", { class: "sim-row" }, part.count, back), said,
         data.assumptions.map(a => el("details", { class: "sim-assumed" }, el("summary", {}, a.title), el("p", {}, kind("Antakelse foreslått av KI", "draft merke-ki"), notReviewed(), el("span", { class: "soft" }, " " + byline(a))), el("p", {}, a.text),
           a.links.length ? el("p", { class: "soft" }, "Kilder: ", a.links.map((l, i) => [i ? " · " : "", outside(l.url, l.words)])) : null, el("ul", { class: "sim-fields" }, a.values.map(field)))));
       count(); return all;

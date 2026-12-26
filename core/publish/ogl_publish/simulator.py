@@ -56,8 +56,9 @@ BUDGET_GROUPS = {"kom": "Kommuner og fylker", "pens": "Alderspensjon", "sick": "
                  "road": "Vei og bane", "rest": "Resten av staten", "oil": "Olje og gass, inn i oljefondet"}
 
 INCOME_TITLES = {group: title for group, title, _ in statebudget.GROUPS}
-# What a single number rests on. The words are the page's: a figure or an estimate that is published and linked, no change from today, or nothing but a guess.
-RESTS_ON = {"source": "satt etter kilden", "today": "som i dag", "judgement": "ingen kilde – skjønn"}
+# What a single number rests on. The words are the page's: a figure or an estimate that is published and linked, one reckoned from such figures, no change from today,
+# a rule of the game that no source can have, or nothing but a guess.
+RESTS_ON = {"source": "satt etter kilden", "reckoned": "regnet ut fra kilder", "today": "som i dag", "choice": "et valg i spillet", "judgement": "ingen kilde – skjønn"}
 _JSON = {"links", "series", "residents", "weight", "mature", "caught", "start", "young", "quotas", "rule", "young_next", "error", "values", "generated_by"}
 
 
@@ -309,10 +310,15 @@ def assumption_faults(lines: Iterable[Mapping[str, Any]]) -> list[str]:
                 found.append(f"{key}: no number, or no words for what it is")
             if held.get("rests_on") not in RESTS_ON:
                 found.append(f"{key}: does not say what it rests on")
-            if held.get("rests_on") == "source" and not line.get("links"):
+            if held.get("rests_on") in ("source", "reckoned") and not (line.get("links") or held.get("links")):
                 found.append(f"{key}: rests on a source the assumption does not link to")
-        found += [f"{name}: a link without words or address" for link in line.get("links", []) if not (link.get("words") and str(link.get("url")).startswith("https://"))]
-        found += [f"{name}: a link to a site's front page and not to the page itself" for link in line.get("links", []) if not urlsplit(str(link.get("url"))).path.strip("/")]
+            if held.get("rests_on") == "reckoned" and not held.get("how"):
+                found.append(f"{key}: does not say how it is reckoned")
+            if isinstance(held.get("value"), (int, float)) and not held.get("low", held["value"]) <= held["value"] <= held.get("high", held["value"]):
+                found.append(f"{key}: outside its own range")
+        links = [*line.get("links", []), *(link for held in line.get("values", []) for link in held.get("links", []))]
+        found += [f"{name}: a link without words or address" for link in links if not (link.get("words") and str(link.get("url")).startswith("https://"))]
+        found += [f"{name}: a link to a site's front page and not to the page itself" for link in links if not urlsplit(str(link.get("url"))).path.strip("/")]
     return found
 
 
