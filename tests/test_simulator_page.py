@@ -38,6 +38,12 @@ const wait = ms => new Promise(r => setTimeout(r, ms)), f = document.getElementB
   await press([...d().querySelectorAll(".sim-placed button")].at(-1)); out.gone = f.contentWindow.location.hash;
   const field = d().getElementById("sim-a-fund_return"), said = () => words(d().querySelector("#sim-antakelser [role=status]")), set = v => { field.value = v; field.dispatchEvent(new Event("change", { bubbles: true })); return wait(500); };
   out.fields = d().querySelectorAll("#sim-antakelser .sim-fields input").length; out.groups = [...d().querySelectorAll("#sim-antakelser .sim-assumed")].map(words); await set("4"); out.changed = [said(), words(sim), f.contentWindow.location.hash]; await set(""); out.refused = [said(), field.value];
+  // Every table and drawing with the model's results, and whether the words that they rest on guesses stand in the same part of the page.
+  const from = n => { for (let up = n.parentElement; up && !up.classList.contains("sim"); up = up.parentElement) if (up.matches(".sim > section, .sim-see, .sim-two > div")) return words(up).includes("KI-antakelser, ikke validert"); return false; };
+  out.unmarked = [...d().querySelectorAll(".sim table, .sim-chart, .sim-scene")].filter(n => !from(n)).map(n => words(n).slice(0, 80));
+  await press(what().querySelectorAll(".sim-row button")[0]); const care = () => words(what().querySelector(".sim-if tbody tr")), share = d().getElementById("sim-a-event_robot_care"), earlier = care();
+  share.value = 40; share.dispatchEvent(new Event("change", { bubbles: true })); await wait(500); out.guess = [earlier, care(), words(what().querySelector(".sim-facts")).includes("endret av deg")];
+  out.if_heads = [...what().querySelectorAll(".sim-if thead th")].map(words);
   out.tables = [...d().querySelectorAll(".sim table")].map(t => [...t.querySelectorAll("thead th")].map(h => h.textContent));
   f.style.width = "375px"; await wait(400); out.narrow = over();
   f.contentWindow.location.hash = "simnorge/n1:tull"; await wait(900); out.bad = words(d().querySelector(".sim .error"));
@@ -117,6 +123,18 @@ def test_an_event_put_in_the_game_stands_on_the_timeline_in_the_chart_and_in_the
     address, line, marks, without = drawn["placed"]
     assert "/e:medicine=2035_1_12" in address and "2035: KI finner nye medisiner" in line and marks == without == 1
     assert "/e:" not in drawn["gone"]
+
+
+def test_every_result_says_in_its_own_part_of_the_page_that_it_rests_on_guesses(drawn):
+    """Condition 5 of the ruling on PR 860. What is not a result: the adopted budgets, the figures with a source, and the assumptions themselves."""
+    assert not [t for t in drawn["unmarked"] if not t.startswith(("Utgifter, milliarder kroner20262027", "Inntekter, milliarder kroner20262027", "TallVerdi"))], drawn["unmarked"]
+    assert drawn["if_heads"] == ["Uten", "Med", "Med, og landet er klart"], "an event's table has the model's figures and no measured ones"
+
+
+def test_the_guesses_behind_an_event_can_be_changed_like_every_other(drawn):
+    """Condition 4."""
+    before, after, told = drawn["guess"]
+    assert before != after and told
 
 
 def test_an_address_that_is_no_path_says_so(drawn):
