@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from stortinget import audits
+from stortinget import auditreports, audits
 from stortinget.__main__ import AUDITS_FILE, run_audits
 from stortinget.recommendations import NotRead
 
@@ -252,3 +253,51 @@ def test_what_the_committee_and_the_minister_say_of_responsibility_is_not_the_au
           <Seksjon><Tittel>{heading}</Tittel><Seksjon><Tittel>Utdyping av konklusjoner</Tittel><A>{HOD} har ansvaret for dette.</A></Seksjon></Seksjon>
           <Seksjon><Tittel>Overordnet vurdering: Kritikkverdig</Tittel><A>Det er kritikkverdig at {HOD} venter.</A></Seksjon></Kapittel></Innstilling>""".encode()
         assert audits.read(body, 12, "2023-2024")["overall"]["responsible"] == [], heading
+
+
+# --- who is responsible, from the report itself (issue #831) -------------------------------------------------------------
+
+class Line(SimpleNamespace):
+    """A line of a PDF as kudos.pdf gives it."""
+
+
+def report(*lines: str, page: int = 7) -> list:
+    return auditreports.paragraphs([Line(page=page, y=700.0 - 12 * n, size=10.0, text=words) for n, words in enumerate(lines)])
+
+
+@pytest.mark.parametrize("words, found", [
+    (f"{HOD} har det overordnede ansvaret for sykehusene.", True), (f"Videre har {HOD} et særlig ansvar for køen.", True), (f"{HOD} fikk ansvar for å følge opp planen.", True),
+    (f"{HOD} hadde ansvaret for plattformen fram til 2025.", False), (f"{HOD} har delegert ansvaret til direktoratet.", False), (f"{HOD} har tillit til de ansvarlige etatene.", False),
+    (f"{HOD} har ikke ansvar for dette.", False), (f"Har {HOD} et ansvar for dette?", False), (f"{HOD} mener at {HOD} har et ansvar for dette.", False), ("Departementet har det overordnede ansvaret.", False),
+])
+def test_a_report_names_a_ministry_responsible_only_by_a_sentence_that_says_so(words: str, found: bool):
+    assert auditreports.responsible_in(report("Køen er lang.", words), HOD) == ({"sentence": words, "page": 7} if found else None)
+
+
+def test_the_overall_responsibility_goes_before_another_that_stands_earlier():
+    parts = [*report(f"{HOD} har ansvar for skjemaet.", page=2), *report(f"{HOD} har det overordnede ansvaret for sykehusene.", page=9)]
+    assert auditreports.responsible_in(parts, HOD) == {"sentence": f"{HOD} har det overordnede ansvaret for sykehusene.", "page": 9}
+
+
+@pytest.mark.parametrize("elsewhere, sentence", [
+    ("Nansen-programmet er stort.", f"{HOD} har ansvar for Nansen-programmet."), ("Nansenprogrammet er stort.", f"{HOD} har ansvar for Nansenprogrammet."),
+    ("Programmet er stort.", None),                                    # nobody can know whether it has a hyphen
+    ("Nansenprogrammet er stort. Nansen-programmet er dyrt.", None),   # written both ways
+])
+def test_a_word_divided_over_two_lines_is_read_as_the_report_writes_it_elsewhere(elsewhere: str, sentence: str | None):
+    found = auditreports.responsible_in(report(elsewhere, "Helse- ", "og omsorgsdepartementet har ansvar for Nansen-", "programmet."), HOD)
+    assert (found and found["sentence"]) == sentence
+
+
+def test_only_a_pair_with_an_overall_grade_and_no_sentence_needs_the_report():
+    audit = {"ministries": [HOD, OED], "overall": {"grade": "kritikkverdig", "sentences": [0], "responsible": [{"ministry": OED, "sentence": "X"}]}}
+    assert auditreports.missing(audit) == [HOD] and auditreports.missing({**audit, "overall": None}) == []
+
+
+def test_the_file_with_the_reports_sentences_holds():
+    rows = [json.loads(line) for line in (Path(__file__).resolve().parents[1] / "core" / "publish" / "sources" / "audit_responsible.jsonl").read_text("utf-8").splitlines()]
+    assert len({(r["audit"], r["ministry"]) for r in rows}) == len(rows) >= 24 and sum(bool(r["sentence"]) for r in rows) >= 16
+    for r in rows:
+        assert r["ministry"] in audits.MINISTRIES and r["url"].startswith("https://www.stortinget.no/globalassets/pdf/") and len(r["sha256"]) == 64 and r["read_on"] >= "2026-12-26"
+        assert (r["sentence"] is None) == (r["page"] is None)
+        assert r["sentence"] is None or r["ministry"] in auditreports._named(r["sentence"]), r["sentence"]

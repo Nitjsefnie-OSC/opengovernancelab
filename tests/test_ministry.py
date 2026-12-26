@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import quote
 
 import pytest
@@ -326,6 +327,41 @@ def test_the_plain_page_and_the_list_say_it_the_same_way(tmp_path: Path):
     assert "tilfredsstillende" not in pages[AID] and "Kritikk: " not in pages[FIN] + pages[AID]
     rows = get(Api(database), "/v1/ministries")["data"]
     assert next(r for r in rows if r["ministry"] == HOD)["short"]["audits"] == {"read": 2}
+
+
+FROM_THE_REPORT = {"audit": OF_BOTH["id"], "ministry": AID, "sentence": f"{AID} har ansvaret for arbeidslivet.", "page": 12, "url": "https://www.stortinget.no/globalassets/pdf/dokumentserien/x.pdf", "sha256": "0" * 64, "read_on": "2026-12-26"}
+
+
+def _with_report(tmp_path: Path, **change) -> Build:
+    path = tmp_path / "reports.jsonl"
+    path.write_text(json.dumps({**FROM_THE_REPORT, **change}) + "\n", "utf-8")
+    (tmp_path / "audits.jsonl").write_text(json.dumps(OF_BOTH) + "\n", "utf-8")
+    build = Build([Input(name=name, path=str(at), source="prøve", licence=None, licence_verified=False, attribution="Prøve") for name, at in ((ministries.AUDITS, tmp_path / "audits.jsonl"), (ministries.REPORTS, path))])
+    ministries.run(build, {})
+    return build
+
+
+@needs_node
+def test_a_sentence_from_the_report_gives_the_overall_grade_its_place_with_the_way_to_the_page(tmp_path: Path):   # issue #831
+    row = _with_report(tmp_path).rows("ministry_audit")[0]
+    assert [r["ministry"] for r in row["overall"]["responsible"]] == [FIN, AID, HOD] and row["overall"]["responsible"][0] == {"ministry": FIN, "sentence": RESPONSIBLE}
+    aid, fin = (landing_of({"ministry_audit": [row]}.get, m)["audits"] for m in (AID, FIN))
+    assert aid[0]["overall"]["report"] == {"page": 12, "url": FROM_THE_REPORT["url"] + "#page=12"} and fin[0]["overall"]["report"] is None
+    page = render("ministry.auditsPart", {"__args": [AID, aid]})
+    assert "samlede vurdering av undersøkelsen: ikke tilfredsstillende" in text(page) and FROM_THE_REPORT["sentence"] in text(page) and "Riksrevisjonens rapport, side 12 i PDF-en" in text(page)
+    assert "side 12" not in text(render("ministry.auditsPart", {"__args": [FIN, fin]}))
+    plain = "".join(plainpages._overall(SimpleNamespace(web=lambda href, words: f"[{words}]({href})"), aid[0]["overall"]))
+    assert FROM_THE_REPORT["sentence"] in plain and "[Riksrevisjonens rapport, side 12 i PDF-en](" + FROM_THE_REPORT["url"] + "#page=12)" in plain
+
+
+def test_a_pair_whose_sentence_could_not_be_read_still_has_no_grade(tmp_path: Path):
+    row = _with_report(tmp_path, sentence=None, page=None).rows("ministry_audit")[0]
+    assert landing_of({"ministry_audit": [row]}.get, AID)["audits"][0]["overall"] is None
+
+
+@pytest.mark.parametrize("change", [{"sentence": f"{HOD} har ansvaret for arbeidslivet."}, {"sentence": f"{AID} er stort."}, {"page": None}, {"url": "https://example.org/x.pdf"}])
+def test_a_sentence_from_a_report_without_its_ministry_its_page_or_its_address_stops_the_build(tmp_path: Path, change: dict):
+    assert [c for c in failed(_with_report(tmp_path, **change)) if "a sentence from a report" in c]
 
 
 @pytest.mark.parametrize("words", [f"{HOD} fikk sterk kritikk.", "Departementet har fått karakteren ikke tilfredsstillende.", "Samlet vurdering er at det ikke er tilfredsstillende.",

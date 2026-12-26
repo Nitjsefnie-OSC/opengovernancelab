@@ -36,14 +36,14 @@ function auditsPart(name, audits) {
       el("p", {}, a.recommendation_url ? [outside(a.recommendation_url, "Les Stortingets behandling"), " · "] : null, outside(a.document_url, "Les hele rapporten"), " · ", outside(a.case_url, "Se saken"))));
   const rows = audits, shown = rows.slice(0, 4), rest = rows.slice(4);
   return el("section", { class: "d-audits" }, heading("riksrevisjonen", "Hva Riksrevisjonen mener bør bli bedre"),
-    rows.length ? [el("p", {}, "Riksrevisjonen kontrollerer staten for Stortinget. Her er " + number(rows.length) + (rows.length === 1 ? " rapport" : " rapporter") + " som gjelder dette departementet, de nyeste først. Sitatene er hentet ordrett fra innstillingene, der komiteen gjengir rapportene. Hva departementet har gjort etterpå, står ikke her."),
+    rows.length ? [el("p", {}, "Riksrevisjonen kontrollerer staten for Stortinget. Her er " + number(rows.length) + (rows.length === 1 ? " rapport" : " rapporter") + " som gjelder dette departementet, de nyeste først. Sitatene er hentet ordrett fra innstillingene, der komiteen gjengir rapportene. Noen setninger om ansvaret er fra rapportene selv, med side. Hva departementet har gjort etterpå, står ikke her."),
       shown.map(one), rest.length ? folded("Vis " + number(rest.length) + (rest.length === 1 ? " rapport til" : " rapporter til"), rest.map(one)) : null]
       : el("p", {}, "Vi har ikke funnet noen rapport som retter kritikk eller råd til dette departementet. Vi har sett på rapporter Stortinget har behandlet siden høsten 2023."),
     source("Riksrevisjonen, gjengitt i innstillingene fra Stortingets kontroll- og konstitusjonskomité."));
 }
 // The grade is the audit's, never the ministry's (issue #709): it stands under this name only, with the sentence that names the ministry responsible.
 const overall = o => [el("h4", {}, "Riksrevisjonens samlede vurdering av undersøkelsen: " + o.grade), o.passages.length ? el("ul", {}, o.passages.map(quoted)) : null,
-  o.passages.some(p => p.text.includes(o.responsible)) ? null : el("p", {}, "Om ansvaret står det: «" + o.responsible + "»")];
+  o.passages.some(p => p.text.includes(o.responsible)) ? null : el("p", {}, "Om ansvaret står det: «" + o.responsible + "»", o.report ? [" ", outside(o.report.url, "Riksrevisjonens rapport, side " + o.report.page + " i PDF-en")] : null)];
 // A quote, with the list it leads inside the quotation marks.
 const quoted = s => el("li", {}, "«" + s.text + (s.items.length ? "" : "»"), s.items.length ? el("ul", {}, s.items.map((x, i) => el("li", {}, x + (i === s.items.length - 1 ? "»" : "")))) : null);
 // A paragraph leads the items that follow it, so they are drawn as its list.
