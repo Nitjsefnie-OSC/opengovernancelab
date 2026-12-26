@@ -408,3 +408,6 @@ Regel-IDE's list of kommune forms held Outlook "safelinks" whose `data=` part ca
 
 ## 26 Dec 2026: a minister's letter read as Riksrevisjonen's words (PR 879)
 Dokument 3 PDFs on stortinget.no carry the ministers' reply letters as an appendix ("Statsrådens svar", "Svarbrev frå statsrådane"). A sentence read from those pages is the ministry speaking, not Riksrevisjonen. PR 879 quoted one as "Riksrevisjonens rapport". **Check:** for any text quoted from a Dokument 3 PDF, open the page and confirm it is not inside the ministers' letters.
+
+## 26 Dec 2026: the machine restarts at about :18, the time of the hourly round
+On 26 Dec the QA machine restarted at 15:18, 18:18, 20:18 and 21:18 UTC, each time when the hourly trigger fired. A queue was killed each time. **Check:** start a merge queue just after a round, so that the full chain (about 35–40 min) ends before the next :18. In each round, read `uptime` first. If it's under 5 min, prune the worktrees and start any queue that was killed again.
