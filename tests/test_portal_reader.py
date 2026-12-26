@@ -117,6 +117,7 @@ REQUESTS: list[tuple[str, dict]] = [
     (f"/sections/{S2}/service-areas", {}), (f"/sections/{S1}/service-areas", {}),
     ("/law-decisions", {"limit": 200}), ("/law-decisions/vedtak-201920-132", {}), ("/law-decisions/vedtak-201920-140", {}),
     ("/hearings", {}),
+    ("/pending-bills", {}),
     ("/changes", {"limit": 200}),
     (f"/sections/{S1}/eu-acts", {}),
     (f"/sections/{R1}/eu-acts", {}),
@@ -169,7 +170,7 @@ def test_the_reader_gives_what_the_api_gives(both):
         if "service-areas" in route:   # the whole answer: the links, the figures, what the answer says of itself, and the page of a line's kommuner
             assert all(mine.get(k) == theirs.get(k) for k in ("data", "caveats", "caveats_nb", "provenance", "statements", "page")), (route, params)
             continue
-        if route.endswith("/origin") or route == "/hearings" or route.startswith("/law-decisions"):   # the whole answer, also when it is "nothing here"
+        if route.endswith("/origin") or route in ("/hearings", "/pending-bills") or route.startswith("/law-decisions"):   # the whole answer, also when it is "nothing here"
             assert all(mine.get(k) == theirs.get(k) for k in ("data", "caveats", "caveats_nb", "provenance", "statements")), route
             if route == "/law-decisions":
                 assert all(mine["page"][k] == theirs["page"][k] for k in ("sessions_read", "law_decisions", "next_after")), route

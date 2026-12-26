@@ -139,7 +139,7 @@ async function hearingsView(only) {
   const part = (id, words) => el("button", { type: "button", onclick: () => { const to = document.getElementById(id); to.scrollIntoView(); to.focus({ preventScroll: true }); } }, words);
   const newest = chosen(noDate), dated = (sent || []).some(c => c.deadline);
   visit("Høringer");
-  show(trailBar(), el("p", { class: "overline" }, "Fra høring til vedtak"), el("h1", { class: "small" }, "Høringer du kan svare på"),
+  show(trailBar(), el("p", { class: "overline" }, link("lovendringer", "Lovendringer"), " · på høring"), el("h1", { class: "small" }, "Høringer du kan svare på"),
     el("p", { class: "lead" }, openWords(allOpen, sent), allOpen.length ? " " + (within.length ? number(within.length) + " av dem går ut innen to uker, den første " + dayAndHour(hearingEnd(within[0])) + ". " : "") + number(marked(allOpen)) + " kan angå kommuner." : null,
       noDate.length && !dated ? " Under står også de " + number(noDate.length) + " nyeste høringene fra departementene; " + number(marked(noDate)) + " av dem kan angå kommuner." : null),
     el("p", {}, el("strong", {}, "Vis: "), choice("horinger", !sent ? "åpne i Stortinget" : dated ? "alle åpne" : "åpne i Stortinget og nyeste fra departementene", total, !kommune), " · ", choice("horinger/kommune", "kan angå kommuner", forKommuner, kommune)),

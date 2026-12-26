@@ -56,6 +56,7 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/section_kostra_indicators.json  figures from SSB's KOSTRA beside the section each bears on (unreviewed ties), whole and per kommune
     data/service_areas.json    service areas linked to sections (unreviewed), with users and cost per area and per kommune
     data/hearings.json         the hearings of Stortinget's committees and the ministries' newest consultations
+    data/pending_bills.json    the bills Stortinget has not finished, and those it has passed that no announced act names yet
     data/law_decisions.json    the law decisions of the sessions read from Stortinget, each with its acts, cases, events and votes
     data/outside_links.json    every outside address in the files but Lovdata's, with where it stands: what the link check asks for
     data/search/index.json     which file holds the words that begin with a given two or three letters
@@ -467,6 +468,10 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         keys = [r[0] for r in db.execute('SELECT DISTINCT law_decision_id FROM "storting_case_decision" ORDER BY law_decision_id DESC')]
         writer.write("data/law_decisions.json", {"sessions_read": api._sessions_read(db), "decisions": [api.law_decision_of(db, key) for key in keys]})
 
+    has_pending = api._has_table(db, "pending_bill")
+    if has_pending:
+        writer.write("data/pending_bills.json", api.pending_bills_of(db))
+
     # --- hearings and consultations, whole (only when the build has them) ---
     has_hearings = api._has_table(db, "storting_hearing")
     if has_hearings:
@@ -712,6 +717,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         **({name: list(api.coming_caveats(db)) for name in ("coming_changes", "document_coming_changes")} if has_coming else {}),
         "law_decisions": [api.LAW_CASES_ARE, api.ORIGIN_IS], "law_decision": [api.LAW_CASES_ARE, api.ORIGIN_IS],
         "hearings": ([api.HEARINGS_ARE, api.HEARINGS_READING] if has_hearings else []),
+        **({"pending_bills": [api.PENDING_BILLS_ARE, api.PENDING_BILLS_READING]} if has_pending else {}),
         "service_types": [api.SERVICE_TYPES_ARE, api.CURRENT_LAW_ONLY], "service_type": [api.SERVICE_TYPES_ARE], "section_services": list(api.section_services_caveats(db)),
         "build_basis": [api.BUILD_BASIS_IS, api.SOLUTIONS_ARE, api.SERVICE_TYPES_ARE], "service_build_basis": [api.BUILD_BASIS_IS, api.SOLUTIONS_ARE, api.NOT_LEGAL_ADVICE], "catalogue_services": [api.CATALOGUE_IS],
         "regelide_services": [api.REGELIDE_IS, api.CURRENT_LAW_ONLY], "regelide_section": [api.REGELIDE_IS],
@@ -806,6 +812,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                        "ministries": provenance(*api.ministry_tables(db)),
                        "country": provenance(*api.country_tables(db)),
                        **({"hearings": provenance(*api.hearing_tables(db))} if has_hearings else {}),
+                       **({"pending_bills": provenance(*api.PENDING_BILL_TABLES)} if has_pending else {}),
                        **{"duties" + mark: provenance("duty_candidate", "document") for _, mark in duty_marks},
                        **{"document_duties" + mark: provenance("duty_candidate", "section") for _, mark in duty_marks},
                        **({"more_duties": provenance("more_duty", "document"), "document_more_duties": provenance("more_duty", "section")} if has_more_duties else {}),
@@ -843,6 +850,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         "has_origin": has_origin,
         "has_law_cases": has_cases,
         "has_hearings": has_hearings,
+        "has_pending_bills": has_pending,
         "has_service_areas": has_service_areas,
         "has_services": has_services,
         "has_build_basis": has_build_basis,
@@ -875,7 +883,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         "caveats_nb": {kind: [api.NORWEGIAN.get(c) or local.get(c) or c for c in lines] for kind, lines in caveats.items()},
         "caveats_nb_short": {kind: [api.NORWEGIAN_SHORT.get(c) or local_short.get(c) or c for c in lines] for kind, lines in caveats.items()},
         "statements": {"references": api.ASSERTED, "eu_acts": api.EU_STATEMENTS, "changes": api.ASSERTED, "section_changes": api.ASSERTED,
-                       "document_changes": api.ASSERTED, "document_origin": api.ASSERTED, "law_decisions": api.ASSERTED, "law_decision": api.ASSERTED, "hearings": api.HEARINGS_STATEMENTS, "service_areas": api.CURATED, "service_area": api.CURATED, "service_types": api.CURATED_TYPES, "service_type": api.CURATED_TYPES, "section_services": api.CURATED_TYPES,
+                       "document_changes": api.ASSERTED, "document_origin": api.ASSERTED, "law_decisions": api.ASSERTED, "law_decision": api.ASSERTED, "hearings": api.HEARINGS_STATEMENTS, **({"pending_bills": api.HEARINGS_STATEMENTS} if has_pending else {}), "service_areas": api.CURATED, "service_area": api.CURATED, "service_types": api.CURATED_TYPES, "service_type": api.CURATED_TYPES, "section_services": api.CURATED_TYPES,
                        "build_basis": api.BUILD_BASIS_STATEMENTS, "service_build_basis": api.BUILD_BASIS_STATEMENTS,
                        "catalogue_services": api.CATALOGUE_STATEMENTS, "regelide_services": api.REGELIDE_STATEMENTS, "regelide_section": api.REGELIDE_STATEMENTS, "kostra_function": api.KOSTRA_STATEMENTS, "decision_sheets": api.DECISION_SHEETS_SAY, "meeting_steps": api.MEETING_STEPS_SAY, "document_who_can_change": api.WHO_CAN_CHANGE_SAY, "role_briefs": api.ROLE_BRIEFS_SAY, "service_ideas": api.SERVICE_IDEAS_SAY, "change_alternatives": api.CHANGE_ALTERNATIVES_SAY, "background_texts": api.BACKGROUND_TEXTS_SAY, "hazard_texts": api.HAZARD_TEXTS_SAY, "notice_texts": api.NOTICE_TEXTS_SAY, "kostra_functions": api.KOSTRA_STATEMENTS, "link_status": api.LINKS_STATEMENTS, "section_kostra_indicators": api.KOSTRA_INDICATOR_STATEMENTS, "changed_sections": api.CHANGED_STATEMENTS, "document_changed_sections": api.CHANGED_STATEMENTS, "coming_changes": api.COMING_STATEMENTS, "document_coming_changes": api.COMING_STATEMENTS,
                        "accuracy": api.ACCURACY_STATEMENTS, "building_checklists": api.CHECKLIST_STATEMENTS, "section_checklist_points": api.CHECKLIST_STATEMENTS, "service_prototypes": api.PROTOTYPE_STATEMENTS,

@@ -22,14 +22,14 @@ HOME = FRONT[FRONT.index("const taskItem"):FRONT.index("// ---- about the data")
 
 def test_every_task_names_the_thing_it_is_about_and_none_carries_the_projects_own_milestone_name():
     things = re.findall(r'\{ thing: "([a-z]+)", title: "', NOW)
-    assert len(things) == NOW.count("title:") == 21 and set(things) == {"lover", "tjenester", "kommune", "stortinget", "horinger", "skjemaer", "verktoy"}
+    assert len(things) == NOW.count("title:") == 22 and set(things) == {"lover", "tjenester", "kommune", "stortinget", "lovendringer", "skjemaer", "verktoy"}
     assert "Verdieksempel" not in NOW and "Verdieksempel" not in HOME and "over:" not in NOW
 
 
 def test_the_groups_are_the_menus_six_things_then_the_tools_and_each_leads_to_its_start():
     groups = re.findall(r'\["([a-z]+)", "([^"]+)", ("[a-z-]+"|null)\]', HOME)
     assert groups == [("lover", "Lover", '"lover"'), ("tjenester", "Tjenester", '"service-types"'), ("kommune", "Kommune", '"kommune"'),
-                      ("stortinget", "Stortinget", '"law-decisions"'), ("horinger", "Høringer", '"horinger"'), ("skjemaer", "Skjemaer", '"forms"'), ("verktoy", "Verktøy", "null")]
+                      ("stortinget", "Stortinget", '"law-decisions"'), ("lovendringer", "Lovendringer", '"lovendringer"'), ("skjemaer", "Skjemaer", '"forms"'), ("verktoy", "Verktøy", "null")]
     page = (SRC / "page.html").read_text("utf-8")
     for key, _, start in groups[:6]:   # the same address as the menu's item
         assert f'<a href="#{start.strip(chr(34))}" data-menu="{key}">' in page, key
@@ -91,7 +91,7 @@ TITLES = re.findall(r'thing: "[a-z]+", title: "([^"]+)"', NOW)
 def test_with_no_role_the_page_is_the_heading_the_search_and_seven_groups_holding_every_task_once(pages: dict):
     page = pages["alle"]
     assert page["h1"] == ["Se hva som er på vei, og hva du må ta stilling til."] and page["forms"] == ["search"]
-    assert page["groups"] == ["Lover", "Tjenester", "Kommune", "Stortinget", "Høringer", "Skjemaer", "Verktøy"]
+    assert page["groups"] == ["Lover", "Tjenester", "Kommune", "Stortinget", "Lovendringer", "Skjemaer", "Verktøy"]
     assert sorted(page["tasks"]) == sorted(TITLES + ["Si fra om feil, og kom med ideer"])
 
 
@@ -107,7 +107,7 @@ def test_before_a_role_is_chosen_every_persona_stands_with_its_challenge_and_wha
 
 def test_every_task_keeps_its_mark_and_its_limits_on_the_start_page(pages: dict):
     page = pages["alle"]
-    assert len(page["tags"]) == page["limits"] == 22 and set(page["tags"]) == {"Kan brukes", "Første utkast"}
+    assert len(page["tags"]) == page["limits"] == 23 and set(page["tags"]) == {"Kan brukes", "Første utkast"}
     assert page["tags"].count("Første utkast") == NOW.count("draft: true") + 1
 
 
@@ -119,7 +119,7 @@ def test_a_role_puts_its_tasks_first_and_hides_nothing(pages: dict, role: str):
     page, mine = pages[role], [title for title in TITLES if role in ROLE_OF[title]]
     assert mine and page["tasks"][:len(mine)] == mine   # the role's own tasks, in the order of the list, before the groups
     assert sorted(page["tasks"]) == sorted(TITLES + ["Si fra om feil, og kom med ideer"])   # with the groups they are every task, once
-    assert set(page["groups"]) <= {"Lover", "Tjenester", "Kommune", "Stortinget", "Høringer", "Skjemaer", "Verktøy"} and "Verktøy" in page["groups"]
+    assert set(page["groups"]) <= {"Lover", "Tjenester", "Kommune", "Stortinget", "Lovendringer", "Skjemaer", "Verktøy"} and "Verktøy" in page["groups"]
     assert len(page["h1"]) == 1 and page["forms"] == ["search"]
 
 

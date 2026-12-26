@@ -17,7 +17,8 @@ This module writes the same build as ordinary pages under ``les/``, linked from 
     les/skjemaer.html              reporting forms by owner              les/skjemaer/<number>.html
     les/utdaterte-henvisninger.html  possible outdated references in laws   les/utdaterte-henvisninger-forskrifter-<n>.html
     les/mulige-feil.html           possible faults in the rules, those that matter most   les/mulige-feil-<body>.html
-    les/rapportering.html, les/plikter.html, les/endringer.html, les/kommende-endringer.html, les/om-dataene.html,
+    les/rapportering.html, les/plikter.html, les/endringer.html, les/kommende-endringer.html, les/lovendringer.html,
+    les/om-dataene.html,
     les/om-prosjektet.html, les/slik-er-det-bygget.html
 
 It reads the JSON files ``export`` has just written and nothing else, so a page cannot say something else than the data
@@ -106,7 +107,7 @@ DIBK_LISTS = "https://sjekkliste-bygg.ft.dibk.no/"
 # The portal puts one of these pages before the # in its own address (share.js ``plainInAddress``), so that a copied address also works for an
 # assistant. In a browser this script, the pages' only one, sends such an address on to the portal. VIEWS are the views with a list for a page:
 # the names in share.js PLAIN_LISTS, which a test holds alike and apart from the pages' own anchors.
-VIEWS = ("catalogue", "changed-sections", "changes", "departementer", "duties", "form", "forms", "forms-outside", "kommende-endringer", "kommune", "kostra-functions", "lab", "law-decisions",
+VIEWS = ("catalogue", "changed-sections", "changes", "departementer", "duties", "form", "forms", "forms-outside", "kommende-endringer", "kommune", "kostra-functions", "lab", "law-decisions", "lovendringer",
          "lover", "mulige-feil", "om-dataene", "om-prosjektet", "outdated-references", "produksjon", "service-areas", "service-types", "slik-er-det-bygget")
 TO_THE_PORTAL = ('"use strict";\n// Sends a browser from an ordinary page to the portal\'s view of it, when the address names one after #.\n'
                  f'if (/^#([a-z-]+\\/.|({"|".join(VIEWS)})$)/.test(location.hash)) location.replace(new URL("../", document.currentScript.src) + location.hash);\n')
@@ -1191,6 +1192,52 @@ def _coming(pages: _Pages) -> None:
     pages.write(here, title, body, ["coming_changes"], "kommende-endringer", ["coming_changes.json", "coming_words.json"])
 
 
+def _law_changes(pages: _Pages) -> None:
+    """Every change on its way in four steps, the nearest first, as lawchanges.js has it. A plain page has no clock, so it counts from the day of the law data and says that day."""
+    here, since = "lovendringer.html", str((pages.build["build"].get("law_data_as_of") or {}).get("laws") or "")[:10]
+    coming, bills, held = pages.data("coming_changes.json", {}), pages.data("pending_bills.json", {}), pages.data("hearings.json", {})
+    body = [p("Endringer i lover og forskrifter som er på vei, de nærmeste først." + (f" Datoene er regnet fra {day(since)}, da lovtekstene ble hentet." if since else "") + " Noen av dem kan være passert når du leser dette.")]
+
+    def documents(rows: Iterable[dict[str, Any]]) -> str:
+        names = {r["document_id"]: doc_name(r["title"], r["short_title"]) for r in rows}
+        return ul(pages.to(here, pages.document_page[key], name) for key, name in names.items())
+
+    def matter(title: str) -> str:  # lawchanges.js matter: the bill, without the row of names its title opens with
+        return re.sub(r"^(Representantforslag) fra stortingsrepresentant(?:en|ene)? .*? (om .*)$", r"\1 \2", title, flags=re.S)
+
+    def bill(b: dict[str, Any]) -> str:
+        ahead = sorted(e["date"] for e in b["events"] if e["date"] > since)
+        papers = [pages.web(d["url"], d["text"]) for d in b["documents"] if d["url"] and d["kind"] in ("regjering", "dok8", "innstilling")]
+        return ". ".join([pages.web(b["url"], matter(b["title"])), *([f"Neste dato hos Stortinget: {day(ahead[0])}"] if ahead else []), *([", ".join(papers)] if papers else [])])
+
+    def end(h: dict[str, Any]) -> str:
+        return h.get("deadline") or h.get("input_deadline") or h.get("start") or ""
+
+    def hearing(h: dict[str, Any]) -> str:
+        own = "cases" in h
+        who = h["committee"] if own else h["ministry"]
+        return f"{'Holdes' if own and not h['input_deadline'] else 'Frist'} {day(end(h))}: " + pages.web(h["url"], matter(h["cases"][0]["title"]) if own else h["title"]) + (f" ({escape(who)})" if who else "")
+
+    dated: dict[str, list[dict[str, Any]]] = {}
+    for r in coming.get("rows", []):
+        dated.setdefault(r["date"] or "", []).append(r)
+    undated = dated.pop("", [])
+    body.append('<h2 id="trer-i-kraft">Trer i kraft</h2>')
+    body += [x for d in sorted(dated) for x in (f"<h3>{day(d)}</h3>", documents(dated[d]))] or [p("Ingen endringer med dato i dette bygget.")]
+    body += ['<h2 id="uten-dato">Vedtatt uten dato</h2>', documents(undated) if undated else p("Ingen endringer uten dato i dette bygget.")]
+    if coming:
+        body.append(p("Hva som endres for kommunene, paragraf for paragraf: ", pages.to(here, "kommende-endringer.html", "Kommende endringer"), "."))
+    body.append('<h2 id="i-stortinget">I Stortinget</h2>')
+    waiting = [b for b in bills.get("bills", []) if b["state"] == "in_storting"]
+    body += [p("Lovforslag Stortinget ikke er ferdig med. Planlagte datoer kan flyttes, og et forslag kan falle."), ul(map(bill, waiting))] if waiting else [p("Ingen lovforslag til behandling i dette bygget.")]
+    passed = [b for b in bills.get("bills", []) if b["state"] == "not_announced"]
+    body += ["<h3>Vedtatt av Stortinget, ikke funnet i Norsk Lovtidend ennå</h3>", ul(map(bill, passed))] if passed else []
+    still = sorted((h for h in [*held.get("storting_hearings", []), *(held.get("ministry_consultations") or [])] if end(h) and end(h)[:10] >= since and not h.get("cancelled")), key=end)
+    body += ['<h2 id="pa-horing">På høring</h2>', *([p("Alle kan svare på en høring. Noen gjelder en plan eller en strategi, ikke en lov."), ul(map(hearing, still))] if still else [p("Ingen høringer med frist fram i tid i dette bygget.")])]
+    has = [name for name, there in (("coming_changes", coming), ("pending_bills", bills), ("hearings", held)) if there]
+    pages.write(here, "Lovendringer på vei", body, has, "lovendringer", [f"{name}.json" for name in has])
+
+
 def _cited(row: dict[str, Any]) -> str:
     """The provision a row cites, named as outdated.js does: the document, then the places in Lovdata's addresses."""
     places = list(dict.fromkeys(filter(None, (re.sub(r"^kap(?=[\dIVX])", "kapittel ", re.sub(r"^§\s*", "§ ", " ".join(path.split("/")[2:]))) for path in row["cited_paths"]))))
@@ -1299,6 +1346,7 @@ WAYS_IN = [
     ("skjemaer.html", "Skjemaer", "rapporteringsskjemaer med lovhjemlene de oppgir"),
     ("rapportering.html", "Rapportering", "hva kommuner skal rapportere til staten"),
     ("plikter.html", "Plikter", "paragrafer som kan gi kommunen en plikt"),
+    ("lovendringer.html", "Lovendringer", "alt som er på vei: vedtatte endringer med og uten dato, lovforslag i Stortinget og åpne høringer"),
     ("endringer.html", "Endringer", "lover og forskrifter som sist ble endret"),
     ("kommende-endringer.html", "Kommende endringer", "vedtatte regelendringer som berører mulige kommuneplikter, etter dato"),
     ("mulige-feil.html", "Feil i lovverket", "mulige feil: steder der lover, forskrifter og rundskriv ser ut til å være feil, med forslag til retting for hvert departement"),
@@ -1328,7 +1376,7 @@ def _index(pages: _Pages) -> None:
             "<code>#document/law:2005-06-17-64</code>, <code>#section/…</code> og <code>#lab/…</code>: loven med den datoen og det nummeret i " + pages.to(here, "lover.html", "lover") + " eller " + pages.to(here, "forskrifter.html", "forskrifter"),
             "<code>#law-decision/…</code>: " + pages.to(here, "stortinget.html", "lovvedtak"), "<code>#form/…</code>: " + pages.to(here, "skjemaer.html", "skjemaer")]),
         "<h2>Ikke med på disse sidene</h2>",
-        p("Arbeidsbenkene, vedlegg til lover og forskrifter som har paragrafer, lange tekster uten paragrafer, EU-rettsakter, tilsyn, høringer, flere plikter KI har funnet, historikken til hver paragraf, etatenes kommentarer og krav i rundskriv, rettsavgjørelser, forarbeider, KOSTRA-tall per paragraf og tjenestene i Felles datakatalog. De står i datafilene, som llms.txt beskriver."),
+        p("Arbeidsbenkene, vedlegg til lover og forskrifter som har paragrafer, lange tekster uten paragrafer, EU-rettsakter, tilsyn, høringer der fristen er ute, flere plikter KI har funnet, historikken til hver paragraf, etatenes kommentarer og krav i rundskriv, rettsavgjørelser, forarbeider, KOSTRA-tall per paragraf og tjenestene i Felles datakatalog. De står i datafilene, som llms.txt beskriver."),
         p("Hele datafiler (JSON) og reglene for bruk: ", a("../llms.txt", "llms.txt"), ".")])
     pages.write("om-dataene.html", "Om dataene", [p("Kildene bak alt innholdet, med lisensen der utgiveren oppgir en, og forbeholdene som følger med.")], list(pages.build["provenance"]), "om-dataene", ["build.json"])
     _project(pages)
@@ -1423,6 +1471,7 @@ def write(out: Path, site_url: str | None = None) -> int:
     _duties_and_reporting(pages)
     _changes(pages)
     _coming(pages)
+    _law_changes(pages)
     _outdated(pages)
     _rule_faults(pages)
     _index(pages)

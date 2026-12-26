@@ -104,13 +104,16 @@ const coming = (() => {
       const next = more(body, load); if (next) list.append(next);
       return body;
     };
-    const body = await load(null, null), t = body.page, n = scope === "alle" ? t.changes : t["on_" + scope], dated = scope === "alle" ? t.dated : t["dated_on_" + scope];
+    const body = await load(null, null);
+    // A link to one change, from "Lovendringer", can lead to a row further down than the first page.
+    for (let b = body; focusId && b.page.next_after && !rows.some(e => e.document_id === focusId && (e.date || "") === (focusDate || "")); ) b = await load(b.page.next_after, list.lastChild);
+    const t = body.page, n = scope === "alle" ? t.changes : t["on_" + scope], dated = scope === "alle" ? t.dated : t["dated_on_" + scope];
     // The day with most changes says more than the next day, which can have one.
     const perDay = new Map(); for (const e of rows) if (e.date && e.date > today()) perDay.set(e.date, (perDay.get(e.date) || 0) + 1);
     const [busiest, onBusiest] = [...perDay].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))[0] || [];
     const choice = key => { const words = SCOPES[key] + " (" + number(key === "alle" ? t.changes : t["on_" + key]) + ")"; return key === scope ? el("strong", {}, words) : link(ADDRESS + "/" + key, words); };
     visit("Kommende endringer");
-    show(trailBar(), el("p", { class: "overline" }, "Kommende endringer i lover og sentrale forskrifter"),
+    show(trailBar(), el("p", { class: "overline" }, link("lovendringer", "Lovendringer"), " · vedtatt, gjelder ikke ennå"),
       el("h1", { class: "small" }, scope === "alle" ? "Alt som er vedtatt og ennå ikke gjelder" : "Regelendringer " + (scope === "kommune" ? "kommunen" : "fylkeskommunen") + " bør forberede seg på"),
       scope === "alle" ? el("p", { class: "lead" }, number(t.changes) + " endringer i " + number(t.documents) + " lover og forskrifter. " + number(t.dated) + " har en dato, fordelt på " + number(t.dates) + " datoer.")
         : el("p", { class: "lead" }, number(n) + " endringer berører paragrafer som kan gi " + (scope === "kommune" ? "kommunen" : "fylkeskommunen") + " en plikt. "

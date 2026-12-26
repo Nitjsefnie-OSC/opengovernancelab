@@ -72,7 +72,7 @@ SUBJECTS: tuple[tuple[str, str], ...] = (
 _SUBJECTS = [(re.compile(rf"(?<![\w-])(?:{words})(?![\w-])", re.IGNORECASE), service) for words, service in SUBJECTS]
 SIGNS = ("kommune_words", "service_words", "laws")
 
-_READING = (
+READING = (
     Column("kommune_words", "json", nullable=False, description="the words in the title and the short text that name kommuner or fylkeskommuner, as written"),
     Column("service_words", "json", nullable=False, description="words for a service of kommuner: word, service_type_id, label, and the model that wrote the service type (generated_by) and the day (drafted)"),
     Column("laws", "json", nullable=False, description="the laws of the build the words name: document_id, as_written, duty_sections (sections the duty readers marked; null without them)"),
@@ -88,7 +88,7 @@ STORTING_HEARING = Table(
         Column("committee"), Column("cancelled", "boolean", nullable=False), Column("state_as_written", description="Stortinget's own word for the state; the deadline says more"),
         Column("input_deadline", description="when input must be in, with the hour"), Column("request_deadline", description="when a request to appear at an oral hearing must be in"),
         Column("start", description="the day of an oral hearing"), Column("cases", "json", nullable=False, description="the cases the hearing is on: case_id, title, reference, url"),
-        Column("url", nullable=False, description="the hearing's page at stortinget.no"), *_READING))
+        Column("url", nullable=False, description="the hearing's page at stortinget.no"), *READING))
 MINISTRY_CONSULTATION = Table(
     name="ministry_consultation", sources=(CONSULTATIONS,),
     description="A consultation a ministry has sent out, from the feed of regjeringen.no (the 100 newest, without a deadline) or from the site's own list as a person saved it.",
@@ -98,7 +98,7 @@ MINISTRY_CONSULTATION = Table(
              Column("ministry", description="the ministry, by the name the source gives today; null from the feed"),
              Column("deadline", description="the last day to answer, as the source gives it; null from the feed"),
              Column("status_as_written", description="the source's own word for the state, kept by hand there; the deadline says more. Null from the feed"),
-             Column("list_saved", description="the day the list was saved; a later consultation, or a deadline moved since, is not in it. Null from the feed"), *_READING))
+             Column("list_saved", description="the day the list was saved; a later consultation, or a deadline moved since, is not in it. Null from the feed"), *READING))
 TABLES = (STORTING_HEARING, MINISTRY_CONSULTATION)
 
 

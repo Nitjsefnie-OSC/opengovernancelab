@@ -112,6 +112,8 @@ export const ROUTES = [
   { name: "departement", at: "departementer/Kunnskapsdepartementet" },
   { name: "law-decisions", at: "law-decisions" },
   { name: "law-decision", from: "law-decisions" },
+  { name: "lovendringer", at: "lovendringer" },
+  { name: "lovendringer-kommune", at: "lovendringer/0301", address: "lovendringer" },
   { name: "horinger", at: "horinger" },
   { name: "horinger-kommune", at: "horinger/kommune" },
   { name: "forms", at: "forms" },
