@@ -101,6 +101,34 @@ def test_a_members_bill_is_named_by_its_matter(title, shown):
     assert text(render("(t => el('p', {}, lawChanges.matter(t)))", {"__args": [title]})) == shown
 
 
+AREA = {"id": "service_area:prøving", "label": "Prøving", "laws": [{"document_id": "law:2001-01-01-1"}], "cost_lines": []}
+
+
+def drawn(scope: str = "alle", area: str | None = None, bills=(), sent=()) -> str:
+    """The words of the whole page, as the reader gets them after a choice."""
+    body = {"data": {}, "caveats": [], "page": {}, "provenance": []}
+    given = {"coming": [], "bills": list(bills), "hearings": {"storting_hearings": [], "ministry_consultations": list(sent)}, "areas": [AREA], "types": []}
+    code = """(a => { let page; show = (...nodes) => { page = el("div", {}, nodes); }; visit = () => {}; foot = () => {}; lawChanges.draw(a); return page; })"""
+    return " ".join(text(render(code, {"given": given, "bodies": [body, body, body, body], "scope": scope, "area": area, "chosen": None, "kommuner": [], "own": {}, "now": NOW, "unknown": None})).split())
+
+
+def test_the_counts_say_what_they_cover_when_the_reader_has_chosen():
+    """QA on PR 876: two open hearings on one service area were told of as all that Stortinget and the ministries had open."""
+    rows = {"bills": [bill("c:1", laws=[LAW], may_concern_kommuner=True), bill("c:2")], "sent": [consultation("a", "2100-01-05", laws=[LAW], may_concern_kommuner=True), consultation("b", "2100-01-06")]}
+    everything, area, both, kommune = drawn(**rows), drawn("alle", AREA["id"], **rows), drawn("kommune", AREA["id"], **rows), drawn("kommune", **rows)
+    assert "Tallene gjelder bare" not in everything and "2 lovforslag er til behandling i Stortinget" in everything and "Departementene har 2 høringer med åpen frist." in everything
+    assert "Tallene gjelder bare det som er knyttet til området Prøving. " in area and area.index("Tallene gjelder bare") < area.index("1 lovforslag knyttet til området Prøving er til behandling i Stortinget")
+    assert "med åpen frist knyttet til området Prøving." in area
+    assert "Tallene gjelder bare det som er knyttet til området Prøving og kan angå kommuner." in both and "med åpen frist knyttet til området Prøving, som kan angå kommuner." in both
+    assert "Tallene gjelder bare det som kan angå kommuner." in kommune and "med åpen frist som kan angå kommuner." in kommune
+
+
+def test_nothing_found_for_an_area_is_not_told_of_as_nothing_open_at_all():
+    said = drawn("alle", AREA["id"], bills=[bill("c:2")], sent=[consultation("b", "2100-01-06")])
+    assert "Ingen lovforslag knyttet til området Prøving er til behandling i Stortinget" in said
+    assert "Vi fant ingen høringer i Stortinget eller fra departementene med åpen frist knyttet til området Prøving." in said and "med åpen frist." not in said
+
+
 def test_every_older_address_is_still_an_address_and_the_page_promises_nothing_of_the_eu():
     routes = (SRC / "share.js").read_text("utf-8")
     assert all(re.search(rf'"?{name}"?\s*:', routes) or f'"{name}"' in routes for name in ("horinger", "kommende-endringer", "changes", "changed-sections"))

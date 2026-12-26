@@ -85,8 +85,8 @@ const lawChanges = (() => {
         el("tbody", {}, rows.map(r => el("tr", {}, el("th", { scope: "row" }, link(address(scope, r.a.id), r.a.label)), cell(1, number(r.adopted)), cell(2, number(r.bills)), cell(3, number(r.open)), cell(4, r.cost ? kroner(r.cost.net) + " (" + r.cost.year + ")" : "–")))))),
       el("p", { class: "soft" }, "Antallet sier ikke hvor mye som endres. Beløpet er hva tjenesten kostet (SSB, KOSTRA), ikke hva endringen vil koste; det har ingen regnet ut her. At området bygger på loven, er vår egen kobling. ", notReviewed()));
   }
-  const severalPart = laws => laws.length ? el("section", { class: "group le-more", id: "le-samme-lov", tabindex: "-1" }, el("h2", { class: "small" }, "Lover som endres i flere omganger"),
-    el("p", {}, plural(laws.length, "lov", "lover") + " har endringer i mer enn ett steg samtidig. Den som skal svare på en høring eller forberede seg, bør se dem samlet."),
+  const severalPart = (laws, chosen) => laws.length ? el("section", { class: "group le-more", id: "le-samme-lov", tabindex: "-1" }, el("h2", { class: "small" }, "Lover som endres i flere omganger"),
+    el("p", {}, plural(laws.length, "lov", "lover") + (chosen ? " i dette utvalget" : "") + " har endringer i mer enn ett steg samtidig. Den som skal svare på en høring eller forberede seg, bør se dem samlet."),
     list(laws, l => el("li", {}, link("document/" + enc(l.id), l.name), el("div", { class: "soft" }, [l.adopted ? plural(l.adopted, "vedtatt endring", "vedtatte endringer") : null, l.bills ? plural(l.bills, "lovforslag i Stortinget", "lovforslag i Stortinget") : null, l.open ? plural(l.open, "åpen høring", "åpne høringer") : null].filter(Boolean).join(" · "))),
       n => "Vis " + number(n) + " lover til"),
     el("p", { class: "soft" }, "Et program har telt og funnet lovens navn i titler og omtaler. Det kan ta feil, og en lov som er nevnt på en annen måte, mangler. ", notReviewed())) : null;
@@ -122,6 +122,8 @@ const lawChanges = (() => {
     const to = (id, words, attrs = {}) => el("button", { type: "button", ...attrs, onclick: () => { const at = document.getElementById(id); at.scrollIntoView(); at.focus({ preventScroll: true }); } }, words);
     const step = (i, body, n, name, more) => el("li", {}, to(STEPS[i], [el("strong", {}, name), el("span", { class: "le-n" }, there(body) ? number(n) : "–"), el("span", {}, there(body) ? more : "ikke hentet")]));
     const nextBill = s.bills.find(b => b.next), section = (i, title, ...inside) => el("section", { class: "group le-step", id: STEPS[i], tabindex: "-1" }, el("h2", { class: "small" }, title), ...inside);
+    // What the counts cover when the reader has chosen: said before the first of them, and again where Stortinget and the ministries are named with a count.
+    const ending = (here ? " knyttet til området " + here : "") + (kommune ? (here ? "," : "") + " som kan angå kommuner" : ""), covers = here || kommune ? ["Tallene gjelder bare det som " + [here ? "er knyttet til området " + here : null, kommune ? "kan angå kommuner" : null].filter(Boolean).join(" og ") + ". ", notReviewed(), " "] : null;
     const none = (rows, words) => rows.length ? null : el("p", {}, words + (kommune || area ? " i dette utvalget." : "."));
     const ki = kommune && !area && there(comingBody) ? coming.overview(given.coming.filter(e => e.levels.includes("kommune")), comingBody.page.patterns || []).node : null;
     const scopes = [["alle", "alle endringer"], ["kommune", "kan angå kommuner"]].map(([key, words], i) => [i ? " · " : "", key === scope ? el("strong", { "aria-current": "true" }, words) : link(address(key, area), words)]);
@@ -129,14 +131,14 @@ const lawChanges = (() => {
     visit("Lovendringer");
     show(trailBar(), el("p", { class: "overline" }, "Lovendringer" + (chosen ? " for " + chosen.name : "") + (here ? " · " + here : "")), el("h1", { class: "small" }, kommune ? "Hvilke lovendringer må kommunen forberede seg på?" : "Hva endres i lovene, og når?"),
       unknown ? el("p", { role: "status" }, "Vi fant ingen kommune med nummer " + unknown + ". Under står det som kan angå alle kommuner.") : null,
-      el("p", { class: "lead" }, when.onBiggest === 1 ? "Neste vedtatte endring har datoen " + inWords(when.days[0]) + ". " : when.biggest ? "Flest endringer har datoen " + inWords(when.biggest) + ": " + number(when.onBiggest) + " i lover og forskrifter. " : null,
-        there(billsBody) ? "Stortinget har " + (s.bills.length ? number(s.bills.length) : "ingen") + " lovforslag" + " til behandling. " : null,
-        there(hearingsBody) ? plural(s.open.length, "høring er åpen", "høringer er åpne") + (soon.length ? ", og " + number(soon.length) + " av dem har frist innen to uker" : "") + "." : null, kommune ? [" Tallene gjelder det som kan angå kommuner. ", notReviewed()] : null),
+      el("p", { class: "lead" }, covers, when.onBiggest === 1 ? "Neste vedtatte endring har datoen " + inWords(when.days[0]) + ". " : when.biggest ? "Flest endringer har datoen " + inWords(when.biggest) + ": " + number(when.onBiggest) + " i lover og forskrifter. " : null,
+        there(billsBody) ? (s.bills.length ? number(s.bills.length) : "Ingen") + " lovforslag" + ending + (here && kommune ? "," : "") + " er til behandling i Stortinget. " : null,
+        there(hearingsBody) ? plural(s.open.length, "høring er åpen", "høringer er åpne") + (soon.length ? ", og " + number(soon.length) + " av dem har frist innen to uker" : "") + "." : null),
       el("ol", { class: "le-steps", "aria-label": "Fra nærmest til lengst unna" }, step(0, comingBody, s.dated.length, "Trer i kraft", when.days.length ? "neste dato " + day(when.days[0]) : "ingen datoer"), step(1, comingBody, s.undated.length, "Vedtatt uten dato", "datoen er ikke bestemt"),
         step(2, billsBody, s.bills.length, "I Stortinget", nextBill ? "neste dato " + day(nextBill.next.date) : "til behandling"), step(3, hearingsBody, s.open.length, "På høring", s.open.length ? "første frist " + day(hearingEnd(s.open[0])) : "ingen åpne frister")),
       el("p", { class: "le-say not-in-note" }, el("a", { class: "le-button", href: "#horinger" + (kommune ? "/kommune" : "") }, "Si din mening om et forslag"), " ", el("span", { class: "soft" }, "Alle kan svare på en høring.")),
       el("p", {}, el("strong", {}, "Vis: "), scopes, area ? [" · ", link(address(scope), "alle områder")] : null), choices(scope, area, chosen, kommuner, given.areas),
-      lostNames ? notFetched("kommunene og tjenesteområdene", () => route()) : null, lostCost ? notFetched("alle beløpene for " + chosen.name, () => route()) : null, ki, kommune ? table : null, severalPart(several(s)),
+      lostNames ? notFetched("kommunene og tjenesteområdene", () => route()) : null, lostCost ? notFetched("alle beløpene for " + chosen.name, () => route()) : null, ki, kommune ? table : null, severalPart(several(s), kommune || area),
       section(0, "Trer i kraft (" + number(s.dated.length) + ")", lost(comingBody, "endringene med dato", "Dette bygget har ingen liste over vedtatte endringer."), there(comingBody) ? [none(s.dated, "Ingen endringer med dato"),
         s.dated.length ? el("p", { class: "soft" }, "Vedtatt, med en dato som ikke er kommet. " + (kommune ? "Lover står før forskrifter." : "De som kan gi kommunen en plikt, står først, så lover, så forskrifter.")) : null, when.nodes,
         el("p", { class: "go" }, link("kommende-endringer/" + (kommune ? "kommune" : "alle"), "Se alle, med de nye ordene i loven"))] : null),
@@ -146,7 +148,7 @@ const lawChanges = (() => {
       section(2, "I Stortinget (" + number(s.bills.length) + ")", lost(billsBody, "lovforslagene i Stortinget", "Dette bygget har ingen liste over lovforslagene i Stortinget."), there(billsBody) ? [none(s.bills, "Ingen lovforslag til behandling"),
         s.bills.length ? el("p", { class: "soft" }, "Lovforslag Stortinget ikke er ferdig med, det med den nærmeste datoen først. Merket viser hvor langt forslaget er kommet, med Stortingets egne ord. Planlagte datoer kan flyttes, og et forslag kan falle.") : null,
         list(s.bills, b => billRow(b, s.open, now), n => "Vis " + number(n) + " lovforslag til", 8), stortingRead(billsBody), el("p", { class: "go" }, link("law-decisions", "Se hva Stortinget allerede har vedtatt"))] : null),
-      section(3, "På høring (" + number(s.open.length) + ")", lost(hearingsBody, "høringene", "Dette bygget har ingen høringer."), there(hearingsBody) ? [el("p", {}, openWords(s.open, sent, kommune ? " som kan angå kommuner" : ""), " Den nærmeste fristen står først. Noen høringer gjelder en plan eller en strategi, ikke en lov."),
+      section(3, "På høring (" + number(s.open.length) + ")", lost(hearingsBody, "høringene", "Dette bygget har ingen høringer."), there(hearingsBody) ? [el("p", {}, openWords(s.open, sent, ending), " Den nærmeste fristen står først. Noen høringer gjelder en plan eller en strategi, ikke en lov."),
         list(s.open, h => hearingItem(h, now), n => "Vis " + number(n) + " høringer til"), undatedFold(s.sentWithoutDeadline, now), ministriesNote(sent), el("p", { class: "go" }, link("horinger" + (kommune ? "/kommune" : ""), "Se høringene hver for seg, også dem der fristen er ute"))] : null),
       kommune ? null : table, el("p", {}, el("strong", {}, "Allerede endret: "), link("changes", "sist endrede lover og forskrifter"), " · ", link("changed-sections", "endrede paragrafer")),
       caveats(joined(bodies.slice(0, 3))));
@@ -157,5 +159,5 @@ const lawChanges = (() => {
     const ok = bodies.filter(b => b && !b.failed), all = key => ok.flatMap(b => b[key] || []);
     return { caveats: all("caveats"), caveats_nb: all("caveats_nb"), caveats_nb_short: all("caveats_nb_short") };
   }
-  return { open, sorted, several, billRow, changeRow, matter };
+  return { open, draw, sorted, several, billRow, changeRow, matter };
 })();
