@@ -3,6 +3,7 @@
 
     python scripts/same_day.py take --store FOLDER --out FOLDER SESSION [SESSION]
     python scripts/same_day.py keep --store FOLDER --out FOLDER SESSION [SESSION]
+    python scripts/same_day.py older --store FOLDER --out FOLDER SESSION [SESSION]
     python scripts/same_day.py take|keep --what state-budget|storting-budget|storting-audits|state-services --store FOLDER --out FOLDER [SESSION]
 
 Every build asks Stortinget for every law case of two sessions: about 300 calls, one after another, which is longer than
@@ -15,6 +16,9 @@ takes them only when all of this holds: they were asked for today; for these ses
 same Python and packages; the connector's own checks passed; and each file has the checksum the connector wrote for it.
 With ``--what`` the same holds for the four files behind the ministries' pages (issue #634), each kept by itself, so that a deploy by day
 asks DFØ, Stortinget and SSB for none of them again.
+**older** is for when Stortinget could not be read, in a deploy preview or a build on someone's own machine and nowhere else (issue #832). It takes
+the newest stored answers whatever day they are from, and prints that day; the portal shows it as the day Stortinget was read. They may come from an
+earlier version of the connector, but must be whole. Production and the nightly build are refused: they stop, and the live site stays as it was.
 **keep** stores the files the connector has just written. It never stops a build: what cannot be stored is asked for again.
 """
 
@@ -25,6 +29,7 @@ import gzip
 import hashlib
 import importlib.util
 import json
+import os
 import sys
 from collections.abc import Mapping
 from datetime import datetime, timezone
@@ -79,14 +84,14 @@ def key(sessions: list[str], what: str = LAW_CASES) -> dict[str, Any]:
     return {"format": FORMAT, "sessions": sessions, "code": code_sha256(what), "runtime": runtime()}
 
 
-def checked(files: Mapping[str, str], sessions: list[str], today: str, what: str = LAW_CASES) -> None:
-    """Raises NotToday unless the files are the whole answer of today for these sessions, by what the connector wrote of them itself."""
+def checked(files: Mapping[str, str], sessions: list[str], today: str, what: str = LAW_CASES, any_day: bool = False) -> None:
+    """Raises NotToday unless the files are the whole answer of today (or an earlier day) for these sessions, by what the connector wrote of them itself."""
     for session in sessions:
         records, manifest_name = names(session, what)
         manifest = json.loads(files[manifest_name])
         if manifest.get("session", session) != session or ("{session}" in ASKED[what].records and "session" not in manifest) or manifest["ok"] is not True:
             raise NotToday(f"the run for {session or what} did not pass its checks")
-        if manifest["retrieved_at"][:10] != today:
+        if manifest["retrieved_at"][:10] > today or (manifest["retrieved_at"][:10] != today and not any_day):
             raise NotToday(f"{ASKED[what].publisher} was read on {manifest['retrieved_at'][:10]}, and today is {today}")
         if hashlib.sha256(files[records].encode("utf-8")).hexdigest() != manifest["outputs"][records]["sha256"]:
             raise NotToday(f"{records} is not the file the connector wrote")
@@ -100,10 +105,38 @@ def take(store: Path, out: Path, sessions: list[str], today: str, what: str = LA
     if whole["key"] != key(sessions, what):
         raise NotToday("other sessions, another connector or another Python")
     checked(whole["files"], sessions, today, what)
+    _write(whole["files"], out, sessions, what)
+
+
+def _write(files: Mapping[str, str], out: Path, sessions: list[str], what: str) -> None:
     out.mkdir(parents=True, exist_ok=True)
     for session in sessions:
         for name in reversed(names(session, what)):  # the records last: the build looks for them to see whether it must ask
-            (out / name).write_text(whole["files"][name], "utf-8", newline="")
+            (out / name).write_text(files[name], "utf-8", newline="")
+
+
+def may_use_older(environment: Mapping[str, str]) -> bool:
+    """Only a deploy preview at Netlify, or a build that runs neither there nor in a workflow. A build started by a hook is the nightly one."""
+    if environment.get("INCOMING_HOOK_TITLE") or environment.get("INCOMING_HOOK_URL"):
+        return False
+    if environment.get("NETLIFY") or environment.get("CONTEXT"):
+        return environment.get("CONTEXT") == "deploy-preview"
+    return not (environment.get("CI") or environment.get("GITHUB_ACTIONS"))
+
+
+def older(store: Path, out: Path, sessions: list[str], today: str, what: str = LAW_CASES, environment: Mapping[str, str] = os.environ) -> str:
+    """The day of the answers taken: the earliest, when the sessions were read on two days."""
+    if not may_use_older(environment):
+        raise NotToday("older answers are never used in production, the nightly build or a workflow")
+    kept = store / ASKED[what].kept_as
+    if not kept.exists():
+        raise NotToday("nothing is kept")
+    whole = json.loads(gzip.decompress(kept.read_bytes()))
+    if (whole["key"]["format"], whole["key"]["sessions"]) != (FORMAT, sessions):
+        raise NotToday("what is kept is for other sessions")
+    checked(whole["files"], sessions, today, what, any_day=True)
+    _write(whole["files"], out, sessions, what)
+    return min(json.loads(whole["files"][names(session, what)[1]])["retrieved_at"][:10] for session in sessions)
 
 
 def keep(store: Path, out: Path, sessions: list[str], today: str, what: str = LAW_CASES) -> None:
@@ -117,7 +150,7 @@ def keep(store: Path, out: Path, sessions: list[str], today: str, what: str = LA
 
 def main(argv: list[str] | None = None, today: str | None = None) -> int:
     parser = argparse.ArgumentParser(prog="same_day", description=(__doc__ or "").split("\n\n")[0])
-    parser.add_argument("command", choices=("take", "keep"))
+    parser.add_argument("command", choices=("take", "keep", "older"))
     parser.add_argument("--store", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--what", choices=tuple(ASKED), default=LAW_CASES)
@@ -127,6 +160,14 @@ def main(argv: list[str] | None = None, today: str | None = None) -> int:
         parser.error(f"--what {args.what} {'needs' if not args.sessions else 'has'} {'a session' if not args.sessions else 'no sessions'}")
     said = "stortinget" if args.what == LAW_CASES else args.what
     today = today or datetime.now(timezone.utc).date().isoformat()
+    if args.command == "older":
+        try:
+            day = older(args.store, args.out, args.sessions or [""], today, args.what)
+        except Exception as error:  # any doubt: the build stops, as it would have
+            print(f"[store] {said}: no older answers used, {error if isinstance(error, NotToday) else f'{type(error).__name__}: {error}'}")
+            return 1
+        print(f"[store] {said}: {ASKED[args.what].publisher} could not be read, so THIS BUILD USES THE ANSWERS OF {day}. Production never does")
+        return 0
     try:
         (take if args.command == "take" else keep)(args.store, args.out, args.sessions or [""], today, args.what)
     except Exception as error:  # any doubt: the source is asked
