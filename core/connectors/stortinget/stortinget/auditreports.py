@@ -2,12 +2,14 @@
 
 The page of a ministry shows an audit's overall grade only with a sentence that names the ministry as responsible (issue #709). The control
 committee's recommendation often leaves that sentence out; the report has it. Stortinget publishes the reports as PDFs. This reads the lines of
-one, puts them together to paragraphs, and finds the sentence. Nothing is put in other words, and a sentence that cannot be read whole is not used.
+one, puts them together to paragraphs, and finds the sentence. The PDF also binds in the letters between Riksrevisjonen and the ministers: those are
+not Riksrevisjonen's report and are left out (``without_letters``). Nothing is put in other words, and a sentence that cannot be read whole is not used.
 """
 
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -21,6 +23,9 @@ _ALL_OF_IT = re.compile(r"\b(?:overordne[dt]e?|overordna|hovedansvar\w*|hovudans
 _SAYS_IT = re.compile(r"(?:et|lig|leg)?\b(?!-)")   # "ansvar", "ansvaret", "ansvarlig", not "ansvarlige departementer"
 _DIVIDED = "\ue000"   # stands where a word is divided over two lines, until it is known whether it has a hyphen
 _NOT_JOINED = re.compile(r"(?:og|eller|til)\b")     # "Landbruks-" at the end of a line and "og matdepartementet" on the next are two words
+# The heading of a letter bound into the PDF, or of the chapter on the minister's answer: "Statsrådens svar", "Svarbrev frå statsrådane", "Riksrevisjonens brev til …".
+_LETTER = re.compile(r"^(?P<chapter>\d+\s+)?(?:Statsråden(?:e?s)? svar\b|Svar(?:brev)? (?:fra|frå) statsråd|Brev (?:fra|frå) Riksrevisjonen til|Riksrevisjonens (?:likelyd[ae]nde )?brev til)", re.I)
+_ANNEX, _CHAPTER = re.compile(r"^Vedlegg\s+\d+\b", re.I), re.compile(r"^\d+\s+\S")
 
 
 @dataclass
@@ -56,6 +61,25 @@ def paragraphs(lines: Iterable[Any]) -> list[Paragraph]:
     return out
 
 
+def without_letters(parts: list[Paragraph]) -> list[Paragraph]:
+    """The paragraphs that are not in a letter. One begins at its heading, and ends at the next annex; a chapter on the answer ends at the next chapter."""
+    sizes: Counter[float] = Counter()
+    for p in parts:
+        sizes[p.size] += len(p.text)
+    heading = 1.2 * sizes.most_common(1)[0][0] if sizes else 0.0
+    out, until = [], None
+    for p in parts:
+        if p.size >= heading:
+            if found := _LETTER.match(p.text):
+                until = _CHAPTER if found["chapter"] else _ANNEX
+                continue
+            if until and (until.match(p.text) or _ANNEX.match(p.text)):
+                until = None
+        if until is None:
+            out.append(p)
+    return out
+
+
 def _named(sentence: str) -> list[str]:
     if sentence.rstrip().endswith("?") or audits._OTHER_SPEAKER.search(sentence) or _NOT_ITS_OWN.search(sentence):
         return []
@@ -67,7 +91,7 @@ def responsible_in(parts: list[Paragraph], ministry: str) -> dict[str, Any] | No
 
     One with a word divided over two lines is used only when the report writes that word one way elsewhere."""
     found = []
-    for p in parts:
+    for p in without_letters(parts):
         for sentence in audits._SENTENCE.split(p.text):
             sentence = sentence.strip()
             if ministry not in _named(sentence) or not sentence.endswith(".") or _DIVIDED in sentence:

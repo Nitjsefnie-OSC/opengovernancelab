@@ -39,7 +39,7 @@ function auditsPart(name, audits) {
     rows.length ? [el("p", {}, "Riksrevisjonen kontrollerer staten for Stortinget. Her er " + number(rows.length) + (rows.length === 1 ? " rapport" : " rapporter") + " som gjelder dette departementet, de nyeste først. Sitatene er hentet ordrett fra innstillingene, der komiteen gjengir rapportene. Noen setninger om ansvaret er fra rapportene selv, med side. Hva departementet har gjort etterpå, står ikke her."),
       shown.map(one), rest.length ? folded("Vis " + number(rest.length) + (rest.length === 1 ? " rapport til" : " rapporter til"), rest.map(one)) : null]
       : el("p", {}, "Vi har ikke funnet noen rapport som retter kritikk eller råd til dette departementet. Vi har sett på rapporter Stortinget har behandlet siden høsten 2023."),
-    source("Riksrevisjonen, gjengitt i innstillingene fra Stortingets kontroll- og konstitusjonskomité."));
+    source("Riksrevisjonen, gjengitt i innstillingene fra Stortingets kontroll- og konstitusjonskomité. Noen setninger om ansvaret er fra rapportene selv."));
 }
 // The grade is the audit's, never the ministry's (issue #709): it stands under this name only, with the sentence that names the ministry responsible.
 const overall = o => [el("h4", {}, "Riksrevisjonens samlede vurdering av undersøkelsen: " + o.grade), o.passages.length ? el("ul", {}, o.passages.map(quoted)) : null,

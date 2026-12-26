@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -294,10 +295,54 @@ def test_only_a_pair_with_an_overall_grade_and_no_sentence_needs_the_report():
     assert auditreports.missing(audit) == [HOD] and auditreports.missing({**audit, "overall": None}) == []
 
 
-def test_the_file_with_the_reports_sentences_holds():
-    rows = [json.loads(line) for line in (Path(__file__).resolve().parents[1] / "core" / "publish" / "sources" / "audit_responsible.jsonl").read_text("utf-8").splitlines()]
-    assert len({(r["audit"], r["ministry"]) for r in rows}) == len(rows) >= 24 and sum(bool(r["sentence"]) for r in rows) >= 16
+def big(*lines: str, page: int, size: float = 20.0) -> list:
+    return auditreports.paragraphs([Line(page=page, y=700.0 - 3 * size * n, size=size, text=words) for n, words in enumerate(lines)])
+
+
+@pytest.mark.parametrize("letter", ["Svarbrev frå statsrådane", "Svar frå statsråden", "Statsrådens svar", "Statsrådenes svar", "Riksrevisjonens brev til statsråden i departementet", "Brev frå Riksrevisjonen til statsråden"])
+def test_a_ministers_letter_bound_into_the_report_is_not_riksrevisjonens_words(letter: str):
+    """As in 3:13 (2024-2025), p. 38, where a minister wrote the sentence (QA on #879)."""
+    sentence = f"{HOD} har det overordnede ansvaret for sykehusene."
+    filler = report(*(["Dette er rapportens egen tekst, og den er lang nok til at skriften er den vanlige."] * 3), page=1)
+    inside = [*filler, *big("Vedlegg 2:", letter, page=30), *report(sentence, page=31), *big("Et avsnitt i brevet", page=32, size=13.0), *report(sentence, page=33)]
+    assert auditreports.responsible_in(inside, HOD) is None
+    after = [*inside, *big("Vedlegg 3:", "Rapport", page=40), *report(sentence, page=41)]
+    assert auditreports.responsible_in(after, HOD) == {"sentence": sentence, "page": 41}
+    chapter = [*filler, *big("7 " + letter, page=5), *report(sentence, page=5), *big("8 Metode", page=6), *report(sentence, page=6)]
+    assert auditreports.responsible_in(chapter, HOD)["page"] == 6   # a chapter on the answer ends at the next chapter
+
+
+# The pairs without a sentence, by session, number and ministry: eight where the report has none, and three where it is too wide.
+NONE_FOUND = {("2023-2024-6", HOD), ("2024-2025-4", "Utenriksdepartementet"), ("2025-2026-11", "Utenriksdepartementet"), ("2025-2026-5", "Arbeids- og inkluderingsdepartementet"),
+              *(("2024-2025-16", m) for m in ("Digitaliserings- og forvaltningsdepartementet", "Forsvarsdepartementet", "Utenriksdepartementet", "Justis- og beredskapsdepartementet"))}
+WIDE = {("2024-2025-13", "Klima- og miljødepartementet"), ("2024-2025-5", "Arbeids- og inkluderingsdepartementet"), ("2024-2025-5", "Kommunal- og distriktsdepartementet")}
+
+
+def test_the_file_has_a_sentence_only_where_it_ties_the_ministry_to_what_was_audited():
+    """A sentence counts only if it, or the text in the same place, ties the ministry to what was audited (QA's ruling on #879)."""
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("audit_reports", root / "scripts" / "audit_reports.py")
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    rows = [json.loads(line) for line in script.OUT.read_text("utf-8").splitlines()]
+    short = lambda r: (r["audit"].removeprefix("storting:audit:dok3-"), r["ministry"])   # noqa: E731
+    assert len(set(map(short, rows))) == len(rows) == 24
+    assert {short(r) for r in rows if r["sentence"] is None} == NONE_FOUND | WIDE
+    assert {(r["audit"], r["ministry"]): r["page"] for r in rows if r["sentence"]} == script.TIED and len(script.TIED) == 13
+    assert {(a.removeprefix("storting:audit:dok3-"), m) for a, m in script.TOO_WIDE} == WIDE
     for r in rows:
         assert r["ministry"] in audits.MINISTRIES and r["url"].startswith("https://www.stortinget.no/globalassets/pdf/") and len(r["sha256"]) == 64 and r["read_on"] >= "2026-12-26"
-        assert (r["sentence"] is None) == (r["page"] is None)
         assert r["sentence"] is None or r["ministry"] in auditreports._named(r["sentence"]), r["sentence"]
+
+
+def test_a_sentence_nobody_has_read_is_left_out_and_said(monkeypatch, capsys):
+    spec = importlib.util.spec_from_file_location("audit_reports", Path(__file__).resolve().parents[1] / "scripts" / "audit_reports.py")
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    sentence = f"{HOD} har det overordnede ansvaret for sykehusene."
+    monkeypatch.setattr(script.pdf, "lines", lambda body: [Line(page=7, y=700.0, size=10.0, text=sentence)])
+    audit = {"id": "storting:audit:dok3-2026-2027-9", "ministries": [HOD], "overall": {"responsible": []}}
+    assert script.rows_of(audit, b"", "https://www.stortinget.no/globalassets/pdf/x.pdf", "2026-12-26")[0]["sentence"] is None and sentence in capsys.readouterr().err
+    monkeypatch.setitem(script.TIED, (audit["id"], HOD), 7)
+    assert script.rows_of(audit, b"", "https://www.stortinget.no/globalassets/pdf/x.pdf", "2026-12-26")[0] | {"sha256": ""} == {
+        "audit": audit["id"], "ministry": HOD, "sentence": sentence, "page": 7, "url": "https://www.stortinget.no/globalassets/pdf/x.pdf", "sha256": "", "read_on": "2026-12-26"}

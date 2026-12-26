@@ -9,7 +9,10 @@ and a ministry without such a sentence, this fetches the report from Stortinget'
 away and is not asked), 5 seconds apart as the site asks, and looks for the sentence. The file is kept in the repository: a report is not changed
 after it is printed, and the build need not fetch 50 MB each night. An audit that is in the file is not fetched again without ``--again``.
 
-One row per audit and ministry: the sentence word for word, the page of the PDF, its address and checksum. ``sentence`` is null when none was found.
+One row per audit and ministry: the sentence word for word, the page of the PDF, its address and checksum. ``sentence`` is null when none was found, or
+when it must not be used. **A sentence counts only if it, or the text in the same place, ties the ministry to what was audited** (QA's ruling on #879).
+A program cannot tell, so each one found is read where it stands: ``TIED`` lists those that count, ``TOO_WIDE`` those that do not and why. A sentence
+nobody has read is printed and left out.
 """
 
 from __future__ import annotations
@@ -32,13 +35,33 @@ from stortinget import api, auditreports  # noqa: E402
 OUT = ROOT / "core" / "publish" / "sources" / "audit_responsible.jsonl"
 SITE = "https://www.stortinget.no"
 PAUSE = 5.0   # what stortinget.no's robots.txt asks for
+A = "storting:audit:dok3-"
+# Read in the reports by QA on 26 December 2026 (#879): the page the sentence stands on when it counts. Another page means another sentence, to be read again.
+TIED = {
+    (A + "2023-2024-14", "Samferdselsdepartementet"): 6, (A + "2023-2024-3", "Finansdepartementet"): 53, (A + "2024-2025-13", "Landbruks- og matdepartementet"): 57,
+    (A + "2024-2025-13", "Helse- og omsorgsdepartementet"): 58, (A + "2024-2025-14", "Digitaliserings- og forvaltningsdepartementet"): 48, (A + "2024-2025-17", "Kunnskapsdepartementet"): 46,
+    (A + "2024-2025-5", "Helse- og omsorgsdepartementet"): 195, (A + "2025-2026-10", "Helse- og omsorgsdepartementet"): 13, (A + "2025-2026-13", "Forsvarsdepartementet"): 29,
+    (A + "2025-2026-15", "Kommunal- og distriktsdepartementet"): 88, (A + "2025-2026-19", "Samferdselsdepartementet"): 41, (A + "2025-2026-4", "Utenriksdepartementet"): 117,
+    (A + "2025-2026-8", "Helse- og omsorgsdepartementet"): 41,
+}
+TOO_WIDE = {
+    (A + "2024-2025-13", "Klima- og miljødepartementet"): "on the whole of the climate policy (p. 57), and the audit is of the emissions from farming",
+    (A + "2024-2025-5", "Arbeids- og inkluderingsdepartementet"): "on the whole of the labour and welfare policy (p. 206), and nothing there ties it to the services that were audited",
+    (A + "2024-2025-5", "Kommunal- og distriktsdepartementet"): "on the framework of the kommuner (p. 206), and the ministry was audited for housing",
+}
 _PDF = re.compile(r'href="(/globalassets/pdf/[^"]+\.pdf)"')
 
 
 def rows_of(audit: dict[str, Any], body: bytes, url: str, read_on: str) -> list[dict[str, Any]]:
-    parts = auditreports.paragraphs(pdf.lines(body))
-    return [{"audit": audit["id"], "ministry": ministry, **(auditreports.responsible_in(parts, ministry) or {"sentence": None, "page": None}),
-             "url": url, "sha256": hashlib.sha256(body).hexdigest(), "read_on": read_on} for ministry in auditreports.missing(audit)]
+    parts, out = auditreports.paragraphs(pdf.lines(body)), []
+    for ministry in auditreports.missing(audit):
+        found, pair = auditreports.responsible_in(parts, ministry), (audit["id"], ministry)
+        if found and TIED.get(pair) != found["page"]:
+            if pair not in TOO_WIDE:
+                print(f"NOT READ BY ANYONE, so left out (read it, put it in TIED or TOO_WIDE, and run with --again): {audit['id']}, {ministry}, p. {found['page']}: {found['sentence']}", file=sys.stderr)
+            found = None
+        out.append({"audit": audit["id"], "ministry": ministry, **(found or {"sentence": None, "page": None}), "url": url, "sha256": hashlib.sha256(body).hexdigest(), "read_on": read_on})
+    return out
 
 
 def main() -> int:
