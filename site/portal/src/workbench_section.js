@@ -253,6 +253,7 @@ async function sectionBench(id) {
   if (!found) return sectionBenchHome("Vi fant ikke paragrafen i adressen. Den kan ha fått et nytt nummer, eller adressen er feil.");
   const m = { ...found.m, texts: sectionReport.withOwn((found.written || []).filter(kiMarked), (own ? own.data : []).filter(kiMarked)) };
   const ways = sectionReport.WAYS.map(w => w[0]), choice = sectionChoice(sectionReport.alternativesOf, "Hva anbefaler dere?", "Teksten har færre enn to alternativer til ingen endring. De som skal avgjøre saken, bør ha noe å velge mellom."), drawChoice = choice.draw;
+  const affected = consequence.block({ sections: [id], name: "paragrafen" }, {});   // made once: the workbench draws its parts again as the reader writes
   const parts = ui => {
     const { field, tick, ownPart, statement } = ui, facts = list => el("ul", { class: "wb-facts" }, list.map(f => statement(f))), own = (label, key, where, size = 2) => field(label, () => ui.s[key], v => { ui.s[key] = v; }, where, size);
     const layer = l => sectionLayer(l, statement, tick("Ta med", () => !ui.s.skip.includes(l.id), on => { ui.s.skip = on ? ui.s.skip.filter(x => x !== l.id) : [...ui.s.skip, l.id]; }, "l-" + l.id, "Ta med i teksten: " + l.title));
@@ -261,7 +262,7 @@ async function sectionBench(id) {
     const pick = ids => ids.map(x => layer(m.layers.find(l => l.id === x)));
     return [
       [facts([...m.facts, ...m.ground.change, ...m.ground.same]), m.text ? el("details", {}, el("summary", {}, "Les paragrafen"), el("p", { style: "white-space:pre-line" }, m.text)) : null, m.next ? el("p", { class: "note" }, "Se om den nye loven løser problemet, før dere foreslår en endring i dagens lov.") : null, ownPart("problem og mål", own("Hva er problemet?", "problem", "problem"), own("Hva skal endringen føre til?", "goal", "problem"))],
-      [el("p", {}, "Dette er koblet til paragrafen i dag. Det viser hvem og hva dere må se på, ikke hva en endring vil føre til."), pick(["forskrifter", "henvisninger", "skjemaer", "tjenester", "kostnad", "krav", "veiledning", "plikter", "eos", "lovforslag", "forarbeider", "dommer"]),
+      [el("p", {}, "Dette er koblet til paragrafen i dag. Det viser hvem og hva dere må se på, ikke hva en endring vil føre til."), affected, el("h3", {}, "Alt som er koblet til paragrafen"), pick(["forskrifter", "henvisninger", "skjemaer", "tjenester", "kostnad", "krav", "veiledning", "plikter", "eos", "lovforslag", "forarbeider", "dommer"]),
         ownPart("det dataene ikke har", own("Hvor varige er virkningene, og hvem andre blir berørt?", "effects", "virkninger"), own("Hvilke prinsipielle spørsmål reiser tiltakene?", "principle", "prinsipp"))],
       [el("p", { class: "note" }, m.texts.length ? sectionReport.saidOf(m) + " Under «Om denne paragrafen» står det vi har om nettopp denne." : "KI har ikke skrevet hva som taler for og mot. Det må dere skrive."), el("p", {}, "Alle er med i teksten til du tar dem ut. Rekkefølgen er ikke en rangering."), sectionReport.WAYS.map(way),
         sectionOwnWay(ui),

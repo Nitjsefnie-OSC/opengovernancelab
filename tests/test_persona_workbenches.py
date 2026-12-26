@@ -789,6 +789,15 @@ def test_a_bench_claims_no_deadline_that_no_source_shows(part):
     assert "setter ingen frist" not in (ROOT / "site/portal/src" / part).read_text("utf-8")
 
 
+@pytest.mark.parametrize("part", ["workbench_section.js", "workbench_storting.js", "workbench_duties.js", "workbench_ministry.js"])
+def test_a_bench_about_a_provision_has_the_shared_answer_and_makes_it_once(part):
+    """Made inside `parts`, the answer would be fetched again, and closed, each time the reader writes a letter."""
+    code = (ROOT / "site/portal/src" / part).read_text("utf-8")
+    made = re.search(r"^  const affected = .*consequence\.(block|fold)\(", code, re.M)
+    assert made and re.search(r"^  const parts = ui =>", code[made.end():], re.M)
+    assert not re.search(r"consequence\.(block|fold)\(", re.sub(r"^  const affected = .+$", "", code, flags=re.M))
+
+
 @needs_node
 def test_a_section_that_never_names_the_kommune_says_so_in_the_text():
     rows = duties('table("IKKE VURDERT")', [], [{**other(1, "Skolen skal prøve.", "model"), "levels": None}, other(2, "Kommunen har ansvar.", "model")])
