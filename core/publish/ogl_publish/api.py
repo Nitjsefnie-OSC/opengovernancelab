@@ -4324,7 +4324,7 @@ NORWEGIAN_SHORT: dict[str, str] = {
     PRODUCTION_COMPARED: "Et lavt tall betyr ikke at tjenesten er god, og det er ikke en innsparing.",
     KOMMUNE_IS: "Nøkkeltallene er SSBs egne og sier ikke om økonomien er god; oppsummeringen er skrevet av KI og ikke validert.",
     STATE_GRANTS_ARE: "Beløpene er rammetilskuddet etter Stortingets vedtak; skatt og penger som deles ut i løpet av året, er ikke med.",
-    REGELIDE_KOMMUNE_IS: "KI har laget listen og kontrollert stikkprøver av den. Ingen jurist har lest den.",
+    REGELIDE_KOMMUNE_IS: "KI har laget listen og kontrollert stikkprøver av den, og ingen jurist har lest den.",
     FORMS_FOUND_ARE: "At et skjema ikke står her, betyr ikke at kommunen ikke har det.",
     LOCAL_REGULATIONS_ARE: "Listen viser hva som er kunngjort siden 2001, ikke hva som gjelder i dag.",
     REGELIDE_IS: "Ifølge Regel-IDE selv et maskinelt forslag, kontrollert av KI og ikke av mennesker; ikke et offentlig register.",

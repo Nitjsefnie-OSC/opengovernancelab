@@ -158,3 +158,12 @@ def test_the_plain_page_of_a_kommune_has_both_and_marks_each_line_ai_made(served
     assert 'href="https://lovdata.no/dokument/LTII/forskrift/2025-03-01-302"' in page and "kunngjort 2 forskrifter" in page
     other = (served[1] / "les" / "kommune" / "0301.html").read_text("utf-8")
     assert "Det betyr ikke at kommunen ikke har noen" in other
+
+
+def test_a_document_number_under_ten_is_found_with_and_without_the_leading_zero():
+    """Lovdata's packs write https://lovdata.no/eli/lov/1981/03/13/06, Regel-IDE's lists write .../6: it is one law."""
+    from ogl_publish.steps.regelide import place
+    laws, sections = {"https://lovdata.no/eli/lov/1981/03/13/06": "law:1981-03-13-6"}, {("law:1981-03-13-6", "11"): ["law:1981-03-13-6:§11"]}
+    for number in ("6", "06"):
+        assert place(f"https://lovdata.no/eli/lov/1981/03/13/{number}/nor/§11", laws, sections)["section_id"] == "law:1981-03-13-6:§11"
+    assert place("https://lovdata.no/eli/lov/1981/03/13/60/nor/§11", laws, sections)["not_mapped"] == "document_not_in_build"

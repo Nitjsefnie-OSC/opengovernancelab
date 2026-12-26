@@ -41,11 +41,11 @@ async function kommuneLocalView(code) {
       dataTable("Forskrifter kunngjort i Norsk Lovtidend, de nyeste først", [
         { head: "Forskrift", value: r => r.title, cell: r => [localRegulation(r), r.changes ? el("div", { class: "soft" }, "Endrer eller erstatter noe tidligere") : null] },
         { head: "Vedtatt", value: r => r.date, cell: r => day(r.date) },
-        { head: "I kraft fra", value: r => r.date_in_force_raw, cell: r => /^\d{4}-\d{2}-\d{2}$/.test(r.date_in_force_raw || "") ? day(r.date_in_force_raw) : r.date_in_force_raw || "–" },
+        { head: "I kraft fra", value: r => r.date_in_force_raw, cell: r => (r.date_in_force_raw || "–").replace(/\d{4}-\d{2}-\d{2}/g, d => day(d)) },
         { head: "Hjemmel", value: r => lawWords(r.legal_basis), cell: r => r.legal_basis.length ? lawLinks(r.legal_basis) : "Finnes ikke i dataene våre" }],
         rules.data, { id: "l-forskrift", label: "Søk i forskriftene", hint: "f.eks. gebyr" }), caveats(rules)) : null,
     forms || rules ? null : el("p", {}, "Dette bygget har verken skjemaer eller lokale forskrifter."));
-  foot(...[forms, rules, whole].filter(Boolean));
+  foot(...(forms || rules ? [forms, rules].filter(Boolean) : [whole]));   // the sources of what the page shows, not of all the kommune's figures
 }
 
 // The whole list: every service, the sections behind it, and how much the kommune decides itself.

@@ -233,7 +233,7 @@ def _build(args: argparse.Namespace) -> int:
         steps.append(regelide.run)
     if args.regelide_kommune:
         # The same repository's list of kommune services with the kommuner's forms (issue #866). The list states NLOD 2.0; the step checks it again.
-        inputs.append(Input(name=regelidekommune.INPUT, path=str(args.regelide_kommune), source=regelidekommune.SOURCE, licence=regelidekommune.LICENCE, licence_verified=True,
+        inputs.append(Input(name=regelidekommune.INPUT, path=str(args.regelide_kommune), source=regelidekommune.SOURCE, licence="NLOD-2.0", licence_verified=True,
                             attribution=regelidekommune.ATTRIBUTION, content_sha256=regelidekommune.records_sha256(args.regelide_kommune), sha256_covers=regelidekommune.COVERS))
         steps.append(regelidekommune.run)
     if args.kostra_indicators:
