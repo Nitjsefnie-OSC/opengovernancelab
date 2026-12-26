@@ -142,9 +142,9 @@ const simPage = (() => {
       const short = course.find((a, i) => i > 1 && a.gap > 0 && course.slice(i).every(b => b.gap > 0)), half = course.find(a => a.oil < now.oil / 2), target = course[2050 - START];
       return [el("p", {}, worked(), " Slik går det i modellen hvis ingen velger noe nytt:"),
         el("ul", { class: "ready" },
-          el("li", {}, el("strong", {}, "Helse og omsorg trenger flere hender. "), `Det går med ${said("share", ended)} prosent av alt arbeid i ${END}, mot ${said("share", now)} prosent i dag. For hver person over 80 år er det ${said("per80", ended)} i alderen 20 til 66, mot ${said("per80", now)} nå.`),
+          el("li", {}, el("strong", {}, "Helse og omsorg trenger flere hender. "), `Det går med ${said("share", ended)} prosent av alt arbeid i ${END}, mot ${said("share", now)} prosent i ${START}. For hver person over 80 år er det ${said("per80", ended)} i alderen 20 til 66, mot ${said("per80", now)} i ${START}.`),
           ended.gap > 0 ? el("li", {}, el("strong", {}, "Statsbudsjettet går ikke opp. "), `I ${END} mangler det ${said("gap", ended)} prosent av økonomien på fastlandet.` + (short ? ` Fra ${short.y} mangler det penger hvert år.` : "")) : null,
-          half ? el("li", {}, el("strong", {}, "Oljen og gassen minker. "), `I ${half.y} henter vi opp mindre enn halvparten av det vi gjør i dag.`) : null,
+          half ? el("li", {}, el("strong", {}, "Oljen og gassen minker. "), `I ${half.y} henter vi opp mindre enn halvparten av det modellen starter med i ${START}.`) : null,
           el("li", {}, el("strong", {}, "Utslippene faller for sakte. "), `I 2050 er de ${said("cutEm", target)} prosent lavere enn i 1990. Klimaloven sier 90 til 95 prosent. `, link("document/" + enc("law:2017-06-16-60"), "Les klimaloven")))];
     }
     // Every way to answer a question, with what the model says it does to the same four things
@@ -158,12 +158,14 @@ const simPage = (() => {
       const words = p => p.text.split(/(?=Mot: )/).map(w => { const m = /^(For|Mot): (.*)$/s.exec(w.trim()); return el("p", {}, m ? [el("strong", {}, m[1] + ": "), m[2]] : w); });
       const failing = p => { const dead = { ...M.WORLD, ai: 0 }; return change("gap", result(p.plan, dead).mid[LAST], result(BASE.plan, dead).mid[LAST]); };
       const line = p => { const a = result(p.plan, M.WORLD).mid[LAST]; return el("tr", {}, el("th", { scope: "row" }, p.title, el("div", { class: "sim-words" }, words(p), uses(p) ? el("p", {}, el("strong", {}, "Hvis KI ikke leverer: "), "budsjettet endrer seg med " + failing(p) + " prosentpoeng.") : null,
-          p.links.length ? el("p", { class: "soft" }, "Kilder: ", p.links.map((l, i) => [i ? " · " : "", outside(l.url, l.words)])) : null, el("button", { type: "button", onclick: () => tryWay(p) }, "Prøv dette", el("span", { class: "o-sr" }, ": " + p.title)))),
+          p.links.length ? el("p", { class: "soft" }, "Kilder: ", p.links.map((l, i) => [i ? " · " : "", outside(l.url, l.words)])) : null, el("button", { type: "button", onclick: () => tryWay(p) }, "Prøv dette", el("span", { class: "o-sr" }, ": " + p.title)), " ", rules(p.plan, "Se hvilke regler det berører", p.title))),
         COLUMNS.map(([k, head, unit]) => el("td", { class: "num", "data-head": head + ", " + unit }, change(k, a, ended)))); };
       return [el("h2", {}, "Dette må Norge velge"), el("p", {}, kind("Forslag fra KI", "draft merke-ki"), notReviewed(), el("span", { class: "soft" }, " Alternativene er skrevet av KI (" + byline(plans[0]) + "). Du bestemmer.")),
         el("p", {}, worked(), " Tallene viser hvor mye hvert valg endrer " + END + ", mot dagens kurs."),
         [...by].map(([question, ways]) => el("section", { class: "sim-question" }, el("h3", {}, question), el("div", { class: "datatable" }, el("table", { class: "rows plain" }, el("caption", { class: "o-sr" }, question), el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "Alternativ"), COLUMNS.map(([, head, unit]) => el("th", { scope: "col", class: "num" }, head, el("div", { class: "soft" }, unit))))), el("tbody", {}, ways.map(line))))))];
     }
+    // The same code opens the scenario in Lovlab: which sections an AI model reads the choices as touching. Lovlab says there that nobody has checked it.
+    const rules = (plan, words, of) => el("a", { class: "sim-rules", href: "#lab/scenario/" + M.codeOf(plan) }, words, of ? el("span", { class: "o-sr" }, ": " + of) : null);
     function tryWay(p) {
       const plan = clone(mine().plan);
       for (const k of simModel.CHOICES) if (p.plan.some((t, i) => t[k] !== BASE.plan[i][k])) plan.forEach((t, i) => { t[k] = p.plan[i][k]; });
@@ -282,7 +284,8 @@ const simPage = (() => {
       fill(part.ways, el("div", { class: "sim-row", role: "group", "aria-label": "Veiene dine" }, st.mine.map((p, i) => el("button", { type: "button", "aria-pressed": String(i === st.now), onclick: () => { st.now = i; refresh(); } }, p.name))),
         el("div", { class: "sim-row" }, el("button", { type: "button", onclick: () => { const from = TERMS[st.term]; add("Vei fra " + from, mine().plan, from); refresh(); status.textContent = "Ny vei. Den er lik den forrige fram til " + from + ", og du kan endre den videre."; } }, "Lag en ny vei herfra"),
           el("button", { type: "button", onclick: () => { mine().plan = M.base(); refresh(); status.textContent = "«" + mine().name + "» følger dagens kurs igjen."; } }, "Start på nytt"),
-          el("button", { type: "button", onclick: () => toClipboard(hereIs()).then(ok => { status.textContent = ok ? "Lenken er kopiert. Den som åpner den, kan spille videre på veien din." : "Kopier adressen øverst i nettleseren. Den har hele veien din."; }) }, "Kopier lenke til veien")));
+          el("button", { type: "button", onclick: () => toClipboard(hereIs()).then(ok => { status.textContent = ok ? "Lenken er kopiert. Den som åpner den, kan spille videre på veien din." : "Kopier adressen øverst i nettleseren. Den har hele veien din."; }) }, "Kopier lenke til veien")),
+        untouched(mine()) ? null : el("p", {}, rules(mine().plan, "Se hvilke lover og forskrifter veien din berører"), el("span", { class: "soft" }, " i Lovlab, slik KI leser dem. Ikke validert.")));
     }
 
     // ---- the chart: one measure, from today to 2060 ----------------------------------------------------------------------------------------------
@@ -308,7 +311,7 @@ const simPage = (() => {
         lines.map(l => svg("path", { d: way(l.v), class: l.cls })), wide ? ends.map(e => wrap(e.name).map((w, i) => svg("text", { x: W - right + 8, y: e.y - over + 4 + i * 14, class: e.cls + "-t" }, w))) : null,
         placed().map(e => { const x = X(st.world.events[e.event].year - START); return [svg("path", { d: `M${x} ${top}V${H - bottom}`, class: "sim-event" }), svg("path", { d: `M${x - 5} ${top - 8}h10l-5 8z`, class: "sim-event-top" })]; }),
         svg("path", { d: `M${X(st.year - START)} ${top}V${H - bottom}`, class: "sim-now" })].flat(9).filter(Boolean));
-      fill(part.finding, title + ": " + nf(of(result(m.plan).mid[0]), d) + " i dag, " + nf(of(result(m.plan).mid[LAST]), d) + " i " + END);
+      fill(part.finding, title + ": " + nf(of(result(m.plan).mid[0]), d) + " i " + START + ", " + nf(of(result(m.plan).mid[LAST]), d) + " i " + END);
       fill(part.unit, capital(unit) + ". Kroner er i 2025-priser.");
       const years = [START, 2030, 2040, 2050, END];
       fill(part.values, el("div", { class: "datatable" }, el("table", { class: "rows plain" }, el("caption", {}, title + ", " + unit), el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "Vei"), years.map(y => el("th", { scope: "col", class: "num" }, y)))),
