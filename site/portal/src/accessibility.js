@@ -29,6 +29,8 @@ const MEASURED_APART = [
   { route: "folkevalgt-kommune", what: "siden for folkevalgte om én kommune, tema for tema", day: "2026-12-26", build: "b45b54bd3f8d47a62", faults: 0, open: 15, left: 0 },
   { route: "folkevalgt-landet", what: "siden for folkevalgte om ett tema i hele landet", day: "2026-12-26", build: "b45b54bd3f8d47a62", faults: 0, open: 13, left: 2 },
   { route: "folkevalgt-tema", what: "siden for folkevalgte om ett tema i én kommune", day: "2026-12-26", build: "b45b54bd3f8d47a62", faults: 0, open: 13, left: 2 },
+  { route: "for-bedrift", what: "siden for bedriftsledelse", day: "2026-12-26", build: "b33b51b079318a228", faults: 0, open: 11, left: 0 },
+  { route: "for-innbygger", what: "siden for rettigheter og tjenester", day: "2026-12-26", build: "b33b51b079318a228", faults: 0, open: 11, left: 0 },
   { route: "kommende-endringer", what: "regelendringer kommunen bør forberede seg på", day: "2026-12-25", build: "b365eb468fc774ddb", faults: 0, open: 11, left: 0 },
   { route: "kommende-endringer-alle", what: "alle kommende regelendringer", day: "2026-12-25", build: "b365eb468fc774ddb", faults: 0, open: 11, left: 0 },
   { route: "mulige-feil", what: "siden om mulige feil i regelverket", day: "2026-12-25", build: "bcfbcab7c0cfa587d", faults: 0, open: 11, left: 0 },
