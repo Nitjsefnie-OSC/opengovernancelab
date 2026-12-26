@@ -6,7 +6,13 @@ const simPage = (() => {
   const nf = (n, d = 0) => Number(n.toFixed(d)).toLocaleString("nb-NO", { minimumFractionDigits: d, maximumFractionDigits: d }).replace("-", "−").replace(/^−(?=0([.,]0+)?$)/, "");
   const signed = (n, d = 0) => { const words = nf(n, d); return Number(n.toFixed(d)) > 0 ? "+" + words : words; };
   const capital = words => words.charAt(0).toUpperCase() + words.slice(1), clone = x => JSON.parse(JSON.stringify(x));
-  const kind = (words, cls) => el("span", { class: "tag sim-kind" + (cls ? " " + cls : "") }, words), worked = () => kind("Regnet ut av modellen"), sourced = () => kind("Fra kilden", "ok");
+  const kind = (words, cls) => el("span", { class: "tag sim-kind" + (cls ? " " + cls : "") }, words), sourced = () => kind("Fra kilden", "ok");
+  // Every result says that it rests on guesses nobody has validated, and leads to them.
+  const worked = () => {
+    const to = link("simnorge", "Bygger på antakelser fra KI, ikke validert");
+    to.addEventListener("click", e => { const held = document.getElementById("sim-antakelser"); e.preventDefault(); held.open = true; held.scrollIntoView(); held.querySelector("summary").focus({ preventScroll: true }); });
+    return [kind("Regnet ut av modellen"), " ", to, "."];
+  };
   const fill = (node, ...kids) => node.replaceChildren(...kids.flat(9).filter(k => k !== null && k !== undefined && k !== false && k !== ""));
 
   // ---- what the reader can choose: key, name, the value in words, what it does in the model ---------------------------------------------------------
@@ -271,10 +277,11 @@ const simPage = (() => {
     const FIGURE_KIND = { read: "Fra kilden", reckoned: "Regnet ut av oss", known: "Fasit modellen måles mot" };
     const grounds = () => [
       el("h2", {}, "Hva modellen bygger på"), el("h3", {}, "Treffer den det andre har regnet ut?"), checks(),
-      el("details", { class: "servicegroup" }, el("summary", {}, "Antakelsene (" + data.assumptions.length + ")"), el("p", {}, kind("Skrevet av KI", "draft merke-ki"), notReviewed(), el("span", { class: "soft" }, " Der ingen kilde har et tall, har KI (" + byline(wrote) + ") satt ett og skrevet hvorfor. Den som bestemmer disse tallene, styrer mye av svaret.")),
+      el("details", { class: "servicegroup", id: "sim-antakelser" }, el("summary", {}, "Antakelsene (" + data.assumptions.length + ")"), el("p", {}, kind("Skrevet av KI", "draft merke-ki"), notReviewed(), el("span", { class: "soft" }, " Der ingen kilde har et tall, har KI (" + byline(wrote) + ") satt ett og skrevet hvorfor. Den som bestemmer disse tallene, styrer mye av svaret.")),
         data.assumptions.map(a => el("section", { class: "sim-assumed" }, el("h4", {}, a.title), el("p", {}, a.text), el("ul", {}, a.values.map(v => el("li", {}, capital(v.what) + ": ", el("strong", {}, nf(v.value, Math.min(4, (String(v.value).split(".")[1] || "").length)))))), a.links.length ? el("p", { class: "soft" }, "Bygger på: ", a.links.map((l, i) => [i ? " · " : "", outside(l.url, l.words)])) : null))),
       el("details", { class: "servicegroup" }, el("summary", {}, "Tallene med kilde (" + data.figures.length + ")"), el("div", { class: "datatable" }, el("table", { class: "rows plain" }, el("thead", {}, el("tr", {}, ["Tall", "Verdi", "År", "Hva slags tall", "Kilde"].map(h => el("th", { scope: "col" }, h)))),
-        el("tbody", {}, data.figures.map(f => el("tr", {}, el("th", { scope: "row" }, f.title, f.how ? el("div", { class: "soft" }, f.how) : null, f.note ? el("div", { class: "soft" }, f.note) : null), el("td", { "data-head": "Verdi" }, value(f)), el("td", { "data-head": "År" }, f.year), el("td", { "data-head": "Hva slags tall" }, FIGURE_KIND[f.kind]), el("td", { "data-head": "Kilde" }, f.publisher + ": ", f.links.map((l, i) => [i ? " · " : "", outside(l.url, l.words)]), f.read_on ? " (lest " + day(f.read_on) + ")" : "")))))))];
+        el("tbody", {}, data.figures.map(f => el("tr", {}, el("th", { scope: "row" }, f.title, f.how ? el("div", { class: "soft" }, f.how) : null, f.note ? el("div", { class: "soft" }, f.note) : null), el("td", { "data-head": "Verdi" }, value(f)), el("td", { "data-head": "År" }, f.year), el("td", { "data-head": "Hva slags tall" }, FIGURE_KIND[f.kind]), el("td", { "data-head": "Kilde" }, f.publisher + ": ", f.links.map((l, i) => [i ? " · " : "", outside(l.url, l.words)]), f.read_on ? " (lest " + day(f.read_on) + ")" : "")))))),
+        el("h3", {}, "Regelen for hvor mye vi fisker"), Object.values(data.fish).map(f => el("p", {}, el("strong", {}, f.title + ": "), f.rule.text + " Regelen er fra " + f.rule.agreed + ". ", outside(f.rule.url, f.rule.publisher), " (lest " + day(f.rule.read_on) + ")")))];
 
     let waiting = 0;
     const later = () => { clearTimeout(waiting); waiting = setTimeout(() => { if (part.goals.isConnected) { goals(); board(); } }, 60); };
@@ -290,8 +297,8 @@ const simPage = (() => {
       new ResizeObserver(() => { const w = drawing.clientWidth; if (w && w !== width) { width = w; chart(); } }).observe(drawing);
       const page = el("div", { class: "sim" }, el("p", { class: "overline" }, "SIM Norge"), el("h1", { class: "small" }, "Styr Norge til 2060"), el("p", { class: "lead" }, "Du velger, og modellen viser hva som kan følge av valgene. Tallene ved starten er ekte. Resten er regnet ut, og er ikke en prognose. ", link("simnorge", "Gå rett til spillet")), bad ? el("p", { class: "error" }, "Lenken inneholdt ikke en vei vi kan lese. Du ser dagens kurs.") : null,
         el("section", {}, el("h2", {}, "Hva skjer hvis vi fortsetter som i dag?"), summary()), el("section", {}, questions()), part.play,
-        el("section", {}, el("h2", {}, "Hvordan går det med målene?"), el("p", {}, worked(), " De tre perspektivene er de samme som i resten av portalen. Poengene er vår måte å måle på, ikke en fasit."), part.goals),
-        el("section", {}, el("h2", {}, "Du mot KI-ene"), el("p", {}, "Alle veiene møter de samme framtidene. Ingen KI kjører mens du spiller: planene er laget på forhånd."), part.board),
+        el("section", {}, el("h2", {}, "Hvordan går det med målene?"), el("p", {}, worked(), " De tre perspektivene er de samme som i resten av portalen. Poengene er modellens. Hvor mye hver ting teller, er et valg KI har skrevet, og ikke en fasit."), part.goals),
+        el("section", {}, el("h2", {}, "Du mot KI-ene"), el("p", {}, worked(), " Alle veiene møter de samme framtidene. Ingen KI kjører mens du spiller: planene er laget på forhånd."), part.board),
         el("section", {}, el("h2", {}, "Statsbudsjettet"), el("p", {}, sourced(), " Budsjettene for 2026 og 2027 er vedtatt av Stortinget. ", worked(), " Årene etter følger av veien du er på, i 2027-kroner."), part.budget), el("section", {}, grounds()), caveats(body));
       const jump = page.querySelector(".lead a"); jump.addEventListener("click", e => { e.preventDefault(); part.play.scrollIntoView(); part.play.focus({ preventScroll: true }); });
       return page;

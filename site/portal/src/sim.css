@@ -8,7 +8,7 @@
   .sim-scene { list-style: none; margin: 12px 0 20px; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
   .sim-scene li { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); } .sim-scene svg { display: block; width: 100%; height: auto; } .sim-scene li > div { padding: 8px 12px 12px; } .sim-scene span, .sim-scene strong { display: block; } .sim-scene strong { font-size: 1.2rem; font-weight: 600; font-variant-numeric: tabular-nums; }
   .sim-two { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px; align-items: start; }
-  .sim-see { position: sticky; top: 12.5rem; } #sim-spill { scroll-margin-top: 12.5rem; }   /* under the header, which stays at the top of a wide screen */
+  .sim-see { position: sticky; top: 8rem; } #sim-spill, #sim-antakelser { scroll-margin-top: 8rem; }   /* under the header, which stays at the top of a wide screen */
   .sim-terms { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0 0 16px; } .sim-terms button { min-height: 44px; padding: 6px 4px; font-size: .95rem; }
   .sim-controls > details, .sim-see > details { border-top: 1px solid var(--line); } .sim summary { min-height: 44px; padding: 10px 0; cursor: pointer; font-weight: 500; }
   .sim-choice { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; padding: 10px 0 4px; } .sim-choice label { font-weight: 500; } .sim-choice output { text-align: right; font-variant-numeric: tabular-nums; } .sim-choice input, .sim-choice p { grid-column: 1 / -1; } .sim-choice p { margin: 0 0 8px; }
@@ -19,5 +19,5 @@
   .sim-views > section { border-top: 1px solid var(--line); padding: 4px 0 12px; } .sim-goals { display: flex; flex-wrap: wrap; gap: 4px 32px; margin: 12px 0 0; } .sim-goals p { flex: 1 1 16rem; }
   .sim-bar { display: block; height: 6px; border-radius: 3px; background: var(--line); margin-top: 6px; overflow: hidden; min-width: 48px; } .sim-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
   .sim-assumed { border-top: 1px solid var(--line); padding: 12px 0; } .sim-assumed h4 { margin: 0 0 4px; }
-  @media (max-width: 59.99rem) { .sim-two { grid-template-columns: minmax(0, 1fr); } .sim-see { position: static; order: -1; } #sim-spill { scroll-margin-top: 8px; } }
+  @media (max-width: 59.99rem) { .sim-two { grid-template-columns: minmax(0, 1fr); } .sim-see { position: static; order: -1; } #sim-spill, #sim-antakelser { scroll-margin-top: 8px; } }
   @media (max-width: 47.99rem) { .sim-question .num { width: auto; } .sim-scene { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .sim-scene li > div { padding: 6px 8px 10px; } .sim-clock input { flex-basis: 100%; } }
