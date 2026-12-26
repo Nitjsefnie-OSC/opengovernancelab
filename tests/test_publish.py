@@ -687,6 +687,7 @@ NO_SUCH_TABLE = (
     "/v1/kostra-functions/{code}",
     "/v1/link-status",
     "/v1/meeting-steps",
+    "/v1/ministry-texts",
     "/v1/notice-texts",
     "/v1/outdated-references",
     "/v1/role-briefs",
