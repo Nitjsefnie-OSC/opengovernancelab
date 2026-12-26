@@ -10,6 +10,7 @@ import copy
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -389,3 +390,9 @@ def test_an_event_that_lacks_a_source_a_law_or_its_mark_stops_the_build(tmp_path
     lines = copy.deepcopy(DRAFTS)
     next(line for line in lines if line["kind"] == simulator.EVENT).update(wrong)
     assert failed(built(tmp_path, drafts=lines))
+
+
+def test_a_press_release_read_at_ntb_is_said_to_be_a_copy_there():
+    """AGENTS.md rule 2: a copy published somewhere else names the copy."""
+    links = re.findall(r'"words": "([^"]*)", "url": "https://kommunikasjon\.ntb\.no', json.dumps(DRAFTS, ensure_ascii=False))
+    assert links and all("NTB" in words for words in links)

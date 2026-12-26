@@ -125,6 +125,10 @@ def test_an_event_put_in_the_game_stands_on_the_timeline_in_the_chart_and_in_the
     assert "/e:" not in drawn["gone"]
 
 
+def test_an_event_on_the_timeline_is_said_to_be_imagined_there_too(drawn):
+    assert "Tenkt hendelse på tidslinjen: " in " ".join(map(str, drawn["placed"]))
+
+
 def test_every_result_says_in_its_own_part_of_the_page_that_it_rests_on_guesses(drawn):
     """Condition 5 of the ruling on PR 860. What is not a result: the adopted budgets, the figures with a source, and the assumptions themselves."""
     assert not [t for t in drawn["unmarked"] if not t.startswith(("Utgifter, milliarder kroner20262027", "Inntekter, milliarder kroner20262027", "TallVerdi"))], drawn["unmarked"]

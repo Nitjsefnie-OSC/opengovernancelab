@@ -253,7 +253,7 @@ const simPage = (() => {
       const path = shown(), a = path[st.year - START], met = st.seed ? events(path) : [];
       part.setYear(); fill(part.scene, scene(a));
       fill(part.luck, st.seed ? "Framtid nummer " + st.seed + " for «" + mine().name + "». " + (met.length ? "Dette har skjedd: " + met.slice(-3).join(". ") + "." : "Ingen dårlige år så langt.") : "«" + mine().name + "» uten hell og uhell. Trekk en framtid for å se tørre år, dårlige avlinger og fall på børsen.");
-      fill(part.placed, placed().length ? ["På tidslinjen: ", placed().map((e, i) => [i ? ", " : "", el("strong", {}, String(st.world.events[e.event].year)), ": " + e.title]), ". ", el("button", { type: "button", onclick: () => { st.world = { ...st.world, events: {} }; refresh(); whatIf(); status.textContent = "Hendelsene er tatt bort."; } }, "Ta bort alle")] : null);
+      fill(part.placed, placed().length ? [placed().length > 1 ? "Tenkte hendelser på tidslinjen: " : "Tenkt hendelse på tidslinjen: ", placed().map((e, i) => [i ? ", " : "", el("strong", {}, String(st.world.events[e.event].year)), ": " + e.title]), ". ", el("button", { type: "button", onclick: () => { st.world = { ...st.world, events: {} }; refresh(); whatIf(); status.textContent = "Hendelsene er tatt bort."; } }, "Ta bort alle")] : null);
       chart(); budget();
     }
 
@@ -275,7 +275,7 @@ const simPage = (() => {
         el("div", { class: "sim-terms", role: "group", "aria-label": "Stortingsperiode" }, TERMS.map((y, i) => el("button", { type: "button", "aria-pressed": String(i === st.term), onclick: e => { st.term = i; st.year = y; const at = [...e.currentTarget.parentNode.children].indexOf(e.currentTarget); controls(); when(); part.controls.querySelectorAll(".sim-terms button")[at].focus(); } }, termName(i)))),
         GROUPS.map(([name, keys], g) => { const changed = keys.filter(k => p.plan.some((t, i) => t[k] !== BASE.plan[i][k])).length, d = el("details", { open: st.open.has(g) ? "" : null }, el("summary", {}, name, changed ? el("span", { class: "soft" }, " · " + changed + " endret") : null),
           keys.map(k => { const [low, high] = M.reach(p.plan, st.term, k); return slider("sim-" + k, CHOICES[k], low, high, p.plan[st.term][k], M.LEVERS[k].step, v => choose(k, v)); })); d.addEventListener("toggle", () => { if (d.open) st.open.add(g); else st.open.delete(g); }); return d; }),
-        el("details", {}, el("summary", {}, "Verden utenfor Norge"), el("p", {}, "Dette bestemmer ingen i Norge. Den samme verden gjelder for alle veiene, så du ser hva som holder når den endrer seg."),
+        el("details", {}, el("summary", {}, "Verden utenfor Norge"), el("p", {}, "Dette bestemmer ingen i Norge. Den samme verden gjelder for alle veiene, så du ser hva som holder når den endrer seg. Hvor langt hver knapp flytter skalaene under, er et valg KI har gjort. Du kan endre alt."),
           el("p", { class: "sim-row" }, WORLDS.map(([name, w]) => el("button", { type: "button", onclick: () => { st.world = { ...M.WORLD, ...w, events: st.world.events }; worldNow(); refresh(); status.textContent = "Verden: " + name.toLowerCase() + "."; } }, name))), part.world = el("div")));
       worldNow();
     }
@@ -295,7 +295,7 @@ const simPage = (() => {
     function chart() {
       const W = drawing.clientWidth || 600, H = 320, wide = W >= 560, left = 46, right = wide ? 130 : 14, top = 14, bottom = 28, [title, unit, of, d, zero] = MEASURES[st.metric], m = mine(), r = futures(m.plan), rest = st.mine.filter(p => p !== m), other = rival();
       const lines = [[BASE, "sim-l-base"], ...rest.map(p => [p, "sim-l-rest"]), ...(other ? [[other, "sim-l-rival"]] : []), ...(untouched(m) ? [] : [[m, "sim-l-mine"]])].map(([p, cls]) => ({ p, cls, v: result(p.plan).mid.map(of) }));
-      if (placed().length) lines.unshift({ p: { name: "Uten hendelsene" }, cls: "sim-l-without", v: result(m.plan, { ...st.world, events: {} }).mid.map(of) });
+      if (placed().length) lines.unshift({ p: { name: "Uten tenkte hendelser" }, cls: "sim-l-without", v: result(m.plan, { ...st.world, events: {} }).mid.map(of) });
       const at = (i, q) => r.many.map(x => of(x[i])).sort((x, y) => x - y)[Math.floor(q * (FUTURES - 1))], band = Array.from({ length: YEARS + 1 }, (_, i) => [at(i, .1), at(i, .9)]);
       const drawn = st.seed ? M.run(m.plan, st.world, st.seed).map(of) : null, all = [...band.flat(), ...lines.flatMap(l => l.v), ...(drawn || []), ...(zero ? [0] : [])];
       let min = Math.min(...all), max = Math.max(...all); const pad = (max - min) * .06 || 1; min = min >= 0 ? Math.max(0, min - pad) : min - pad; max += pad;
