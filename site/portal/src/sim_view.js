@@ -44,7 +44,7 @@ const simPage = (() => {
   const WORLDS = [["Som ventet", {}], ["KI leverer ingenting", { ai: 0 }], ["KI leverer mye", { ai: 1 }], ["Lav oljepris", { oilPrice: 40 }], ["Handelskrig", { trade: 20, growth: .7 }], ["Varmere verden", { heat: 2 }]];
 
   // ---- what if: what each event is shown by, and how big it can be ---------------------------------------------------------------------------------
-  const SHOWN_BY = { robots: ["share", "freed", "gap", "room", "fundpp"], office: ["freed", "dig", "gap", "room"], energy: ["bal", "fundpp", "gap", "room", "oil"], medicine: ["share", "pop", "gap", "room"], school: ["gdpc", "room", "gap"], prices: ["room", "interest", "gdpc", "gap"] };
+  const SHOWN_BY = { robots: ["share", "freed", "gap", "room", "fundpp"], office: ["freed", "dig", "gap", "room"], energy: ["bal", "fundpp", "gap", "room"], medicine: ["share", "pop", "gap", "room"], school: ["gdpc", "room", "gap"], prices: ["room", "interest", "gdpc", "gap"] };
   const SIZE = v => v < 1 ? nf(v * 100) + " % av det KI antar" : v > 1 ? nf(v, 2) + " ganger det KI antar" : "som KI antar";
 
   // ---- what a path is measured by: title, unit, the value in words, whether zero belongs on the scale ------------------------------------------------
@@ -190,9 +190,9 @@ const simPage = (() => {
       const set1 = (k, v) => { set[k] = v; if (here()) place(e, true); compare(); tabs(); return v; };
       function compare() {
         const w = { ...st.world, events: { ...st.world.events } }; delete w.events[e.event];
-        const y = Math.min(END, lasts(e) ? set.year : set.year + set.spread - 1), i = y - START, m = mine(), without = M.run(m.plan, w, 0)[i], with1 = { ...w, events: { ...w.events, [e.event]: set } }, after = M.run(m.plan, with1, 0)[i], plan = M.prepared(m.plan, e.event), changed = M.codeOf(plan) !== M.codeOf(m.plan), best = changed ? M.run(plan, with1, 0)[i] : null;
+        const y = e.event === "school" ? END : Math.min(END, lasts(e) ? set.year : set.year + set.spread - 1), i = y - START, m = mine(), without = M.run(m.plan, w, 0)[i], with1 = { ...w, events: { ...w.events, [e.event]: set } }, after = M.run(m.plan, with1, 0)[i], plan = M.prepared(m.plan, e.event), changed = M.codeOf(plan) !== M.codeOf(m.plan), best = changed ? M.run(plan, with1, 0)[i] : null;
         const heads = ["Uten", "Med", best ? "Med, og landet er klart" : null].filter(Boolean), k0 = SHOWN_BY[e.event][0];
-        fill(result0, el("h4", {}, MEASURES[k0][0] + " i " + y + ": " + said(k0, after) + " med hendelsen, " + said(k0, without) + " uten"), el("p", {}, worked(), " Tallene gjelder «" + m.name + "» i " + y + (lasts(e) ? ", det første året." : ", når hendelsen har " + (y < set.year + set.spread - 1 ? "kommet så langt den rekker." : "spredt seg helt."))),
+        fill(result0, el("h4", {}, MEASURES[k0][0] + " i " + y + ": " + said(k0, after) + " med hendelsen, " + said(k0, without) + " uten"), el("p", {}, worked(), " Tallene gjelder «" + m.name + "» i " + y + (lasts(e) ? ", det første året." : e.event === "school" ? ", når elevene har kommet i arbeid." : ", når hendelsen har " + (y < set.year + set.spread - 1 ? "kommet så langt den rekker." : "spredt seg helt."))),
           el("div", { class: "datatable" }, el("table", { class: "rows plain sim-if" }, el("caption", { class: "o-sr" }, e.title + ", " + y), el("thead", {}, el("tr", {}, el("td"), heads.map(h => el("th", { scope: "col", class: "num" }, h)))),
             el("tbody", {}, SHOWN_BY[e.event].map(k => el("tr", {}, el("th", { scope: "row" }, MEASURES[k][0], el("div", { class: "soft" }, MEASURES[k][1])), [without, after, best].filter(Boolean).map((a, n) => el("td", { class: "num", "data-head": heads[n] }, n === 1 ? el("strong", {}, said(k, a)) : said(k, a)))))))),
           best ? el("p", {}, "«Landet er klart» betyr at vi også velger mer av «" + CHOICES[lever][0] + "». Da får vi mer av gevinsten. Tapene kommer uansett. ", el("button", { type: "button", onclick: () => { m.plan = plan; refresh(); compare(); said1.textContent = "«" + CHOICES[lever][0] + "» er lagt til i «" + m.name + "»."; } }, "Legg det til i veien din"))
