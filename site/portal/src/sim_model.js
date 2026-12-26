@@ -244,7 +244,30 @@ const simModel = (() => {
     deficit0 += (B.fund[1] / V.prices_2027 - trial[1].deficit) * trial[0].gdp / trial[1].gdp;
     const course = run(base(), {}, 0);
     reference = course[1].drives; room0 = course[0].room; each0 = course[0].gdpc;
-    return { run, base, today, WORLD, goals, needsOf, budget, atWork, careNeed, spawners };
+    // --- a set of choices as one line of text, the same in an address, in a plan and in Lovlab: n1:pension=0.5_1_1.5_2_2.5_3_3_3,oil=1 ------------
+    const same = (x, y) => Math.abs(x - y) < 1e-9;
+    // How far a choice can go in one term: the game's own limits, and no further than one term can move it.
+    function reach(plan, term, key) { const L = LEVERS[key], from = term ? plan[term - 1][key] : today[key]; return [Math.max(L.min, from - L.most), Math.min(L.max, from + L.most)].map(x => +x.toFixed(2)); }
+    function codeOf(plan) {
+      const start = base(), parts = Object.keys(LEVERS).filter(k => plan.some((t, i) => !same(t[k], start[i][k])))
+        .map(k => k + "=" + (plan.every(t => same(t[k], plan[0][k])) ? [plan[0]] : plan).map(t => String(+t[k].toFixed(2))).join("_"));
+      return "n1:" + parts.join(",");
+    }
+    // Reads such a line. What it says outside the rules of the game is brought inside them; a line that is not one gives null.
+    function planOf(code) {
+      const found = /^n1:([A-Za-z0-9=._,-]*)$/.exec(String(code || "").trim());
+      if (!found) return null;
+      const plan = base();
+      for (const part of found[1].split(",").filter(Boolean)) {
+        const [key, said] = part.split("="), n = (said || "").split("_");
+        if (!Object.hasOwn(LEVERS, key) || (n.length !== 1 && n.length !== TERMS.length) || n.some(x => !/^-?\d+(\.\d+)?$/.test(x))) return null;
+        plan.forEach((t, i) => { t[key] = Number(n.length === 1 ? n[0] : n[i]); });
+        plan.forEach((t, i) => { const [low, high] = reach(plan, i, key); t[key] = Math.max(low, Math.min(high, t[key])); });
+      }
+      return plan;
+    }
+
+    return { run, base, today, WORLD, goals, needsOf, budget, atWork, careNeed, spawners, reach, codeOf, planOf };
   }
   return { make, START, END, YEARS, TERMS, LEVERS, INCOME, SPENDING, TAXES };
 })();

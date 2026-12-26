@@ -319,6 +319,7 @@ const MENU_OF = {
   "service-areas": "tjenester",
   "service-type": "tjenester",
   "service-types": "tjenester",
+  simnorge: "simnorge",
   supervision: "kommune",
   tilgjengelighet: "om",
   utforsk: "utforsk",
@@ -441,6 +442,7 @@ function route() {
     : name === "service-areas" ? serviceAreasView()
     : name === "service-type" ? serviceTypeView(args[0])
     : name === "service-types" ? serviceTypesView()
+    : name === "simnorge" ? simPage.open(args[0])
     : name === "supervision" ? supervisionView()
     : name === "tilgjengelighet" ? accessibilityView()
     : (shown = "", home());   // an address the page does not know shows the front page, and is named as it
@@ -506,6 +508,7 @@ const AREA_OF = {
   "service-areas": "kostnad",
   "service-type": "kommune",
   "service-types": "kommune",
+  simnorge: "lab",
   supervision: "kommune",
 };
 {

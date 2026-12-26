@@ -19,7 +19,6 @@ from ogl_publish.build import Table
 SRC = Path(__file__).resolve().parents[1] / "site" / "portal" / "src"
 NOT_SHOWN = {
     "/v1/documents/{id}/eu-act-mentions": "each single mention, for machines; the document's page shows them per act from /v1/documents/{id}/eu-acts",
-    "/v1/simulator": "SIM Norge's model is on the portal and its page comes in the next pull request; until then the file is for the model's tests and for machines",
     "/v1/lookup": "for machines that have an address or a citation; the page's search answers a reader",
 }
 

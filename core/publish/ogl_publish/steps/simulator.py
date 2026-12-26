@@ -55,18 +55,25 @@ SIMULATOR_ASSUMPTION = Table(
     key=("id",),
     columns=(Column("id", nullable=False), Column("title", nullable=False), Column("text", nullable=False, description="what is assumed and why"), Column("values", "json", nullable=False, description="key, value and what: each number and what it is"),
              Column("links", "json", nullable=False, description="what it rests on, where there is something"), Column("written_on", nullable=False), Column("generated_by", "json", nullable=False), Column("review_status", nullable=False), Column("mark", nullable=False)))
-TABLES = (SIMULATOR_FIGURE, SIMULATOR_PEOPLE, SIMULATOR_EARLIER, SIMULATOR_FISH, SIMULATOR_ASSUMPTION)
+SIMULATOR_PLAN = Table(
+    name=simulator.PLAN, sources=(DRAFTS,),
+    description="A set of choices to try in SIM Norge, written by a language model or found by a search program it wrote. What follows from it is worked out by the model, not said here. Not reviewed by anyone.",
+    key=("id",),
+    columns=(Column("id", nullable=False), Column("about", nullable=False, description="player: a whole plan to play against. way: one way to answer a question"), Column("question", description="the question a way answers"),
+             Column("title", nullable=False), Column("text", nullable=False, description="what it does, and for a way what speaks for and against it"), Column("code", nullable=False, description="the choices, as they stand in the address of the page"),
+             Column("links", "json", nullable=False), Column("written_on", nullable=False), Column("generated_by", "json", nullable=False), Column("review_status", nullable=False), Column("mark", nullable=False)))
+TABLES = (SIMULATOR_FIGURE, SIMULATOR_PEOPLE, SIMULATOR_EARLIER, SIMULATOR_FISH, SIMULATOR_ASSUMPTION, SIMULATOR_PLAN)
 
 
 def run(build: Build, options: Mapping[str, Any]) -> None:
-    lines = drafts_of(build, simulator.ASSUMPTION)
+    lines, plans = drafts_of(build, simulator.ASSUMPTION), drafts_of(build, simulator.PLAN)
     if not lines:
         return
-    build.check_none("simulator: every assumption names its model and version, its day and review_status unreviewed", [(a.get("id"), wrong) for a in lines if (wrong := marking_faults(a))])
+    build.check_none("simulator: every assumption and plan names its model and version, its day and review_status unreviewed", [(a.get("id"), wrong) for a in [*lines, *plans] if (wrong := marking_faults(a))])
     held = json.loads(Path(build.input(INPUT).path).read_text("utf-8"))
-    wrong = [*simulator.faults(held), *simulator.assumption_faults(lines)]
-    build.check_none("simulator: every figure read by hand has a source, and every assumption a number and a reason", wrong)
-    if wrong or any(marking_faults(a) for a in lines):
+    wrong = [*simulator.faults(held), *simulator.assumption_faults(lines), *simulator.plan_faults(plans, (v.get("key", "") for a in lines for v in a.get("values", [])))]
+    build.check_none("simulator: every figure read by hand has a source, every assumption a number and a reason, and every plan choices the model has", wrong)
+    if wrong or any(marking_faults(a) for a in [*lines, *plans]):
         return
     records = [r for line in Path(build.input(SSB).path).read_text("utf-8").splitlines() if '"simulation_' in line for r in (json.loads(line),)]
     try:
@@ -85,8 +92,11 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     build.add(SIMULATOR_FISH, fish)
     build.add(replace(SIMULATOR_ASSUMPTION, sources=sources_of(build, SIMULATOR_ASSUMPTION, simulator.ASSUMPTION)),
               [{**{k: a[k] for k in ("id", "title", "text", "values", "links", "written_on", "generated_by", "review_status")}, "mark": mark("description", a["generated_by"], a["written_on"])} for a in lines])
-    build.check_none(MARKS_HELD_BY[simulator.ASSUMPTION], [r["id"] for r in build.rows(simulator.ASSUMPTION) if not (r["generated_by"].get("model") and r["generated_by"].get("version") and r["review_status"] == REVIEW_STATUS
-                                                                                                                       and r["mark"] == mark("description", r["generated_by"], r["written_on"]))])
+    build.add(replace(SIMULATOR_PLAN, sources=sources_of(build, SIMULATOR_PLAN, simulator.PLAN)),
+              [{**{k: a[k] for k in ("id", "about", "question", "title", "text", "code", "links", "written_on", "generated_by", "review_status")}, "mark": mark("proposal", a["generated_by"], a["written_on"])} for a in plans])
+    for table, kind in ((simulator.ASSUMPTION, "description"), (simulator.PLAN, "proposal")):
+        build.check_none(MARKS_HELD_BY[table], [r["id"] for r in build.rows(table) if not (r["generated_by"].get("model") and r["generated_by"].get("version") and r["review_status"] == REVIEW_STATUS
+                                                                                           and r["mark"] == mark(kind, r["generated_by"], r["written_on"]))])
     build.check_none("simulator: every figure has a publisher and an address", [f["key"] for f in figures if not (f["publisher"] and f["links"] and all(link["words"] and link["url"] for link in f["links"]))])
     build.check_none("simulator: no figure is both read and assumed", sorted({f["key"] for f in figures} & {v["key"] for a in lines for v in a["values"]}))
     build.notes["simulator"] = {"made": True, "figures": len(figures), "assumed": sum(len(a["values"]) for a in lines), "fish_error": {r["stock"]: r["error"] for r in fish}}

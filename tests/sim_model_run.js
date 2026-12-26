@@ -25,6 +25,8 @@ console.log(JSON.stringify({
   asked: [...asked].filter(k => typeof k === "string"), missing, finite: paths.every(p => p.length === YEARS + 1 && p.every(a => numbers(a).every(Number.isFinite))), below_zero: paths.some(p => p.some(a => a.fund < 0 || a.pop <= 0 || a.cod < 0)),
   same_seed: JSON.stringify(go({}, {}, 7)) === JSON.stringify(go({}, {}, 7)), other_seed: JSON.stringify(go({}, {}, 7)) === JSON.stringify(go({}, {}, 8)), budgets,
   goals: sim.goals(course), start: Object.keys(LEVERS).filter(k => !(sim.today[k] >= LEVERS[k].min && sim.today[k] <= LEVERS[k].max)),
+  plans: given.plans.map(p => { const plan = sim.planOf(p.code); return { id: p.id, same: Boolean(plan) && sim.codeOf(plan) === p.code, end: plan && year(sim.run(plan, {}, 0)[YEARS]) }; }),
+  codes: { none: sim.codeOf(sim.base()), back: sim.codeOf(sim.planOf("n1:")), bad: ["", "n1", "n2:oil=1", "n1:gull=1", "n1:oil=1_2", "n1:oil=x", "n1:oil=1e9"].map(sim.planOf), far: sim.codeOf(sim.planOf("n1:pension=99")) },
   way: { tax: at(go({ tax: 4 }), 2040).gap - at(course, 2040).gap, climate: at(go({ climate: 5 }), 2040).cutEm - at(course, 2040).cutEm, fishing: at(go({ catch: 1.8 }), 2045).cod - at(course, 2045).cod, robots: at(go({ robot: 1 }), 2045).hands,
     ai_fails: at(go({ tech: 1, health: 1, office: 2 }, { ai: 0 }), 2060).gap - at(course, 2060).gap },
 }));

@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NODE = shutil.which("node")
 START = json.loads((ROOT / "tests" / "fixtures" / "simulator_start.json").read_text("utf-8"))
 HELD = json.loads(step.FILE.read_text("utf-8"))
-DRAFTS = [json.loads(line) for line in (ROOT / "core" / "publish" / "drafts" / "model_drafts.jsonl").read_text("utf-8").splitlines() if '"kind": "simulator_assumption"' in line]
+DRAFTS = [json.loads(line) for line in (ROOT / "core" / "publish" / "drafts" / "model_drafts.jsonl").read_text("utf-8").splitlines() if '"kind": "simulator_' in line]
 SOURCE = ROOT / "site" / "portal" / "src" / "sim_model.js"
 
 
@@ -140,7 +140,7 @@ def test_every_figure_has_a_source_and_says_what_kind_it_is(data, assumed):
 
 
 def test_every_assumption_is_marked_as_an_ais_with_what_each_number_is(data):
-    assert len(data["assumptions"]) == len(DRAFTS)
+    assert len(data["assumptions"]) == sum(d["kind"] == "simulator_assumption" for d in DRAFTS)
     for a in data["assumptions"]:
         assert a["review_status"] == "unreviewed" and a["generated_by"]["model"] and a["mark"].startswith("Skrevet av KI") and a["mark"].endswith("Ikke validert.") and a["text"]
         assert all(v["what"] for v in a["values"])
@@ -253,3 +253,29 @@ def test_no_choice_or_bad_luck_breaks_it_and_a_seed_gives_the_same_future(told):
 def test_choices_pull_the_way_they_say(told):
     way = told["way"]
     assert way["tax"] < 0 < way["climate"] and way["fishing"] < 0 < way["robots"] and way["ai_fails"] > 0, "AI tools that deliver nothing leave the state poorer than none"
+
+
+# --- the plans, and the line a path is written as --------------------------------------------------------------------------
+
+def test_every_plan_is_one_the_rules_of_the_game_allow_and_says_whose_it_is(told, data):
+    assert {p["about"] for p in data["plans"]} == {"player", "way"} and len({p["question"] for p in data["plans"] if p["question"]}) == 3
+    assert all(p["generated_by"]["model"] and p["review_status"] == "unreviewed" and "KI" in p["mark"] for p in data["plans"])
+    assert [p["id"] for p in told["plans"] if not p["same"]] == []   # what is outside the rules is brought inside them, and the line would then read otherwise
+    searched = {p["id"] for p in data["plans"] if p["title"].startswith("Søkeprogrammet")}
+    assert searched and all(p["end"]["gap"] < 0.05 for p in told["plans"] if p["id"] in searched) and not any("migration=" in p["code"] for p in data["plans"] if p["id"] in searched)   # as its text says
+
+
+def test_every_question_has_more_than_one_answer_with_what_speaks_for_and_against(data):
+    ways = [p for p in data["plans"] if p["about"] == "way"]
+    assert all(sum(p["question"] == q for p in ways) >= 2 for q in {p["question"] for p in ways}) and all(p["text"].startswith("For: ") and " Mot: " in p["text"] for p in ways)
+
+
+def test_a_line_that_is_no_path_gives_none_and_one_that_goes_too_far_is_brought_inside(told):
+    assert told["codes"] == {"none": "n1:", "back": "n1:", "bad": [None] * 7, "far": "n1:pension=1.5_3_4_4_4_4_4_4"}
+
+
+@pytest.mark.parametrize("wrong", [{"code": "n1:gull=1"}, {"code": "oil=1"}, {"question": None}, {"about": "noe"}, {"review_status": "reviewed"}])
+def test_a_plan_the_model_cannot_read_or_that_is_not_marked_stops_the_build(tmp_path, wrong):
+    lines = copy.deepcopy(DRAFTS)
+    next(d for d in lines if d.get("about") == "way").update(wrong)
+    assert failed(built(tmp_path, drafts=lines))

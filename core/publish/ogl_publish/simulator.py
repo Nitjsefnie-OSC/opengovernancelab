@@ -13,13 +13,14 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from . import statebudget
 
 BASE, LAST = 2026, 2060                          # 1 January of each
-FIGURE, PEOPLE, EARLIER_PEOPLE, FISH, ASSUMPTION = "simulator_figure", "simulator_people", "simulator_earlier", "simulator_fish", "simulator_assumption"
+FIGURE, PEOPLE, EARLIER_PEOPLE, FISH, ASSUMPTION, PLAN = "simulator_figure", "simulator_people", "simulator_earlier", "simulator_fish", "simulator_assumption", "simulator_plan"
 READ, RECKONED, KNOWN = "read", "reckoned", "known"
 FISH_AGES = 13
 MOST_AGE = 105
@@ -297,6 +298,26 @@ def assumption_faults(lines: Iterable[Mapping[str, Any]]) -> list[str]:
     return found
 
 
+# A set of choices as one line of text, the same in an address, in a plan and in Lovlab: n1:pension=0.5_1_1.5_2_2.5_3_3_3,oil=1. One number holds for all eight terms.
+CODE = re.compile(r"n1:[a-zA-Z]+=-?\d+(\.\d+)?((_-?\d+(\.\d+)?){7})?(,[a-zA-Z]+=-?\d+(\.\d+)?((_-?\d+(\.\d+)?){7})?)*")
+PLANS_ABOUT = ("player", "way")      # a whole plan one can play against, or one way to answer a question
+
+
+def plan_faults(lines: Iterable[Mapping[str, Any]], assumed: Iterable[str]) -> list[str]:
+    choices, found = {key.removeprefix("start_") for key in assumed if key.startswith("start_")}, []
+    for line in lines:
+        name = str(line.get("id"))
+        if not (line.get("title") and line.get("text")) or line.get("about") not in PLANS_ABOUT or (line["about"] == "way") != bool(line.get("question")):
+            found.append(f"{name}: no title or reason, or a way without the question it answers")
+        code = str(line.get("code"))
+        if not CODE.fullmatch(code):
+            found.append(f"{name}: not a set of choices the model can read")
+        else:
+            found += [f"{name}: {key} is no choice in the model" for key in (part.split("=")[0] for part in code.removeprefix("n1:").split(",")) if key not in choices]
+        found += [f"{name}: a link without words or address" for link in line.get("links", []) if not (link.get("words") and str(link.get("url")).startswith("https://"))]
+    return found
+
+
 def of(rows_of: Callable[[str], list[dict[str, Any]] | None], budget: Mapping[str, Any] | None) -> dict[str, Any] | None:
     """The whole file the model starts from, or None when the build has no simulator."""
     def held(name: str) -> list[dict[str, Any]]:      # a loaded build gives these columns as text
@@ -315,6 +336,6 @@ def of(rows_of: Callable[[str], list[dict[str, Any]] | None], budget: Mapping[st
         "ages": {"start": at(BASE, "residents"), "lives": [at(y, "lives_on")[:-1] for y in years], "moves": [at(y, "moves")[:-1] for y in years], "births": births},
         "weather": {k: list(series[k].values()) for k in ("water", "grain")}, "oil": {"forecast": list(series["oil_forecast"].values())},
         "fish": {r["stock"]: {k: v for k, v in r.items() if k != "stock"} for r in held(FISH)}, "budget": {"left_over_kroner": parts["left_over_kroner"], "groups": [{"id": k, "title": BUDGET_GROUPS.get(k) or INCOME_TITLES[k], "before": before, "now": now} for k, (before, now) in parts["groups"].items()]}, "earlier": {str(r["year"]): r["residents"] for r in held(EARLIER_PEOPLE)},
-        "figures": figures, "assumptions": held(ASSUMPTION),
+        "figures": figures, "assumptions": held(ASSUMPTION), "plans": held(PLAN),
         "projection": {"residents": sum(at(LAST, "residents")), "without_moves": sum(at(LAST, "without_moves"))},
     }

@@ -1,0 +1,307 @@
+// ---- SIM Norge (the owner, 26 December 2026): run Norway to 2060, choice by choice. -------------------------------------------------
+// All the reckoning is simModel's and all the figures are the build's (data/simulator.json). The page keeps four things apart in words: what a source says,
+// what the model works out, what is assumed, and what an AI proposes. The reader's ways are kept in this browser alone, and a path is also the address.
+const simPage = (() => {
+  const { START, END, YEARS, TERMS, LEVERS, INCOME, SPENDING } = simModel, FUTURES = 100, KEPT = "sim.ways", MOST_PATHS = 4, LAST = YEARS;
+  const nf = (n, d = 0) => Number(n.toFixed(d)).toLocaleString("nb-NO", { minimumFractionDigits: d, maximumFractionDigits: d }).replace("-", "−").replace(/^−(?=0([.,]0+)?$)/, "");
+  const signed = (n, d = 0) => { const words = nf(n, d); return Number(n.toFixed(d)) > 0 ? "+" + words : words; };
+  const capital = words => words.charAt(0).toUpperCase() + words.slice(1), clone = x => JSON.parse(JSON.stringify(x));
+  const kind = (words, cls) => el("span", { class: "tag sim-kind" + (cls ? " " + cls : "") }, words), worked = () => kind("Regnet ut av modellen"), sourced = () => kind("Fra kilden", "ok");
+  const fill = (node, ...kids) => node.replaceChildren(...kids.flat(9).filter(k => k !== null && k !== undefined && k !== false && k !== ""));
+
+  // ---- what the reader can choose: key, name, the value in words, what it does in the model ---------------------------------------------------------
+  const yearly = (unit, d = 1) => v => nf(v, d) + " " + unit + " i året", none = f => v => v < .05 ? "ingenting" : f(v);
+  const CHOICES = {
+    own: ["Norsk, åpen KI på egne maskiner", yearly("mrd. kr"), "KI som er laget åpent, drives i Norge og deles av sykehus, skoler, Nav og kommuner. Den gjør verktøyene under bedre. Den tar tid å bygge, og i noen framtider gir den ingenting."],
+    open: ["Åpen kildekode og felles systemer", none(yearly("% flyttet", 0)), "Det offentlige går fra kjøpte lisenser til systemer de deler. Det koster penger først. I noen framtider blir det dyrere enn i dag."],
+    health: ["KI og automatisering på sykehusene", yearly("% av arbeidet"), "Så mye arbeid blir frigjort hvert år. Det skjer bare der arbeidet legges om."],
+    tech: ["Digitale hjelpemidler i eldreomsorgen", yearly("% av arbeidet"), "Så mye arbeid blir frigjort hvert år. Kjente verktøy rekker et stykke. Resten krever verktøy som ikke finnes ennå."],
+    robot: ["Roboter i omsorgen", none(v => nf(v, 1) + " på en skala til 1,5"), "Roboter som løfter, henter og flytter. De gir flere hender, men tar ikke over omsorgen."],
+    school: ["KI som støtte i skolen", none(v => nf(v, 1) + " på en skala til 2"), "Virker først ti år senere, når elevene er i jobb. I noen framtider lærer elevene mindre."],
+    office: ["KI på offentlige kontorer og i Nav", none(yearly("% av kontorarbeidet", 2)), "Noe av pengene blir borte fra budsjettet. Resten blir til bedre tjenester."],
+    auto: ["Roboter i industri, landbruk og bygg", none(yearly("mrd. kr")), "Støtte til bedrifter som automatiserer. Løfter verdien av hver arbeidstime litt, hvert år."],
+    tax: ["Skatter", v => Math.abs(v) < .05 ? "som i dag" : signed(v, 1) + " % av økonomien", "Høyere eller lavere skatt enn i dag. Høyere skatt gjør at folk jobber litt mindre."],
+    pension: ["Senere pensjon", v => v < .05 ? "som i dag" : "+" + nf(v, 1) + " år", "Folk over 60 står lenger i jobb."],
+    oil: ["Olje og gass", v => v < .05 ? "ingen nye felt" : v < .95 ? "mindre leting" : v < 1.05 ? "som ventet" : v < 1.95 ? "mer leting" : "lete etter alt", "Leting og nye felt. Det tar mange år før et nytt felt gir olje."],
+    catch: ["Fiske etter torsk og sild", v => nf(v * 100) + " % av rådet", "Målt mot det forskerne anbefaler. Kvotene for de første årene er alt satt."],
+    climate: ["Kutt i utslipp", yearly("%"), "Gjelder utslipp utenom olje, gass og jordbruk. Hvert nytt kutt koster mer enn det forrige og krever mer kraft."],
+    power: ["Ny kraft", yearly("TWh"), "Vind, vann og sol, og naturen det tar."],
+    farm: ["Mat fra norske gårder", v => signed(v, 2) + " % i året", "Betales med støtte, og jorda setter en grense."],
+    protect: ["Mer sikring mot flom og skred", none(yearly("mrd. kr")), "Kommer i tillegg til det som gjøres i dag."],
+    migration: ["Netto innvandring", v => nf(v * 100) + " % av SSBs hovedbane", "De som kommer, trenger bolig og tjenester, og færre av dem er i jobb de første årene."],
+    industry: ["Ny industri som bruker mye kraft", yearly("TWh"), "Fabrikker og datasentre. Mer verdi, men mindre kraft til overs."],
+    fish: ["Oppdrett av fisk", v => signed(v, 1) + " % i året", "Mer å selge, og mer press på fjordene."],
+    tollFood: ["Ekstra toll på mat", v => nf(v) + " %", "Hjelper gårdene litt og gjør maten dyrere. De som kjøper fisken vår, kan svare med egen toll."],
+    tollGoods: ["Ekstra toll på biler, klær og ferdige varer", v => nf(v) + " %", "Gir staten penger og gjør varene dyrere. Modellen regner med at andre land svarer med det samme."],
+    tollInput: ["Ekstra toll på maskiner og materialer", v => nf(v) + " %", "Gir mest penger og skader norsk industri mest."],
+    aid: ["Bistand og samarbeid med andre land", v => nf(v * 100) + " % av i dag", "Modellen vet hva bistanden koster. Hva den gjør for folk i andre land, er ikke med."],
+  };
+  const GROUPS = [["KI, programvare og roboter", ["own", "open", "health", "tech", "robot", "school", "office", "auto"]], ["Statens ressurser", ["tax", "pension", "oil", "catch"]], ["Miljøet", ["climate", "power"]], ["Det alle trenger", ["farm", "protect", "migration"]], ["Det vi lever av", ["industry", "fish"]], ["Handel og samarbeid", ["tollFood", "tollGoods", "tollInput", "aid"]]];
+  const OUTSIDE = [["oilPrice", "Oljepris", 30, 120, 5, v => nf(v) + " dollar fatet"], ["ret", "Avkastning i oljefondet, etter prisstigning", 0, 6, .5, v => nf(v, 1) + " % i året"], ["growth", "Vekst i verdien av hver arbeidstime", 0, 2.5, .1, v => nf(v, 1) + " % i året"],
+    ["ai", "Hvor mye KI leverer", 0, 1, .1, v => v < .05 ? "ingenting" : v < .3 ? "lite" : v < .75 ? "noe" : "mye"], ["trade", "Ekstra toll andre legger på våre varer", 0, 30, 1, v => nf(v) + " %"], ["heat", "Utslipp i verden", 0, 2, .25, v => v < .5 ? "lave" : v < 1.5 ? "middels" : "høye"], ["births", "Fødsler", .7, 1.3, .05, v => nf(v * 100) + " % av SSBs hovedbane"]];
+  const WORLDS = [["Som ventet", {}], ["KI leverer ingenting", { ai: 0 }], ["KI leverer mye", { ai: 1 }], ["Lav oljepris", { oilPrice: 40 }], ["Handelskrig", { trade: 20, growth: .7 }], ["Varmere verden", { heat: 2 }]];
+
+  // ---- what a path is measured by: title, unit, the value in words, whether zero belongs on the scale ------------------------------------------------
+  const MEASURES = {
+    share: ["Arbeid i helse og omsorg", "prosent av alt arbeid i Norge", a => a.share, 1], gap: ["Det som mangler i statsbudsjettet", "prosent av økonomien på fastlandet, når tre prosent av fondet er brukt. Under null er penger til overs", a => a.gap, 1, true],
+    fundpp: ["Oljefondet per innbygger", "millioner kroner", a => a.fundpp, 1], room: ["Verdier igjen etter skatt", "tusen kroner per innbygger, til folk og bedrifter", a => a.room, 0], gdpc: ["Verdi skapt per innbygger", "tusen kroner i året på fastlandet", a => a.gdpc, 0],
+    cutEm: ["Utslippskutt siden 1990", "prosent", a => a.cutEm, 0], bal: ["Kraft til overs", "TWh i et vanlig år. Under null må landet kjøpe", a => a.bal, 0, true], dry: ["Kraft til overs i et tørt år", "TWh. Under null må landet kjøpe", a => a.dry, 0, true],
+    food: ["Mat vi lager selv", "prosent av maten vi spiser, målt i energi", a => a.food, 0], freed: ["Arbeid som maskiner tar", "tusen årsverk i helse, omsorg og på kontorer", a => a.freed, 0], dig: ["Regningen for IT i det offentlige", "milliarder kroner i året", a => a.dig, 0],
+    cod: ["Torsk som kan gyte i Barentshavet", "tusen tonn", a => a.cod, 0, true], her: ["Sild som kan gyte i Norskehavet", "tusen tonn", a => a.her, 0, true], dmg: ["Skader fra vær", "milliarder kroner i året som forsikring dekker", a => a.dmg, 1],
+    trade: ["Varer solgt minus varer kjøpt", "milliarder kroner i året", a => a.trade, 0, true], sellO: ["Varer solgt til andre land, uten olje og gass", "milliarder kroner i året", a => a.sellO, 0], oil: ["Olje og gass", "millioner Sm³ i året", a => a.oil, 0], per80: ["Folk mellom 20 og 66 for hver over 80", "personer", a => a.per80, 1], pop: ["Innbyggere", "millioner", a => a.pop / 1e6, 2],
+  };
+  const said = (key, a) => nf(MEASURES[key][2](a), MEASURES[key][3]);
+  const GOALS = { needs: "Det alle trenger", resources: "Statens ressurser", environment: "Miljøet", value: "Skape verdier", trade: "Handel og samarbeid" };
+  const VIEWS = [
+    ["Ressursene våre", "Hva landet har av folk, penger, energi, mat, boliger, kunnskap og natur, hva vi bruker dem på, og hva som er igjen.", ["resources", "environment"], ["fundpp", "per80", "bal", "cod", "cutEm"], "boliger, kunnskap, jord og mineraler", "ressurser"],
+    ["Helsen og tryggheten vår", "Hvordan folk har det, hvilke tjenester hver innbygger er garantert, om de faktisk får dem, og om det vi ikke kan være uten, som strøm og vann, tåler en krise.", ["needs"], ["share", "food", "dry", "room", "dmg"], "om folk får tjenestene loven lover, boliger, og svikt i vann, strøm og nett", "helse"],
+    ["Evnen vår til å skape verdier", "Hva vi lever av i dag og i morgen, sammen med andre land, og hva som skal til for å holde løftene også for dem som kommer etter oss.", ["value", "trade"], ["gdpc", "sellO", "trade", "gap"], "nye bedrifter, salg av tjenester og det folk lærer", "verdier"]];
+
+  function draw(body) {
+    const data = body.data, M = simModel.make(data), BASE = { id: "base", name: "Dagens kurs", plan: M.base() }, plans = (data.plans || []).map(p => ({ ...p, plan: M.planOf(p.code) })).filter(p => p.plan && p.generated_by && p.review_status === "unreviewed");
+    const players = plans.filter(p => p.about === "player").map(p => ({ id: p.id, name: p.title, plan: p.plan, row: p })), figure = key => data.figures.find(f => f.key === key), byline = p => p.generated_by.model + " " + p.generated_by.version + ", " + day(p.written_on);
+    const st = { mine: [{ id: "mine-1", name: "Din vei", plan: M.base(), from: null }], now: 0, term: 0, year: START, seed: 0, world: { ...M.WORLD }, metric: "share", rival: "", open: new Set([0]) };
+    const mine = () => st.mine[st.now], untouched = p => p.id !== "base" && M.codeOf(p.plan) === "n1:", rival = () => players.find(p => p.id === st.rival);
+
+    // every path in every future, worked out once for each plan and world
+    const held = new Map();
+    function result(plan, world = st.world) {
+      const key = M.codeOf(plan) + JSON.stringify(world);
+      if (!held.has(key)) { if (held.size > 40) held.clear(); held.set(key, { mid: M.run(plan, world, 0), many: null }); }
+      return held.get(key);
+    }
+    function futures(plan) {
+      const r = result(plan);
+      if (!r.many) { r.many = Array.from({ length: FUTURES }, (_, i) => M.run(plan, st.world, i + 1)); const each = r.many.map(M.goals); r.goals = Object.fromEntries(Object.keys(GOALS).map(k => [k, each.reduce((sum, g) => sum + g[k], 0) / FUTURES])); }
+      return r;
+    }
+    const shown = () => st.seed ? M.run(mine().plan, st.world, st.seed) : result(mine().plan).mid;
+
+    // ---- the reader's ways: kept here, and in the address ---------------------------------------------------------------------------------------
+    function save() {
+      keep.set(KEPT, JSON.stringify(st.mine.map(p => ({ name: p.name, code: M.codeOf(p.plan), from: p.from }))));
+      if (/^#simnorge(\/|$)/.test(location.hash)) history.replaceState(null, "", "#simnorge" + (untouched(mine()) ? "" : "/" + M.codeOf(mine().plan)));
+    }
+    function restore(code) {
+      try { const old = JSON.parse(keep.get(KEPT) || "[]").map((p, i) => ({ id: "mine-" + (i + 1), name: String(p.name).slice(0, 60), plan: M.planOf(p.code), from: TERMS.includes(p.from) ? p.from : null })).filter(p => p.plan).slice(0, MOST_PATHS); if (old.length) st.mine = old; } catch (error) { /* nothing kept that can be read */ }
+      const asked = code ? M.planOf(code) : null;
+      if (!asked) return Boolean(code);
+      const same = st.mine.findIndex(p => M.codeOf(p.plan) === M.codeOf(asked));
+      if (same >= 0) st.now = same; else if (st.mine.length === 1 && untouched(st.mine[0])) st.mine[0].plan = asked; else add("Vei fra lenken", asked, null);
+      return false;
+    }
+    let count = 0;
+    function add(name, plan, from) {
+      if (st.mine.length >= MOST_PATHS) st.mine.splice(st.now === 0 ? 1 : 0, 1);
+      st.mine.push({ id: "new-" + ++count, name, plan: clone(plan), from }); st.now = st.mine.length - 1;
+    }
+
+    // ---- the parts of the page -------------------------------------------------------------------------------------------------------------------
+    const part = {}, box = (name, attrs) => part[name] = el("div", attrs || {}), status = el("p", { class: "soft", role: "status" });
+    const ended = result(BASE.plan).mid[LAST], now = result(BASE.plan).mid[0], course = result(BASE.plan).mid;
+
+    function summary() {
+      const short = course.find((a, i) => i > 1 && a.gap > 0 && course.slice(i).every(b => b.gap > 0)), half = course.find(a => a.oil < now.oil / 2), target = course[2050 - START];
+      return [el("p", {}, worked(), " Slik går det i modellen hvis ingen velger noe nytt:"),
+        el("ul", { class: "ready" },
+          el("li", {}, el("strong", {}, "Helse og omsorg trenger flere hender. "), `Det går med ${said("share", ended)} prosent av alt arbeid i ${END}, mot ${said("share", now)} prosent i dag. For hver person over 80 år er det ${said("per80", ended)} i alderen 20 til 66, mot ${said("per80", now)} nå.`),
+          ended.gap > 0 ? el("li", {}, el("strong", {}, "Statsbudsjettet går ikke opp. "), `I ${END} mangler det ${said("gap", ended)} prosent av økonomien på fastlandet.` + (short ? ` Fra ${short.y} mangler det penger hvert år.` : "")) : null,
+          half ? el("li", {}, el("strong", {}, "Oljen og gassen minker. "), `I ${half.y} henter vi opp mindre enn halvparten av det vi gjør i dag.`) : null,
+          el("li", {}, el("strong", {}, "Utslippene faller for sakte. "), `I 2050 er de ${said("cutEm", target)} prosent lavere enn i 1990. Klimaloven sier 90 til 95 prosent. `, link("document/" + enc("law:2017-06-16-60"), "Les klimaloven")))];
+    }
+    // Every way to answer a question, with what the model says it does to the same four things
+    function questions() {
+      const by = new Map();
+      for (const p of plans) if (p.about === "way") by.set(p.question, [...by.get(p.question) || [], p]);
+      if (!by.size) return null;
+      const tools = ["tech", "health", "office", "robot"], uses = p => p.plan.some((t, i) => tools.some(k => t[k] !== BASE.plan[i][k]));
+      const COLUMNS = [["share", "Arbeid i helse og omsorg", "prosentpoeng"], ["gap", "Mangler i budsjettet", "prosentpoeng"], ["room", "Igjen etter skatt", "tusen kr per innbygger"], ["cutEm", "Utslippskutt", "prosentpoeng"]];
+      const change = (key, after, before) => signed(MEASURES[key][2](after) - MEASURES[key][2](before), MEASURES[key][3]);
+      const words = p => p.text.split(/(?=Mot: )/).map(w => { const m = /^(For|Mot): (.*)$/s.exec(w.trim()); return el("p", {}, m ? [el("strong", {}, m[1] + ": "), m[2]] : w); });
+      const failing = p => { const dead = { ...M.WORLD, ai: 0 }; return change("gap", result(p.plan, dead).mid[LAST], result(BASE.plan, dead).mid[LAST]); };
+      const line = p => { const a = result(p.plan, M.WORLD).mid[LAST]; return el("tr", {}, el("th", { scope: "row" }, p.title, el("div", { class: "sim-words" }, words(p), uses(p) ? el("p", {}, el("strong", {}, "Hvis KI ikke leverer: "), "budsjettet endrer seg med " + failing(p) + " prosentpoeng.") : null,
+          p.links.length ? el("p", { class: "soft" }, "Kilder: ", p.links.map((l, i) => [i ? " · " : "", outside(l.url, l.words)])) : null, el("button", { type: "button", onclick: () => tryWay(p) }, "Prøv dette", el("span", { class: "o-sr" }, ": " + p.title)))),
+        COLUMNS.map(([k, head, unit]) => el("td", { class: "num", "data-head": head + ", " + unit }, change(k, a, ended)))); };
+      return [el("h2", {}, "Dette må Norge velge"), el("p", {}, kind("Forslag fra KI", "draft merke-ki"), notReviewed(), el("span", { class: "soft" }, " Alternativene er skrevet av KI (" + byline(plans[0]) + "). Du bestemmer.")),
+        el("p", {}, worked(), " Tallene viser hvor mye hvert valg endrer " + END + ", mot dagens kurs."),
+        [...by].map(([question, ways]) => el("section", { class: "sim-question" }, el("h3", {}, question), el("div", { class: "datatable" }, el("table", { class: "rows plain" }, el("caption", { class: "o-sr" }, question), el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "Alternativ"), COLUMNS.map(([, head, unit]) => el("th", { scope: "col", class: "num" }, head, el("div", { class: "soft" }, unit))))), el("tbody", {}, ways.map(line))))))];
+    }
+    function tryWay(p) {
+      const plan = clone(mine().plan);
+      for (const k of Object.keys(LEVERS)) if (p.plan.some((t, i) => t[k] !== BASE.plan[i][k])) plan.forEach((t, i) => { t[k] = p.plan[i][k]; });
+      mine().plan = plan; refresh(); status.textContent = "«" + p.title + "» er lagt til i «" + mine().name + "».";
+      part.play.scrollIntoView(); part.play.focus({ preventScroll: true });
+    }
+
+    function clock() {
+      const slider = el("input", { type: "range", id: "sim-year", min: START, max: END, step: 1 }), year = el("output", { for: "sim-year", class: "sim-year" });
+      const go = el("button", { type: "button", class: "primary" }, "Spill av årene");
+      let timer = 0;
+      const stop = () => { clearInterval(timer); timer = 0; go.textContent = "Spill av årene"; };
+      go.addEventListener("click", () => { if (timer) { stop(); return; } if (st.year >= END) st.year = START; go.textContent = "Stopp";
+        timer = setInterval(() => { if (!slider.isConnected) { stop(); return; } st.year++; when(); if (st.year >= END) stop(); }, matchMedia("(prefers-reduced-motion: reduce)").matches ? 1500 : 500); });
+      slider.addEventListener("input", () => { st.year = Number(slider.value); when(); });
+      part.setYear = () => { slider.value = st.year; year.textContent = st.year; };
+      return el("div", { class: "sim-clock" }, year, go, el("label", { for: "sim-year", class: "o-sr" }, "År"), slider,
+        el("button", { type: "button", onclick: () => { st.seed = 1 + Math.floor(Math.random() * 9999); when(); } }, "Trekk en ny framtid"), el("button", { type: "button", onclick: () => { st.seed = 0; when(); } }, "Uten hell og uhell"));
+    }
+    function scene(a) {
+      const cod = data.fish.cod, words = {
+        shelf: ["Sokkelen", nf(a.oil) + " mill. Sm³", "olje og gass i året"], ocean: ["Havet", nf(a.cod) + " tusen tonn", "torsk som kan gyte. " + (a.cod * 1e3 < cod.danger ? "Under faregrensen" : a.cod * 1e3 < cod.safe ? "Under trygt nivå" : "Over trygt nivå")],
+        coast: ["Kysten", signed((a.fish - 1) * 100) + " %", "oppdrettsfisk siden 2026"], mountains: ["Fjellet", signed(a.supply) + " TWh", a.supply < 0 ? "mangler kraft i år" : "kraft til overs i år"],
+        farms: ["Gårdene", nf(a.food) + " %", "av maten lager vi selv" + (a.harv < .88 ? ". Dårlig avling i år" : "")], harbour: ["Havna", signed(a.trade) + " mrd. kr", a.trade < 0 ? "mer varer kjøpt enn solgt" : "mer varer solgt enn kjøpt"],
+        town: ["Byen", said("share", a) + " %", "av alt arbeid går til helse og omsorg"], fund: ["Oljefondet", nf(a.fund / 1e3, 1) + " bill. kr", said("fundpp", a) + " millioner per innbygger"] };
+      return simScene.places.map(p => el("li", {}, simScene.draw(p, a), el("div", {}, el("span", {}, words[p][0]), el("strong", {}, words[p][1]), el("span", { class: "soft" }, words[p][2]))));
+    }
+    function events(path) {
+      const out = [], was = y => path[y - 1 - START], dear = data.fish;
+      for (const a of path) { if (a.y <= START + 1 || a.y > st.year) continue;
+        if (a.supply < 0 && a.bal >= 0) out.push(a.y + ": tørt år, mangler " + nf(-a.supply) + " TWh");
+        if (a.harv < .8) out.push(a.y + ": kornavlingen " + nf((1 - a.harv) * 100) + " % under det vanlige");
+        if (a.fund < was(a.y).fund * .88) out.push(a.y + ": fondet faller " + nf((1 - a.fund / was(a.y).fund) * 100) + " %");
+        if (a.cod * 1e3 < dear.cod.danger && was(a.y).cod * 1e3 >= dear.cod.danger) out.push(a.y + ": torsken under faregrensen");
+        if (a.her * 1e3 < dear.her.danger && was(a.y).her * 1e3 >= dear.her.danger) out.push(a.y + ": silda under faregrensen"); }
+      return out;
+    }
+    function when() {
+      const path = shown(), a = path[st.year - START], met = st.seed ? events(path) : [];
+      part.setYear(); fill(part.scene, scene(a));
+      fill(part.luck, st.seed ? "Framtid nummer " + st.seed + " for «" + mine().name + "». " + (met.length ? "Dette har skjedd: " + met.slice(-3).join(". ") + "." : "Ingen dårlige år så langt.") : "«" + mine().name + "» uten hell og uhell. Trekk en framtid for å se tørre år, dårlige avlinger og fall på børsen.");
+      chart(); budget();
+    }
+
+    // ---- the choices ---------------------------------------------------------------------------------------------------------------------------
+    const termName = i => i === 0 ? "2027–29" : TERMS[i] + "–" + String(i < TERMS.length - 1 ? TERMS[i] + 3 : END - 1).slice(2);
+    const slider = (id, [name, words, note], min, max, value, step, on) => {
+      const out = el("output", { for: id }, words(value)), input = el("input", { type: "range", id, min, max, step, value, "aria-valuetext": words(value), "aria-describedby": note ? id + "-n" : null });
+      input.addEventListener("input", () => { const v = on(Number(input.value)); out.textContent = words(v); input.setAttribute("aria-valuetext", words(v)); });
+      return el("div", { class: "sim-choice" }, el("label", { for: id }, name), out, input, note ? el("p", { class: "soft", id: id + "-n" }, note) : null);
+    };
+    function choose(key, value) {
+      const p = mine(), [low, high] = M.reach(p.plan, st.term, key), L = LEVERS[key], v = Math.max(low, Math.min(high, +(Math.round(value / L.step) * L.step).toFixed(2)));
+      for (let i = st.term; i < TERMS.length; i++) p.plan[i][key] = v;
+      soon(); return v;
+    }
+    function controls() {
+      const p = mine();
+      fill(part.controls, el("p", {}, "Velg en stortingsperiode. Det du velger, gjelder derfra og ut. Hver skala viser så mye som kan endres på én periode."),
+        el("div", { class: "sim-terms", role: "group", "aria-label": "Stortingsperiode" }, TERMS.map((y, i) => el("button", { type: "button", "aria-pressed": String(i === st.term), onclick: e => { st.term = i; st.year = y; const at = [...e.currentTarget.parentNode.children].indexOf(e.currentTarget); controls(); when(); part.controls.querySelectorAll(".sim-terms button")[at].focus(); } }, termName(i)))),
+        GROUPS.map(([name, keys], g) => { const changed = keys.filter(k => p.plan.some((t, i) => t[k] !== BASE.plan[i][k])).length, d = el("details", { open: st.open.has(g) ? "" : null }, el("summary", {}, name, changed ? el("span", { class: "soft" }, " · " + changed + " endret") : null),
+          keys.map(k => { const [low, high] = M.reach(p.plan, st.term, k); return slider("sim-" + k, CHOICES[k], low, high, p.plan[st.term][k], LEVERS[k].step, v => choose(k, v)); })); d.addEventListener("toggle", () => { if (d.open) st.open.add(g); else st.open.delete(g); }); return d; }),
+        el("details", {}, el("summary", {}, "Verden utenfor Norge"), el("p", {}, "Dette bestemmer ingen i Norge. Den samme verden gjelder for alle veiene, så du ser hva som holder når den endrer seg."),
+          el("p", { class: "sim-row" }, WORLDS.map(([name, w]) => el("button", { type: "button", onclick: () => { st.world = { ...M.WORLD, ...w }; worldNow(); refresh(); status.textContent = "Verden: " + name.toLowerCase() + "."; } }, name))), part.world = el("div")));
+      worldNow();
+    }
+    const worldNow = () => fill(part.world, OUTSIDE.map(([k, name, min, max, step, words]) => slider("sim-w-" + k, [name, words, null], min, max, st.world[k], step, v => { st.world[k] = v; soon(); return v; })));
+    function showWays() {
+      fill(part.ways, el("div", { class: "sim-row", role: "group", "aria-label": "Veiene dine" }, st.mine.map((p, i) => el("button", { type: "button", "aria-pressed": String(i === st.now), onclick: () => { st.now = i; refresh(); } }, p.name))),
+        el("div", { class: "sim-row" }, el("button", { type: "button", onclick: () => { const from = TERMS[st.term]; add("Vei fra " + from, mine().plan, from); refresh(); status.textContent = "Ny vei. Den er lik den forrige fram til " + from + ", og du kan endre den videre."; } }, "Lag en ny vei herfra"),
+          el("button", { type: "button", onclick: () => { mine().plan = M.base(); refresh(); status.textContent = "«" + mine().name + "» følger dagens kurs igjen."; } }, "Start på nytt"),
+          el("button", { type: "button", onclick: () => toClipboard(hereIs()).then(ok => { status.textContent = ok ? "Lenken er kopiert. Den som åpner den, kan spille videre på veien din." : "Kopier adressen øverst i nettleseren. Den har hele veien din."; }) }, "Kopier lenke til veien")));
+    }
+
+    // ---- the chart: one measure, from today to 2060 ----------------------------------------------------------------------------------------------
+    const drawing = svg("svg", { class: "sim-chart", role: "img" }), pick = el("select", { id: "sim-metric" }, Object.entries(MEASURES).map(([k, m]) => el("option", { value: k }, m[0]))), against = el("select", { id: "sim-rival" }, el("option", { value: "" }, "Ingen"), players.map(p => el("option", { value: p.id }, p.name)));
+    pick.value = st.metric; pick.addEventListener("change", () => { st.metric = pick.value; chart(); }); against.addEventListener("change", () => { st.rival = against.value; chart(); });
+    let width = 0;
+    function chart() {
+      const W = drawing.clientWidth || 600, H = 320, wide = W >= 560, left = 46, right = wide ? 130 : 14, top = 14, bottom = 28, [title, unit, of, d, zero] = MEASURES[st.metric], m = mine(), r = futures(m.plan), rest = st.mine.filter(p => p !== m), other = rival();
+      const lines = [[BASE, "sim-l-base"], ...rest.map(p => [p, "sim-l-rest"]), ...(other ? [[other, "sim-l-rival"]] : []), ...(untouched(m) ? [] : [[m, "sim-l-mine"]])].map(([p, cls]) => ({ p, cls, v: result(p.plan).mid.map(of) }));
+      const at = (i, q) => r.many.map(x => of(x[i])).sort((x, y) => x - y)[Math.floor(q * (FUTURES - 1))], band = Array.from({ length: YEARS + 1 }, (_, i) => [at(i, .1), at(i, .9)]);
+      const drawn = st.seed ? M.run(m.plan, st.world, st.seed).map(of) : null, all = [...band.flat(), ...lines.flatMap(l => l.v), ...(drawn || []), ...(zero ? [0] : [])];
+      let min = Math.min(...all), max = Math.max(...all); const pad = (max - min) * .06 || 1; min = min >= 0 ? Math.max(0, min - pad) : min - pad; max += pad;
+      const X = i => left + i / YEARS * (W - left - right), Y = v => top + (max - v) / (max - min) * (H - top - bottom), way = v => v.map((x, i) => (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(x).toFixed(1)).join("");
+      const raw = (max - min) / 5, ten = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].map(x => x * ten).find(x => x >= raw), ticks = []; for (let v = Math.ceil(min / step) * step; v <= max; v += step) ticks.push(v);
+      const ends = lines.map(l => ({ y: Y(l.v[LAST]), name: l.p.name, cls: l.cls })).sort((a, b) => a.y - b.y); ends.forEach((e, i) => { if (i) e.y = Math.max(e.y, ends[i - 1].y + 32); }); const over = ends.length ? Math.max(0, ends[ends.length - 1].y - (H - bottom)) : 0;
+      const wrap = name => { const out = [""]; for (const w of name.split(" ")) if ((out[out.length - 1] + " " + w).trim().length > 19 && out.length < 2) out.push(w); else out[out.length - 1] = (out[out.length - 1] + " " + w).trim(); return out.map(x => x.length > 20 ? x.slice(0, 19).trimEnd() + "…" : x); };
+      drawing.setAttribute("viewBox", `0 0 ${W} ${H}`); drawing.setAttribute("height", H);
+      drawing.setAttribute("aria-label", title + ", " + unit + ". " + lines.map(l => l.p.name + ": " + nf(l.v[0], d) + " i " + START + " og " + nf(l.v[LAST], d) + " i " + END).join(". ") + ".");
+      drawing.replaceChildren(...[ticks.map(v => [svg("path", { d: `M${left} ${Y(v)}H${W - right}`, class: Math.abs(v) < 1e-9 && zero ? "sim-zero" : "sim-grid" }), svg("text", { x: left - 7, y: Y(v) + 4, "text-anchor": "end" }, nf(v, step < 1 ? 1 : 0))]),
+        (wide ? [2026, 2030, 2040, 2050, 2060] : [2026, 2040, 2060]).map(y => svg("text", { x: X(y - START), y: H - 7, "text-anchor": y === END && !wide ? "end" : "middle" }, y)),
+        svg("path", { d: way(band.map(b => b[1])) + [...band.keys()].reverse().map(i => "L" + X(i).toFixed(1) + " " + Y(band[i][0]).toFixed(1)).join("") + "Z", class: "sim-band" }), drawn ? svg("path", { d: way(drawn), class: "sim-l-drawn" }) : null,
+        lines.map(l => svg("path", { d: way(l.v), class: l.cls })), wide ? ends.map(e => wrap(e.name).map((w, i) => svg("text", { x: W - right + 8, y: e.y - over + 4 + i * 14, class: e.cls + "-t" }, w))) : null,
+        svg("path", { d: `M${X(st.year - START)} ${top}V${H - bottom}`, class: "sim-now" })].flat(9).filter(Boolean));
+      fill(part.finding, title + ": " + nf(of(result(m.plan).mid[0]), d) + " i dag, " + nf(of(result(m.plan).mid[LAST]), d) + " i " + END);
+      fill(part.unit, capital(unit) + ". Kroner er i 2025-priser.");
+      const years = [START, 2030, 2040, 2050, END];
+      fill(part.values, el("div", { class: "datatable" }, el("table", { class: "rows plain" }, el("caption", {}, title + ", " + unit), el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "Vei"), years.map(y => el("th", { scope: "col", class: "num" }, y)))),
+        el("tbody", {}, lines.map(l => el("tr", {}, el("th", { scope: "row" }, el("span", { class: "sim-key " + l.cls + "-k", "aria-hidden": "true" }), l.p.name), years.map(y => el("td", { class: "num", "data-head": y }, nf(l.v[y - START], d)))))))));
+    }
+    drawing.addEventListener("click", e => { const b = drawing.getBoundingClientRect(), right = b.width >= 560 ? 130 : 14; st.year = START + Math.max(0, Math.min(YEARS, Math.round((e.clientX - b.left - 46) / (b.width - 46 - right) * YEARS))); when(); });
+
+    // ---- the five goals, under the three perspectives the portal uses ----------------------------------------------------------------------------
+    const bar = n => el("span", { class: "sim-bar", "aria-hidden": "true" }, (() => { const u = el("span"); u.style.width = Math.max(1, n) + "%"; return u; })());
+    function goals() {
+      const m = mine(), own = !untouched(m), a = result(m.plan).mid[LAST], b = result(BASE.plan).mid[LAST], g = futures(m.plan).goals, h = futures(BASE.plan).goals;
+      fill(part.goals, VIEWS.map(([title, words, keys, measures, lacks, place]) => el("section", {}, el("h3", {}, title), el("p", {}, words),
+        el("div", { class: "datatable" }, el("table", { class: "rows plain" }, el("caption", { class: "o-sr" }, title), el("thead", {}, el("tr", {}, ["", "I dag", "Dagens kurs, " + END, own ? m.name + ", " + END : null].map((x, i) => x === null ? null : el(i ? "th" : "td", { scope: i ? "col" : null, class: i ? "num" : null }, x)))),
+          el("tbody", {}, measures.map(k => el("tr", {}, el("th", { scope: "row" }, MEASURES[k][0], el("div", { class: "soft" }, MEASURES[k][1])), el("td", { class: "num", "data-head": "I dag" }, said(k, now)), el("td", { class: "num", "data-head": "Dagens kurs, " + END }, said(k, b)), own ? el("td", { class: "num", "data-head": m.name + ", " + END }, el("strong", {}, said(k, a))) : null))))),
+        el("div", { class: "sim-goals" }, keys.map(k => el("p", {}, el("strong", {}, GOALS[k] + ": "), nf(own ? g[k] : h[k]) + " av 100 poeng" + (own ? ", mot " + nf(h[k]) + " på dagens kurs" : ""), bar(own ? g[k] : h[k])))),
+        el("p", { class: "soft" }, "Ikke med i modellen ennå: " + lacks + ". ", link("utforsk", "Se lovene bak i Tvillingen")))));
+    }
+    function board() {
+      const rows = [{ p: BASE }, ...st.mine.filter(p => !untouched(p)).map(p => ({ p, own: true })), ...players.map(p => ({ p, ai: p.row }))].map(r => { const g = futures(r.p.plan).goals; return { ...r, g, sum: Object.values(g).reduce((x, y) => x + y, 0) / 5 }; }).sort((x, y) => y.sum - x.sum);
+      fill(part.board, el("div", { class: "datatable" }, el("table", { class: "rows plain" }, el("caption", {}, "Poeng fra 0 til 100, i snitt over " + FUTURES + " framtider. Hvert mål teller likt her."),
+        el("thead", {}, el("tr", {}, ["Vei", "Alle fem", ...Object.values(GOALS)].map((h, i) => el("th", { scope: "col", class: i ? "num" : null }, h)))),
+        el("tbody", {}, rows.map(r => el("tr", {}, el("th", { scope: "row" }, r.p.name, r.ai ? el("div", {}, kind("Forslag fra KI", "draft merke-ki"), notReviewed()) : null, r.ai ? el("details", {}, el("summary", {}, "Hva planen gjør"), el("p", {}, r.ai.text), el("p", { class: "soft" }, "Laget av " + byline(r.ai) + "."), el("button", { type: "button", onclick: () => { add("Etter " + r.p.name, r.p.plan, null); refresh(); status.textContent = "Du har overtatt planen og kan endre den."; part.play.scrollIntoView(); part.play.focus({ preventScroll: true }); } }, "Overta denne planen")) : null),
+          el("td", { class: "num", "data-head": "Alle fem" }, el("strong", {}, nf(r.sum))), Object.keys(GOALS).map(k => el("td", { class: "num", "data-head": GOALS[k] }, nf(r.g[k]), bar(r.g[k])))))))));
+    }
+    function budget() {
+      const a = shown()[st.year - START], v = M.budget(a), title = id => id === "new" ? "Det valgene på denne veien koster" : data.budget.groups.find(g => g.id === id).title, held = id => { const g = data.budget.groups.find(x => x.id === id); return g ? [g.before, g.now] : [0, 0]; };
+      const sum = ids => i => ids.reduce((x, id) => x + (i === 2 ? v[id] : held(id)[i]), 0), spent = [0, 1, 2].map(sum(SPENDING)), later = st.year > 2027 || !untouched(mine()) && st.year === 2027;
+      const line = (words, n, strong) => { const change = n[1] - n[0]; return el("tr", {}, el("th", { scope: "row" }, strong ? el("strong", {}, words) : words), [[nf(n[0], 1), "2026"], [nf(n[1], 1), "2027"], [signed(change, 1) + (n[0] ? " (" + signed(change / n[0] * 100, 1) + " %)" : ""), "Endring"], [nf(n[1] / spent[1] * 100, 1) + " %", "Andel i 2027"], later ? [nf(n[2], 0), mine().name + ", " + st.year] : null].map(c => c && el("td", { class: "num", "data-head": c[1] }, c[0]))); };
+      const table = (words, ids) => el("div", { class: "datatable" }, el("table", { class: "rows plain" }, el("caption", {}, words + ", milliarder kroner"), el("thead", {}, el("tr", {}, ["", "2026", "2027", "Endring", "Andel i 2027", later ? mine().name + ", " + st.year : null].map((h, i) => h === null ? null : el(i ? "th" : "td", { scope: i ? "col" : null, class: i ? "num" : null }, h)))),
+        el("tbody", {}, ids.filter(id => held(id)[1] || later && v[id] > .05).map(id => line(title(id), [...held(id), v[id]])), line("I alt", [0, 1, 2].map(sum(ids)), true))));
+      fill(part.budget, table("Utgifter", SPENDING), table("Inntekter", INCOME), el("p", { class: "soft" }, "Oljeinntektene går inn i oljefondet og ikke rett til budsjettet: " + nf(held("oil")[1], 1) + " milliarder kroner i 2027" + (later ? ", og " + nf(v.oil) + " i " + st.year + " på denne veien" : "") + "."),
+        held("tax_people")[1] < held("tax_people")[0] ? el("p", { class: "soft" }, "Skatten fra folk faller i statsbudsjettet fra 2026 til 2027. Skattesatsen på alminnelig inntekt er den samme, men kommuner og fylker får en større del av den (", outside("https://www.stortinget.no/no/Saker-og-publikasjoner/Vedtak/Vedtak/Sak/?did=40037541&p=200450", "Stortingets skattevedtak for 2027"), "). I 2026 fikk staten også en inntekt som bare kom den ene gangen (", outside("https://www.regjeringen.no/no/dokumenter/prop.-1-ls-20262027/id3176120/", "Prop. 1 LS (2026–2027), punkt 3.7"), ").") : null,
+        el("p", { class: "soft" }, "Kilder: ", outside("https://statsregnskapet.dfo.no/", "DFØ, bevilgninger"), " og ", outside("https://www.stortinget.no/no/Saker-og-publikasjoner/Vedtak/", "Stortingets budsjettvedtak"), ". Vi har selv sortert postene i disse delene."));
+    }
+
+    // ---- what it rests on ------------------------------------------------------------------------------------------------------------------------
+    function checks() {
+      const where = key => figure(key).links.map((l, i) => [i ? " · " : "", outside(l.url, l.words)]);
+      const held = key => Object.values(figure(key).series).map(v => nf(v, 1)).join(", ");
+      const plain = result(M.base(), M.WORLD).mid, fish = (key, words) => { const e = data.fish[key].error; return [words, "Bommer med " + nf(e.spawners * 100) + " % på bestanden i et vanlig år", "Fasit 2009 til 2026", outside(data.fish[key].url, data.fish[key].publisher)]; };
+      const rows = [["Innbyggere i " + END, nf(plain[LAST].pop), nf(data.projection.residents), outside("https://www.ssb.no/statbank/table/14740", "SSB, tabell 14740")],
+        figure("gap_2060") ? [figure("gap_2060").title, nf(plain[LAST].gap, 1) + " %", held("gap_2060") + " " + figure("gap_2060").unit, where("gap_2060")] : null, figure("power_2035") ? [figure("power_2035").title, nf(plain[9].bal, 1) + " TWh", held("power_2035") + " " + figure("power_2035").unit, where("power_2035")] : null,
+        fish("cod", "Torsk, når modellen bare kjenner årene før 2009"), fish("her", "Sild, når modellen bare kjenner årene før 2009")].filter(Boolean);
+      return el("div", { class: "datatable" }, el("table", { class: "rows plain" }, el("thead", {}, el("tr", {}, ["Det vi har sjekket", "Modellen", "Publisert", "Kilde"].map(h => el("th", { scope: "col" }, h)))), el("tbody", {}, rows.map(r => el("tr", {}, el("th", { scope: "row" }, r[0]), ["Modellen", "Publisert", "Kilde"].map((h, i) => el("td", { "data-head": h }, r[i + 1])))))));
+    }
+    const wrote = data.assumptions[0], value = f => f.value !== null && f.value !== undefined ? f.value.toLocaleString("nb-NO", { maximumFractionDigits: 3 }) + " " + f.unit : Object.keys(f.series || {}).length + " tall, " + f.unit;
+    const FIGURE_KIND = { read: "Fra kilden", reckoned: "Regnet ut av oss", known: "Fasit modellen måles mot" };
+    const grounds = () => [
+      el("h2", {}, "Hva modellen bygger på"), el("h3", {}, "Treffer den det andre har regnet ut?"), checks(),
+      el("details", { class: "servicegroup" }, el("summary", {}, "Antakelsene (" + data.assumptions.length + ")"), el("p", {}, kind("Skrevet av KI", "draft merke-ki"), notReviewed(), el("span", { class: "soft" }, " Der ingen kilde har et tall, har KI (" + byline(wrote) + ") satt ett og skrevet hvorfor. Den som bestemmer disse tallene, styrer mye av svaret.")),
+        data.assumptions.map(a => el("section", { class: "sim-assumed" }, el("h4", {}, a.title), el("p", {}, a.text), el("ul", {}, a.values.map(v => el("li", {}, capital(v.what) + ": ", el("strong", {}, nf(v.value, Math.min(4, (String(v.value).split(".")[1] || "").length)))))), a.links.length ? el("p", { class: "soft" }, "Bygger på: ", a.links.map((l, i) => [i ? " · " : "", outside(l.url, l.words)])) : null))),
+      el("details", { class: "servicegroup" }, el("summary", {}, "Tallene med kilde (" + data.figures.length + ")"), el("div", { class: "datatable" }, el("table", { class: "rows plain" }, el("thead", {}, el("tr", {}, ["Tall", "Verdi", "År", "Hva slags tall", "Kilde"].map(h => el("th", { scope: "col" }, h)))),
+        el("tbody", {}, data.figures.map(f => el("tr", {}, el("th", { scope: "row" }, f.title, f.how ? el("div", { class: "soft" }, f.how) : null, f.note ? el("div", { class: "soft" }, f.note) : null), el("td", { "data-head": "Verdi" }, value(f)), el("td", { "data-head": "År" }, f.year), el("td", { "data-head": "Hva slags tall" }, FIGURE_KIND[f.kind]), el("td", { "data-head": "Kilde" }, f.publisher + ": ", f.links.map((l, i) => [i ? " · " : "", outside(l.url, l.words)]), f.read_on ? " (lest " + day(f.read_on) + ")" : "")))))))];
+
+    let waiting = 0;
+    const later = () => { clearTimeout(waiting); waiting = setTimeout(() => { if (part.goals.isConnected) { goals(); board(); } }, 60); };
+    function refresh() { controls(); showWays(); when(); later(); save(); }
+    const soon = () => { clearTimeout(waiting); waiting = setTimeout(() => { if (!part.goals.isConnected) return; showWays(); when(); goals(); board(); save(); }, 120); };
+    return { restore, node(code) {
+      const bad = restore(code);
+      box("scene"); part.scene = el("ul", { class: "sim-scene not-in-note" }); box("luck", { class: "soft", "aria-live": "polite" }); box("controls", { class: "sim-controls not-in-note" }); box("ways", { class: "not-in-note" }); box("values"); box("goals", { class: "sim-views" }); box("board"); box("budget");
+      part.finding = el("h3", { "aria-live": "polite" }); part.unit = el("p", { class: "soft" });
+      part.play = el("section", { id: "sim-spill", tabindex: "-1", "aria-label": "Spillet" }, el("h2", {}, "Styr Norge"), clock(), part.luck, part.scene, status,
+        el("div", { class: "sim-two" }, part.controls, el("div", { class: "sim-see" }, part.ways, el("div", { class: "sim-picks" }, el("label", { for: "sim-metric" }, "Vis"), pick, players.length ? [el("label", { for: "sim-rival" }, "Sammenlign med"), against] : null), part.finding, part.unit, drawing,
+          el("p", { class: "soft" }, worked(), " Strekene viser veiene uten hell og uhell. I det skraverte feltet ligger åtte av ti framtider for veien din. Trykk på et år for å gå dit."), el("details", {}, el("summary", {}, "Tallene bak"), part.values))));
+      new ResizeObserver(() => { const w = drawing.clientWidth; if (w && w !== width) { width = w; chart(); } }).observe(drawing);
+      const page = el("div", { class: "sim" }, el("p", { class: "overline" }, "SIM Norge"), el("h1", { class: "small" }, "Styr Norge til 2060"), el("p", { class: "lead" }, "Du velger, og modellen viser hva som kan følge av valgene. Tallene ved starten er ekte. Resten er regnet ut, og er ikke en prognose. ", link("simnorge", "Gå rett til spillet")), bad ? el("p", { class: "error" }, "Lenken inneholdt ikke en vei vi kan lese. Du ser dagens kurs.") : null,
+        el("section", {}, el("h2", {}, "Hva skjer hvis vi fortsetter som i dag?"), summary()), el("section", {}, questions()), part.play,
+        el("section", {}, el("h2", {}, "Hvordan går det med målene?"), el("p", {}, worked(), " De tre perspektivene er de samme som i resten av portalen. Poengene er vår måte å måle på, ikke en fasit."), part.goals),
+        el("section", {}, el("h2", {}, "Du mot KI-ene"), el("p", {}, "Alle veiene møter de samme framtidene. Ingen KI kjører mens du spiller: planene er laget på forhånd."), part.board),
+        el("section", {}, el("h2", {}, "Statsbudsjettet"), el("p", {}, sourced(), " Budsjettene for 2026 og 2027 er vedtatt av Stortinget. ", worked(), " Årene etter følger av veien du er på, i 2027-kroner."), part.budget), el("section", {}, grounds()), caveats(body));
+      const jump = page.querySelector(".lead a"); jump.addEventListener("click", e => { e.preventDefault(); part.play.scrollIntoView(); part.play.focus({ preventScroll: true }); });
+      return page;
+    }, start() { width = drawing.clientWidth; refresh(); } };
+  }
+
+  return { async open(code) {
+    const body = await api("/simulator");
+    visit("SIM Norge");
+    const page = draw(body), node = page.node(code);
+    show(trailBar(), node); page.start();
+  } };
+})();
