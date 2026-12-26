@@ -4223,7 +4223,7 @@ NORWEGIAN_SHORT: dict[str, str] = {
     TOPIC_TEXTS_ARE: "Spørsmålene og hva som taler for og mot, er skrevet av KI for alle kommuner og ikke validert av noen.",
     NOTICE_TEXTS_ARE: "Hva som taler for og mot, og spørsmålene til etaten, er skrevet av KI og ikke validert av noen.",
     HAZARD_TEXTS_ARE: "Hva som taler for og mot tiltakene, og spørsmålene, er skrevet av KI og ikke validert av noen.",
-    AREA_TEXTS_ARE: "Hva som taler for og mot hver måte å gå videre på, er skrevet av KI og ikke validert av noen.",
+    AREA_TEXTS_ARE: "Hva som taler for og mot hver måte, er skrevet av KI og ikke validert av noen.",
     MINISTRY_TEXTS_ARE: "Hva som taler for og mot hver handlemåte, er skrevet av KI og ikke validert av noen.",
     DECISION_SHEETS_ARE: "Arket er skrevet av KI og ikke validert; det rangerer ingen valg og sier ikke hva som er lovlig.",
     LINKS_ARE: "Lenkene er sjekket én bestemt dag; en død lenke betyr ikke at siden eller plikten er trukket tilbake.",
