@@ -111,6 +111,9 @@ REQUESTS: list[tuple[str, dict]] = [
     (f"/sections/{S2}/service-types", {}), (f"/sections/{R1}/service-types", {}),
     ("/explore", {}), ("/pyramid", {}),
     ("/catalogue-services", {"limit": 200}), ("/catalogue-services", {"limit": 1, "after": "1"}), ("/catalogue-services", {"authority": "Prøvingsetaten", "limit": 200}),
+    ("/regelide-kommune-services", {}), (f"/sections/{S1}/regelide-kommune-services", {}), (f"/sections/{R1}/regelide-kommune-services", {}),
+    ("/kommuner/1820/service-forms", {}), ("/kommuner/0301/service-forms", {}), ("/kommuner/1820/local-regulations", {}), ("/kommuner/0301/local-regulations", {}),
+    (f"/sections/{S1}/local-regulations", {}), (f"/sections/{R1}/local-regulations", {}),
     ("/regelide-services", {}), (f"/sections/{S1}/regelide-services", {}), (f"/sections/{R1}/regelide-services", {}), (f"/sections/{S2}/regelide-services", {}),
     ("/service-areas", {}), ("/service-areas/service_area:proving", {}), ("/service-areas/service_area:proving/kommuner", {"limit": 200}),
     ("/service-areas/service_area:proving/kommuner", {"line": "cost:proving-annet", "limit": 1, "after": "1"}),
@@ -156,6 +159,9 @@ def test_the_reader_gives_what_the_api_gives(both):
             continue
         if route.startswith("/ministries"):   # the whole answer, with the totals
             assert all(mine.get(k) == theirs.get(k) for k in ("data", "caveats", "caveats_nb", "provenance", "statements", "page")), route
+            continue
+        if route.endswith(("/service-forms", "/local-regulations")):   # the whole answer, also when it is "nothing here"
+            assert all(mine.get(k) == theirs.get(k) for k in ("data", "caveats", "caveats_nb", "provenance", "statements", "page")), (route, params)
             continue
         if "forms" in route:   # forms: the rows, the caveats in both languages, the sources with their licence mark, the class of statement
             assert mine["data"] == theirs["data"] and mine["data"], route

@@ -11,7 +11,7 @@ The drafts can come in several files, which are read as one.
 model made, and only ``model_text`` may, so a later step cannot take model text past the gate. The exceptions are named
 one by one in ``NOT_THROUGH_THE_GATE``, each with why, and the contract lists the same tables: the tables of the accuracy
 count (issue #198), the decision sheets (issue #464), the kommuner's briefs and the ideas for services (issue #160) and the texts on coming changes (issue #568), which have gates of their own,
-Regel-IDE's catalogue (issue #209), the build bases and their list of solutions (issue #191), the list of services (issue #495),
+Regel-IDE's catalogue and its list of kommune services (issues #209, #866), the build bases and their list of solutions (issue #191), the list of services (issue #495),
 the ties beside a section and those from SSB's counts to services (issue #191), the sections AI found a duty in (issues #327, #375), and what two models read out of
 circulars (issue #152), the readings of DiBK's checklists and the doubts about them (issue #637), the demos (issue #638), and the
 possible faults in the rules (issue #697). ``MARKS_HELD_BY`` names the hard check that holds the marks of each;
@@ -104,6 +104,7 @@ NOT_THROUGH_THE_GATE: dict[str, str] = {
                            "steps/services.py holds every line and every row unreviewed, with model, version and day.",
     "service_count": "one of SSB's counts tied to a service (issue #191): ids and a few words for who is counted, beside SSB's own name for the figure, "
                      "and no claim about the law. steps/kostrafunctions.py holds every line and every row unreviewed, with model, version and day.",
+    "regelide_kommune_service": "another's published list, made by AI, that names no model (issue #866): held by \"regelide kommune: every service is suggested, unreviewed and says what made it\".",
     "regelide_service": "another's published machine proposal that names no model (issue #209): held by \"regelide: every service is "
                         "suggested, unreviewed and says what made it\"",
     "circular_requirement": "what two models read out of circulars (issue #152): lines of a kind of their own, with the publishers' own words. steps/circularrequirements.py "
@@ -133,6 +134,7 @@ MARKS_HELD_BY: dict[str, str] = {
     "change_text": "change texts: every row carries generated_by, review_status unreviewed and the AI mark",
     "duty_service": dutyservices.MARKING,
     "circular_requirement": circularrequirements.MARKING,
+    "regelide_kommune_service": "regelide kommune: every service is suggested, unreviewed and says what made it",
     "regelide_service": "regelide: every service is suggested, unreviewed and says what made it",
     "section_service_tie": "services: every tie from a section through its chapter or document is a draft, and says which model wrote it",
     "service_count": "service counts: every tie from a count to a service is a draft, and says which model wrote it",

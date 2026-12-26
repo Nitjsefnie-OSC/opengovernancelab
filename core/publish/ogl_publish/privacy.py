@@ -115,6 +115,10 @@ NAMED: dict[tuple[str, str], str] = {
     ("data/explore.json", "name"): "a law, a regulation or a service type",
     ("data/pyramid.json", "name"): "a law, a regulation, a published guidance document, a service type, a form, or a broad group such as pupils or kommuner",
     ("data/pyramid.json", "owner_name"): _BODY,
+    ("table regelide_kommune_form", "name"): "a form on a kommune's own site, by the name the link to it has",
+    ("data/kommune_local/*.json", "name"): "a form on a kommune's own site, by the name the link to it has",
+    ("data/kommune_local/*.json", "kommune_name"): "a kommune, by the name Norsk Lovtidend's header gives it in \"Gjelder for\"",
+    ("data/section_local/*.json", "kommune_name"): "a kommune, by the name Norsk Lovtidend's header gives it in \"Gjelder for\"",
     ("table regelide_service", "name"): _AUTHORITY,
     ("data/regelide_services.json", "name"): _AUTHORITY,
     ("table checklist_point", "name"): _POINT,
@@ -285,7 +289,7 @@ def table_faults(table: Any, rows: Iterable[Mapping[str, Any]], sources: Iterabl
 
 def place_of(relative: str) -> str:
     """The name one kind of exported file has here: ``data/doc/law-2005-06-17-64.json`` is ``data/doc/*.json``."""
-    for folder, prefix in (("data/doc/", ""), ("data/kommune/", ""), ("data/service_production/", ""), ("data/kommune_topics/", ""), ("data/farekart/", ""), ("data/outside_text/", ""), ("data/section_versions/", ""), ("data/search/", "w-"), ("data/search/", "s-"), ("data/search/", "o-"), ("data/search/", "t-"), ("data/topics/", "")):
+    for folder, prefix in (("data/doc/", ""), ("data/kommune/", ""), ("data/kommune_local/", ""), ("data/section_local/", ""), ("data/service_production/", ""), ("data/kommune_topics/", ""), ("data/farekart/", ""), ("data/outside_text/", ""), ("data/section_versions/", ""), ("data/search/", "w-"), ("data/search/", "s-"), ("data/search/", "o-"), ("data/search/", "t-"), ("data/topics/", "")):
         if relative.startswith(folder + prefix) and relative.endswith(".json"):
             return f"{folder}{prefix}*.json"
     for folder in ("les/dokument/", "les/tjeneste/", "les/skjemaer/"):

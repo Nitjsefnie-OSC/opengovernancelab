@@ -10,8 +10,10 @@ the like). This step puts them into two tables:
 
 **It is Lovdata's statement.** The list of legal bases is the header's own (``basedOn``), not read from running text.
 Who made the regulation is the words of the header's line, and the level (kommune or fylkeskommune) is set only when
-those words name one of their bodies. The kommune is the one "Gjelder for" names, as the pack names it: the pack gives
-no kommune number, and this step makes none.
+those words name one of their bodies. The kommune is the one "Gjelder for" names, as the pack names it. The pack gives
+no kommune number. ``kommune_code`` is this project's own match with the kommuner SSB has figures for today: the same name,
+in a county that is today's or one it was made from. A kommune that has since got another name, or was joined with one of
+another name, gets no number, and neither does a name that fits two kommuner.
 
 **Nothing is called repealed.** The packs hold regulations as they were announced. A regulation missing from this
 year's pack, or one that a later regulation changes, is not thereby repealed; the table has no column that says so.
@@ -43,6 +45,13 @@ COVERS = "the records, in the file's order, without the time of fetching and the
 LEVELS = ("kommune", "fylkeskommune")
 PLACED = ("section", "document", "no_such_section", "several_sections", "not_in_build", "not_read")
 
+# Each of today's counties by the first two digits of its kommuner, with the names the packs have used since 2001 for the same ground. Two of them share a name
+# only where the county was split again in 2024 (Viken, Vestfold og Telemark, Troms og Finnmark).
+COUNTIES = {
+    "03": {"oslo"}, "11": {"rogaland"}, "15": {"møre og romsdal"}, "18": {"nordland"}, "31": {"østfold", "viken"}, "32": {"akershus", "viken"}, "33": {"buskerud", "viken"},
+    "34": {"innlandet", "hedmark", "oppland"}, "39": {"vestfold", "vestfold og telemark"}, "40": {"telemark", "vestfold og telemark"}, "42": {"agder", "aust-agder", "vest-agder"},
+    "46": {"vestland", "hordaland", "sogn og fjordane"}, "50": {"trøndelag", "sør-trøndelag", "nord-trøndelag"}, "55": {"troms", "troms og finnmark"}, "56": {"finnmark", "troms og finnmark"},
+}
 _ID = re.compile(r"^forskrift:(\d{4})-\d{2}-\d{2}-\d+$")
 
 LOCAL_REGULATION = Table(
@@ -63,6 +72,7 @@ LOCAL_REGULATION = Table(
                                         "the first named); empty for 'ved kgl.res.' and any line of another shape"),
         Column("issuer_level", description="kommune or fylkeskommune when issued_by names one of their bodies; empty for a state body and anything else"),
         Column("kommune_name", description="the kommune 'Gjelder for' names, when it names exactly one and the issuer is a kommune body; as the pack names it, with no number"),
+        Column("kommune_code", description="this project's match of that name and county with a kommune of today, as SSB numbers it; empty where the name is gone or fits two"),
         Column("kommune_county", description="the county 'Gjelder for' names with that kommune, as written then"),
         Column("legal_basis_text", description="the header's line on who made it and under which law, as written"),
         Column("bases", "integer", nullable=False, description="links in the header's list of legal bases"),
@@ -108,6 +118,27 @@ def records_sha256(path: str | Path) -> str:
     return digest.hexdigest()
 
 
+def plain_name(name: str) -> str:
+    """A kommune's name to compare by: SSB writes "Herøy (Nordland)", and the Sámi or Kven names after a dash."""
+    return re.sub(r"\s*\(.*?\)$", "", name).strip().casefold()
+
+
+def kommuner_by_name(rows: Any) -> dict[str, set[str]]:
+    """The numbers of today's kommuner by each of their names. "Hamarøy - Hábmer" is found by both, "Aurskog-Høland" by the whole."""
+    found: dict[str, set[str]] = {}
+    for code, name in rows:
+        for one in {plain_name(name), *(plain_name(part) for part in name.split(" - "))}:
+            found.setdefault(one, set()).add(code)
+    return found
+
+
+def kommune_code(name: str | None, county: str | None, by_name: Mapping[str, set[str]]) -> str | None:
+    if not name or not county:
+        return None
+    here = [code for code in by_name.get(plain_name(name), ()) if plain_name(county.split(" - ")[0]) in COUNTIES.get(code[:2], ())]
+    return here[0] if len(here) == 1 else None
+
+
 def run(build: Build, options: Mapping[str, Any]) -> None:
     records = _lines(build.input(INPUT).path)
     documents = {r["id"] for r in build.rows("document")}
@@ -116,6 +147,7 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     for row in build.rows("section"):
         # Lovdata writes the letter in a number both ways: § 15a-4 in a link, § 15A-4 in the document.
         numbered.setdefault((row["document_id"], str(row["number"]).lower()), []).append(row["id"])
+    today = kommuner_by_name({(r["region_code"], r["region_name"]) for r in build.rows("kommune_population")} if "kommune_population" in build.tables else ())
     regulations: list[dict[str, Any]] = []
     bases: list[dict[str, Any]] = []
     for record in records:
@@ -144,6 +176,7 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
             "published": record.get("published"), "date_in_force_raw": record.get("date_in_force_raw"),
             "applies_to": record.get("applies_to"), "issued_by": record.get("issued_by"), "issuer_level": record.get("issuer_level"),
             "kommune_name": record.get("kommune_name"), "kommune_county": record.get("kommune_county"),
+            "kommune_code": kommune_code(record.get("kommune_name"), record.get("kommune_county"), today),
             "legal_basis_text": record.get("legal_basis_text"), "bases": len(links), "bases_on_a_section": on_a_section,
             "changes": list(record.get("changes_documents") or []),
             "source_file": provenance.get("file") or "", "pack": provenance.get("pack") or "",
@@ -165,6 +198,7 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
                      [r["id"] for r in regulations if r["issuer_level"] is not None and (r["issuer_level"] not in LEVELS or not r["issued_by"])])
     build.check_none("local regulations: a kommune is named only for a regulation a kommune body made",
                      [r["id"] for r in regulations if r["kommune_name"] and r["issuer_level"] != "kommune"])
+    build.check_none("local regulations: a kommune number is given only where a kommune is named", [r["id"] for r in regulations if r["kommune_code"] and not r["kommune_name"]])
     build.check_none("local regulations: a link set on a section lands on a section of this build, in the document it names",
                      [b["id"] for b in bases if b["placed"] == "section" and section_document.get(b["section_id"]) != b["document_id"]])
     build.check_none("local regulations: only a link set on a section names a section",
@@ -178,10 +212,11 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
         "regulations": len(regulations), "first_year": FIRST_YEAR, "newest": newest,
         "by_issuer_level": dict(sorted(Counter(str(r["issuer_level"]) for r in regulations).items())),
         "with_one_kommune_named": sum(1 for r in regulations if r["kommune_name"]),
+        "with_a_kommune_of_today": sum(1 for r in regulations if r["kommune_code"]),
         "kommune_names": len({r["kommune_name"] for r in regulations if r["kommune_name"]}),
         "legal_basis_links": len(bases), "links_by_placement": dict(sorted(placed.items())),
         "sections_with_a_local_regulation": len({b["section_id"] for b in bases if b["placed"] == "section"}),
         "regulations_without_a_link": sum(1 for r in regulations if not r["bases"]),
-        "what_is_not_here": "regulations announced before 2001; a kommune number (the pack gives none); whether a regulation "
+        "what_is_not_here": "regulations announced before 2001; the number of a kommune whose name is gone; whether a regulation "
                             "is still in force (a regulation missing from this year's pack is not thereby repealed)",
     }

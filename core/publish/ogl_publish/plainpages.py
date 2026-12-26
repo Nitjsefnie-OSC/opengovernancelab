@@ -92,6 +92,8 @@ SOURCE_PAGES = [
     ("bufdir", "Bufdir", "https://www.bufdir.no/fagstotte/produkter/"),
     ("kudos", "Kudos (DFØ)", "https://kudos.dfo.no/"),
     ("dibk", "DiBK, sjekklister for byggesak", "https://sjekkliste-bygg.ft.dibk.no/"),
+    ("regel-ide-kommune", "Regel-IDE, kommunetjenester", "https://finnuro.github.io/regel-ide/kommunetjenester/"),
+    ("regel-ide", "Regel-IDE, tjenestekatalog", "https://finnuro.github.io/regel-ide/katalog/tjenester/"),
     ("domstol", "Høyesterett", "https://www.domstol.no/no/hoyesterett/avgjorelser/"),
     ("klimaservicesenter", "Norsk klimaservicesenter", "https://klimaservicesenter.no/kss/klimaprofiler/kommunevise-klimaprofiler"),
     ("dsb-kommuneundersokelsen", "DSB, Kommuneundersøkelsen", "https://www.dsb.no/ros-og-beredskap/kommuner/kommuneundersokelsen/"),
@@ -639,6 +641,9 @@ STOPPED = {
 }
 
 
+LOCAL_ON_PAGE = 40  # the newest local regulations on a kommune's page; the view in the portal has them all
+
+
 def _meetings(whole: dict[str, Any], name: str) -> list[str]:
     """The kommune's political meetings (issue #822), or in words that programs are turned away. Days are as they stood when the calendar was read."""
     rows = whole.get("meetings") or []
@@ -653,6 +658,28 @@ def _meetings(whole: dict[str, Any], name: str) -> list[str]:
     coming, held = [m for m in rows if m["kind"] == "coming"], [m for m in rows if m["kind"] == "held" and m["matters"]]
     return [f'<h2 id="moter">Politiske møter i {escape(name)}</h2>', p(f"Lest i kommunens egen møtekalender {rows[0]['read_on']}. Møter kan være flyttet siden. Et program velger hvilke saker som vises {DRAFT}."),
             *([p("Neste møter:"), ul([line(m) for m in coming])] if coming else []), *([p("Nylig behandlet:"), ul([line(m) for m in held])] if held else [])]
+
+
+def _local(pages: _Pages, here: str, code: str, name: str) -> list[str]:
+    """The forms Regel-IDE found at the kommune and what Norsk Lovtidend has announced of its regulations, as localservices.js shows them (issues #276, #866)."""
+    build = pages.build
+    if not build.get("has_regelide_kommune") and not build.get("has_local_regulations"):
+        return []
+    own = pages.data(f"kommune_local/{code}.json", {"service_forms": [], "local_regulations": []})
+    services, rules, body = own["service_forms"], own["local_regulations"], []
+    if build.get("has_regelide_kommune"):
+        body += ['<h2 id="skjemaer">Skjemaer</h2>',
+                 p(f'Skjemaer på kommunens egne nettsider, slik <a href="https://finnuro.github.io/regel-ide/kommunetjenester/">Regel-IDE</a> fant dem. KI har koblet hvert skjema til en tjeneste {DRAFT}. At et skjema ikke står her, betyr ikke at kommunen ikke har det.')
+                 if services else p("Vi har ingen lenker til skjemaer fra kommunen. Det betyr ikke at kommunen ikke har noen."),
+                 ul(f"Forslag fra KI {DRAFT}: {escape(s['title'])}: " + ", ".join(f'<a href="{escape(f["url"])}">{escape(f["name"])}</a>' for f in s["forms"]) for s in services) if services else ""]
+    if build.get("has_local_regulations"):
+        newest = rules[:LOCAL_ON_PAGE]
+        more = f" Her er de {number(len(newest))} nyeste." if len(rules) > len(newest) else ""
+        body += ['<h2 id="lokale-forskrifter">Lokale forskrifter</h2>',
+                 p(f"Norsk Lovtidend har kunngjort {number(len(rules))} forskrifter fra {escape(name)} siden 2001, også endringer.{more} Listen viser ikke hva som gjelder i dag.")
+                 if rules else p("Vi fant ingen forskrifter fra kommunen i Norsk Lovtidend siden 2001, med det navnet kommunen har i dag."),
+                 ul((f'<a href="https://lovdata.no/dokument/{escape(r["dokid"])}">{escape(r["title"])}</a>' if re.fullmatch(r"LTII/forskrift/[\d-]+", r["dokid"] or "") else escape(r["title"])) + f", {day(r['date'])}" for r in newest) if rules else ""]
+    return body
 
 
 def _preparedness(pages: _Pages, here: str, outlook: list[dict[str, Any]], name: str) -> list[str]:
@@ -825,6 +852,7 @@ def _kommuner(pages: _Pages, areas: list[dict[str, Any]], figures: dict[str, lis
             *_preparedness(pages, here, whole.get("outlook") or [], names[code]),
             *_climate(pages, here, whole.get("outlook") or [], names[code]),
             *_health(whole.get("outlook") or [], names[code]),
+            *_local(pages, here, code, names[code]),
             *blocks], ["service_area_kommune", *(["kommune"] if whole else []), *(["service_production_kommune"] if own else [])], f"kommune/{code}", ["service_areas.json", "service_area_forecasts.json", *([f"kommune/{code}.json"] if whole else []), *([f"service_production/{code[:2]}.json"] if own else [])])
     for area, line in lines:
         here, rows = f"kostnad/{slug(line['id'])}.html", sorted(figures.get(line["id"], []), key=lambda r: (r["region_name"].lower(), r["region_code"]))

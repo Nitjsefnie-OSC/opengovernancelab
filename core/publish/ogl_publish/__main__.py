@@ -66,6 +66,7 @@ def _build(args: argparse.Namespace) -> int:
         outdatedreferences,
         publishedguidance,
         regelide,
+        regelidekommune,
         reporting,
         robek,
         rolebrief,
@@ -227,6 +228,11 @@ def _build(args: argparse.Namespace) -> int:
         inputs.append(Input(name=regelide.INPUT, path=str(args.regelide), source=regelide.SOURCE, licence="NLOD-2.0",
                             licence_verified=True, attribution=regelide.ATTRIBUTION, content_sha256=regelide.records_sha256(args.regelide), sha256_covers=regelide.COVERS))
         steps.append(regelide.run)
+    if args.regelide_kommune:
+        # The same repository's list of kommune services with the kommuner's forms (issue #866). The list states NLOD 2.0; the step checks it again.
+        inputs.append(Input(name=regelidekommune.INPUT, path=str(args.regelide_kommune), source=regelidekommune.SOURCE, licence=regelidekommune.LICENCE, licence_verified=True,
+                            attribution=regelidekommune.ATTRIBUTION, content_sha256=regelidekommune.records_sha256(args.regelide_kommune), sha256_covers=regelidekommune.COVERS))
+        steps.append(regelidekommune.run)
     if args.kostra_indicators:
         # Figures of SSB's beside the section each bears on (issue #233). SSB states CC BY 4.0; the contract does not mark it verified. The ties
         # are this project's own draft and travel with the code.
@@ -508,6 +514,7 @@ def main(argv: list[str] | None = None) -> int:
     build.add_argument("--storting-budget", type=Path, help="stortinget_decisions_{session}.jsonl from python -m stortinget session, for the budget of the coming year; needs --state-budget")
     build.add_argument("--state-services", type=Path, help="ssb_state_services.jsonl from python -m ssb_pxweb state-services: whom the state's services reach, its staff and the residents by age")
     build.add_argument("--storting-audits", type=Path, help="storting_audits.jsonl from python -m stortinget audits: what Riksrevisjonen found")
+    build.add_argument("--regelide-kommune", type=Path, help="regelide_kommune.manifest.json from python -m public_services regelide-kommune, with its two .jsonl files beside it")
     build.add_argument("--regelide", type=Path, help="regelide_services.manifest.json from python -m public_services regelide, with its two .jsonl files beside it")
     build.add_argument("--kostra-indicators", type=Path, help="ssb_duty_indicators.jsonl from python -m ssb_pxweb duty-indicators: KOSTRA figures per kommune, set beside the sections they bear on")
     build.add_argument("--duties", type=Path, help="kommune_duty_sections.jsonl from python -m ogl_ontology.duties, run on the same graph")

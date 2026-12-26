@@ -75,7 +75,7 @@ function plainAddress(hash, documentId) {
   if (!document.getElementById("plain-pages")) return null;
   const [name, ...rest] = hash.replace(/^#/, "").split("/"), args = rest.map(decodeURIComponent);
   const file = id => id.replace(/^[^:]*:/, "").replace(/[^A-Za-z0-9_-]+/g, "-"), whole = id => "dokument/" + id.replace(/:/g, "-");
-  const code = name === "kommune" || name === "produksjon" ? args[0] : name === "service-area-kommune" ? args[1] : null;
+  const code = name === "kommune" || name === "produksjon" || name === "kommune-lokalt" ? args[0] : name === "service-area-kommune" ? args[1] : null;
   const page = /^\d{4}$/.test(code || "") ? "kommune/" + code
     : name === "departementer" && args[0] ? ministryPage(args[0])
     : name === "mulige-feil" && args[0] === "hos" && args[1] ? "mulige-feil-" + faultSlug(args.slice(1).join("/"))
@@ -293,6 +293,7 @@ const MENU_OF = {
   horinger: "horinger",
   "kommende-endringer": "kommune",
   kommune: "kommune",
+  "kommune-lokalt": "kommune",
   "kor-duty": "kommune",
   "kostra-functions": "tjenester",
   krav: "kommune",
@@ -310,6 +311,7 @@ const MENU_OF = {
   personvern: "om",
   produksjon: "kommune",
   regelide: "tjenester",
+  "regelide-kommune": "tjenester",
   reporting: "kommune",
   screening: "lover",
   "screening-doc": "lover",
@@ -420,6 +422,7 @@ function route() {
     : name === "horinger" ? hearingsView(args[0])
     : name === "kommende-endringer" ? coming.view(args[0], args[1], args[2])
     : name === "kommune" ? kommuneView(args[0])
+    : name === "kommune-lokalt" ? kommuneLocalView(args[0])
     : name === "kor-duty" ? korDutyView(args.join("/"))
     : name === "kostra-functions" ? kostraFunctionsView(args[0])
     : name === "krav" ? demandsView(args[0], args[1], args[2])
@@ -437,6 +440,7 @@ function route() {
     : name === "personvern" ? privacyView()
     : name === "produksjon" ? productionView(args[0])
     : name === "regelide" ? regelideView()
+    : name === "regelide-kommune" ? regelideKommuneView()
     : name === "reporting" ? reportingView()
     : name === "screening" ? screeningView(args[0], null)
     : name === "screening-doc" ? screeningDocument(args[0], args[1])
@@ -492,6 +496,7 @@ const AREA_OF = {
   horinger: "horing",
   "kommende-endringer": "endringer",
   kommune: "kommune",
+  "kommune-lokalt": "kommune",
   "kostra-functions": "kostnad",
   krav: "kommune",
   lab: "lab",
@@ -503,6 +508,7 @@ const AREA_OF = {
   "outdated-references": "paragraf",
   produksjon: "kostnad",
   regelide: "kommune",
+  "regelide-kommune": "kommune",
   screening: "paragraf",
   search: "sok",
   section: "paragraf",

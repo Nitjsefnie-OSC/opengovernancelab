@@ -234,11 +234,15 @@ beside ministries ask_ministries
 # machine proposal checked by an AI, and the build marks every row unreviewed. Set OGL_REGELIDE_DIR to a folder that already
 # holds the connector's regelide_services.manifest.json to build without asking.
 REGELIDE_COMMIT=1837e82729f4bf8b62116a049c8453366ac08971
+# Its list of kommune services with the kommuner's forms (issue #866) is read from a newer commit: the repository's archive, one request, of
+# which only the list and the kommuner's files are read. The owner said yes to using it on 26 December 2026.
+REGELIDE_KOMMUNE_COMMIT=2f13f259a3f79addb7e60433ba91f0f9202ed41d
 ask_registers() {
   if [ ! -s "$FORMS/oppgaveregisteret_forms.jsonl" ]; then from_source "Oppgaveregisteret" "$PYTHON" -m oppgaveregisteret forms --out "$FORMS" || return 1; fi
   if [ ! -s "$KORDIR/kor_duties.jsonl" ]; then from_source "Kommunalt rapporteringsregister (KOR)" "$PYTHON" -m kor duties --out "$KORDIR" || return 1; fi
   if [ ! -s "$FDKDIR/fdk_services.jsonl" ]; then from_source "Felles datakatalog" "$PYTHON" -m public_services fdk --out "$FDKDIR" || return 1; fi
   if [ ! -s "$RIDIR/regelide_services.manifest.json" ]; then from_source "Regel-IDE's service catalogue" "$PYTHON" -m public_services regelide --commit "$REGELIDE_COMMIT" --out "$RIDIR" || return 1; fi
+  if [ ! -s "$RIDIR/regelide_kommune.manifest.json" ]; then from_source "Regel-IDE's list of kommune services" "$PYTHON" -m public_services regelide-kommune --commit "$REGELIDE_KOMMUNE_COMMIT" --out "$RIDIR" || return 1; fi
 }
 beside registers ask_registers
 
@@ -406,7 +410,7 @@ wc -l "$WORK/service-areas/group_links.jsonl" "$WORK/service-areas/kommune_servi
 step "services: the project's draft for kommuner, and Felles datakatalog"
 mkdir -p "$WORK/service-types"
 stored service-types --out "$WORK/service-types" -- -m ogl_ontology.services "$WORK/corpus_graph.json" --model-drafts core/publish/drafts/service_types.jsonl --out "$WORK/service-types" > "$WORK/service-types.log" || [ $? -eq 1 ]
-wc -l "$WORK/service-types/service_types.jsonl" "$FDKDIR/fdk_services.jsonl" "$RIDIR/regelide_services.jsonl" "$RIDIR/regelide_legal_links.jsonl"
+wc -l "$WORK/service-types/service_types.jsonl" "$FDKDIR/fdk_services.jsonl" "$RIDIR/regelide_services.jsonl" "$RIDIR/regelide_legal_links.jsonl" "$RIDIR/regelide_kommune_services.jsonl" "$RIDIR/regelide_kommune_forms.jsonl"
 
 # The last step that can come from the store is done: how many did, in one line of the log.
 reused=$(grep -c '^reused ' "$WORK/store-tally" || true)
@@ -518,7 +522,7 @@ rm -rf "$WORK/builds" "$WORK/served" dist
   ${guides[@]+"${guides[@]}"} ${ministries[@]+"${ministries[@]}"} \
   --kostra-functions "$SSBDIR/ssb_kostra_function_totals.jsonl" --kostra-indicators "$SSBDIR/ssb_duty_indicators.jsonl" \
   --rundskriv-comments "$HDDIR/helsedirektoratet_commentaries.jsonl" \
-  --regelide "$RIDIR/regelide_services.manifest.json" \
+  --regelide "$RIDIR/regelide_services.manifest.json" --regelide-kommune "$RIDIR/regelide_kommune.manifest.json" \
   --model-drafts "$WORK/model_drafts.jsonl" \
   --model-drafts core/publish/drafts/duty_finds.jsonl \
   --model-drafts core/publish/drafts/circular_requirements.jsonl \
