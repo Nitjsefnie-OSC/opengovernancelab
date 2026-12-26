@@ -678,11 +678,13 @@ NO_SUCH_TABLE = (
     "/v1/accuracy",
     "/v1/area-texts",
     "/v1/background-texts",
+    "/v1/budget-ties",
     "/v1/building-checklists",
     "/v1/change-alternatives",
     "/v1/decision-sheets",
     "/v1/duty-services",
     "/v1/hazard-texts",
+    "/v1/kommune-spending",
     "/v1/kostra-functions",
     "/v1/kostra-functions/{code}",
     "/v1/link-status",
@@ -692,6 +694,7 @@ NO_SUCH_TABLE = (
     "/v1/outdated-references",
     "/v1/role-briefs",
     "/v1/rule-faults",
+    "/v1/scenario-laws",
     "/v1/sections/{id}/change-alternatives",
     "/v1/sections/{id}/checklist-points",
     "/v1/sections/{id}/duty-service",
@@ -707,7 +710,7 @@ def test_the_routes_left_out_here_are_there_and_in_order():
 
 
 def test_every_route_answers_with_the_envelope(api: Api):
-    queries = {"/v1/lookup": f"document={LAW}&number=1", "/v1/search": "q=prøving", "/v1/cite": "q=Prøveloven § 1"}
+    queries = {"/v1/lookup": f"document={LAW}&number=1", "/v1/consequences": f"sections={S1}", "/v1/search": "q=prøving", "/v1/cite": "q=Prøveloven § 1"}
     for route in ROUTES:
         if route.path in LEGAL_SOURCES:   # tests/test_legal_sources.py and test_circular_requirements.py
             continue
@@ -2550,7 +2553,7 @@ def test_too_few_comments_fail_the_build(tmp_path: Path):
 
 def test_every_caveat_a_route_gives_has_its_norwegian_sentence(api: Api):
     """A caveat without a Norwegian entry falls back to English on a Norwegian page; this catches it for every route."""
-    queries = {"/v1/lookup": f"document={LAW}&number=1", "/v1/search": "q=prøving", "/v1/cite": "q=Prøveloven § 1"}
+    queries = {"/v1/lookup": f"document={LAW}&number=1", "/v1/consequences": f"sections={S1}", "/v1/search": "q=prøving", "/v1/cite": "q=Prøveloven § 1"}
     missing, too_long = {}, {}
     for route in ROUTES:
         if route.path in LEGAL_SOURCES:   # tests/test_legal_sources.py and test_circular_requirements.py
