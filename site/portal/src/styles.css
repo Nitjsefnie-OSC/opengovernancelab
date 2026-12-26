@@ -195,7 +195,7 @@
 
   main.wrap { padding-top: 28px; padding-bottom: 8px; min-height: 40vh; }
   .hero { padding: 12px 0 8px; }
-  /* The small pyramid on the front page (front_pyramid.js). It takes the free space beside the text, down to the role cards. */
+  /* The small pyramid on the front page (front_pyramid.js). It takes the free space beside the text, down to the role cards; on a phone it stands right under the opening words. */
   .fpyr { margin: 20px 0 0; position: relative; }
   .fpyr > a { display: block; color: var(--ink); text-decoration: none; border-radius: 8px; }
   .fpyr canvas { display: block; width: 100%; height: 300px; opacity: 0; transition: opacity .8s; }
@@ -211,12 +211,15 @@
   /* Room for the longest of the texts, so that nothing under it moves when the next one comes. */
   @media (max-width: 360px) { .fpyr .says { min-height: 11.7em; } } @media (min-width: 1240px) { .fpyr .says { min-height: 7.9em; } } @media (min-width: 1400px) { .fpyr .says { min-height: 5.3em; } }
   @media (prefers-reduced-motion: reduce) { .fpyr canvas { transition: none; } }
-  @media (min-width: 1000px) {
-    .hero.beside { display: grid; grid-template-columns: minmax(0, 60ch) minmax(300px, 1fr); column-gap: 40px; align-content: start; }
+  @media (min-width: 700px) {
+    .hero.beside { display: grid; grid-template-columns: minmax(0, 60ch) minmax(300px, 1fr); column-gap: clamp(20px, 3vw, 40px); align-content: start; }
     .hero.beside > * { grid-column: 1; }
     .hero.beside > .fpyr { grid-column: 2; grid-row: 1 / span 9; margin: -20px 0 -200px; }
     .hero.beside + .roles > h2, .hero.beside + .roles > h2 ~ p:not(ul ~ p) { max-width: min(60ch, 56%); }
     .hero.beside .fpyr canvas { height: 330px; }
+  }
+  @media (max-width: 699.98px) {
+    .fpyr { margin-top: 8px; } .fpyr canvas { height: 240px; }
   }
   /* the menu "Rolle" (rolemenu.js) */
   .lens { position: relative; flex: none; }
