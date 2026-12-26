@@ -402,3 +402,6 @@ To swap a PR in the queue, I stopped the waiter task, which had already started 
 At about 15:18 the container restarted (`uptime` 0 min), and queue Y27i4 disappeared with an empty log. setsid protects a queue from TaskStop, but not from a restart.
 
 **Check:** at the start of each round, run `uptime`. If it shows minutes, check that every queue you expect appears in `ps -eo args | grep "[q]ueue.sh"`. Requeue any that are missing, with the current heads, after `git worktree prune`.
+
+## 26 Dec 2026: an e-mail address hidden in a link as %40 (PR 873)
+Regel-IDE's list of kommune forms held Outlook "safelinks" whose `data=` part carried a staff member's first.last address, written with `%40`. The privacy check looked only for a plain `@`, so all four passed every check and reached the portal. **Check:** when a PR brings in outside URLs, decode them (also nested `url=`/`data=` parameters) and grep for `@` and `%40`. Any hit is a rule 3 blocker, unless the address is an organisation's own postmottak.
