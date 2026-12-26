@@ -97,7 +97,7 @@ So 157 of the 176 that could be checked opened. The 124 are nearly all on addres
 
 ## Links that named a person
 
-QA found that four addresses were Outlook wrappers with the e-mail address of a kommune's employee in code. A reading of all 11,497 names and addresses found one more: a scanned file named after a person, about a permit that says something of the person's health. It was not opened. The connector now takes the real address out of the wrapper and leaves the scan out. 19 forms carry the name of a fund or grant that is named after someone. That is the fund's own public name, and it stays.
+QA found that four addresses were Outlook wrappers with the e-mail address of a kommune's employee in code. A program then listed each run of capitalised words in all 11,497 names and addresses that is not made of ordinary words or places, and an AI read the 220 it gave. That found one more: a scanned file named after a person, about a permit that says something of the person's health. It was not opened. The connector now takes the real address out of the wrapper and leaves the scan out. About 20 forms carry the name of a fund or grant that is named after someone. That is the fund's own public name, and it stays. A name written in small letters would not have been found this way.
 
 ## What is done with it
 
