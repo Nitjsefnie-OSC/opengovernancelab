@@ -28,6 +28,7 @@ from ogl_publish.export import export
 from ogl_publish.steps import decisionsheet, ministries, ministrybrief
 from ogl_publish.store import load
 
+import test_publish
 from test_accessibility_check import NODE, Quiet, needs_browser
 from test_decision_sheet import sheet as decision_sheet
 from test_kommune_brief import held, with_briefs
@@ -47,7 +48,7 @@ STEPS = {"issue", "analysis", "alternatives", "text"}
 
 
 def test_every_persona_has_an_issue_a_decision_an_outcome_the_four_steps_and_its_cases():
-    assert [p["issue_number"] for p in PERSONAS] == [160, 161, 162, 163, 163, 163, 163, 647, 753]
+    assert [p["issue_number"] for p in PERSONAS] == [160, 161, 162, 163, 163, 163, 163, 647, 753, 851, 851]
     needs = [r["id"] for r in LIST["requirements"]]
     assert needs == [f"W-{n:02}" for n in range(1, len(needs) + 1)] and {r["step"] for r in LIST["requirements"]} >= STEPS
     for p in PERSONAS:
@@ -66,7 +67,7 @@ def test_the_list_is_marked_as_an_unreviewed_draft_and_says_that_the_outcomes_ar
 def test_a_workbench_is_called_built_only_when_every_case_of_it_is_walked_and_together_they_prove_every_requirement():
     walked = set(re.findall(r'async "(WB-[A-Z]\d)"', CODE))
     built = [p for p in PERSONAS if p["state"] == "built"]
-    assert walked == {c["id"] for p in built for c in p["cases"]} and [p["id"] for p in built] == ["kommuneleder", "utreder", "horingsinstans", "stortingsradgiver", "naeringsradgiver", "kommunejurist", "skjemaeier", "departementsleder", "folkevalgt"]
+    assert walked == {c["id"] for p in built for c in p["cases"]} and [p["id"] for p in built] == ["kommuneleder", "utreder", "horingsinstans", "stortingsradgiver", "naeringsradgiver", "kommunejurist", "skjemaeier", "departementsleder", "folkevalgt", "bedriftsledelse", "innbygger"]
     assert {w for c in built[0]["cases"] for w in c["proves"]} == {r["id"] for r in LIST["requirements"]}
     for p in PERSONAS:
         assert p["state"] == "built" or (p["state"] == "not built" and {g["step"] for g in p["ground"]} >= {"issue", "analysis", "alternatives"}), p["id"]
@@ -118,7 +119,7 @@ FAULTS = {
     "an example that hides that nothing was measured": ('(e.measured || "Vi fant ikke at virkningen er målt.")', '(e.measured || "")', "WB-K6", "W-14 who has done it"),
     "a label lost on the way to the clipboard": ('(b.label ? b.label + ": " : "")', '""', "WB-K1", "W-05"),
     "a proposal chosen beforehand": ('r.checked = ui.s.choice === a.id', 'r.checked = true', "WB-K3", "W-04"),
-    "the reader's words under AI's label": ('own: "Vår tekst" }', 'own: "Forslag fra KI" }', "WB-K3", "W-08"),
+    "the reader's words under AI's label": ('own: "Vår tekst",', 'own: "Forslag fra KI",', "WB-K3", "W-08"),
     "a kommune without AI text that says nothing of it": ('"Det er ikke skrevet alternativer fra KI for denne saken."', '"Ingen flere."', "WB-K4", "the text has no AI label"),
     "a draft that is not kept": ('keep.set(STORE + key, value);', '', "WB-K5", "W-10"),
     "a lost request told as nothing there": (".then(r => r.flat()).catch(notThere)", ".then(r => r.flat()).catch(() => null)", "WB-K5", "W-10 a law that could not be fetched"),
@@ -174,14 +175,22 @@ FAULTS = {
     "a list of demands called complete": ('const NOT_ALL = "Listen er ikke komplett.', 'const NOT_ALL = "Listen er komplett.', "WB-D2", "W-09 the page and the text say that the list"),
     "a demand called unnecessary": ('p("Teksten sier ikke at en lov eller et krav er unødvendig.', 'p("Kravene er unødvendige.', "WB-D2", "W-12 no law and no demand"),
     "a lost list told as no demands": ('everyRow("/reporting-duties").catch(notThere), everyRow("/supervision-powers").catch(notThere), everyRow("/more-duties", { kind: "law" })', 'everyRow("/reporting-duties").catch(() => null), everyRow("/supervision-powers").catch(notThere), everyRow("/more-duties", { kind: "law" })', "WB-D2", "a list that did not get through"),
+    "a form for another industry told as one of theirs": ('if (f.industries.length && !own.length) return null;', '', "WB-B1", "the forms that name this kind of business"),
+    "a form where the register does not say, told as a hit": ('f.organisation_forms.length || f.industries.length ? "named" : "unsaid"', '"named"', "WB-B1", "the forms that name this kind of business"),
+    "a plan that says it is a duty": ('p("Tillatelser, kommunens krav og plikter uten skjema er ikke med.', 'p("Dere må sende inn skjemaene."); p("Tillatelser, kommunens krav og plikter uten skjema er ikke med.', "WB-B2", "the plan never says"),
+    "a form without anyone to do it, told as done": ('(who.get(f.id) || "").trim() || "ikke fylt ut"', '(who.get(f.id) || "").trim() || "Daglig leder"', "WB-B2", "a form nobody has taken on"),
+    "a last day that is a week off": ('onDay(s.got, m.weeks * 7)', 'onDay(s.got, m.weeks * 7 + 7)', "WB-I1", "the last day is worked out"),
+    "a calculation told as a fact": ('label: LABEL.sum, text: "Fikk du vedtaket "', 'label: LABEL.fact, text: "Fikk du vedtaket "', "WB-I1", "the last day is worked out"),
+    "a complaint that says who is right": ('p("Teksten sier ikke at du har rett til tjenesten,', 'p("Du har rett til tjenesten."); p("Teksten sier ikke at du har rett til tjenesten,', "WB-I1", "nothing but the reader's own words"),
+    "a month that ends on a day that is not there": ('Math.min(d, days)', 'd', "WB-I2", "the law's words on time"),
     "a promise on the receiver's behalf": ('"Selve høringsnotatet er ikke lest', '"Departementet vil lytte. Selve høringsnotatet er ikke lest', "WB-H2", "nothing says what the receiver will do"),
 }
 
 
 def alternatives() -> list[dict]:
-    """The repository's own drafts on the alternatives and for the background note, resting on a section of the small build."""
-    rows = [json.loads(line) for line in (ROOT / "core/publish/drafts/model_drafts.jsonl").read_text("utf-8").splitlines() if '"id": "change-alternative-' in line or '"id": "background-' in line or '"id": "notice-' in line or '"id": "hazard-' in line or '"id": "assignment-' in line or '"id": "demand-' in line]
-    return [{**r, "claims": [{**c, "text": c["text"].replace("Kommuneloven", "Prøveloven").replace("kommuneloven", "prøveloven"), "citations": [{"citation": "Prøveloven § 1"}]} for c in r["claims"]]} for r in rows]
+    """The repository's own drafts on the alternatives and for the background note, resting on a section of the small build, so words quoted from their own section lose the quotation marks."""
+    rows = [json.loads(line) for line in (ROOT / "core/publish/drafts/model_drafts.jsonl").read_text("utf-8").splitlines() if '"id": "change-alternative-' in line or '"id": "background-' in line or '"id": "notice-' in line or '"id": "hazard-' in line or '"id": "assignment-' in line or '"id": "demand-' in line or '"id": "firm-' in line or '"id": "citizen-' in line]
+    return [{**r, "claims": [{**c, "text": c["text"].replace("Kommuneloven", "Prøveloven").replace("kommuneloven", "prøveloven").replace("«uten ugrunnet opphold»", "uten ugrunnet opphold"), "citations": [{"citation": "Prøveloven § 1"}]} for c in r["claims"]]} for r in rows]
 
 
 def for_one_section(kinds: tuple[str, ...] = ("change", "guidance")) -> list[dict]:
@@ -196,7 +205,7 @@ def with_a_ministry(folder: Path, *drafts: dict) -> Build:
     of, report = built(folder / "figures"), {**audit(7, HOD), "id": "storting:audit:dok3-2025-2026-7"}   # the first only for the figures the summary is sealed with
     summary = brief(figures_of(of))
     summary["sources"]["rr"]["url"] = report["document_url"]
-    build = with_briefs(folder, *drafts, summary, graph=json.loads(json.dumps(small_graph()).replace('"Kunnskapsdepartementet"', f'"{HOD}"')))
+    build = with_briefs(folder, *drafts, summary, graph=json.loads(json.dumps(with_forvaltningsloven(small_graph())).replace('"Kunnskapsdepartementet"', f'"{HOD}"')))
     for name in (ministries.BUDGET, ministries.DECISIONS, ministries.SSB, ministries.AUDITS):
         path = folder / "figures" / f"{name}.jsonl"
         if name == ministries.AUDITS:
@@ -206,6 +215,35 @@ def with_a_ministry(folder: Path, *drafts: dict) -> Build:
     ministries.run(build, {})
     ministrybrief.run(build, {})
     return build
+
+
+FVL = "law:1967-02-10-0"
+FVL_TEXT = {   # the sentences the citizen's page quotes, under the ids the laws pack gives them
+    "kapittel-3-paragraf-1": ("11", "Uavhengig av om sak pågår, plikter forvaltningsorganet innen sitt sakområde å gi veiledning som nevnt i annet ledd til en person som spør om sine rettigheter og plikter i et konkret forhold som har aktuell interesse for ham."),
+    "kapittel-3-paragraf-2": ("11a", "Forvaltningsorganet skal forberede og avgjøre saken uten ugrunnet opphold. I saker som gjelder enkeltvedtak, skal det gis foreløpig svar etter annet ledd dersom en henvendelse ikke kan besvares i løpet av en måned etter at den er mottatt."),
+    "kapittel-6-paragraf-2": ("29", "Fristen for å klage er 3 uker fra det tidspunkt underretning om vedtaket er kommet frem til vedkommende part."),
+    "kapittel-6-paragraf-6": ("33", "Underinstansen skal foreta de undersøkelser klagen gir grunn til."),
+}
+
+
+def with_forvaltningsloven(graph: dict) -> dict:
+    nodes = [{"id": FVL, "type": "law", "title": "Lov om behandlingsmåten i forvaltningssaker (forvaltningsloven)", "short_title": "Forvaltningsloven", "eli": "https://lovdata.no/eli/lov/1967/02/10/0", "lov_id": "1967-02-10-0", "ministries": []},
+             {"id": "chapter:1967-02-10-0:0", "type": "chapter", "law_id": FVL, "number": "0", "title": "Uten kapittel"}]
+    for anchor, (number, said) in FVL_TEXT.items():
+        section = f"section:1967-02-10-0:{anchor}"
+        nodes += [{"id": section, "type": "section", "law_id": FVL, "chapter_id": "chapter:1967-02-10-0:0", "number": number, "title": "Prøve", "status": "in_force"},
+                  {"id": f"paragraph:{section}:1", "type": "paragraph", "section_id": section, "ordinal": 1, "text": said}]
+    return {**graph, "nodes": [*graph["nodes"], *nodes]}
+
+
+def firm_form(n: int, title: str, **content) -> dict:
+    return {**test_publish.FORMS[0], "id": f"service:brreg:9{n}", "form_number": f"PR-{n}", "title": title, "uri": f"https://data.brreg.no/oppgaveregisteret/api/skjema/9{n}",
+            "content": {"asks_for": ["Kontaktinformasjon"], "occasions": [{"kind": "Periodisk rapportering", "times_per_year": 1.0, "deadlines": ["03-01"]}], "minutes_electronic": 20, "submissions_per_year": 100 * n, **content}}
+
+
+TRADE, OTHER = [{"code": "G", "title": "Varehandel"}], [{"code": "F", "title": "Bygge- og anleggsvirksomhet"}]
+FIRM_FORMS = [firm_form(1, "Prøve for handelen", industries=TRADE), firm_form(2, "Prøve for aksjeselskaper", organisation_forms=["Aksjeselskap"]), firm_form(3, "Prøve for butikker med ansatte", industries=[*TRADE, {"code": "47.1", "title": "Butikkhandel"}], only_with_employees=True),
+              firm_form(4, "Prøve for bygg", industries=OTHER), firm_form(5, "Prøve for stiftelser", organisation_forms=["Stiftelse"])]
 
 
 def a_sheet() -> dict:
@@ -220,7 +258,9 @@ def a_sheet() -> dict:
 @pytest.fixture(scope="module")
 def runs(tmp_path_factory) -> dict:
     tmp = tmp_path_factory.mktemp("workbench")
-    build = with_a_ministry(tmp, held(), a_sheet(), *on_small_build(), *alternatives(), *for_one_section(), idea(id="service-idea-first"), idea(id="service-idea-second", title="Prøv hjelp på skjerm", way="digital", areas=["service_area:proving"]))
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(test_publish, "FORMS", [*test_publish.FORMS, *FIRM_FORMS])
+        build = with_a_ministry(tmp, held(), a_sheet(), *on_small_build(), *alternatives(), *for_one_section(), idea(id="service-idea-first"), idea(id="service-idea-second", title="Prøv hjelp på skjerm", way="digital", areas=["service_area:proving"]))
     decisionsheet.run(build, {})
     export(load(build.write(tmp / "builds"), tmp / "served"), tmp / "dist", ROOT / "site" / "portal")
     page = (tmp / "dist" / "index.html").read_text("utf-8")
@@ -251,18 +291,21 @@ def runs(tmp_path_factory) -> dict:
 def test_the_cases_of_those_that_are_built_pass_on_the_page_as_it_is(runs: dict):
     code, said, out = runs["as it is"]
     assert code == 0, said
-    assert {r["id"]: r["verdict"] for r in out["results"] if r["id"][3] in "KUHJNSFVD"} == {case: "ok" for case in ("WB-K1", "WB-K2", "WB-K3", "WB-K4", "WB-K5", "WB-K6", "WB-U1", "WB-U2", "WB-H1", "WB-H2", "WB-J1", "WB-J2", "WB-N1", "WB-N2", "WB-S1", "WB-S2", "WB-F1", "WB-F2", "WB-V1", "WB-V2", "WB-V3", "WB-V4", "WB-D1", "WB-D2")}
+    assert {r["id"]: r["verdict"] for r in out["results"] if r["id"][3] in "KUHJNSFVDBI"} == {case: "ok" for case in ("WB-B1", "WB-B2", "WB-I1", "WB-I2", "WB-K1", "WB-K2", "WB-K3", "WB-K4", "WB-K5", "WB-K6", "WB-U1", "WB-U2", "WB-H1", "WB-H2", "WB-J1", "WB-J2", "WB-N1", "WB-N2", "WB-S1", "WB-S2", "WB-F1", "WB-F2", "WB-V1", "WB-V2", "WB-V3", "WB-V4", "WB-D1", "WB-D2")}
 
 
 @needs_browser
 def test_the_count_says_what_a_pass_means(runs: dict):
     _, said, out = runs["as it is"]
-    assert out["grounds"] == [] and "24 of 24 cases pass, 0 fail, 0 not judged, 0 not built. A pass means that the task can be done, not that it helps a real reader." in said
+    waits = [p for p in PERSONAS if p["state"] == "not built"]
+    built, not_yet = sum(len(p["cases"]) for p in PERSONAS if p not in waits), sum(len(p["cases"]) for p in waits)
+    assert {g["persona"] for g in out["grounds"]} == {p["name"] for p in waits if p.get("ground")}
+    assert f"{built} of {built + not_yet} cases pass, 0 fail, 0 not judged, {not_yet} not built. A pass means that the task can be done, not that it helps a real reader." in said
 
 
 @needs_browser
 def test_a_workbench_that_is_not_built_is_never_a_pass(runs: dict, tmp_path: Path):
-    """Every one is built today, so the program is run beside a list where one is not."""
+    """The program is run beside a list where one is not built."""
     beside = tmp_path / "core/ontology/lab/persona_workbenches/workbenches.json"
     beside.parent.mkdir(parents=True)
     (tmp_path / "scripts").mkdir()

@@ -57,7 +57,7 @@ async function caseChoose(says) {
   const told = el("p", { role: "status", class: "soft" }), form = el("form", {}, el("p", { class: "wb-p" }, el("label", { for: "wb-kommune" }, "Hvilken kommune sitter du i kommunestyret for?"), pick), el("p", {}, el("button", { type: "submit", class: "primary" }, "Sjekk saken")), told);
   form.addEventListener("submit", e => { e.preventDefault(); if (pick.value) location.hash = caseAt(pick.value); else { told.textContent = "Velg en kommune først."; pick.focus(); } });
   visit("Sjekk saken");
-  show(el("p", {}, link("formotet", "Før møtet")), el("p", { class: "overline" }, "Arbeidsbenk · folkevalgt"), el("h1", { class: "small" }, "Sjekk saken før du stemmer"), says ? el("p", { class: "note" }, says) : null,
+  show(el("p", {}, link("formotet", "Før møtet")), el("p", { class: "overline" }, "Arbeidsbenk · Kommunalpolitikk"), el("h1", { class: "small" }, "Sjekk saken før du stemmer"), says ? el("p", { class: "note" }, says) : null,
     el("p", { class: "lead" }, "Gå gjennom sakspapirene med seks spørsmål. Du får en tekst med det du vil spørre om i møtet."), form);
   foot(body);
 }

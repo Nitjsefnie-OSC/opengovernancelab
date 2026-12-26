@@ -31,7 +31,7 @@ from ogl_ontology.groups.topics import load_figures, load_topics
 from ogl_ontology.services import REASONING_ID
 
 from .. import countrybrief, decisionsheet, groups, kommunebrief, ministrybrief, rolebrief, serviceideas
-from ..api import ASSIGNMENT_WAYS, ASSIGNMENT_WAY_ID, BACKGROUND_QUESTIONS, BACKGROUND_QUESTION_ID, BACKGROUND_WAYS, BACKGROUND_WAY_ID, CHANGE_ALTERNATIVES, CHANGE_ALTERNATIVE_ID, DEMAND_WAYS, DEMAND_WAY_ID, HAZARD_QUESTIONS, HAZARD_QUESTION_ID, HAZARD_WAYS, HAZARD_WAY_ID, MEETING_STEPS, MEETING_STEP_ID, NOTICE_QUESTIONS, NOTICE_QUESTION_ID, NOTICE_WAYS, NOTICE_WAY_ID, SECTION_WAY_ID, SECTION_WAY_SIDES, section_way_key, TOPIC_ASK_ID, TOPIC_DECIDES_ID, TOPIC_ID, TOPIC_SIDES, TOPIC_WAYS, TOPIC_WAY_ID, TOPIC_WAY_PARTS
+from ..api import ASSIGNMENT_WAYS, ASSIGNMENT_WAY_ID, BACKGROUND_QUESTIONS, BACKGROUND_QUESTION_ID, BACKGROUND_WAYS, BACKGROUND_WAY_ID, CHANGE_ALTERNATIVES, CHANGE_ALTERNATIVE_ID, CITIZEN_WAYS, CITIZEN_WAY_ID, DEMAND_WAYS, DEMAND_WAY_ID, FIRM_WAYS, FIRM_WAY_ID, HAZARD_QUESTIONS, HAZARD_QUESTION_ID, HAZARD_WAYS, HAZARD_WAY_ID, MEETING_STEPS, MEETING_STEP_ID, NOTICE_QUESTIONS, NOTICE_QUESTION_ID, NOTICE_WAYS, NOTICE_WAY_ID, SECTION_WAY_ID, SECTION_WAY_SIDES, section_way_key, TOPIC_ASK_ID, TOPIC_DECIDES_ID, TOPIC_ID, TOPIC_SIDES, TOPIC_WAYS, TOPIC_WAY_ID, TOPIC_WAY_PARTS
 from ..build import Build
 from ..modeltext import OUTCOMES, REVIEW_STATUS, Sources, check_draft, mark, marking_faults
 from ..tables import Column, Table
@@ -182,11 +182,11 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
 
     build.check_none("model text: every draft names its model and version, its day and review_status unreviewed", badly_marked)
     build.check_none("model text: no draft is there twice", twice)
-    # The workbenches find these by their id (api.change_alternatives_of, api.background_texts_of, api.notice_texts_of, api.hazard_texts_of, api.ministry_texts_of): one with another name would be shown nowhere, and nobody would know.
-    two_sided = [f"{start}{kind}" for start, kinds in ((CHANGE_ALTERNATIVE_ID, CHANGE_ALTERNATIVES), (BACKGROUND_WAY_ID, BACKGROUND_WAYS), (NOTICE_WAY_ID, NOTICE_WAYS), (HAZARD_WAY_ID, HAZARD_WAYS), (ASSIGNMENT_WAY_ID, ASSIGNMENT_WAYS), (DEMAND_WAY_ID, DEMAND_WAYS)) for kind in kinds]
+    # The workbenches find these by their id (api.change_alternatives_of, api.background_texts_of, api.notice_texts_of, api.hazard_texts_of, api.ministry_texts_of, api.area_texts_of): one with another name would be shown nowhere, and nobody would know.
+    two_sided = [f"{start}{kind}" for start, kinds in ((CHANGE_ALTERNATIVE_ID, CHANGE_ALTERNATIVES), (BACKGROUND_WAY_ID, BACKGROUND_WAYS), (NOTICE_WAY_ID, NOTICE_WAYS), (HAZARD_WAY_ID, HAZARD_WAYS), (ASSIGNMENT_WAY_ID, ASSIGNMENT_WAYS), (DEMAND_WAY_ID, DEMAND_WAYS), (FIRM_WAY_ID, FIRM_WAYS), (CITIZEN_WAY_ID, CITIZEN_WAYS)) for kind in kinds]
     named = {f"{name}-{side}" for name in two_sided for side in ("for", "against")} | {start + kind for start, kinds in ((BACKGROUND_QUESTION_ID, BACKGROUND_QUESTIONS), (NOTICE_QUESTION_ID, NOTICE_QUESTIONS), (HAZARD_QUESTION_ID, HAZARD_QUESTIONS)) for kind in kinds}
     build.check_none("model text: every draft on an alternative is for or against one the workbench has, and is marked as a proposal",
-                     [d["id"] for d in drafts if isinstance(d, dict) and str(d.get("id")).startswith((CHANGE_ALTERNATIVE_ID, "background-", "notice-", "hazard-")) and (d["id"] not in named or d.get("kind") != "proposal")])
+                     [d["id"] for d in drafts if isinstance(d, dict) and str(d.get("id")).startswith((CHANGE_ALTERNATIVE_ID, "background-", "notice-", "hazard-", "firm-", "citizen-")) and (d["id"] not in named or d.get("kind") != "proposal")])
     # An alternative written for one section (api.section_ways_of): what it could be there, for and against. One for a section this build lacks is told of in the notes.
     way = re.compile(rf"{SECTION_WAY_ID}({'|'.join(CHANGE_ALTERNATIVES)})-({'|'.join(SECTION_WAY_SIDES)})-(\d{{4}}-\d{{2}}-\d{{2}}-\d+-p-[a-z0-9-]+)")
     ours = [(d, way.fullmatch(str(d.get("id")))) for d in drafts if isinstance(d, dict) and str(d.get("id")).startswith(SECTION_WAY_ID)]

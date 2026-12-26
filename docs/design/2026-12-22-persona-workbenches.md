@@ -415,6 +415,26 @@ A member of a kommunestyre has two ways (#753). Where the kommune has a finished
 
 **Open:** which agency a finding is about and what has been done after it (neither is in the data), the agency's own budget in the text, and for and against written for the report or the law at hand (#647).
 
+### 5.12 Areas of work instead of people in posts (26 Dec 2026)
+
+The owner asked for names after "the function of management per area", and for citizens and business management (#851). A page is now named after the work and not after one person's post, and the areas stand in four groups. The notes above keep the older words, since they tell what was built when.
+
+| Group | Area (key in the address) | Before |
+|---|---|---|
+| Kommune | Kommunalledelse (`kommuneleder`), Kommunalpolitikk (`folkevalgt`), Juss og internkontroll (`jurist`) | Kommuneleder, Folkevalgt, Kommunejurist |
+| Stat | Stortingspolitikk (`storting`), Statlig styring (`departement`), Regelutvikling (`utreder`), Skjemaforvaltning (`skjemaeier`) | Stortingsrådgiver, Departementsleder, Utreder, Skjemaeier |
+| Næringsliv | Bedriftsledelse (`bedrift`), Næringsrådgivning (`naering`) | new, Næringsrådgiver |
+| Innbyggere | Rettigheter og tjenester (`innbygger`), Demokrati og medbestemmelse (`horingsinstans`) | new, Høringsinstans |
+
+- **What it changes in the design.** The group is the first choice and the area the second, on the start page, in the menu and in `workbenches.json` (`area`). Each area has one icon, the same in the menu, on its card and at the head of its page. A page speaks of the work, so two people who share it can use the same one.
+- **What stays.** The keys, so that links, drafts in readers' browsers and the weekly check of the test cases go on working.
+- **Citizens have two areas.** "What do I have a right to, and what if the answer is wrong?" and "How can I influence a decision?" are different needs. The second was the høringsinstans' page and now also tells of a proposal from the inhabitants and of access to documents.
+- **Bedriftsledelse and Rettigheter og tjenester** have a page and a workbench each, with two test cases in `workbenches.json`.
+
+**The workbench for a business** (`#arbeidsbenk/bedrift`). Three fields come first: the kind of business, whether it has employees, and the industry. The forms then stand in two lists that are never mixed: those where the register names a business like this one, and those where the register does not say whom they are for. A hit is not a duty, and the page and the text say so. For each form the reader picks, the reader writes who sends it and when. The ways to go on are to continue as today, do it yourselves, leave it to the accountant, let the system send it, ask the agencies, or something else. The text is a plan with a table, or a letter with questions to the agencies. AI's for and against stand on the page only, and no word of AI's goes into the text.
+
+**The workbench for a citizen** (`#arbeidsbenk/innbygger`, then a service or `annet`). The reader says where the matter stands: about to apply, waiting, got no, or got an answer that is hard to understand. With the day of the decision the page works out the last day for a complaint from the time limit in the law, marks it as a calculation, and says to follow the earliest day where the letter gives another. The text is a letter: a complaint, or a question about the service, the time, the reasons or access to the documents. It asks for nothing private, never says that the reader has the right or that the kommune is wrong, and ends with a part for the reader to delete before sending. The label for the reader's own words is `Min tekst`, since the reader is one person. A service with its own rules on complaints is not in the list, and the page says where to turn.
+
 ## 6. Testing the design
 
 **A battery can check** (at 1440×900 and 375×812, day and night):
@@ -423,7 +443,7 @@ A member of a kommunestyre has two ways (#753). Where the kommune has a finished
 2. On first opening no radio is checked, every `Ta med i teksten` is checked, no duty is ticked.
 3. The clipboard's plain text equals the text of `.wb-preview`, spaces aside. The rich version, with markup removed, has the same words.
 4. Each `[n]` has one row under KILDER and each row is used; numbers run from 1 without gaps; every address starts with `https://`.
-5. Every line under the headings starts with one of the seven labels, or is one of the fixed sentences in section 4.
+5. Every line under the headings starts with one of the labels, or is one of the fixed sentences in section 4.
 6. A word typed in each field stands in the text after `Vår tekst`, also when it holds `<b>` or `[1]`.
 7. With no duty ticked, the reservation is still in the text. With three ticked, the count is right.
 8. No brief: no "KI" label in the text, one full text, and the sentence that says so.

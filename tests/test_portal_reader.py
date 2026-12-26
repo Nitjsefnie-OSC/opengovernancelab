@@ -467,17 +467,17 @@ def test_the_role_is_a_lens_over_the_same_pages_and_hides_nothing():
     import re
 
     page = portal_page(ROOT / "site" / "portal")
-    assert '<label class="lens" for="vis-som">Vis som <select id="vis-som"></select></label>' in page
-    for name in ("Kommuneleder", "Utreder", "Høringsinstans", "Stortingsrådgiver", "Næringsrådgiver", "Kommunejurist", "Skjemaeier"):
+    assert '<button type="button" id="vis-som" aria-haspopup="menu" aria-expanded="false" aria-controls="rolle-meny"></button>' in page
+    for name in ("Kommunalledelse", "Kommunalpolitikk", "Juss og internkontroll", "Stortingspolitikk", "Statlig styring", "Regelutvikling", "Skjemaforvaltning", "Bedriftsledelse", "Næringsrådgivning", "Rettigheter og tjenester", "Demokrati og medbestemmelse"):
         assert f'name: "{name}"' in page
     # The role's tasks and the rest are all of NOW: the rest is every task the role's list does not hold, and both are shown (issue #299).
     assert "rest = [...NOW.filter(c => !mine.includes(c)), REPORT]" in page and "taskGroups(rest, FIRST_THING[role])" in page and "mine.map(taskItem)" in page
-    assert "Rollen setter oppgavene dine først. Alt annet står under, og ingenting er skjult. Valget ligger i din egen nettleser." in page
+    assert "Området setter oppgavene dine først. Alt annet står under, og ingenting er skjult. Valget ligger i din egen nettleser." in page
     assert 'localStorage.getItem("lovgraf." + key)' in page and "catch (error) { return kept[key] || null; }" in page     # a browser that keeps nothing holds the choice for the visit
     assert "Lovkravene er et utkast, ikke validert." in page and "tjenestene loven krever" not in page   # QA on PR 168
     used = set(re.findall(r'roles: \[([^\]]*)\]', page) and re.findall(r'"([a-z]+)"', " ".join(re.findall(r'roles: \[([^\]]*)\]', page))))
-    assert used == {"kommuneleder", "folkevalgt", "departement", "utreder", "horingsinstans", "storting", "naering", "jurist", "skjemaeier"}   # every role has a task, and no task names a role that is not there
-    assert "Kommuneleder · arbeidsflate" in page and "Det erstatter ikke kommunens egne systemer eller en juridisk vurdering." in page
+    assert used == {"kommuneleder", "folkevalgt", "departement", "utreder", "horingsinstans", "storting", "naering", "jurist", "skjemaeier", "bedrift", "innbygger"}   # every role has a task, and no task names a role that is not there
+    assert "Kommunalledelse · arbeidsflate" in page and "Det erstatter ikke kommunens egne systemer eller en juridisk vurdering." in page
     for claim in ("Digitaliseringsdirektoratet", "KI-innovatør", "agent-presisjon", "AI-spor"):
         assert claim not in page
 
@@ -641,6 +641,18 @@ def test_the_pictures_are_counted_in_both_ways_of_reading(both):
         answers, _ = run_reader(folder, [(route, {})])
         assert answers[0]["body"]["data"]["pictures"] == from_api(api, route, {})["data"]["pictures"], route
     assert from_api(api, f"/sections/{S1}", {})["data"]["pictures"] == 2 and from_api(api, f"/sections/{S2}", {})["data"]["pictures"] == 0
+
+
+def test_the_page_says_that_a_name_is_left_out_and_where_the_whole_text_is():   # issue #546
+    from test_rundskriv_comments_portal import find, render, text
+
+    document = {"kind": "forskrift", "eli": "https://lovdata.no/eli/forskrift/2002/02/02/2"}
+    one = render("nameLeftOut", {"__args": [document, {"names_left_out": 1}]})
+    assert text(one).startswith("Et navn er tatt ut av teksten her, fordi det kan tilhøre en privatperson. Der står det «[navn utelatt]». Les hele teksten hos Lovdata")
+    assert [a["attrs"]["href"] for a in find(one, "a")] == [document["eli"]]
+    assert text(render("nameLeftOut", {"__args": [document, {"names_left_out": 2}]})).startswith("Navn er tatt ut av teksten her, fordi de kan tilhøre privatpersoner.")
+    assert render("nameLeftOut", {"__args": [document, {"names_left_out": 0}]}) is None
+    assert (ROOT / "site" / "portal" / "src" / "explorer.js").read_text("utf-8").count("nameLeftOut(d, t)") == 2
 
 
 def test_the_page_says_that_a_picture_is_not_shown_and_where_to_see_it():

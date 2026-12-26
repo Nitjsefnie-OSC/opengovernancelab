@@ -107,7 +107,7 @@ const topicPages = (() => {
       hearings ? about.length ? el("ul", { class: "list" }, about.map(h => el("li", {}, link("arbeidsbenk/horing/" + enc(h.id), hearingTitle(h)), el("div", { class: "soft" }, (h.committee || h.ministry) + " · frist " + dayAndHour(hearingEnd(h)) + ", " + daysLeft(hearingEnd(h), now))))) : el("p", {}, "Vi fant ingen åpen høring som nevner lovene i tittelen eller omtalen.") : el("p", {}, "Høringene er ikke med akkurat nå."),
       el("p", {}, link("horinger", "Se alle høringene")));
   }
-  const top = (over, title, whole, kommuner, chosen, ...links) => [trailBar(), el("p", { class: "overline" }, "For deg som er folkevalgt" + (over ? " · " + over : "")), el("h1", { class: "small" }, title),
+  const top = (over, title, whole, kommuner, chosen, ...links) => [trailBar(), el("p", { class: "overline" }, "Kommunalpolitikk" + (over ? " · " + over : "")), el("h1", { class: "small" }, title),
     el("details", { class: "more not-in-note" }, el("summary", {}, "Bytt kommune eller tema"), chooser(whole, kommuner, chosen)), el("p", { class: "not-in-note" }, links.filter(Boolean).map((l, i) => [i ? " · " : "", l]))];
   const comparedWith = (whole, k, count) => "Vi har sammenlignet " + k.region_name + " med alle kommuner som har " + sizeWords(whole.sizes[k.size]) + (count ? " (" + number(count) + " kommuner)" : "") + ".";
 
@@ -197,7 +197,7 @@ const topicPages = (() => {
     if (t) return topicAlone(whole, kommuner, t);
     if (k) return kommuneAlone(whole, kommuner, code);
     visit("Velg kommune og tema");
-    show(trailBar(), el("p", { class: "overline" }, "For deg som er folkevalgt"), el("h1", { class: "small" }, "Velg kommune, tema eller begge"), el("p", { class: "lead" }, "Få tallene for kommunen din, spørsmål du kan stille, og hva dere kan bestemme."), chooser(whole, kommuner, { code: (mineKommune() || {}).code }),
+    show(trailBar(), el("p", { class: "overline" }, "Kommunalpolitikk"), el("h1", { class: "small" }, "Velg kommune, tema eller begge"), el("p", { class: "lead" }, "Få tallene for kommunen din, spørsmål du kan stille, og hva dere kan bestemme."), chooser(whole, kommuner, { code: (mineKommune() || {}).code }),
       el("section", { class: "group" }, el("h2", { class: "small" }, "Temaene i hele landet"), el("ul", { class: "cards" }, whole.topics.map(x => el("li", { class: "fv-out" }, el("h3", {}, link(at("", x.id), x.label)), el("p", { class: "soft" }, x.covers), el("p", {}, several(x.figures.length, "tall", "tall") + " per kommune"))))), caveats(body));
     foot(body);
   }

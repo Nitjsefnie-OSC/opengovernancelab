@@ -51,7 +51,7 @@ const document = { createElement: t => new Element(t), createTextNode: t => ({ n
   getElementById: id => id === "view" ? { replaceChildren: (...n) => { shown.length = 0; shown.push(...n); }, querySelector: () => null, setAttribute() {}, removeAttribute() {}, focus() {} } : new Element("div") };
 const window = { addEventListener() {} }, location = { hash: "" };
 const api = async () => { throw new Error("no data in this test"); };
-const store = {}; const localStorage = { getItem: k => store[k] || null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } };
+const roleIcon = () => new Element("svg"), showRole = () => {}; const store = {}; const localStorage = { getItem: k => store[k] || null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } };
 const text = n => typeof n === "string" ? n : n.nodeType === 3 ? n.text : n.children.map(text).join("");
 const all = (n, tag, out = []) => { if (n && n.nodeType === 1) { if (n.tag === tag) out.push(n); n.children.forEach(c => all(c, tag, out)); } return out; };
 """
@@ -63,7 +63,7 @@ RUN = """
     if (role) localStorage.setItem("lovgraf.rolle", role); else localStorage.removeItem("lovgraf.rolle");
     await home();
     const root = { nodeType: 1, tag: "root", children: shown.filter(Boolean) };
-    out[role || "alle"] = { h1: all(root, "h1").map(text), groups: all(root, "h3").map(text), tasks: all(root, "h4").map(h => text(h).replace(/ (Kan brukes|Første utkast)$/, "")),
+    out[role || "alle"] = { h1: all(root, "h1").map(text), areas: all(root, "h3").filter(h => (h.attrs.id || "").startsWith("omrade-")).map(text), groups: all(root, "h3").filter(h => !(h.attrs.id || "").startsWith("omrade-")).map(text), tasks: all(root, "h4").map(h => text(h).replace(/ (Kan brukes|Første utkast)$/, "")),
       tags: all(root, "h4").map(h => text(h).match(/(Kan brukes|Første utkast)$/)[1]), limits: all(root, "li").filter(l => l.className === "task").map(l => text(l.children[2])).filter(Boolean).length,
       cards: all(root, "ul").filter(u => u.className === "rolecards").flatMap(u => u.children.map(text)), change: all(root, "summary").filter(s => s.attrs.id === "rolle-bytt").length,
       search: all(root, "form").length, forms: all(root, "form").map(f => f.attrs.role) };
@@ -79,7 +79,7 @@ def pages(tmp_path_factory) -> dict:
         pytest.skip("node is not installed")
     tmp = tmp_path_factory.mktemp("start")
     script = "\n;\n".join((SRC / part).read_text("utf-8") for part in ("core.js", "explorer.js", "brief.js", "roles.js", "front.js", "history.js", "hearings.js"))
-    (tmp / "run.js").write_text(STAND_IN + script + RUN, "utf-8")
+    (tmp / "run.js").write_text(STAND_IN + "const suggestFor = () => {};\n" + script + RUN, "utf-8")
     done = subprocess.run([NODE, str(tmp / "run.js")], capture_output=True, text=True, timeout=60)
     assert done.returncode == 0, done.stderr[-3000:]
     return json.loads(done.stdout)
@@ -97,8 +97,10 @@ def test_with_no_role_the_page_is_the_heading_the_search_and_seven_groups_holdin
 
 def test_before_a_role_is_chosen_every_persona_stands_with_its_challenge_and_what_it_has_to_decide(pages: dict):
     """The owner on 24 Dec 2026: "I don't see any of the personas, their challenges, and the foundation for the decision space"."""
-    roles = re.findall(r'^  ([a-z]+): \{ letter: "[A-Z]", name: "([^"]+)"', FRONT[FRONT.index("const ROLES = {"):], re.M)
-    assert len(roles) == 9 and len(pages["alle"]["cards"]) == 9
+    roles = re.findall(r'^  ([a-z]+): \{ group: "[a-z]+", name: "([^"]+)"', FRONT[FRONT.index("const ROLES = {"):], re.M)
+    assert len(roles) == 11 and len(pages["alle"]["cards"]) == 11
+    assert pages["alle"]["areas"] == ["Kommune", "Stat", "Næringsliv", "Innbyggere"]   # the owner on 26 Dec 2026: name the function per area, with citizens and business too
+    assert {"Kommunalledelse", "Kommunalpolitikk", "Stortingspolitikk", "Bedriftsledelse", "Demokrati og medbestemmelse"} <= {name for _, name in roles}
     for (_, name), card in zip(roles, pages["alle"]["cards"]):
         challenge, choice = card[len(name):].split("Du må velge: ")
         assert card.startswith(name) and len(challenge.split()) > 6 and len(choice.split()) > 4, card
@@ -130,7 +132,7 @@ def test_a_roles_thing_stands_first_among_the_groups_when_tasks_are_left_in_it()
 
 def test_the_start_search_is_wired_through_the_page_and_no_part_hands_el_a_handler_it_does_not_wire():
     """``el`` wires ``onclick`` only; any other ``on…`` would become a dead attribute and the form would leave the page."""
-    assert 'form.addEventListener("submit", event => { event.preventDefault();' in HOME
+    assert "suggestFor(form, field, id);" in HOME and 'form.addEventListener("submit", event => { event.preventDefault();' in (SRC / "suggest.js").read_text("utf-8")
     for part in SRC.glob("*.js"):
         assert not re.findall(r"\bon(?!click\b)[a-z]+: (?:event|\(\)|async|[a-z]+ =>)", part.read_text("utf-8")), part.name
 
@@ -156,8 +158,8 @@ def test_the_count_on_the_laws_page_is_not_called_in_force():
 
 
 def test_the_pages_search_field_has_a_name_of_its_own():
-    """The header's field and the page's field stand on one screen and do not work alike, so they are not
-    given one name."""
+    """The header's field and the page's field stand on one screen, so a screen reader must be able to tell
+    them apart by name."""
     header = re.search(r'<label for="q">([^<]+)</label>', (SRC / "page.html").read_text("utf-8")).group(1)
     page = re.search(r'el\("label", \{ for: id \}, "([^"]+)"\)', FRONT).group(1)
-    assert page != header and page == "Finn en lov, en paragraf eller et ord"
+    assert page != header and page == "Finn en lov, en paragraf, en tjeneste eller en kommune"

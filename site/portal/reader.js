@@ -652,6 +652,9 @@ async function staticApi(path, params) {
     const { build, ...data } = await sameBuild(await file("pyramid.json"), "pyramid.json");
     return withDecrees(await envelope(data, "pyramid"), data.nodes.some(n => n.in_force_decree));
   }
+  if (parts[0] === "state-budget") {  // spending and income of the state by chapter and post, this year and the next
+    return envelope(await file("state_budget.json").catch(missing("Dette bygget har ikke statsbudsjettet")), "state_budget");
+  }
   if (parts[0] === "service-types") {  // the project's draft list of the services of kommuner, each with its legal basis
     const all = await file("service_types.json");
     if (!parts[1]) return envelope(all, "service_types");
@@ -679,6 +682,7 @@ async function staticApi(path, params) {
   if (parts[0] === "background-texts") return envelope(await file("background_texts.json").catch(missing("Dette bygget har ingen tekst til et bakgrunnsnotat")), "background_texts");  // for and against each thing Stortinget can do, and questions to the minister, by a language model
   if (parts[0] === "hazard-texts") return envelope(await file("hazard_texts.json").catch(missing("Dette bygget har ingen tekst til farekartet")), "hazard_texts");  // for and against each thing a kommune can do about a building in a hazard zone, by a language model
   if (parts[0] === "notice-texts") return envelope(await file("notice_texts.json").catch(missing("Dette bygget har ingen tekst til et kundevarsel")), "notice_texts");  // for and against each way to warn clients of a change, and questions to the agency, by a language model
+  if (parts[0] === "area-texts") return envelope(await file("area_texts.json").catch(missing("Dette bygget har ingen tekst til arbeidsbenkene for bedrifter og innbyggere")), "area_texts");  // for and against each way a business and a citizen can go, by a language model
   if (parts[0] === "ministry-texts") return envelope(await file("ministry_texts.json").catch(missing("Dette bygget har ingen tekst til arbeidsbenken for et departement")), "ministry_texts");  // for and against each way to follow up a finding, and to ask less of kommuner, by a language model
   if (parts[0] === "decision-sheets") {  // decisions a language model has set out, unreviewed: as today and other courses on the same points
     const { sheets, left_out } = await file("decision_sheets.json").catch(missing("Dette bygget har ingen beslutningsark"));
