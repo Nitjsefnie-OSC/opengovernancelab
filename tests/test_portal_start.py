@@ -22,7 +22,7 @@ HOME = FRONT[FRONT.index("const taskItem"):FRONT.index("// ---- about the data")
 
 def test_every_task_names_the_thing_it_is_about_and_none_carries_the_projects_own_milestone_name():
     things = re.findall(r'\{ thing: "([a-z]+)", title: "', NOW)
-    assert len(things) == NOW.count("title:") == 21 and set(things) == {"lover", "tjenester", "kommune", "stortinget", "horinger", "skjemaer", "verktoy"}
+    assert len(things) == NOW.count("title:") == 22 and set(things) == {"lover", "tjenester", "kommune", "stortinget", "horinger", "skjemaer", "verktoy"}
     assert "Verdieksempel" not in NOW and "Verdieksempel" not in HOME and "over:" not in NOW
 
 
@@ -46,7 +46,7 @@ class Element { constructor(tag) { this.tag = tag; this.attrs = {}; this.childre
   setAttribute(k, v) { this.attrs[k] = String(v); } append(...n) { this.children.push(...n); } replaceChildren(...n) { this.children = n; } get firstChild() { return this.children[0] || null; } querySelector() { return null; }
   getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; } querySelectorAll(tag) { return this.children.flatMap(c => all(c, tag)); }   // by tag name only
   addEventListener(kind, run) { (this.on = this.on || {})[kind] = run; } click() { if (this.on && this.on.click) this.on.click({ preventDefault() {} }); } focus() { this.focused = true; } }
-const shown = [];
+const shown = [], frontPyramid = { part: () => ({ box: new Element("div"), beside: true }) };
 const document = { createElement: t => new Element(t), createTextNode: t => ({ nodeType: 3, text: String(t) }), querySelector: () => null, querySelectorAll: () => [], documentElement: { dataset: {} }, addEventListener() {}, title: "",
   getElementById: id => id === "view" ? { replaceChildren: (...n) => { shown.length = 0; shown.push(...n); }, querySelector: () => null, setAttribute() {}, removeAttribute() {}, focus() {} } : new Element("div") };
 const window = { addEventListener() {} }, location = { hash: "" };
@@ -107,7 +107,7 @@ def test_before_a_role_is_chosen_every_persona_stands_with_its_challenge_and_wha
 
 def test_every_task_keeps_its_mark_and_its_limits_on_the_start_page(pages: dict):
     page = pages["alle"]
-    assert len(page["tags"]) == page["limits"] == 22 and set(page["tags"]) == {"Kan brukes", "Første utkast"}
+    assert len(page["tags"]) == page["limits"] == 23 and set(page["tags"]) == {"Kan brukes", "Første utkast"}
     assert page["tags"].count("Første utkast") == NOW.count("draft: true") + 1
 
 

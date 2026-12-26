@@ -26,11 +26,13 @@ NOT_SHOWN = {
 _ID = "an id or a file name that ties rows together, for machines"
 _VERSION = "which version of this project's reader made the row; the build is stopped when it is not the version that was measured"
 _ANOTHER = "the page shows the same fact from another column or from the answer that joins it"
+_LOCAL = "the local regulations are in the build and on no page yet: the route and the view are the second part of issue #276"
 NOT_NAMED = {
     ("topic_figure", "topic_id"): _ID, ("topic_figure_kommune", "topic_id"): _ID, ("topic_figure_kommune", "figure_id"): _ID, ("topic_figure_size", "figure_id"): _ID,
     **{("topic_figure", name): "SSB's code for the figure: it is in the link to the figure at SSB, which the page has beside it" for name in ("contents_code",)},
     ("topic_figure", "own_arithmetic"): "divided_by says the same and how, and the page shows that",
     ("kor_link", "duty_id"): _ID, ("checklist_reading", "point_id"): _ID, ("checklist_doubt", "point_id"): _ID, ("checklist_doubt", "should_be_section_id"): _ANOTHER,
+    ("kostra_function_count", "count_id"): _ID,
     **{(table, name): "a part of the grant the page gives whole; the change is the same" for table, name in (("state_grant_year", "proposed_innbyggertilskudd"), ("state_grant_year", "innbyggertilskudd"),
                                                                                                              ("state_grant_kommune", "proposed_innbyggertilskudd"), ("state_grant_kommune", "innbyggertilskudd"))},
     ("rule_power", "method_version"): _VERSION,
@@ -86,10 +88,13 @@ NOT_NAMED = {
     ("ministry_budget", "ministry_from"): "how a new chapter got its ministry; the caveat on the page says it in words",
     ("ministry_staff", "employees"): _ANOTHER, ("ministry_staff", "data_url"): _ID, ("ministry_line", "data_url"): _ID,
     ("ministry_line", "position"): "the order the page shows the lines in",
+    ("perspective_figure", "position"): "the order the page shows the figures in", ("perspective_figure", "data_url"): _ID,
     ("ministry_line", "bands"): "the age groups behind the arithmetic, for one who wants to do it again; the page says how it is done",
     ("ministry_audit", "ministries_from"): "which part of the text named the ministry; the caveat on the page says it in words",
     ("ministry_audit", "grades_of"): "the page shows the part that is about its own ministry, as own_grades",
     ("link_status", "names_the_form"): "a sign for a person to look at, and not a dead link; the page claims nothing from it",
+    **{("local_regulation", column): _LOCAL for column in ("dokid", "applies_to", "issued_by", "issuer_level", "kommune_name", "kommune_county", "legal_basis_text", "bases_on_a_section", "source_file")},
+    **{("local_regulation_basis", column): _LOCAL for column in ("regulation_id",)},
 }
 
 

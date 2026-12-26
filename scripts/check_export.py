@@ -138,6 +138,8 @@ def main(argv: list[str]) -> int:
             whole += [("/kommuner", {})]
         if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'service_production'").fetchone():
             whole += [("/service-production", {}), *((f"/service-production/{row[0]}", {}) for row in db.execute('SELECT DISTINCT region_code FROM "service_production_kommune" ORDER BY region_code LIMIT 3'))]
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'kostra_function_part'").fetchone():
+            whole += [(f"/kostra-functions/{code}", {}) for code in ("202", "222", "FGK8b")]
         if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'service_type'").fetchone():
             a_type, on = db.execute('SELECT service_type_id, section_id FROM "service_type_basis" WHERE section_id IS NOT NULL ORDER BY section_id LIMIT 1').fetchone()
             body = db.execute('SELECT authority_name FROM "catalogue_service" WHERE authority_name IS NOT NULL GROUP BY authority_name ORDER BY COUNT(*) DESC, authority_name LIMIT 1').fetchone()[0]
@@ -217,6 +219,8 @@ def main(argv: list[str]) -> int:
         whole.append(("/notice-texts", {}))
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'model_text'").fetchone() and db.execute("SELECT 1 FROM \"model_text\" WHERE id LIKE 'hazard-%'").fetchone():
         whole.append(("/hazard-texts", {}))
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'model_text'").fetchone() and db.execute("SELECT 1 FROM \"model_text\" WHERE id LIKE 'assignment-%'").fetchone():
+        whole.append(("/ministry-texts", {}))
     with_links = bool(db.execute("SELECT 1 FROM sqlite_master WHERE name = 'link_status'").fetchone())
     if with_links:
         requests += [("/link-status", {"limit": 200}), ("/link-status", {"verdict": "noted", "limit": 200}), ("/link-status", {"verdict": "refused", "limit": 200})]

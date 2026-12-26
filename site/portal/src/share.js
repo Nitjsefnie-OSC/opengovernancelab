@@ -54,6 +54,7 @@ const PLAIN_LISTS = {
   "forms-outside": "skjemaer",
   "kommende-endringer": "kommende-endringer",
   kommune: "kommuner",
+  konsekvens: "lovlab",
   "kostra-functions": "tjenesteomrader",
   lab: "lovlab",
   "law-decisions": "stortinget",
@@ -80,16 +81,16 @@ function plainAddress(hash, documentId) {
     : name === "departementer" && args[0] ? ministryPage(args[0])
     : name === "mulige-feil" && args[0] === "hos" && args[1] ? "mulige-feil-" + faultSlug(args.slice(1).join("/"))
     : name === "service-area" && args[0] ? "tjenesteomrade/" + file(args[0]) : name === "service-type" && args[0] ? "tjeneste/" + file(args[0])
-    : name === "law-decision" && args[0] ? "lovvedtak/" + file(args[0]) : name === "document" && args[0] ? whole(args.join("/"))
+    : name === "law-decision" && args[0] ? "lovvedtak/" + file(args[0]) : (name === "document" && args[0]) || (name === "konsekvens" && /^(law|forskrift):/.test(args[0])) ? whole(args.join("/"))
     : ["duties-doc", "changed-doc", "screening-doc"].includes(name) && args[0] ? whole(args[0])
-    : (name === "section" || name === "lab") && args[0] ? (documentId ? whole(documentId) : null) : PLAIN_LISTS[name];
+    : ["konsekvens", "lab", "section"].includes(name) && args[0] ? (documentId ? whole(documentId) : null) : PLAIN_LISTS[name];
   // A document that shows no section of its own has none, and stands on one page with the others of its year.
   const date = name === "document" ? (args[0] || "").split(":")[1] || "" : "", bare = date && !view.querySelector("a[href^='#section/section%3A" + date + "%3A']");
   return FOLDER + "les/" + (bare ? "dokument/uten-paragrafer-" + date.slice(0, 4) + ".html#" + args[0].replace(/:/g, "-") : (page || "index") + ".html");
 }
 // The document a section's page belongs to: the section's id holds its date and number, and the page links to the document itself.
 function documentHere() {
-  const at = /^#(?:section|lab)\/section(?::|%3A)(\d{4}-\d{2}-\d{2}-[^:%]+)/i.exec(location.hash);
+  const at = /^#(?:section|lab|konsekvens)\/section(?::|%3A)(\d{4}-\d{2}-\d{2}-[^:%]+)/i.exec(location.hash);
   const ids = at ? [...view.querySelectorAll("a[href^='#document/']")].map(a => decodeURIComponent(a.getAttribute("href").slice(10))) : [];
   return ids.find(id => id.endsWith(":" + at[1])) || null;
 }
@@ -135,6 +136,7 @@ const ASSISTANT_TASKS = {
   document: ["Lag en oversikt over hva som viser til loven og hva som er gitt med hjemmel i den, slik det står i utdraget."],
   "law-decision": ["Lag en tidslinje fra forslag til vedtak slik utdraget viser den.", "Gjengi voteringene med tallene slik de står."],
   "changed-sections": ["Skriv et kort varsel til dem som eier skjemaene og tjenestene som er nevnt, om hvilke paragrafer som er endret."],
+  konsekvens: ["Skriv et utkast til avsnittet om konsekvenser for kommunene, og si tydelig hva utdraget ikke har tall for.", "Lag en liste over tjenestene som må sjekkes, og hvem som bør få vite om endringen."],
   "kommende-endringer": ["Lag en liste over endringene med dato, paragraf og hvem i kommunen som bør få vite om dem, slik de står i utdraget.", "Skriv et kort notat til kommuneledelsen om hva som må være klart før neste dato, og hva som er KI-tekst som ikke er kontrollert."],
   changes: ["Lag en liste over endringene som kan angå en kommune, slik de står i utdraget."],
   reporting: ["Lag en årsplan for rapporteringen: plikt, mottaker og hvor ofte, slik det står i utdraget."],
@@ -148,7 +150,7 @@ async function toClipboard(text, html) {   // rich text where the browser allows
   try { await navigator.clipboard.writeText(text); return true; } catch (error) { return false; }
 }
 function takeAway(name) {
-  if (name === "tilgjengelighet" || name === "personvern" || name === "om-prosjektet" || name === "slik-er-det-bygget" || name === "arbeidsbenk" || !view.querySelector("h1") || view.querySelector(".takeaway")) return;
+  if (name === "tilgjengelighet" || name === "personvern" || name === "lesertall" || name === "om-prosjektet" || name === "slik-er-det-bygget" || name === "arbeidsbenk" || !view.querySelector("h1") || view.querySelector(".takeaway")) return;
   const said = el("p", { class: "soft", role: "status", "aria-live": "polite" });
   const byHand = el("textarea", { rows: "8", readonly: "", "aria-label": "Teksten som skulle kopieres", hidden: "" });
   const done = (ok, text, words) => {   // where the browser will not copy, the text is put in a box the reader can copy from
@@ -293,6 +295,7 @@ const MENU_OF = {
   horinger: "horinger",
   "kommende-endringer": "kommune",
   kommune: "kommune",
+  konsekvens: "lovlab",
   "kor-duty": "kommune",
   "kostra-functions": "tjenester",
   krav: "kommune",
@@ -300,6 +303,7 @@ const MENU_OF = {
   landet: "stortinget",
   "law-decision": "stortinget",
   "law-decisions": "stortinget",
+  lesertall: "om",
   lover: "lover",
   "more-duties": "kommune",
   "mulige-feil": "feil",
@@ -367,12 +371,15 @@ async function plainInAddress() {
   const there = await fetch(page.split("#")[0], { method: "HEAD" }).then(r => r.ok, () => false);
   if (there && location.hash === hash) inBar(page.split("#")[0] + hash);
 }
+let turns = 0;
 function route() {
   ownAddress();
   const [name, ...rest] = location.hash.replace(/^#/, "").split("/");
   const args = rest.map(decodeURIComponent);
   // A workbench stands under the menu item of what it is about. The feedback form lies under the view that is shown, which keeps its mark.
-  if (name !== "feedback") markMenu(name === "arbeidsbenk" ? { skjema: "forms", horing: "horinger", stortinget: "law-decisions", naering: "forms", motet: "kommune", jurist: "duties", paragraf: "lab" }[args[0]] || name : name);
+  if (name !== "feedback") markMenu(name === "arbeidsbenk" ? { skjema: "forms", horing: "horinger", stortinget: "law-decisions", naering: "forms", motet: "kommune", jurist: "duties", departement: "departementer", paragraf: "lab" }[args[0]] || name : name);
+  const turn = ++turns;   // a view the reader has already left when it is ready is not counted
+  if (name === "utforsk") teller.opened(name, args);
   if (name === "utforsk") { exploreView.open(args[0]); return; }  // the full-screen view lies over the page; every other address closes it
   exploreView.close();
   if (name === "feedback") {
@@ -391,7 +398,7 @@ function route() {
   let shown = name;
   // One address to a line, in alphabetical order, here and in the lists above and below: two changes that each add a page then seldom meet (issue #620).
   const go = name === "accuracy" ? accuracyView()
-    : name === "arbeidsbenk" ? workbench.open(args[0], args[1])
+    : name === "arbeidsbenk" ? workbench.open(...args)
     : name === "assistant" ? assistantView()
     : name === "bidra" ? contributeView()
     : name === "build-basis" ? buildBasisView()
@@ -416,6 +423,7 @@ function route() {
     : name === "horinger" ? hearingsView(args[0])
     : name === "kommende-endringer" ? coming.view(args[0], args[1], args[2])
     : name === "kommune" ? kommuneView(args[0])
+    : name === "konsekvens" ? consequence.view(args.join("/"))
     : name === "kor-duty" ? korDutyView(args.join("/"))
     : name === "kostra-functions" ? kostraFunctionsView(args[0])
     : name === "krav" ? demandsView(args[0], args[1], args[2])
@@ -423,6 +431,7 @@ function route() {
     : name === "landet" ? country.open(args[0])
     : name === "law-decision" ? lawDecisionView(args[0])
     : name === "law-decisions" ? lawDecisionsView()
+    : name === "lesertall" ? readersView()
     : name === "lover" ? lawsView()
     : name === "more-duties" ? moreDutiesView(args[0])
     : name === "mulige-feil" ? faultsView(...args)
@@ -448,7 +457,7 @@ function route() {
     : name === "supervision" ? supervisionView()
     : name === "tilgjengelighet" ? accessibilityView()
     : (shown = "", home());   // an address the page does not know shows the front page, and is named as it
-  go.then(() => { if (name && name !== "search" && name !== "assistant" && name !== "bidra" && name !== "om-dataene" && name !== "lover") takeAway(name); arrived(shown); if (name) view.focus({ preventScroll: true }); plainInAddress(); })
+  go.then(() => { if (turn === turns) teller.opened(shown, args); if (name && name !== "search" && name !== "assistant" && name !== "bidra" && name !== "om-dataene" && name !== "lover") takeAway(name); arrived(shown); if (name) view.focus({ preventScroll: true }); plainInAddress(); })
     .catch(error => { fail(error); arrived(shown); if (name) view.focus({ preventScroll: true }); });  // after a change of view, the keyboard and a screen reader start at its top
   window.scrollTo(0, 0);
 }
@@ -487,6 +496,7 @@ const AREA_OF = {
   horinger: "horing",
   "kommende-endringer": "endringer",
   kommune: "kommune",
+  konsekvens: "lab",
   "kostra-functions": "kostnad",
   krav: "kommune",
   lab: "lab",
@@ -529,6 +539,15 @@ const AREA_OF = {
   form.addEventListener("focusin", () => { if (!begun || !form.elements.message.value.trim()) begun = whereNow(); });   // begun on one page and sent from another: the first is kept
   aboutReference(null);
   document.getElementById("feedback-row-leave").addEventListener("click", () => { aboutReference(null); atForm(); });
+  // Notices by e-mail (issue #609) are offered only where the host says that they work. It is asked when the form comes near the screen.
+  const notice = document.getElementById("feedback-notice"), more = document.getElementById("feedback-notice-more");
+  notice.addEventListener("change", () => { more.hidden = form.elements.email.disabled = !form.elements.notify.checked; });
+  const near = new IntersectionObserver(seen => {
+    if (!seen.some(entry => entry.isIntersecting)) return;
+    near.disconnect();
+    fetch("/api/varsel").then(r => r.ok ? r.json() : null).then(said => { if (said && said.on === true) notice.hidden = notice.disabled = false; }).catch(() => {});
+  }, { rootMargin: "600px" });
+  near.observe(form);
   address.addEventListener("change", () => { const text = address.value.trim(); if (/^[\w-]+(\.[\w-]+)+([/?#]|$)/.test(text)) address.value = "https://" + text; });   // "lovdata.no/…", as people write it
 }
 // What is folded on the screen stands open on paper, and folds again after.
@@ -569,12 +588,14 @@ document.getElementById("feedback-form").addEventListener("submit", async event 
   const form = event.target, result = document.getElementById("feedback-result"), button = form.querySelector("button[type=submit]");
   const from = begun || whereNow();
   const at = /^#kommune\/(\d{4})$/.exec(from.page);   // which kommune a tip is about, when it is sent from the kommune's own page
+  const told = !form.elements.notify.matches(":disabled") && form.elements.notify.checked;   // the address goes to the function and never into the public issue
   const report = { kind: form.elements.kind.value, area: form.elements.area.value, message: form.elements.message.value, website: form.elements.website.value,
                    page: from.page, view: from.view || whereNow().view, build: (document.querySelector("#foot code") || {}).textContent || "",
                    ...(at ? { kommune: at[1] } : {}),
                    ...(form.elements.row.value ? { row: form.elements.row.value, answer: form.elements.answer.value, page: "#outdated-references/" + form.elements.row.value } : {}),
                    ...(form.elements.source.disabled ? {} : { source: form.elements.source.value, says: form.elements.says.value }),
-                   ...(form.elements.credit.checked ? { credit: "yes" } : {}), ...(form.elements.kudos.checked ? { kudos: "yes" } : {}) };
+                   ...(form.elements.credit.checked ? { credit: "yes" } : {}), ...(form.elements.kudos.checked ? { kudos: "yes" } : {}),
+                   ...(told ? { email: form.elements.email.value, questions: form.elements.questions.checked ? "ja" : "" } : {}) };
   const wishes = [report.credit ? "å bli nevnt i endringen på GitHub" : "", report.kudos ? "å bli takket offentlig på nett" : ""].filter(Boolean).join(" og ");
   button.disabled = true;
   result.replaceChildren("Sender …");
@@ -586,8 +607,10 @@ document.getElementById("feedback-form").addEventListener("submit", async event 
       begun = null;
       aboutReference(null);
       result.replaceChildren("Takk. Meldingen er lagt inn som ", el("a", { href: body.url, rel: "noopener" }, "sak " + body.number + " på GitHub"), ".",
-        ...(wishes ? [" Du har sagt ja til " + wishes + ". Bekreft det med en kommentar i saken fra din egen GitHub-konto, og skriv om vi skal bruke brukernavnet eller navnet på GitHub-profilen din. Uten kommentaren blir du ikke nevnt."] : []));
+        ...(wishes ? [" Du har sagt ja til " + wishes + ". Bekreft det med en kommentar i saken fra din egen GitHub-konto, og skriv om vi skal bruke brukernavnet eller navnet på GitHub-profilen din. Uten kommentaren blir du ikke nevnt."] : []),
+        body.notice === "confirm" ? " Vi har sendt deg en e-post. Åpne lenken i den for å bekrefte at du vil ha varsel." : body.notice ? " Vi fikk ikke sendt e-post, så du får ikke varsel. Du kan følge saken på GitHub." : "");
       form.elements.credit.checked = form.elements.kudos.checked = false;
+      form.elements.notify.checked = form.elements.questions.checked = false; form.elements.email.value = ""; form.elements.email.disabled = document.getElementById("feedback-notice-more").hidden = true;
     } else if (response.status === 400) {
       result.replaceChildren(el("span", { class: "error" }, body.error || "Meldingen ble ikke tatt imot."));
     } else throw new Error(body.error || "ikke tilgjengelig");
@@ -596,6 +619,6 @@ document.getElementById("feedback-form").addEventListener("submit", async event 
     const text = "Side: " + report.page + "\nBygg: " + report.build + (report.kommune ? "\nKommunenummer: " + report.kommune : "") + (report.row ? "\nRad: " + report.row + "\nSvar: " + (CHECKED[report.answer] || "") : "") + (report.source ? "\nKilde: " + report.source + "\nKilden sier: " + report.says : "") + (wishes ? "\nSier ja til " + wishes : "") + "\n\n" + report.message;
     result.replaceChildren("Meldingen kunne ikke sendes herfra. Du kan legge den inn selv: ",
       el("a", { href: REPOSITORY + "/issues/new?labels=feedback&title=" + encodeURIComponent(title) + "&body=" + encodeURIComponent(text), rel: "noopener" }, "åpne en ny sak på GitHub med teksten ferdig utfylt"),
-      " (krever en GitHub-konto).");
+      " (krever en GitHub-konto).", told ? " Da får du ikke varsel på e-post fra oss." : "");
   } finally { button.disabled = false; }
 });

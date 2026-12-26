@@ -74,6 +74,10 @@ const NOW = [
     text: "Se et lovvedtak sammen med forslaget, komiteens innstilling, behandlingen dato for dato og voteringene med tall, slik Stortinget oppgir dem.",
     go: ["law-decisions", "Se lovvedtakene, nyeste først"],
     limits: "Bare de to nyeste sesjonene er lest. Hvem som stemte hva, er ikke med, og departementets høring før forslaget er ikke koblet på ennå." },
+  { thing: "verktoy", title: "Hvis vi endrer denne bestemmelsen, hvem påvirkes, og hva koster det?", roles: ["storting", "utreder", "departement", "kommuneleder", "folkevalgt", "jurist", "horingsinstans"], draft: true,
+    text: "Velg en paragraf. Se hvilke kommuner som kan bli påvirket, hvor mange innbyggere det gjelder, hva tjenestene koster i dag, og hvilke tjenester som må sjekkes. Sett inn din egen prosent og se beløpet for landet og for én kommune.",
+    go: ["konsekvens", "Velg en paragraf"],
+    limits: "Viser hva som bygger på paragrafen i dag, ikke hva en endring vil føre til. KI har koblet tjenestene til paragrafene, og det er ikke validert. Tallene gjelder hele tjenester. For mange paragrafer mangler koblingen, og da sier siden det." },
   { thing: "verktoy", title: "Hva berøres hvis en paragraf endres eller oppheves?", roles: ["utreder", "kommuneleder", "horingsinstans", "departement"], draft: true,
     text: "Skriv en endring rett i lovteksten og se med en gang hvilke forskrifter, henvisninger, veiledere og tjenester den treffer. Vurder hver av dem, la din egen KI se på det, og sammenlign flere forsøk. Der det finnes regnskap, kan du regne på kostnaden også.",
     go: ["lab", "Åpne lovlaben"],
@@ -153,7 +157,7 @@ const ROLES = {
     text: "For den som legger budsjett og økonomiplan eller leder et tjenesteområde: økonomien, befolkningen og lovkravene for din egen kommune på én side. Lovkravene er et utkast, ikke validert." },
   folkevalgt: { letter: "F", name: "Folkevalgt", issue: "Administrasjonen styrer budsjettarbeidet i de fleste kommuner, men kommunestyret skal selv vedta budsjettet.", choice: "Hva du skal spørre om, foreslå og stemme for", title: "Hva skal avgjøres, og hva bør jeg spørre om?", start: () => ["formotet", "Gjør deg klar til møtet"],
     text: "For deg som sitter i kommunestyret: saken kort, spørsmål å ta med, hva som er åpent, og hva loven lar deg gjøre før, i og etter møtet." },
-  departement: { letter: "D", name: "Departementsleder", issue: "Etatene skal gi mer for pengene, men departementet mangler oversikt over hva pengene gir.", choice: "Hva etatene skal prioritere og vise, og hvilke regler og krav som kan bli enklere", title: "Hva skal etatene prioritere, og hva kan bli enklere?", start: () => ["departementer", "Velg departementet ditt"],
+  departement: { letter: "D", name: "Departementsleder", issue: "Etatene skal gi mer for pengene, men departementet mangler oversikt over hva pengene gir.", choice: "Hva etatene skal prioritere og vise, og hvilke regler og krav som kan bli enklere", title: "Hva skal etatene prioritere, og hva kan bli enklere?", start: () => ["arbeidsbenk/departement", "Lag et oppdrag til en etat"],
     text: "For den som leder et departement eller en avdeling i det: lovene departementet har ansvar for, hva de krever av kommunene, og hva Stortinget og Riksrevisjonen venter av styringen." },
   utreder: { letter: "U", name: "Utreder", issue: "Regelen skal skrives på kort tid, og alternativene rekker ofte ikke å bli utredet.", choice: "Hvilke alternativer som skal utredes, og hvem de berører", title: "Hvilke alternativer skal utredes, og hvem berører de?", start: () => ["arbeidsbenk/paragraf", "Utred en regelendring"],
     text: "For den som skriver forskrift eller lov og må beskrive konsekvensene: hva som er gitt med hjemmel i en paragraf, hva som viser til den, skjemaer og tjenester som hviler på den, og brukere og kostnad i kommunene." },
@@ -232,7 +236,7 @@ function seenList() {
 }
 async function home(asked) {   // asked: the role in the address #for/<role>, shown without being kept
   const role = asked || lens(), as = ROLES[role], mine = as ? NOW.filter(c => (c.roles || []).includes(role)) : [], rest = [...NOW.filter(c => !mine.includes(c)), REPORT];
-  const own = as ? rolePage.parts(role) : null;
+  const own = as ? rolePage.parts(role) : null, small = as ? null : frontPyramid.part();   // the law pyramid, small, beside the opening words
   const answer = el("div", {});   // the hearings that can be answered now, when they are there
   const since = el("div", {});   // what has changed since the reader was here, when the answers are there
   show(
@@ -241,12 +245,14 @@ async function home(asked) {   // asked: the role in the address #for/<role>, sh
         role === "kommuneleder" && mineKommune() && mineKommune().name ? el("p", {}, el("a", { class: "open", href: "#kommune/" + enc(mineKommune().code) }, "Åpne " + mineKommune().name)) : el("p", {}, el("a", { class: role === "kommuneleder" ? "open" : null, href: "#" + as.start()[0] }, as.start()[1])),
         own ? roleChoice(role) : el("p", { class: "soft" }, "Rollen setter oppgavene dine først. Alt annet står under, og ingenting er skjult. Valget ligger i din egen nettleser."))) : null,
     own ? own.nodes : null,
-    as ? null : el("div", { class: "hero" },
+    as ? null : el("div", { class: small.beside ? "hero beside" : "hero" },
       el("p", { class: "overline" }, "Åpen kunnskapsgraf over norsk regelverk"),
       el("h1", {}, "Se hva som er på vei, og hva du må ta stilling til."),
       el("p", { class: "lead" }, "Forvaltningstvilling Norge kobler lover og sentrale forskrifter med tjenester, tall og høringer. KI peker på det viktige og foreslår alternativer. Du ser kildene og bestemmer selv."),
-      mineKommune() && mineKommune().name ? el("p", {}, el("a", { class: "open", href: "#kommune/" + enc(mineKommune().code) }, "Åpne " + mineKommune().name)) : null),
-    own ? null : roleChoice(role),   // before the search, so that a phone shows it on the first screen; the header has a search field above it
+      mineKommune() && mineKommune().name ? el("p", {}, el("a", { class: "open", href: "#kommune/" + enc(mineKommune().code) }, "Åpne " + mineKommune().name)) : null,
+      small && small.beside ? small.box : null),
+    own ? null : roleChoice(role),
+    small && !small.beside ? small.box : null,   // before the search, so that a phone shows it on the first screen; the header has a search field above it
     startSearch("start-q", EXAMPLES),
     since, seenList(),   // straight after the search, where a reader who comes back sees it without scrolling
     answer,
