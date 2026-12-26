@@ -18,7 +18,8 @@ country's net and gross expenditure on every KOSTRA function, latest year (issue
 ``duty-indicators`` writes ``ssb_duty_indicators.jsonl`` and ``ssb_duty_indicators.manifest.json``: the KOSTRA cells that
 speak to a duty of the kommuner, latest year (issue #233).
 ``state-services`` writes ``ssb_state_services.jsonl`` and ``ssb_state_services.manifest.json``: whom the state's own services reach,
-the state's staff per ministry, and the residents of every age, registered and projected (issue #634).
+the state's staff per ministry, the residents of every age, registered and projected (issue #634), and one figure for the whole
+country on what it has, how people fare and what it lives by (``country_figures``).
 ``regions`` writes ``regions.jsonl``, ``region_changes.jsonl`` and ``ssb_regions.manifest.json``.
 ``tables`` writes ``tables.jsonl``, ``variables.jsonl`` and ``ssb_tables.manifest.json``.
 
@@ -43,7 +44,7 @@ from pathlib import Path
 from public_services import last_good
 from public_services.http import Refused, SourceError
 
-from . import __version__, accounts, catalogue, counts, indicators, klass, population, production, pxweb, regions, state_services, topics, users
+from . import __version__, accounts, breakdown, catalogue, counts, country_figures, indicators, klass, population, production, pxweb, regions, state_services, topics, users
 
 STAMP_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 RECORDS_FILE = "ssb_population_by_age.jsonl"
@@ -160,6 +161,7 @@ def _run_tables(out: Path, on: str, tables, records_file: str, manifest_file: st
     ids = [r["id"] for r in records]
     if len(set(ids)) != len(ids):
         failures.append("duplicate_ids")
+    failures = sorted(set(failures))
     body = "".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in records).encode()
     manifest = {
         "connector": "ssb_pxweb",
@@ -182,7 +184,8 @@ def _run_tables(out: Path, on: str, tables, records_file: str, manifest_file: st
 def run_function_totals(out: Path, retrieved_at: str | None = None, get=pxweb.ask) -> dict:
     """The whole country's spending on every KOSTRA function, latest year, as SSB sums it: the kommuner's functions (table 12367,
     region EAK) and the fylkeskommuner's (table 12368, region EAFK), and how many people SSB counts in the services they pay for
-    (``counts``). All go in one file; each record names its table, and a count has ``type: service_count``."""
+    (``counts``), and what the spending on each function is made of
+    (``breakdown``). All go in one file; each record names its table, a count has ``type: service_count`` and a breakdown ``type: function_breakdown``."""
     retrieved_at = retrieved_at or datetime.now(timezone.utc).strftime(STAMP_FORMAT)
     records, failures, updated = [], [], {}
     for table, country, select in ((accounts.TOTALS_TABLE, accounts.COUNTRY, accounts.TOTALS_SELECT),
@@ -199,6 +202,10 @@ def run_function_totals(out: Path, retrieved_at: str | None = None, get=pxweb.as
         records += found
     counted = counts.read(retrieved_at, get)
     records += counted
+    parts = breakdown.read(retrieved_at, get)
+    if len([p for p in parts if p["read"] == "use"]) < FEWEST_FUNCTIONS:
+        failures.append("too_few_functions_broken_down")
+    records += parts
     if len({r["id"] for r in records}) != len(records):
         failures.append("duplicate_ids")
     failures = sorted(set(failures))
@@ -225,11 +232,12 @@ def run_state_services(out: Path, retrieved_at: str | None = None, get=pxweb.ask
     """What a ministry's page needs from SSB, for the whole country (issue #634): see ``state_services``."""
     retrieved_at = retrieved_at or datetime.now(timezone.utc).strftime(STAMP_FORMAT)
     lines, staff, ages = state_services.series(retrieved_at, get), state_services.staff(retrieved_at, get), state_services.ages(retrieved_at, get)
-    records = [*lines, *staff, *ages]
+    country = country_figures.read(retrieved_at, get)
+    records = [*lines, *staff, *ages, *country]
     failures = []
     if len({r["id"] for r in records}) != len(records):
         failures.append("duplicate_ids")
-    if empty := sorted(r["id"] for r in lines if all(v is None for v in r["years"].values())):
+    if empty := sorted(r["id"] for r in (*lines, *country) if all(v is None for v in r["years"].values())):
         failures.append("line_without_a_figure")
     if sum("departementet" in r["unit_name"] for r in staff) != MINISTRIES:
         failures.append("not_every_ministry_in_the_staff_table")

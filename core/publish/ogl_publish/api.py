@@ -1984,9 +1984,9 @@ def explore(request: Request) -> Answer:
 
 STATE_BUDGET_IS = ("The state budget is as Stortinget adopted it in December before each year: from DFØ, or from Stortinget's own decisions for a year DFØ does not have yet. Changes made during the year are not in it, and the "
                    "amounts are not adjusted for prices. The total that shares are taken of leaves out the transfer to the oil fund and loans and capital (posts 90-99). Petroleum income goes into the oil fund and is shown apart; "
-                   "what is taken out of the fund is counted. Which income goes in which group is this project's sorting, by chapter and post. DFØ's file does not have the state's new debt (chapter 5999), so loans do not balance for a year read from it.")
-STATE_BUDGET_STATEMENTS = {"link_class": "asserted", "review_status": None,
-                           "meaning": "the amounts are Stortinget's and the ministry of a chapter is DFØ's; the groups of income, the sums and the shares are this project's arithmetic"}
+                   "what is taken out of the fund is counted. Which income goes in which group is this project's sorting, by chapter and post. Who gets the money first is sorted by a language model and is not validated; a krone is counted once, with the first who gets it. DFØ's file does not have the state's new debt (chapter 5999), so loans do not balance for a year read from it.")
+STATE_BUDGET_STATEMENTS = {"link_class": "mixed", "review_status": "unreviewed",
+                           "meaning": "the amounts are Stortinget's and the ministry of a chapter is DFØ's; the groups of income, the sums and the shares are this project's arithmetic; the sorting of spending by receiver is a language model's, unreviewed"}
 
 
 def state_budget(request: Request) -> Answer:
@@ -2007,6 +2007,9 @@ PYRAMID_IS = ("The pyramid is every law and central regulation in the build, wit
 PYRAMID_GROUPS_ARE = ("groups says which broad groups of people and organisations a law puts duties on or gives something, and whom a service is for, as a language model read it before the build. Each tie rests on words "
                       "in one section, or in what our list of services says about who gets the service, and the build looks those words up. No tie is reviewed. Laws without a tie may concern a group all the same, and a law may say more "
                       "about a group than the words shown. The number in a group is SSB's count of the people or organisations named beside it, which is not always the whole group.")
+PERSPECTIVES_ARE = ("perspectives is three ways to see the country, with themes this project chose. The figures are SSB's for the whole country, with the table named beside each; where summed is true, this project added or divided SSB's figures. "
+                    "Projected years are SSB's main alternative. Which laws carry a theme, what stands out and what can be done is a language model's, written before the build and not validated. The build looks up the law's words and puts the figures in; "
+                    "it cannot see whether another law matters more or whether the analysis is right. The laws are examples and not a complete list.")
 PYRAMID_STATEMENTS = {"link_class": "mixed", "review_status": "unreviewed",
                       "meaning": "the ministry of a law or regulation and its basis are asserted by Lovdata's header, and a form's basis by the register; the place of guidance, services and "
                                  "forms is worked out by this project, and the ties of guidance and services are unreviewed"}
@@ -2017,7 +2020,7 @@ def pyramid(request: Request) -> Answer:
     from . import pyramid as whole
     found = whole.of(request.db, decrees_in_force(request.db))
     tables, said = _decrees_said(any(n.get("in_force_decree") for n in found["nodes"]))
-    return Answer(found, (*whole.tables(request.db), *tables), statements=PYRAMID_STATEMENTS, caveats=(*said, PYRAMID_IS, *((MINISTRY_BUDGET_IS,) if found["budget"] else ()), *((STATE_BUDGET_IS,) if found["budget"] and found["budget"]["income"] else ()), *((PYRAMID_GROUPS_ARE,) if found["groups"] else ()), SERVICE_TYPES_ARE, CURRENT_LAW_ONLY))
+    return Answer(found, (*whole.tables(request.db), *tables), statements=PYRAMID_STATEMENTS, caveats=(*said, PYRAMID_IS, *((MINISTRY_BUDGET_IS,) if found["budget"] else ()), *((STATE_BUDGET_IS,) if found["budget"] and found["budget"]["income"] else ()), *((PYRAMID_GROUPS_ARE,) if found["groups"] else ()), *((PERSPECTIVES_ARE,) if found["perspectives"] else ()), SERVICE_TYPES_ARE, CURRENT_LAW_ONLY))
 
 
 CATALOGUE_TABLES = ("catalogue_service", "service_type_catalogue_service", "service_type")
@@ -2099,6 +2102,10 @@ KOSTRA_FUNCTIONS_ARE = ("The figures are SSB's sum for the whole country of what
 KOSTRA_TIES_ARE = ("The service types beside a function are the project's draft: each names the function itself, and none is reviewed. A function "
                    "no service type names is only not described yet; nothing more is said of it. The share of net spending on functions with a "
                    "service type is a count in kroner, not a score.")
+KOSTRA_PARTS_ARE = ("The figures are SSB's, for the whole country and one year. What a function is made of is split as far as SSB splits it: into the kinds of expenditure, "
+                    "and for buildings and roads into some of the work. Where SSB gives no kroner for the tasks inside a function, there is a count or nothing; a count is never "
+                    "turned into kroner. What the function contains is the ministry's own text from its guide to the accounts. Which functions one of SSB's groups has is this "
+                    "project's list, shown only while the functions add up to SSB's sum. A part is not a saving and not a judgement of what the service should cost.")
 KOSTRA_STATEMENTS = {"link_class": "asserted", "review_status": None,
                      "meaning": "the figures and the names of the functions are SSB's own; the service types beside each function are this project's "
                                 "unreviewed draft (review_status on each)"}
@@ -2134,6 +2141,52 @@ def kostra_functions(request: Request) -> Answer:
     """What the kommuner in the whole country spent on each KOSTRA function, and the draft service types that name it (issue #191)."""
     _has_kostra_functions(request.db)
     return Answer(kostra_functions_of(request.db), kostra_tables(request.db), statements=KOSTRA_STATEMENTS, caveats=(KOSTRA_FUNCTIONS_ARE, KOSTRA_TIES_ARE))
+
+
+KOSTRA_PART_TABLES = ("kostra_function", "kostra_area_function", "kostra_function_part", "kostra_function_count", "kostra_function_content")
+_PART_FIELDS = ("split", "part", "inside", "label", "ssb_label", "amount", "year", "ssb_table")
+_COUNT_FIELDS = ("part", "label", "ssb_label", "value")
+
+
+def kostra_parts_all(db: sqlite3.Connection) -> dict[str, dict[str, Any]]:
+    """Every function and group of SSB's by its code: the areas it is in, or the functions it has; what the spending is made of; what SSB counts inside; and what the guide says it contains."""
+    order = {"kostra_function": "code", "kostra_area_function": "area, function", "kostra_function_part": "function, split DESC, ordinal", "kostra_function_count": "function, count_id DESC, ordinal", "kostra_function_content": "function, ordinal"}
+    rows = {name: [dict(r) for r in db.execute(f'SELECT * FROM "{name}" ORDER BY {order[name]}')] for name in KOSTRA_PART_TABLES}
+    listed = {r["code"]: {k: r[k] for k in ("code", "label", "kind", "year", "gross_operating_expenditure", "net_operating_expenditure")} for r in rows["kostra_function"]}
+    services = {f["code"]: f["service_types"] for f in kostra_functions_of(db)["functions"]}
+    members: dict[str, list[str]] = {}
+    for r in rows["kostra_area_function"]:
+        members.setdefault(r["area"], []).append(r["function"])
+    whole = [{**listed[area], "functions": sorted((listed[code] for code in codes), key=lambda f: (-f["gross_operating_expenditure"], f["code"]))} for area, codes in members.items()]
+    split = {r["function"] for r in rows["kostra_function_part"]}   # below, SSB's area of all buildings (FGK6a) comes after the service the building is for
+    found = {code: {"function": listed[code], "areas": sorted((a for a in whole if code == a["code"] or code in members[a["code"]]), key=lambda a: a["code"] == "FGK6a"), "parts": [], "counts": [], "content": None, "service_types": services.get(code, [])}
+             for code in listed if code in split or code in members}
+    for r in rows["kostra_function_part"]:
+        found[r["function"]]["parts"].append({k: r[k] for k in _PART_FIELDS})
+    for r in rows["kostra_function_count"]:
+        counts = found[r["function"]]["counts"] if r["function"] in found else []
+        group = next((c for c in counts if c["id"] == r["count_id"]), None)
+        if group is None:
+            group = {"id": r["count_id"], **{k: r[k] for k in ("title", "unit", "note", "year", "ssb_table")}, "of_a_whole": bool(r["of_a_whole"]), "parts": []}
+            counts.append(group)
+        group["parts"].append({k: r[k] for k in _COUNT_FIELDS})
+    for r in rows["kostra_function_content"]:
+        if r["function"] in found:
+            if found[r["function"]]["content"] is None:
+                found[r["function"]]["content"] = {**{k: r[k] for k in ("guide", "edition", "publisher", "guide_url", "read_on")}, "paragraphs": []}
+            found[r["function"]]["content"]["paragraphs"].append({k: r[k] for k in ("level", "text")})
+    return found
+
+
+def kostra_function(request: Request) -> Answer:
+    """What the spending on one KOSTRA function is made of in the whole country, and what the function contains."""
+    code = request.path_args["code"]
+    if not _has_table(request.db, "kostra_function_part"):
+        raise ApiError(404, "this build has no breakdown of the KOSTRA functions")
+    found = kostra_parts_all(request.db).get(code)
+    if found is None:
+        raise ApiError(404, f"no breakdown of the KOSTRA function {code}")
+    return Answer(found, (*KOSTRA_PART_TABLES, "service_type"), statements=KOSTRA_STATEMENTS, caveats=(KOSTRA_PARTS_ARE, KOSTRA_TIES_ARE))
 
 
 DECISION_SHEETS_ARE = ("A decision sheet is written by a language model before the build and is not reviewed by anyone. It says for each statement whether it is a fact from a "
@@ -3703,6 +3756,10 @@ NORWEGIAN: dict[str, str] = {
                                 "tall står det om SSBs egen tekst nevner paragrafen, eller om prosjektet har satt de to ved siden av hverandre."),
     KOSTRA_INDICATOR_GAPS: ("En kommune uten tall telles for seg og leses aldri som null. SSBs egne tegn står i stedet: «.» at det ikke er mulig å oppgi tall, «..» at "
                             "tallgrunnlaget mangler eller er for usikkert til å publiseres, «:» at tallet er holdt tilbake. Summen er prosjektets egen, over kommunene som har et tall."),
+    KOSTRA_PARTS_ARE: ("Tallene er SSBs, for hele landet og ett år. Utgiftene er delt opp så langt SSB deler dem: etter hva pengene er brukt til, og for bygg og veier også etter noen av "
+                       "oppgavene. Der SSB ikke oppgir kroner for oppgavene, står det et antall eller ingenting. Et antall er aldri gjort om til kroner. Teksten om hva tjenesten omfatter, er "
+                       "departementets egen, fra veilederen til regnskapet. Hvilke tjenester som hører til et område, er vår liste, og den vises bare når tjenestene summerer til SSBs eget tall. "
+                       "En del av utgiften er ikke en innsparing, og den sier ikke hva tjenesten burde koste."),
     KOSTRA_TIES_ARE: ("Tjenestetypene ved en funksjon er prosjektets utkast: hver av dem nevner selv funksjonen, og ingen er validert. En funksjon som "
                       "ingen tjenestetype nevner, er bare ikke beskrevet ennå; noe mer sies ikke om den. Andelen av netto driftsutgifter på funksjoner "
                       "med en tjenestetype er en telling i kroner, ikke en poengsum."),
@@ -3740,7 +3797,10 @@ NORWEGIAN: dict[str, str] = {
                  "tallene er byggets egne tellinger. Ingenting er vurdert eller rangert. Tjenestetypene er utkast som ingen har validert."),
     STATE_BUDGET_IS: ("Statsbudsjettet er slik Stortinget vedtok det i desember før hvert år: fra DFØ, eller fra Stortingets egne vedtak for et år DFØ ikke har ennå. Endringer gjennom året er ikke med, og beløpene er ikke justert for "
                       "prisstigning. Summen som andelene er regnet av, er uten overføringen til oljefondet og uten lån og kapital (postene 90–99). Inntektene fra olje og gass går inn i oljefondet og står for seg; det staten henter ut av fondet, "
-                      "er regnet med. Vi har sortert inntektene i grupper etter kapittel og post. DFØs fil har ikke statens nye gjeld (kapittel 5999), så lånene går ikke opp for et år som er hentet derfra."),
+                      "er regnet med. Vi har sortert inntektene i grupper etter kapittel og post. KI har sortert utgiftene etter hvem som får pengene først, og det er ikke validert. Hver krone er talt én gang, hos den som får den først. DFØs fil har ikke statens nye gjeld (kapittel 5999), så lånene går ikke opp for et år som er hentet derfra."),
+    PERSPECTIVES_ARE: ("De tre måtene å se landet på har temaer som vi har valgt. Tallene er SSBs for hele landet, og tabellen står ved hvert tall. Der vi har lagt sammen eller delt SSBs tall, står det. Tall for årene som kommer, er SSBs framskriving. "
+                       "KI har valgt hvilke lover som hører til et tema, og skrevet hva som skiller seg ut og hva som kan gjøres. Det er skrevet før siden ble bygd, og ingen har validert det. Et program har sjekket at ordene står i loven, og satt inn tallene. "
+                       "Det kan ikke se om en annen lov betyr mer, eller om analysen er riktig. Lovene er eksempler, og listen er ikke komplett."),
     PYRAMID_GROUPS_ARE: ("Boblene rundt pyramiden viser hvilke grupper av folk og virksomheter en lov gir plikter eller rettigheter, og hvem en tjeneste er for, slik KI har lest det før siden ble bygd. Hver kobling bygger på ord "
                          "i én paragraf, eller i det tjenestelisten vår sier om hvem som får tjenesten, og et program har sjekket at ordene står der. Ingen har validert koblingene. En lov uten kobling kan gjelde en gruppe "
                          "likevel, og en lov kan si mer om gruppen enn ordene som vises. Tallet på en gruppe er SSBs tall for dem som er nevnt ved siden av, og det er ikke alltid hele gruppen."),
@@ -4084,6 +4144,7 @@ NORWEGIAN_SHORT: dict[str, str] = {
     OUTSIDE_TEXT_IS: "Teksten står utenfor paragrafene, og navn eller tekst som kan gjelde privatpersoner, holdes tilbake når et program finner det.",
     DECREES_ARE: "Forskriftene er funnet på tittelen, uten å lese paragrafene; en lov uten treff kan likevel være satt i kraft.",
     KOSTRA_FUNCTIONS_ARE: "Tallene er regnskap for hele landet per KOSTRA-funksjon, ikke hva en tjeneste koster.",
+    KOSTRA_PARTS_ARE: "Tallene er SSBs, delt opp så langt SSB deler dem, og et antall er aldri gjort om til kroner.",
     KOSTRA_TIES_ARE: "Tjenestetypene ved en funksjon er prosjektets utkast, og ingen er validert.",
     RULINGS_ARE: "Bare Høyesterett fra november 2021 er med; ingen har kontrollert koblingen eller om avgjørelsen fortsatt gjelder.",
     REMARKS_ARE: "Avsnittet kan gjengi departementets forslag eller et mindretalls syn, eller gjelde en annen paragraf; regjeringens egne merknader står for seg.",
@@ -4092,6 +4153,7 @@ NORWEGIAN_SHORT: dict[str, str] = {
     COMMENTS_ARE: "En kommentar er direktoratets egen lesning, ikke loven eller prosjektets; paragrafen kan være kommentert andre steder.",
     GUIDANCE_IS: "Noen koblinger er ukontrollerte, og bare henvisninger med lovens navn er lest, så dokumenter kan mangle.",
     EXPLORE_IS: "Dette er et utsnitt av bygget; ingenting er vurdert eller rangert, og tjenestetypene er uvaliderte utkast.",
+    PERSPECTIVES_ARE: "Tallene er SSBs, mens KI har valgt lovene og skrevet analysen og forslagene; det er ikke validert.",
     PYRAMID_GROUPS_ARE: "KI har lest hvilke grupper lovene og tjenestene gjelder; koblingene er ikke validert, og listen er ikke komplett.",
     PYRAMID_IS: "Lovdata oppgir departementet for lover og forskrifter; resten har prosjektet plassert, og ingen har kontrollert om veiledningen fortsatt gjelder.",
     NOT_LEGAL_ADVICE: "Dette er lest av et program, og er ikke juridisk rådgivning eller en uttalelse om gjeldende rett.",
@@ -4327,6 +4389,8 @@ ROUTES: tuple[Route, ...] = (
           "each with the sections it cites (issue #163)", notice_texts, (), CHANGE_ALTERNATIVE_TABLES),
     Route("/v1/kostra-functions", "What the kommuner in the whole country spent on each KOSTRA function in the latest year, as SSB sums it, with the draft "
           "service types that name each function; SSB's groups apart (issue #191)", kostra_functions, (), ("kostra_function", "service_type")),
+    Route("/v1/kostra-functions/{code}", "What the spending on one function, or one of SSB's groups of functions, is made of in the whole country, what SSB counts inside it, and what it contains "
+          "in the words of the ministry's guide", kostra_function, (), (*KOSTRA_PART_TABLES, "service_type")),
     Route("/v1/accuracy", "How often the graph is right: shares counted on a drawn sample, with every row they are counted from; an AI session's count, unreviewed "
           "(issue #198)", accuracy, (), ACCURACY_TABLES),
     Route("/v1/sections/{id}/kostra-indicators", "What SSB's KOSTRA counts for the duty in a section, with table number, year and the figure of each kommune; the tie to "
