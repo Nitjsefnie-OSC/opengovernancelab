@@ -60,6 +60,7 @@ export const ROUTES = [
   { name: "catalogue", at: "catalogue" },
   { name: "regelide", at: "regelide" },
   { name: "regelide-kommune", at: "regelide-kommune" },
+  { name: "kostra-function", at: "kostra-functions/222" },
   { name: "kostra-functions", at: "kostra-functions" },
   { name: "service-areas", at: "service-areas" },
   { name: "service-area", from: "service-areas" },
