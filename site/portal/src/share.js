@@ -65,6 +65,7 @@ const PLAIN_LISTS = {
   produksjon: "drift",
   "service-areas": "tjenesteomrader",
   "service-types": "tjenester",
+  "slik-er-det-bygget": "slik-er-det-bygget",
 };
 // The plain page of a ministry, named as plainpages.ministry_file names it. Stortinget and Statsministerens kontor have laws but no page of their own.
 const faultSlug = name => name.toLowerCase().replace(/[æøå]/g, c => ({ æ: "ae", ø: "o", å: "a" })[c]).replace(/[^a-z]+/g, "-");   // plainpages.body_slug
@@ -79,7 +80,8 @@ function plainAddress(hash, documentId) {
     : name === "departementer" && args[0] ? ministryPage(args[0])
     : name === "mulige-feil" && args[0] === "hos" && args[1] ? "mulige-feil-" + faultSlug(args.slice(1).join("/"))
     : name === "service-area" && args[0] ? "tjenesteomrade/" + file(args[0]) : name === "service-type" && args[0] ? "tjeneste/" + file(args[0])
-    : name === "law-decision" && args[0] ? "lovvedtak/" + file(args[0]) : ["document", "duties-doc", "changed-doc", "screening-doc"].includes(name) && args[0] ? whole(args.join("/"))
+    : name === "law-decision" && args[0] ? "lovvedtak/" + file(args[0]) : name === "document" && args[0] ? whole(args.join("/"))
+    : ["duties-doc", "changed-doc", "screening-doc"].includes(name) && args[0] ? whole(args[0])
     : (name === "section" || name === "lab") && args[0] ? (documentId ? whole(documentId) : null) : PLAIN_LISTS[name];
   // A document that shows no section of its own has none, and stands on one page with the others of its year.
   const date = name === "document" ? (args[0] || "").split(":")[1] || "" : "", bare = date && !view.querySelector("a[href^='#section/section%3A" + date + "%3A']");
@@ -146,7 +148,7 @@ async function toClipboard(text, html) {   // rich text where the browser allows
   try { await navigator.clipboard.writeText(text); return true; } catch (error) { return false; }
 }
 function takeAway(name) {
-  if (name === "tilgjengelighet" || name === "personvern" || name === "om-prosjektet" || name === "arbeidsbenk" || !view.querySelector("h1") || view.querySelector(".takeaway")) return;
+  if (name === "tilgjengelighet" || name === "personvern" || name === "om-prosjektet" || name === "slik-er-det-bygget" || name === "arbeidsbenk" || !view.querySelector("h1") || view.querySelector(".takeaway")) return;
   const said = el("p", { class: "soft", role: "status", "aria-live": "polite" });
   const byHand = el("textarea", { rows: "8", readonly: "", "aria-label": "Teksten som skulle kopieres", hidden: "" });
   const done = (ok, text, words) => {   // where the browser will not copy, the text is put in a box the reader can copy from
@@ -319,6 +321,7 @@ const MENU_OF = {
   "service-areas": "tjenester",
   "service-type": "tjenester",
   "service-types": "tjenester",
+  "slik-er-det-bygget": "prosjektet",
   supervision: "kommune",
   tilgjengelighet: "om",
   utforsk: "utforsk",
@@ -441,6 +444,7 @@ function route() {
     : name === "service-areas" ? serviceAreasView()
     : name === "service-type" ? serviceTypeView(args[0])
     : name === "service-types" ? serviceTypesView()
+    : name === "slik-er-det-bygget" ? builtView()
     : name === "supervision" ? supervisionView()
     : name === "tilgjengelighet" ? accessibilityView()
     : (shown = "", home());   // an address the page does not know shows the front page, and is named as it
