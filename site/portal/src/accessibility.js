@@ -36,6 +36,8 @@ const MEASURED_APART = [
   { route: "for-innbygger", what: "siden for rettigheter og tjenester", day: "2026-12-26", build: "b33b51b079318a228", faults: 0, open: 11, left: 0 },
   { route: "kommende-endringer", what: "regelendringer kommunen bør forberede seg på", day: "2026-12-25", build: "b365eb468fc774ddb", faults: 0, open: 11, left: 0 },
   { route: "kommende-endringer-alle", what: "alle kommende regelendringer", day: "2026-12-25", build: "b365eb468fc774ddb", faults: 0, open: 11, left: 0 },
+  { route: "konsekvens", what: "siden der leseren velger bestemmelsen som kan bli endret", day: "2026-12-26", build: "bfd071d5deb6ef0ac", faults: 0, open: 11, left: 4 },
+  { route: "konsekvens-paragraf", what: "siden om hvem og hva som bygger på én paragraf", day: "2026-12-26", build: "bfd071d5deb6ef0ac", faults: 0, open: 11, left: 2 },
   { route: "kostra-function", what: "siden om hva én tjeneste i regnskapet består av", day: "2026-12-26", build: "b7409e6b37171c6f5", faults: 0, open: 17, left: 2 },
   { route: "lesertall", what: "siden om hva som leses mest", day: "2026-12-26", build: "b39f7a21ff02a8988", faults: 0, open: 11, left: 4 },
   { route: "mulige-feil", what: "siden om mulige feil i regelverket", day: "2026-12-25", build: "bcfbcab7c0cfa587d", faults: 0, open: 11, left: 0 },
