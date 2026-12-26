@@ -861,12 +861,12 @@ def _quoted(passage: dict[str, Any]) -> str:
     return escape(passage["text"]) + (ul(map(escape, passage["items"])) if passage["items"] else "")
 
 
-def _overall(o: dict[str, Any] | None) -> list[str]:
+def _overall(pages: _Pages, o: dict[str, Any] | None) -> list[str]:
     """The audit's overall grade, as ministry.js says it (issue #709): under its own name, with the sentence that names the ministry responsible."""
     if not o:
         return []
     return [p(f"Riksrevisjonens samlede vurdering av undersøkelsen: {escape(o['grade'])}"), ul(map(_quoted, o["passages"])) if o["passages"] else "",
-            "" if any(o["responsible"] in x["text"] for x in o["passages"]) else p(f"Om ansvaret står det: «{escape(o['responsible'])}»")]
+            "" if any(o["responsible"] in x["text"] for x in o["passages"]) else p(f"Om ansvaret står det: «{escape(o['responsible'])}»", *([" (", pages.web(o["report"]["url"], f"Riksrevisjonens rapport, side {o['report']['page']} i PDF-en"), ")"] if o["report"] else []))]
 
 
 def _ministry(pages: _Pages, here: str, name: str, m: dict[str, Any]) -> list[str]:
@@ -880,12 +880,12 @@ def _ministry(pages: _Pages, here: str, name: str, m: dict[str, Any]) -> list[st
         body += missing("riksrevisjonen", "Hva Riksrevisjonen mener bør bli bedre", "rapportene fra Riksrevisjonen", "https://www.riksrevisjonen.no/rapporter/", "Se rapportene hos Riksrevisjonen")
     else:
         body += ['<h2 id="riksrevisjonen">Hva Riksrevisjonen mener bør bli bedre</h2>',
-                 p("Sitatene er hentet ordrett fra innstillingene, der Stortingets kontroll- og konstitusjonskomité gjengir rapportene. Hva departementet har gjort etterpå, står ikke her.") if m["audits"]
+                 p("Sitatene er hentet ordrett fra innstillingene, der Stortingets kontroll- og konstitusjonskomité gjengir rapportene. Noen setninger om ansvaret er fra rapportene selv, med side. Hva departementet har gjort etterpå, står ikke her.") if m["audits"]
                  else p("Vi har ikke funnet noen rapport som retter kritikk eller råd til dette departementet, blant dem Stortinget har behandlet siden høsten 2023.")]
         for r in m["audits"]:
             body += [f"<h3>{escape(r['title'])}</h3>",
                      p(f"Dokument 3:{r['number']} ({escape(r['session'])}). ", pages.web(r["recommendation_url"], "Stortingets behandling"), ", ", pages.web(r["document_url"], "hele rapporten"), "."),
-                     *_overall(r["overall"]),
+                     *_overall(pages, r["overall"]),
                      (p("Dette fant Riksrevisjonen:") + ul(map(escape, r["conclusions"]))) if r["conclusions"] else "",
                      (p("Slik gjengir kontrollkomiteen kritikken:") + ul(map(_quoted, r["graded_sentences"]))) if r["graded_sentences"] else "",
                      (p("Kritikk i rapporten som ikke navngir dette departementet:") + ul(map(_quoted, r["other_graded_sentences"]))) if r["other_graded_sentences"] else "",
@@ -1061,6 +1061,7 @@ def _lovlab(pages: _Pages, areas: list[dict[str, Any]], counted: dict[str, dict[
                          "<br>".join(pages.to(here, f"tjenesteomrade/{slug(x['id'])}.html", x["label"]) + "".join(f"<br>{escape(line['label'])}: netto {number(line['net'])} tusen kr i {line['year']}" for line in x["cost_lines"]) for x in on)])
     pages.write(here, "Lovlab: hva berøres hvis en paragraf endres eller oppheves?", [
         p("Lovlab viser det som er koblet til en paragraf i dataene: forskrifter, henvisninger, skjemaer, tjenester, brukere og kostnad. Den regner ikke ut hva en lovendring vil bety, og den foreslår ingen endring. Den viser hva noen må se på."),
+        p("I portalen kan du også se på flere lover og forskrifter samtidig: hvor de er skrevet nesten likt, med ulike tall, og hva som står igjen når du prøver én samlet endring. Adressen er <code>#lab/felt/</code> fulgt av lovene med <code>+</code> mellom, for eksempel <code>#lab/felt/law:1989-06-02-27+law:1997-06-13-55</code> for alkoholloven og serveringsloven."),
         "<h2>Prøvebenken i portalen</h2>",
         p("I portalen, i en nettleser, kan leseren skrive en endring i paragrafen, ledd for ledd. Laben viser da hvilke koblinger som ikke stemmer lenger, for eksempel en forskrift som viser til et ledd som er borte eller har fått et nytt nummer, og hvilke noen må lese. "
           "Leseren vurderer hver av dem, og kan sammenligne flere forsøk. Leseren kan også kopiere en pakke til sin egen KI og lime svaret inn. Laben tar bare inn funn med et sitat som står ord for ord i kilden, og merker dem som ikke validert. Portalen sender ingenting til noen KI."),
@@ -1248,7 +1249,7 @@ def _fault(pages: _Pages, here: str, r: dict[str, Any]) -> str:
     where = f"{r['title']}, {r['place']}" if r["source_kind"] == "other" else f"{r['place']} i {r['title']}"
     against = "".join(f"<br>Passer ikke med {cited(a, (a['place'] + ' i ' if a['place'] else '') + a['title'])}" + (f": «{escape(a['quote'])}»" if a["quote"] else "")
                       + ("" if a["stands"] else " (ordene er endret siden feilen ble funnet)") + "." for a in r["against"])
-    note = " " + escape(r["against_note_nb"]) if r["against_note_nb"] else ""
+    note = " " + "".join(pages.web(part, "se kilden") if i % 2 else escape(part) for i, part in enumerate(re.split(r"(https://[^\s)]+)", r["against_note_nb"]))) if r["against_note_nb"] else ""
     if r["state"] == "fixed":
         state = f"Rettet. Kilden sa dette {day(r['closed']['on'])}: «{escape(r['closed']['now'])}» " + pages.web(r["closed"]["source"], "Se kilden") + "."
     elif r["state"] == "not_a_fault":

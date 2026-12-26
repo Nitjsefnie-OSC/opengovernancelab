@@ -149,6 +149,9 @@ def test_the_mark_stays_when_the_reader_changes_or_copies_the_ai_wording_and_is_
 
 
 def test_tries_and_judgements_are_kept_in_the_browser(used):
+    # The answer's findings follow its wording into the new try, and say that they were written about another one. The first try keeps its own.
+    assert len(used["findings"]) == len(used["carried"]) == 1 and "Skrevet om «Forsøk 1», før denne ordlyden ble prøvd." in used["carried"][0] and "Skrevet om" not in used["findings"][0]
+    assert "Skrevet om «Forsøk 1»" in used["aiPaper"]
     assert used["again"]["tries"] == used["tried"]["tries"] and used["kept"] and "vurdert 1 av" in used["judged"] and "vurdert 1 av" in used["judgedAgain"]
     assert "Forsøkene dine" in used["home"]
 

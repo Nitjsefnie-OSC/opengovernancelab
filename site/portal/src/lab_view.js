@@ -216,7 +216,9 @@ const labBench = (() => {
       effects.replaceChildren(...[free.length ? el("div", {}, el("h3", {}, "Om selve paragrafen"), free.map(aiFinding)) : null, el("ul", { class: "lab-effects" }, first.map(row)), order.length > first.length ? press("Vis alle " + number(order.length), () => { filter = "long"; drawEffects(); }) : null,
         others.length ? el("details", { "data-in-full": "" }, el("summary", {}, "Vis også " + plural(others.length, "kobling", "koblinger") + " som kan være berørt"), el("ul", { class: "lab-effects" }, others.map(row))) : null].filter(Boolean));
     }
-    const aiFinding = f => kiFromReader("Fra din KI", f.model, f.on, "lab-finding", el("p", {}, f.effect, f.advice ? " KI-en mener: " + f.advice + "." : ""), el("p", { class: "soft" }, "Ordene den viser til i " + f.source + ": «" + f.quote + "»"),
+    // A finding follows the AI's own wording into its new try, but it was written about another one, and says so wherever it stands.
+    const aboutWords = f => f.about ? "Skrevet om «" + f.about + "», før denne ordlyden ble prøvd." : "";
+    const aiFinding = f => kiFromReader("Fra din KI", f.model, f.on, "lab-finding", el("p", {}, f.effect, f.advice ? " KI-en mener: " + f.advice + "." : ""), f.about ? el("p", { class: "soft" }, aboutWords(f)) : null, el("p", { class: "soft" }, "Ordene den viser til i " + f.source + ": «" + f.quote + "»"),
       press("Fjern funnet", () => { now().ai = now().ai.filter(x => x !== f); touch(); }));
 
     // ---- the tries side by side -----------------------------------------------------------------------------------------------------------
@@ -247,11 +249,11 @@ const labBench = (() => {
     function takeIn(text) {
       const got = M.readAnswer(text, s.id, sourcesNow());
       if (got.error) { fill(told, el("p", { class: "error" }, got.error)); return got; }
-      const on = todayIs(), known = new Set(now().ai.map(f => f.quote + f.effect)), added = got.found.filter(f => !known.has(f.quote + f.effect)).map(f => ({ ...f, model: got.model, on }));
+      const on = todayIs(), about = now().name, known = new Set(now().ai.map(f => f.quote + f.effect)), added = got.found.filter(f => !known.has(f.quote + f.effect)).map(f => ({ ...f, model: got.model, on }));
       now().ai.push(...added); touch();
       fill(told, el("p", {}, el("strong", {}, plural(added.length, "funn", "funn") + " er lagt inn ved koblingene de gjelder" + (got.ideas.length ? ", og " + plural(got.ideas.length, "forslag", "forslag") + " kan prøves" : "") + ". "), "Laben har sjekket at sitatene står i kildene. Den kan ikke sjekke om KI-en har forstått dem riktig. Det må du."),
         got.ideas.map(p => kiFromReader("Forslag fra KI: " + p.name, got.model, on, "", el("div", { class: "text" }, p.ledd.join("\n")), p.pro ? el("p", {}, el("strong", {}, "For: "), p.pro) : null, p.con ? el("p", {}, el("strong", {}, "Mot: "), p.con) : null, el("p", { class: "soft" }, "Bygger på: " + p.rests.join("; ") + "."),
-          press("Prøv denne i laben", event => { const rows = M.align(base, p.ledd), ok = addTry({ ...fresh(base, short(p.name, 30)), goal: now().goal, rows, by: { model: got.model, on, words: wordsIn(rows) } }); if (ok) { event.target.disabled = true; event.target.textContent = "Lagt inn som eget forsøk"; document.getElementById("lab-endre").scrollIntoView(); } else event.target.after(" Du har " + MOST_TRIES + " forsøk. Slett ett først."); }))),
+          press("Prøv denne i laben", event => { const rows = M.align(base, p.ledd), ok = addTry({ ...fresh(base, short(p.name, 30)), goal: now().goal, rows, ai: got.found.map(f => ({ ...f, model: got.model, on, about })), by: { model: got.model, on, words: wordsIn(rows) } }); if (ok) { event.target.disabled = true; event.target.textContent = "Lagt inn som eget forsøk"; document.getElementById("lab-endre").scrollIntoView(); } else event.target.after(" Du har " + MOST_TRIES + " forsøk. Slett ett først."); }))),
         got.missing.length ? el("div", {}, el("p", {}, el("strong", {}, "Dette fant den ikke svar på:")), el("ul", {}, got.missing.map(m => el("li", {}, m)))) : "",
         got.held.length ? el("details", {}, el("summary", {}, plural(got.held.length, "punkt", "punkter") + " er holdt utenfor"), el("ul", {}, got.held.map(h => el("li", {}, "«" + short(h.what, 200) + "»: " + h.why + ".")))) : "");
       return got;
@@ -288,7 +290,7 @@ const labBench = (() => {
       if (map.isConnected) { reckon(); drawMap(); drawEffects(); drawSigns(); drawTries(); }
     }
     const taken = el("p", { role: "status" });
-    const paper = () => { const t = now(); return ["Forsøk i Lovlab: " + t.name + ", " + whole, t.by ? plainMark(t) : null, "", t.goal ? "Mål: " + t.goal + "\n" : null, t.by ? "Endringen, foreslått av KI og skrevet som i en endringslov (ikke validert):" : "Endringen, skrevet som i en endringslov (utkast, ikke validert):", "", M.amendment(name, change) || "Ingen endring.", "", "Det som må vurderes:", ...dueNow().map(l => { const j = judgementOf(l.key); return "- " + STATE[l.verdict.state][1] + ": " + l.label + (l.sub ? ", " + l.sub : "") + (l.draft ? " [Ikke validert]" : "") + ". " + l.verdict.why.join(" ") + (j.v ? " Min vurdering: " + JUDGED.find(x => x[0] === j.v)[1] + (j.note ? ". " + j.note : "") + "." : "") + fromAi(l.key).map(f => "\n  Fra KI (" + f.model + ", " + day(f.on) + ", ikke validert): " + f.effect + " Sitat: «" + f.quote + "»").join(""); }), ...fromAi(null).map(f => "- Fra KI (" + f.model + ", " + day(f.on) + ", ikke validert): " + f.effect), ...(rests().length ? ["", "Hvis paragrafen endres:", ...rests().map(m => "- " + m)] : []), ...(money && money.said().length ? ["", "Budsjettet, utgifter og inntekter:", ...money.said().map(m => "- " + m)] : []), "", sourceLine()].filter(l => l !== null).join("\n"); };
+    const paper = () => { const t = now(); return ["Forsøk i Lovlab: " + t.name + ", " + whole, t.by ? plainMark(t) : null, "", t.goal ? "Mål: " + t.goal + "\n" : null, t.by ? "Endringen, foreslått av KI og skrevet som i en endringslov (ikke validert):" : "Endringen, skrevet som i en endringslov (utkast, ikke validert):", "", M.amendment(name, change) || "Ingen endring.", "", "Det som må vurderes:", ...dueNow().map(l => { const j = judgementOf(l.key); return "- " + STATE[l.verdict.state][1] + ": " + l.label + (l.sub ? ", " + l.sub : "") + (l.draft ? " [Ikke validert]" : "") + ". " + l.verdict.why.join(" ") + (j.v ? " Min vurdering: " + JUDGED.find(x => x[0] === j.v)[1] + (j.note ? ". " + j.note : "") + "." : "") + fromAi(l.key).map(f => "\n  Fra KI (" + f.model + ", " + day(f.on) + ", ikke validert): " + f.effect + " Sitat: «" + f.quote + "»" + (f.about ? " " + aboutWords(f) : "")).join(""); }), ...fromAi(null).map(f => "- Fra KI (" + f.model + ", " + day(f.on) + ", ikke validert): " + f.effect + (f.about ? " " + aboutWords(f) : "")), ...(rests().length ? ["", "Hvis paragrafen endres:", ...rests().map(m => "- " + m)] : []), ...(money && money.said().length ? ["", "Statsbudsjettet og kommunenes regnskap, utgifter og inntekter:", ...money.said().map(m => "- " + m)] : []), "", sourceLine()].filter(l => l !== null).join("\n"); };
 
     reckon();
     const node = [
@@ -309,5 +311,5 @@ const labBench = (() => {
     const start = () => { letIn(); powersOf(s, links).then(p => { if (p.length) for (const l of links) if (l.kind === "basis") l.powers = p; }).catch(error => { for (const l of links) if (l.kind === "basis") l.notFetched = true; }).then(() => load(FIRST_DOCUMENTS)); };
     return { node, start };
   }
-  return { bench, keptSections };
+  return { bench, keptSections, linksOf, powersOf, STATE, press, area, changedWords, fill, mark, upper, plural };   // the last ones are also the field page's (lab_field.js)
 })();
