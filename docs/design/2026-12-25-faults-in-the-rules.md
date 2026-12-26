@@ -27,6 +27,21 @@ The owner on 26 December 2026 named the page "Feil i lovverket", and asked that 
 
 For 70 the source or its publisher says so itself, 579 can be seen by whoever reads the two texts, and 289 rest on the two models agreeing. **None is proven, and no lawyer has read them.** Nobody has measured how many are right, or how many faults the search did not find. The search covers laws and central regulations in Lovdata's packs, 22 circulars that had already been read for another purpose, the building authority's checklists, the register of reporting duties and the 2027 state grants. Local regulations are not searched.
 
+## Checked against another open list, 26 December 2026
+
+Lexifina publishes 66 faults in Norwegian rules in [an open list](https://global-law.lexifina.com/errors/v1/downloads/errors.xlsx) (their own lists are CC0). Each was held against Lovdata's packs.
+
+| Result | Faults |
+| --- | --- |
+| On our list already, all repeated words | 22 |
+| New, and added: dates that do not exist, two list points with the same number, wrong name on an EU act | 14 |
+| True but only tidying, or a slip in a translated EU annex: left out | 10 |
+| Local regulations (17) and one text in English: outside what this list searches | 18 |
+| Two paragraphs numbered 3 in finansforetaksloven § 12-29, which takes effect on 1 January 2027: to be added when it is in the pack | 1 |
+| Not a fault as we read it: Grunnloven § 59 and valgloven § 11-8 say the same | 1 |
+
+The 14 name Lexifina in the note under the finding. A fifteenth was found while checking: two EU acts that stand twice in one list.
+
 ## Add a finding
 
 1. `python scripts/rule_faults.py template > finding.json`, and fill it in: the source's own words, the exact place, what it does not fit with, what is wrong, why it matters, and the correction.
@@ -41,6 +56,7 @@ Once a week a scheduled AI session does this:
 
 1. Fetch Lovdata's two open packs and run `python scripts/rule_faults.py check --packs FOLDER`. A program compares; the session reads only what has changed.
 2. For each finding whose words have changed: read the new text. If it is put right, `close ID --how fixed` with the new words and their address. If the text only moved or changed in another way, correct the line or leave it.
+   A finding about two points with the same number or letter is not noticed when it is put right, because list marks are left out when words are compared. Open those by hand.
 3. For a source outside the packs: open it where it can be opened, and run `read-again ID` when the words still stand. If it cannot be opened, change nothing. The page shows the day it was last read. The building checklists are read from the directorate's own open service, `https://sjekkliste-bygg-api.ft.dibk.no/api/sjekkliste/{category}`, and each finding links to the point itself on the directorate's page.
 4. Open a pull request only when something has changed.
 
