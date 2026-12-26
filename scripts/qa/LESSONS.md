@@ -411,3 +411,4 @@ Dokument 3 PDFs on stortinget.no carry the ministers' reply letters as an append
 
 ## 26 Dec 2026: the machine restarts at about :18, the time of the hourly round
 On 26 Dec the QA machine restarted at 15:18, 18:18, 20:18 and 21:18 UTC, each time when the hourly trigger fired. A queue was killed each time. **Check:** start a merge queue just after a round, so that the full chain (about 35–40 min) ends before the next :18. In each round, read `uptime` first. If it's under 5 min, prune the worktrees and start any queue that was killed again.
+Addendum: at 23:42 UTC the machine also restarted away from :18. So a restart can come at any time. Check `uptime` whenever a queue's watcher reports "gone".
