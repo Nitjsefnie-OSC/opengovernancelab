@@ -124,9 +124,11 @@ export const ROUTES = [
   { name: "assistant", at: "assistant" },
   { name: "om-dataene", at: "om-dataene" },
   { name: "om-prosjektet", at: "om-prosjektet" },
+  { name: "slik-er-det-bygget", at: "slik-er-det-bygget" },
   { name: "accuracy", at: "accuracy" },
   { name: "tilgjengelighet", at: "tilgjengelighet" },
   { name: "personvern", at: "personvern" },
+  { name: "lesertall", at: "lesertall" },
   { name: "bidra", at: "bidra" },
   { name: "feedback", at: "feedback" },
 ];
