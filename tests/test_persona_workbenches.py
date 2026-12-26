@@ -185,9 +185,9 @@ FAULTS = {
 
 
 def alternatives() -> list[dict]:
-    """The repository's own drafts on the alternatives and for the background note, resting on a section of the small build."""
+    """The repository's own drafts on the alternatives and for the background note, resting on a section of the small build, so words quoted from their own section lose the quotation marks."""
     rows = [json.loads(line) for line in (ROOT / "core/publish/drafts/model_drafts.jsonl").read_text("utf-8").splitlines() if '"id": "change-alternative-' in line or '"id": "background-' in line or '"id": "notice-' in line or '"id": "hazard-' in line or '"id": "assignment-' in line or '"id": "demand-' in line or '"id": "firm-' in line or '"id": "citizen-' in line]
-    return [{**r, "claims": [{**c, "text": c["text"].replace("Kommuneloven", "Prøveloven").replace("kommuneloven", "prøveloven"), "citations": [{"citation": "Prøveloven § 1"}]} for c in r["claims"]]} for r in rows]
+    return [{**r, "claims": [{**c, "text": c["text"].replace("Kommuneloven", "Prøveloven").replace("kommuneloven", "prøveloven").replace("«uten ugrunnet opphold»", "uten ugrunnet opphold"), "citations": [{"citation": "Prøveloven § 1"}]} for c in r["claims"]]} for r in rows]
 
 
 def with_a_ministry(folder: Path, *drafts: dict) -> Build:
