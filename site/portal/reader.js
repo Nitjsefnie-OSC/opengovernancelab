@@ -85,6 +85,28 @@ async function documentFile(id) {
   if (!docs.byId.has(id)) throw new Error("Ingen lov eller forskrift har id " + id + " i dette bygget");
   return documentFileByName(id);
 }
+// What rests on these sections together, each service, regulation, form and place counted once: the same rule as ogl_publish.consequence.answer_of.
+function restTogether(held, sections, places, known) {
+  const HOW = ["under", "basis", "refers"], duties = { kommune: 0, fylkeskommune: 0 }, direct = new Map(), further = new Map(), regulations = new Set(), forms = new Set(), order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  for (const id of sections) {
+    const h = held[id] || {};
+    for (const level of h.levels || []) duties[level] += 1;
+    for (const [service, by, model, version, written_on] of h.services || []) direct.set(service, [...(direct.get(service) || []), { section_id: id, by, generated_by: { model, version }, written_on, review_status: "unreviewed" }]);
+    for (const r of h.regulations || []) regulations.add(r);
+    for (const f of h.forms || []) forms.add(f);
+  }
+  for (const id of sections) for (const [service, how, links, through_document_id, through_section_id, model, version, written_on] of (held[id] || {}).further || []) {
+    if (direct.has(service)) continue;
+    const nearest = { how, through_document_id, through_section_id, generated_by: { model, version }, written_on, review_status: "unreviewed" }, row = further.get(service) || { links: 0, ...nearest };
+    row.links += links;
+    if (HOW.indexOf(how) < HOW.indexOf(row.how)) Object.assign(row, nearest);
+    further.set(service, row);
+  }
+  for (const id of sections) places.delete(id);
+  return { sections: sections.length, duties, services: [...direct].sort((x, y) => y[1].length - x[1].length || order(x[0], y[0])).map(([s, on]) => ({ ...known[s], sections: on })),
+    further: [...further].sort((x, y) => HOW.indexOf(x[1].how) - HOW.indexOf(y[1].how) || y[1].links - x[1].links || order(x[0], y[0])).map(([s, row]) => ({ ...known[s], ...row })),
+    regulations: [...regulations].sort(), forms: [...forms].sort(), places: places.size };
+}
 async function documentOfSection(id) {  // a section id names the date and number, not whether it is a law or a regulation
   const lov = id.split(":")[1], docs = await documents();
   for (const candidate of ["law:" + lov, "forskrift:" + lov]) {
@@ -663,6 +685,22 @@ async function staticApi(path, params) {
     if (parts[2] === "build-basis") return envelope(await file("build_basis/" + parts[1].replace(/^service_type:/, "") + ".json").catch(missing("Dette bygget har ikke byggegrunnlag for tjenester")), "service_build_basis");
     return envelope(found, "service_type");
   }
+  if (parts[0] === "consequences") {  // what rests on some sections, or on a whole law or regulation, if it is changed (ogl_publish.consequence)
+    if (Boolean(params.sections) === Boolean(params.document)) throw new Error("Oppgi enten paragrafer eller et dokument");
+    const known = (await file("section_services.json").catch(missing("Dette bygget har ingen tjenester ved paragrafene"))).services, held = {}, sections = [], places = new Set();
+    const take = (doc, ids) => { const mine = new Set(ids); Object.assign(held, doc.affected || {}); sections.push(...ids); for (const r of doc.referred_by) if (r[0] === "HENVISER_TIL" && mine.has(r[4])) places.add(r[2] || r[1]); };
+    if (params.document) { const doc = await documentFileByName(params.document); take(doc, doc.sections.map(s => s.id)); }
+    else for (const id of new Set(params.sections.split(",").filter(Boolean))) take((await documentOfSection(id))[0], [id]);
+    return envelope(restTogether(held, sections, places, known), "consequences");
+  }
+  if (parts[0] === "kommune-spending") {  // each kommune's net expenditure on some KOSTRA functions together
+    const all = await file("kommune_spending.json").catch(missing("Dette bygget har ikke hver kommunes utgifter")), functions = [...new Set(String(params.functions || "").split(",").filter(Boolean))];
+    const unknown = functions.filter(f => !all.functions[f]);
+    if (!functions.length || unknown.length) throw new Error("Vi har ikke tall for funksjonen " + unknown.join(", "));
+    const rows = all.kommuner.map(([region_code, region_name, residents], i) => { const figures = functions.map(f => all.functions[f][i]), has = figures.filter(f => f !== null);
+      return { region_code, region_name, residents, net: has.length ? has.reduce((a, b) => a + b, 0) : null, without: figures.length - has.length }; });
+    return envelope(rows, "kommune_spending", { functions, year: all.year, residents_year: all.residents_year, unit: all.unit });
+  }
   if (parts[0] === "build-basis")  // what the build has and misses for building each service, and the systems and catalogues known
     return envelope(await file("build_basis.json").catch(missing("Dette bygget har ikke byggegrunnlag for tjenester")), "build_basis");
   if (parts[0] === "catalogue-services") {  // what public bodies have registered in Felles datakatalog
@@ -683,6 +721,7 @@ async function staticApi(path, params) {
   if (parts[0] === "background-texts") return envelope(await file("background_texts.json").catch(missing("Dette bygget har ingen tekst til et bakgrunnsnotat")), "background_texts");  // for and against each thing Stortinget can do, and questions to the minister, by a language model
   if (parts[0] === "hazard-texts") return envelope(await file("hazard_texts.json").catch(missing("Dette bygget har ingen tekst til farekartet")), "hazard_texts");  // for and against each thing a kommune can do about a building in a hazard zone, by a language model
   if (parts[0] === "notice-texts") return envelope(await file("notice_texts.json").catch(missing("Dette bygget har ingen tekst til et kundevarsel")), "notice_texts");  // for and against each way to warn clients of a change, and questions to the agency, by a language model
+  if (parts[0] === "ministry-texts") return envelope(await file("ministry_texts.json").catch(missing("Dette bygget har ingen tekst til arbeidsbenken for et departement")), "ministry_texts");  // for and against each way to follow up a finding, and to ask less of kommuner, by a language model
   if (parts[0] === "decision-sheets") {  // decisions a language model has set out, unreviewed: as today and other courses on the same points
     const { sheets, left_out } = await file("decision_sheets.json").catch(missing("Dette bygget har ingen beslutningsark"));
     return envelope(sheets, "decision_sheets", { left_out });
@@ -694,6 +733,8 @@ async function staticApi(path, params) {
     return envelope(await file("kostra_functions.json").catch(missing("Dette bygget har ingen KOSTRA-funksjoner")), "kostra_functions");
   }
   // The topics a member of a kommunestyre can choose: all of them, one kommune by kommune, or one kommune topic by topic.
+  if (parts[0] === "scenario-laws") return envelope(await file("scenario_laws.json").catch(missing("Dette bygget har ingen valg fra simulatoren")), "scenario_laws");
+  if (parts[0] === "budget-ties") return envelope(await file("budget_ties.json").catch(missing("Dette bygget har ingen koblinger mellom lov og statsbudsjett")), "budget_ties");
   if (parts[0] === "topics" && !parts[1]) return envelope(await file("topics.json").catch(missing("Dette bygget har ikke tall for temaene")), "topics");
   if (parts[0] === "topics" && parts[2] === "kommuner") return envelope(await file("topics/" + encodeURIComponent(parts[1]) + ".json").catch(missing("Dette bygget har ikke temaet " + parts[1])), "topic_kommuner");
   if (parts[0] === "kommuner" && /^\d{4}$/.test(parts[1] || "") && parts[2] === "topics") return envelope(await file("kommune_topics/" + parts[1] + ".json").catch(missing("Dette bygget har ikke tall for temaene i kommune " + parts[1])), "kommune_topics");

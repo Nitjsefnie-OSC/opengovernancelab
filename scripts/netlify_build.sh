@@ -367,13 +367,6 @@ mkdir -p "$WORK/law-changes"
 stored law-changes --out "$WORK/law-changes" -- -m lovtidend changes "${lovtidend_packs[@]}" --out "$WORK/law-changes" > "$WORK/law-changes.log"
 wc -l "$WORK/law-changes/law_changes.jsonl"
 
-# The laws and regulations each act says it repeals whole (issues #554 and #559): the same packs again, nothing fetched. With them the
-# build lists references in current law to provisions that are gone, as possible faults for anyone to check with proof.
-step "Norsk Lovtidend: what each act repeals"
-mkdir -p "$WORK/repeals"
-stored repeals --out "$WORK/repeals" -- -m lovtidend repeals "${lovtidend_packs[@]}" --out "$WORK/repeals" > "$WORK/repeals.log"
-wc -l "$WORK/repeals/repeals.jsonl"
-
 # The local regulations (issue #276): Norsk Lovtidend avd. II, what kommuner, fylkeskommuner and regional state bodies make
 # under a law, each with the list of legal bases its header gives. The packs are read the same way as avd. I, from
 # Lovdata's own list, and carried with licence_verified false; the owner said on 26 Dec 2026 yes to these packs from api.lovdata.no. If
@@ -390,6 +383,13 @@ local_packs=()
 for pack in "$LTI"/lovtidend-avd2-*.tar.bz2; do local_packs+=(--pack "$pack"); done
 stored local-regulations --out "$WORK/local-regulations" -- -m lovtidend local "${local_packs[@]}" --out "$WORK/local-regulations" > "$WORK/local-regulations.log"
 wc -l "$WORK/local-regulations/local_regulations.jsonl"
+
+# The laws and regulations each act says it repeals whole (issues #554 and #559): the same packs again, nothing fetched. With them the
+# build lists references in current law to provisions that are gone, as possible faults for anyone to check with proof.
+step "Norsk Lovtidend: what each act repeals"
+mkdir -p "$WORK/repeals"
+stored repeals --out "$WORK/repeals" -- -m lovtidend repeals "${lovtidend_packs[@]}" --out "$WORK/repeals" > "$WORK/repeals.log"
+wc -l "$WORK/repeals/repeals.jsonl"
 
 # Users and cost of service areas (issue #18), with SSB's figures asked for above. This project's own links from a section to a
 # service area are looked up in tonight's pack of laws, and the accounts are put on the lines of cost. The links are
@@ -515,8 +515,8 @@ rm -rf "$WORK/builds" "$WORK/served" dist
   --law-origin "$WORK/origin/law_origin.jsonl" --law-changes "$WORK/law-changes/law_changes.jsonl" --law-cases "$WORK/storting_law_cases.jsonl" \
   --storting-hearings "$WORK/storting_hearings.jsonl" --ministry-consultations "$HEARDIR/consultation_feed.jsonl" \
   --in-force-decrees "$WORK/in-force/in_force_decrees.jsonl" \
-  --repeals "$WORK/repeals/repeals.jsonl" --reference-checks core/publish/checks/outdated_references.jsonl \
   --local-regulations "$WORK/local-regulations/local_regulations.jsonl" \
+  --repeals "$WORK/repeals/repeals.jsonl" --reference-checks core/publish/checks/outdated_references.jsonl \
   --service-area-links "$WORK/service-areas/group_links.jsonl" --kommune-costs "$WORK/service-areas/kommune_service_costs.jsonl" \
   --service-types "$WORK/service-types/service_types.jsonl" --catalogue-services "$FDKDIR/fdk_services.jsonl" \
   ${guides[@]+"${guides[@]}"} ${ministries[@]+"${ministries[@]}"} \
