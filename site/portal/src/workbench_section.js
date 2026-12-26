@@ -34,6 +34,9 @@ const sectionReport = (() => {
     return values.length < MANY ? null : { of: values.length, low: at(.25), high: at(.75) };
   }
 
+  // The shared answer adds up every service AI has tied to the section, the list below it the service areas. A reader who sees two sums is told why.
+  const TWO_SUMS = "Beløpet i listen gjelder tjenesteområdene paragrafen er koblet til. Svaret over regner med alle tjenestene KI har koblet til paragrafen. Derfor kan beløpene være ulike.";
+  const twoSums = m => { const cost = m.layers.find(l => l.id === "kostnad"); return cost && cost.lead ? el("p", { class: "soft" }, TWO_SUMS) : null; };
   // Everything the data holds of the section, one layer at a time. A layer has `n`, how many; `says`, its statements for the text; `short`, the
   // same without the names, to stand beside an alternative; `rows`, the list it opens; `by`, on a statement AI has made; and `none`, what is
   // said when nothing was found. A layer the build does not have (null in `d`) says that, and never that there is nothing.
@@ -60,7 +63,7 @@ const sectionReport = (() => {
         none: "Paragrafen lenker ikke til noen EU-rettsakt. Det betyr ikke at endringen er uten betydning for EØS-reglene." }; });
     add("tjenester", "tjenester KI har koblet til paragrafen", d.services, rows => ({ n: rows.length, short: [], rows: rows.map(t => ({ text: t.label, sub: t.recipients || "", hash: "service-type/" + enc(t.id) })),
       says: byMaker(rows).map((g, i) => st(READ, (i ? "KI har også koblet " : "KI har koblet ") + count(g.rows.length, "tjeneste", "tjenester") + " til paragrafen ut fra teksten i den: " + listed(g.rows.map(t => t.label)) + ".", [here], g.by)), none: "KI har ikke koblet noen tjeneste til paragrafen. Listen over tjenester er ikke komplett." }));
-    add("kostnad", "brukte kommunene netto på tjenestene", d.areas, areas => { const lines = areas.flatMap(a => a.cost_lines.map(l => ({ ...l, area: a }))), kostra = l => table("12367", "KOSTRA-regnskapet", l.year), says = [], short = [];
+    add("kostnad", "brukte kommunene netto på tjenesteområdene", d.areas, areas => { const lines = areas.flatMap(a => a.cost_lines.map(l => ({ ...l, area: a }))), kostra = l => table("12367", "KOSTRA-regnskapet", l.year), says = [], short = [];
       for (const l of lines) {
         const half = middleHalf((d.spread || {})[l.id] || []), what = "«" + lineName(l) + "»", sum = st(SUM, "Kommunene brukte til sammen " + kroner(l.net) + " netto på " + what + " i " + l.year + ". Summen er for " + count(l.kommuner, "kommune", "kommuner") + ".", [kostra(l)]);
         says.push(sum);
@@ -159,7 +162,7 @@ const sectionReport = (() => {
     p("Opplysninger kan mangle eller være endret. Kontroller kildene før teksten sendes videre.");
     return list();
   }
-  return { WAYS, saidOf, withOwn, NO_GROUND, OPEN, matterOf, empty, alternativesOf, missingOf, textFor, claimRefs, makerOf, byMaker, middleHalf, madeBy, filled, joined, count, tellWays, textOf };
+  return { WAYS, saidOf, withOwn, NO_GROUND, OPEN, matterOf, twoSums, empty, alternativesOf, missingOf, textFor, claimRefs, makerOf, byMaker, middleHalf, madeBy, filled, joined, count, tellWays, textOf };
 })();
 
 // The field that finds a section by its citation, for every workbench that starts from one. `at` is the start of the address the section is opened at.
@@ -262,7 +265,7 @@ async function sectionBench(id) {
     const pick = ids => ids.map(x => layer(m.layers.find(l => l.id === x)));
     return [
       [facts([...m.facts, ...m.ground.change, ...m.ground.same]), m.text ? el("details", {}, el("summary", {}, "Les paragrafen"), el("p", { style: "white-space:pre-line" }, m.text)) : null, m.next ? el("p", { class: "note" }, "Se om den nye loven løser problemet, før dere foreslår en endring i dagens lov.") : null, ownPart("problem og mål", own("Hva er problemet?", "problem", "problem"), own("Hva skal endringen føre til?", "goal", "problem"))],
-      [el("p", {}, "Dette er koblet til paragrafen i dag. Det viser hvem og hva dere må se på, ikke hva en endring vil føre til."), affected, el("h3", {}, "Alt som er koblet til paragrafen"), pick(["forskrifter", "henvisninger", "skjemaer", "tjenester", "kostnad", "krav", "veiledning", "plikter", "eos", "lovforslag", "forarbeider", "dommer"]),
+      [el("p", {}, "Dette er koblet til paragrafen i dag. Det viser hvem og hva dere må se på, ikke hva en endring vil føre til."), affected, el("h3", {}, "Alt som er koblet til paragrafen"), sectionReport.twoSums(m), pick(["forskrifter", "henvisninger", "skjemaer", "tjenester", "kostnad", "krav", "veiledning", "plikter", "eos", "lovforslag", "forarbeider", "dommer"]),
         ownPart("det dataene ikke har", own("Hvor varige er virkningene, og hvem andre blir berørt?", "effects", "virkninger"), own("Hvilke prinsipielle spørsmål reiser tiltakene?", "principle", "prinsipp"))],
       [el("p", { class: "note" }, m.texts.length ? sectionReport.saidOf(m) + " Under «Om denne paragrafen» står det vi har om nettopp denne." : "KI har ikke skrevet hva som taler for og mot. Det må dere skrive."), el("p", {}, "Alle er med i teksten til du tar dem ut. Rekkefølgen er ikke en rangering."), sectionReport.WAYS.map(way),
         sectionOwnWay(ui),
