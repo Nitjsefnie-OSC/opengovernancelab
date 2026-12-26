@@ -3,17 +3,33 @@
 A commit that changes the law has the act in its author address (``lov-2014-06-20-52@lovdata.invalid``) and the day the
 change took effect in the line ``In-force:``. The day of the commit is not used. Each section is a file of its own.
 Everything read is data: nothing in the repository is run.
+
+The build does not read git. ``pinned.json`` has, for each of those commits, the day, the act and the files it changed, and no text. ``fetch`` asks
+raw.githubusercontent.com for each of those files as it was at that commit, and holds the whole against one checksum. ``pin`` makes ``pinned.json``
+anew from a clone, when a person has chosen a newer commit.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import re
 import subprocess
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable, Iterable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
 REPOSITORY = "https://github.com/lexifina/norway-law"
+RAW = "https://raw.githubusercontent.com/lexifina/norway-law"
+LICENCE = "CC0-1.0"  # Lexifina's own compilation, as its README states; the law's text is from Lovdata's open data (NLOD 2.0)
+PINNED = Path(__file__).parent / "pinned.json"
+AT_ONCE = 8
+WAITS = (2, 5, 15)  # seconds before each new try
 # The commit the check was made for, and the day Lexifina says it read Lovdata's data (REPRODUCE.md). A newer one comes in only by a reviewed change here.
 COMMIT = "3abe234042eb427213b64d15f0e5a11e521dbf5c"
 AS_OF = "2026-10-29"
@@ -35,13 +51,6 @@ def _git(folder: Path, *args: str, given: bytes | None = None) -> bytes:
     if done.returncode:
         raise SourceError(f"git {args[0]} failed: {done.stderr.decode('utf-8', 'replace').strip()[-300:]}")
     return done.stdout
-
-
-def fetch(folder: Path, commit: str = COMMIT, repository: str = REPOSITORY) -> None:
-    """The whole history up to ``commit``, some 80 MB, without a working copy."""
-    folder.mkdir(parents=True, exist_ok=True)
-    _git(folder, "init", "--quiet", "--bare", ".")
-    _git(folder, "fetch", "--quiet", "--no-tags", repository, commit)
 
 
 def _blobs(folder: Path, names: list[str]) -> list[str]:
@@ -83,16 +92,77 @@ def read(folder: Path, commit: str = COMMIT, laws: dict[str, str] = LAWS) -> lis
                     wanted.append((status, path, {"law": law, "file": f"{name}/{file}", "day": day.strip(), "act": act[1], "commit": sha}))
         if not wanted:
             raise SourceError(f"the history has no versions of {name}")
-        texts = iter(_blobs(folder, [f"{row['commit']}:{path}" for status, path, row in wanted if status != "D"]))
-        numbers: dict[str, str] = {}
-        for status, _, row in wanted:
-            if status == "D":
-                rows.append({**row, "number": numbers[row["file"]], "title": None, "text": None})
-                continue
-            first, _, rest = next(texts).partition("\n")
-            head = _HEADING.fullmatch(first.strip())
-            if not head:
-                raise SourceError(f"{row['file']} at {row['commit'][:9]} does not begin with a section's number")
-            numbers[row["file"]] = head[1]
-            rows.append({**row, "number": head[1], "title": head[2].strip(), "text": rest.strip()})
+        rows += _with_texts([(row, status != "D") for status, _, row in wanted], _blobs(folder, [f"{row['commit']}:{path}" for status, path, row in wanted if status != "D"]))
+        for (_, path, _), row in zip(wanted, rows[-len(wanted):]):
+            row["path"] = path
+    return rows
+
+
+def _with_texts(wanted: list[tuple[dict[str, Any], bool]], found: list[str]) -> list[dict[str, Any]]:
+    texts, numbers, rows = iter(found), {}, []
+    for row, there in wanted:
+        if not there:
+            rows.append({**row, "number": numbers[row["file"]], "title": None, "text": None})
+            continue
+        first, _, rest = next(texts).partition("\n")
+        head = _HEADING.fullmatch(first.strip())
+        if not head:
+            raise SourceError(f"{row['file']} at {row['commit'][:9]} does not begin with a section's number")
+        numbers[row["file"]] = head[1]
+        rows.append({**row, "number": head[1], "title": head[2].strip(), "text": rest.strip()})
+    return rows
+
+
+# --- the pinned list, and the fetch from it ------------------------------------------------------------------------------------
+
+def checksum(rows: Iterable[Mapping[str, Any]]) -> str:
+    return hashlib.sha256("\n".join(json.dumps([r[k] for k in ("law", "file", "day", "act", "number", "title", "text")], ensure_ascii=False) for r in rows).encode("utf-8")).hexdigest()
+
+
+def pin(rows: list[dict[str, Any]], commit: str = COMMIT) -> dict[str, Any]:
+    changes: dict[tuple[str, str], dict[str, Any]] = {}
+    for r in rows:
+        one = changes.setdefault((r["law"], r["commit"]), {"law": r["law"], "commit": r["commit"], "day": r["day"], "act": r["act"], "folder": r["path"].rsplit("/", 1)[0], "files": [], "gone": []})
+        one["files" if r["text"] is not None else "gone"].append(r["file"].rsplit("/", 1)[-1].removeprefix("paragraf-").removesuffix(".md"))
+    return {"about": "Which files of lexifina/norway-law each commit changed, and no text. Made by python -m lexifina pin.", "commit": commit, "sha256": checksum(from_pin_order(rows)), "changes": list(changes.values())}
+
+
+def from_pin_order(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One commit at a time, what it changed before what it took out: the order ``pinned.json`` keeps."""
+    order: dict[tuple[str, str], int] = {}
+    for r in rows:
+        order.setdefault((r["law"], r["commit"]), len(order))
+    return sorted(rows, key=lambda r: (order[r["law"], r["commit"]], r["text"] is None))
+
+
+def _get(address: str, waits: Iterable[float] = WAITS) -> str:
+    for pause in (*waits, None):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(address, headers={"User-Agent": "opengovernancelab-build"}), timeout=30) as answer:
+                return answer.read().decode("utf-8")
+        except urllib.error.HTTPError as error:
+            why = f"HTTP {error.code}"
+            if error.code == 404:
+                break
+        except (OSError, EOFError, ValueError) as error:
+            why = str(error) or type(error).__name__
+        if pause is None:
+            break
+        time.sleep(pause)
+    raise SourceError(f"{address} could not be read: {why}")
+
+
+def fetch(pinned: Mapping[str, Any], get: Callable[[str], str] = _get) -> list[dict[str, Any]]:
+    wanted, addresses = [], []
+    for c in pinned["changes"]:
+        name = c["folder"].rsplit("/", 1)[-1]
+        for there, files in ((True, c["files"]), (False, c["gone"])):
+            for file in files:
+                wanted.append(({"law": c["law"], "file": f"{name}/paragraf-{file}.md", "day": c["day"], "act": c["act"], "commit": c["commit"]}, there))
+                if there:
+                    addresses.append(f"{RAW}/{c['commit']}/{c['folder']}/paragraf-{file}.md")
+    with ThreadPoolExecutor(AT_ONCE) as pool:
+        rows = _with_texts(wanted, list(pool.map(get, addresses)))
+    if checksum(rows) != pinned["sha256"]:
+        raise SourceError("what came is not the versions that were pinned")
     return rows

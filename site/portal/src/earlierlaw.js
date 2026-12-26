@@ -42,8 +42,8 @@ function earlierLaw(kept) {
         : el("p", {}, el("strong", {}, span(t) + ": "), "ingen paragraf hadde dette nummeret.")),
       kept.formerly.length ? el("p", {}, "Innholdet sto før " + day(kept.formerly[0].day) + " helt eller delvis i § " + [...new Set(kept.formerly.map(f => f.number))].join(" og § ") + ".") : null,
       first.from > kept.since ? el("p", {}, "Fra " + day(kept.since) + " til " + day(first.from) + " gjaldt det ingen § " + kept.number + " i loven.") : null,
-      el("p", { class: "soft" }, "Teksten før " + day(kept.since) + ", fra loven som gjaldt da, har vi ikke. Kilder: Norsk Lovtidend hos Lovdata, og ", outside(kept.repository + "/blob/" + kept.commit + "/lover/" + kept.file, "Lexifina"),
-        ", som har satt sammen ordlydene fra kunngjøringene. Vi har kontrollert dem mot kunngjøringene med et program. Det er ingen offisiell utgave. Trenger du ordlyden i en sak, så les kunngjøringen.")));
+      el("p", { class: "soft" }, "Teksten før " + day(kept.since) + ", fra loven som gjaldt da, har vi ikke. Kilder: Norsk Lovtidend hos Lovdata (NLOD 2.0), og ", outside(kept.repository + "/blob/" + kept.commit + "/lover/" + kept.file, "Lexifina"),
+        " (CC0 1.0), som har satt sammen ordlydene fra kunngjøringene. Vi har kontrollert dem mot kunngjøringene med et program. Det er ingen offisiell utgave. Trenger du ordlyden i en sak, så les kunngjøringen.")));
 }
 // A part that is made when the reader opens it: comparing many wordings at once would hold the page up.
 function later(words, make) {

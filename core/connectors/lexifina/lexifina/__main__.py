@@ -3,8 +3,10 @@
     python -m lexifina fetch --out FOLDER
     python -m lexifina check --versions FOLDER/lexifina_versions.jsonl --laws gjeldende-lover.tar.bz2 --pack lovtidend-avd1-…tar.bz2 [--pack …] --out FOLDER
 
-**fetch** reads lexifina/norway-law at one fixed commit (``history.COMMIT``) and writes every version of the sections of the laws in
-``history.LAWS``. A file that is there already for that commit is kept, and nothing is asked for.
+    python -m lexifina pin --clone FOLDER        (a person, when a newer commit is taken in)
+
+**fetch** reads lexifina/norway-law from raw.githubusercontent.com, each file at the commit ``pinned.json`` names, and writes every version of the
+sections of the laws in ``history.LAWS``. A file that is there already for that commit is kept, and nothing is asked for.
 **check** holds each version against Lovdata's packs and writes ``earlier_law_versions.json``, which ``ogl_publish export`` takes with
 ``--earlier-law-versions``. It asks no site for anything. A section that fails is held back, and the log says which.
 
@@ -17,7 +19,6 @@ import argparse
 import json
 import sys
 import tarfile
-import tempfile
 from pathlib import Path
 
 from . import __version__, check, history
@@ -33,11 +34,12 @@ def fetch(out: Path) -> int:
             if json.loads(next(lines, "{}")).get("commit") == history.COMMIT:
                 print(f"[lexifina] the versions at {history.COMMIT[:9]} are there already")
                 return 0
-    with tempfile.TemporaryDirectory() as folder:
-        history.fetch(Path(folder))
-        rows = history.read(Path(folder))
+    pinned = json.loads(history.PINNED.read_text("utf-8"))
+    if pinned["commit"] != history.COMMIT:
+        raise history.SourceError("pinned.json was made for another commit than history.COMMIT")
+    rows = history.fetch(pinned)
     out.mkdir(parents=True, exist_ok=True)
-    first = {"type": "about", "repository": history.REPOSITORY, "commit": history.COMMIT, "as_of": history.AS_OF, "connector_version": __version__}
+    first = {"type": "about", "repository": history.REPOSITORY, "commit": history.COMMIT, "licence": history.LICENCE, "as_of": history.AS_OF, "connector_version": __version__}
     target.write_text("".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in (first, *rows)), "utf-8")
     print(f"[lexifina] {len(rows)} changes of a section in {len(history.LAWS)} laws, from {history.COMMIT[:9]}")
     return 0
@@ -57,7 +59,7 @@ def run_check(versions: Path, laws: Path, packs: list[Path], out: Path) -> int:
         print(f"error: nothing is left of {', '.join(empty)}", file=sys.stderr)
         return 1
     out.mkdir(parents=True, exist_ok=True)
-    body = {"format": FORMAT, "repository": about["repository"], "commit": about["commit"], "as_of": about["as_of"],
+    body = {"format": FORMAT, "repository": about["repository"], "commit": about["commit"], "licence": about["licence"], "as_of": about["as_of"],
             "read_by": {k: by_ai[k] for k in ("generated_by", "read_on", "review_status")}, **found}
     (out / CHECKED).write_text(json.dumps(body, ensure_ascii=False, sort_keys=True) + "\n", "utf-8")
     return 0
@@ -68,6 +70,8 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     fetcher = commands.add_parser("fetch")
     fetcher.add_argument("--out", type=Path, required=True)
+    pinner = commands.add_parser("pin")
+    pinner.add_argument("--clone", type=Path, required=True)
     checker = commands.add_parser("check")
     checker.add_argument("--versions", type=Path, required=True)
     checker.add_argument("--laws", type=Path, required=True)
@@ -75,6 +79,9 @@ def main(argv: list[str] | None = None) -> int:
     checker.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
+        if args.command == "pin":
+            history.PINNED.write_text(json.dumps(history.pin(history.read(args.clone)), indent=None, separators=(",", ":")).replace('{"law"', '\n{"law"') + "\n", "utf-8")
+            return 0
         return fetch(args.out) if args.command == "fetch" else run_check(args.versions, args.laws, args.pack, args.out)
     except (history.SourceError, OSError, EOFError, ValueError, KeyError, tarfile.TarError) as error:
         print(f"error: {type(error).__name__}: {error}", file=sys.stderr)

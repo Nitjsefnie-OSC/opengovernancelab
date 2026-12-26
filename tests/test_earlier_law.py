@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import re
 import sqlite3
 import subprocess
 import tarfile
+from pathlib import Path
 
 import pytest
 
@@ -19,6 +22,7 @@ from ogl_publish.store import load
 from test_portal_history import needs_node, render, text
 from test_publish import LAW, S1, make_build
 
+ROOT = Path(__file__).parents[1]
 L, NAME = "law:2001-01-01-1", "proveloven"
 FIRST, SECOND, SILENT = "2001-01-01-1", "2010-06-18-20", "2015-06-19-30"
 AI = {"generated_by": {"model": "M", "version": "1"}, "read_on": "2026-12-26", "review_status": "unreviewed", "versions": [], "no_new_wording": [], "gaps": []}
@@ -110,6 +114,42 @@ def test_the_history_is_read_from_git_by_the_day_a_change_took_effect(tmp_path):
     assert [(r["act"], r["day"], r["number"], r["text"]) for r in rows] == [(FIRST, "2001-02-01", "1", "Kommunen skal gi hjelp."), (SECOND, "2010-07-01", "1", None)]
     with pytest.raises(history.SourceError):
         history.read(tmp_path, "HEAD", {L: "en-annen-lov"})
+    pinned, asked = history.pin(rows, "HEAD"), []
+
+    def get(address: str) -> str:
+        asked.append(address)
+        return "# § 1. Formål\nKommunen skal gi hjelp.\n"
+
+    again = history.fetch(pinned, get)
+    assert [{k: r[k] for k in a} for a, r in zip(again, rows)] == again and asked == [f"{history.RAW}/{rows[0]['commit']}/{NAME}/paragraf-1.md"]
+    assert "Kommunen" not in json.dumps(pinned)
+    with pytest.raises(history.SourceError, match="not the versions that were pinned"):
+        history.fetch(pinned, lambda address: "# § 1. Formål\nNoe annet.\n")
+
+
+def test_the_pinned_list_is_for_the_commit_in_the_code_and_holds_no_text():
+    pinned = json.loads(history.PINNED.read_text("utf-8"))
+    assert pinned["commit"] == history.COMMIT and {c["law"] for c in pinned["changes"]} == set(history.LAWS)
+    assert all(set(c) == {"law", "commit", "day", "act", "folder", "files", "gone"} and re.fullmatch("[0-9a-f]{40}", c["commit"]) for c in pinned["changes"])
+
+
+def test_a_night_without_lexifina_still_publishes(tmp_path):
+    script = (ROOT / "scripts/netlify_build.sh").read_text("utf-8")
+    part = script[script.index('step "what sections said on earlier days'):script.index("# The laws and regulations each act says it repeals whole")]
+    fake = tmp_path / "python"
+    fake.write_text('#!/bin/sh\necho "$@" >> "$WORK/asked"\ncase "$*" in *" fetch "*) exit ${FETCH:-0};; *) exit ${CHECK:-0};; esac\n', "utf-8")
+    fake.chmod(0o755)
+    run = ('set -euo pipefail\nstep() { :; }\nstored() { while [ "$1" != -- ]; do shift; done; shift; "$PYTHON" "$@"; }\nSTORE=""\nPACKS=packs\nlovtidend_packs=(--pack one --pack two)\n'
+           + part + 'echo "ARGS" ${earlier_law[@]+"${earlier_law[@]}"}\n')
+    env = {"PATH": os.environ["PATH"], "WORK": str(tmp_path), "PYTHON": str(fake)}
+    for fault in ({"FETCH": "2"}, {"CHECK": "1"}, {"CHECK": "2"}):
+        done = subprocess.run(["bash", "-c", run], env={**env, **fault}, capture_output=True, text=True, timeout=30)
+        assert done.returncode == 0 and done.stdout.splitlines() == ["ARGS"] and "NO EARLIER LAW VERSIONS" in done.stderr
+    done = subprocess.run(["bash", "-c", run], env=env, capture_output=True, text=True, timeout=30)
+    assert done.stdout.splitlines() == [f"ARGS --earlier-law-versions {tmp_path}/earlier-law/earlier_law_versions.json"]
+    last = (tmp_path / "asked").read_text("utf-8").splitlines()[-1]
+    assert "--pack one --pack two" in last and f"--versions {tmp_path}/lexifina/lexifina_versions.jsonl" in last
+    assert '${earlier_law[@]+"${earlier_law[@]}"}' in script[script.index("-m ogl_publish export"):]
 
 
 def test_a_pack_that_is_not_there_stops_the_check_and_writes_nothing(tmp_path):
@@ -136,7 +176,7 @@ def database(words: str) -> sqlite3.Connection:
 
 
 def file_of(found: dict) -> dict:
-    return {"format": 1, "repository": "https://github.com/lexifina/norway-law", "commit": "abc", "as_of": "2026-10-29", "read_by": {k: AI[k] for k in ("generated_by", "read_on", "review_status")}, **found}
+    return {"format": 1, "repository": "https://github.com/lexifina/norway-law", "commit": "abc", "licence": "CC0-1.0", "as_of": "2026-10-29", "read_by": {k: AI[k] for k in ("generated_by", "read_on", "review_status")}, **found}
 
 
 def test_a_section_is_shown_only_when_the_newest_version_is_the_text_the_portal_has_or_had():
@@ -179,7 +219,7 @@ def shown(found: dict, words: str = TWO[1], history_=None) -> str:
 def test_the_page_gives_the_days_the_act_and_both_sources():
     said = shown(checked())
     assert "1 tidligere ordlyd" in said and "1.2.2001 til og med 30.6.2010" in said and "Kommunen skal gi hjelp." in said
-    assert "Lexifina" in said and "Lovdata" in said and "ingen offisiell utgave" in said and "Teksten før 1.2.2001" in said
+    assert "Lexifina" in said and "CC0 1.0" in said and "Lovdata" in said and "ingen offisiell utgave" in said and "Teksten før 1.2.2001" in said
 
 
 @needs_node

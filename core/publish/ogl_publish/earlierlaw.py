@@ -33,7 +33,7 @@ def files(checked: Mapping[str, Any], db: sqlite3.Connection, history: Mapping[s
     """The files of the exported folder by name, and what ``data/build.json`` says of them."""
     if checked.get("format") != FORMAT:
         raise ValueError("the file of earlier law versions has a format this code cannot read")
-    out, about = {}, {"repository": checked["repository"], "commit": checked["commit"], "as_of": checked["as_of"], "documents": [], "sections": 0, "left_out": 0}
+    out, about = {}, {"repository": checked["repository"], "commit": checked["commit"], "licence": checked["licence"], "as_of": checked["as_of"], "documents": [], "sections": 0, "left_out": 0}
     for law, of in sorted(checked["laws"].items()):
         rows = [dict(r) for r in db.execute('SELECT id, number, text, status FROM "section" WHERE document_id = ?', (law,))]
         count = Counter(number_key(r["number"]) for r in rows)
@@ -52,7 +52,7 @@ def files(checked: Mapping[str, Any], db: sqlite3.Connection, history: Mapping[s
             versions = [*earlier, {**newest, "text": newest["text"] if earlier or not is_today else None}]  # one wording all the time: it is the section's own
             sections[row["id"]] = {"newest_is_today": is_today, "in_force": newest["text"] is not None, **{k: found[k] for k in ("number", "file", "gaps", "formerly")}, "versions": versions}
         if sections:
-            out[f"{FOLDER}{law.replace(':', '-')}.json"] = {"document_id": law, "since": of["since"], **{k: checked[k] for k in ("repository", "commit", "as_of", "read_by")}, "sections": sections}
+            out[f"{FOLDER}{law.replace(':', '-')}.json"] = {"document_id": law, "since": of["since"], **{k: checked[k] for k in ("repository", "commit", "licence", "as_of", "read_by")}, "sections": sections}
             about["documents"].append(law)
             about["sections"] += len(sections)
     return out, about
