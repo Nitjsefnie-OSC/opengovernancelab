@@ -25,6 +25,7 @@ from .modeltext import day_nb
 BASE, LAST = 2026, 2060                          # 1 January of each
 FIGURE, PEOPLE, EARLIER_PEOPLE, FISH, ASSUMPTION, PLAN = "simulator_figure", "simulator_people", "simulator_earlier", "simulator_fish", "simulator_assumption", "simulator_plan"
 READ, RECKONED, KNOWN = "read", "reckoned", "known"
+EVENT = "simulator_event"                        # something large that may happen, which the reader puts in a year
 FISH_AGES = 13
 MOST_AGE = 105
 WEATHER = (1995, 2025)                           # the years SSB has both rivers and grain for without a gap
@@ -59,7 +60,7 @@ INCOME_TITLES = {group: title for group, title, _ in statebudget.GROUPS}
 # What a single number rests on. The words are the page's: a figure or an estimate that is published and linked, one reckoned from such figures, no change from today,
 # a rule of the game that no source can have, or nothing but a guess.
 RESTS_ON = {"source": "satt etter kilden", "reckoned": "regnet ut fra kilder", "today": "som i dag", "choice": "et valg i spillet", "judgement": "ingen kilde – skjønn"}
-_JSON = {"links", "series", "residents", "weight", "mature", "caught", "start", "young", "quotas", "rule", "young_next", "error", "values", "generated_by"}
+_JSON = {"links", "series", "residents", "weight", "mature", "caught", "start", "young", "quotas", "rule", "young_next", "error", "values", "generated_by", "known", "laws", "decide", "also"}
 
 
 class Missing(ValueError):
@@ -342,6 +343,29 @@ def plan_faults(lines: Iterable[Mapping[str, Any]], assumed: Iterable[str]) -> l
     return found
 
 
+EVENTS = ("robots", "office", "energy", "medicine", "school", "prices")      # what the model can reckon with (EVENTS in sim_model.js)
+
+
+def event_faults(lines: Iterable[Mapping[str, Any]], assumptions: Iterable[Mapping[str, Any]], choices: Iterable[str]) -> list[str]:
+    """What is wrong with the "what if" events, in words. Each says what is known, with sources, who gains and loses, what must be decided and which law is touched, in the law's own words."""
+    held, known, found, seen = {str(a.get("id")) for a in assumptions}, set(choices), [], set()
+    for line in lines:
+        name = str(line.get("id"))
+        if line.get("event") not in EVENTS or line["event"] in seen:
+            found.append(f"{name}: no event the model has, or one that is there twice")
+        seen.add(line.get("event"))
+        if not all(line.get(k) for k in ("title", "question", "gains", "loses", "decide", "known", "laws")):
+            found.append(f"{name}: lacks a title, a question, who gains or loses, what to decide, what is known or a law")
+        if line.get("assumption") not in held:
+            found.append(f"{name}: names no assumption with its numbers")
+        if not (isinstance(line.get("year"), int) and BASE + 2 <= line["year"] < LAST and isinstance(line.get("spread"), int) and 1 <= line["spread"] <= 20):
+            found.append(f"{name}: a year or a time to spread the model cannot use")
+        found += [f"{name}: {key} is no choice in the model" for key in line.get("also", []) if key not in known]
+        found += [f"{name}: something is said to be known without a source" for k in line.get("known", []) if not (k.get("text") and k.get("links") and all(x.get("words") and str(x.get("url")).startswith("https://") for x in k["links"]))]
+        found += [f"{name}: a law without its place, its words or why it matters" for law in line.get("laws", []) if not (all(law.get(k) for k in ("place", "quote", "title", "why")) and str(law.get("document_id")).startswith("law:"))]
+    return found
+
+
 def of(rows_of: Callable[[str], list[dict[str, Any]] | None], budget: Mapping[str, Any] | None) -> dict[str, Any] | None:
     """The whole file the model starts from, or None when the build has no simulator."""
     def held(name: str) -> list[dict[str, Any]]:      # a loaded build gives these columns as text
@@ -360,6 +384,6 @@ def of(rows_of: Callable[[str], list[dict[str, Any]] | None], budget: Mapping[st
         "ages": {"start": at(BASE, "residents"), "lives": [at(y, "lives_on")[:-1] for y in years], "moves": [at(y, "moves")[:-1] for y in years], "births": births},
         "weather": {k: list(series[k].values()) for k in ("water", "grain")}, "oil": {"forecast": list(series["oil_forecast"].values())},
         "fish": {r["stock"]: {k: v for k, v in r.items() if k != "stock"} for r in held(FISH)}, "budget": {"left_over_kroner": parts["left_over_kroner"], "groups": [{"id": k, "title": BUDGET_GROUPS.get(k) or INCOME_TITLES[k], "before": before, "now": now} for k, (before, now) in parts["groups"].items()]}, "earlier": {str(r["year"]): r["residents"] for r in held(EARLIER_PEOPLE)},
-        "figures": figures, "assumptions": held(ASSUMPTION), "plans": held(PLAN),
+        "figures": figures, "assumptions": held(ASSUMPTION), "plans": held(PLAN), "events": held(EVENT),
         "projection": {"residents": sum(at(LAST, "residents")), "without_moves": sum(at(LAST, "without_moves"))},
     }

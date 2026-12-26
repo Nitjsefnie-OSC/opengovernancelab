@@ -332,3 +332,60 @@ def test_a_plan_the_model_cannot_read_or_that_is_not_marked_stops_the_build(tmp_
     lines = copy.deepcopy(DRAFTS)
     next(d for d in lines if d.get("about") == "way").update(wrong)
     assert failed(built(tmp_path, drafts=lines))
+
+
+def test_nothing_changes_before_an_event_comes_and_a_price_surge_ends(told, data):
+    assert sorted(told["event_names"]) == sorted(simulator.EVENTS) == sorted(e["event"] for e in data["events"])
+    assert all(e["before"] for e in told["met"].values())
+    prices = told["met"]["prices"]
+    assert prices["with"]["interest"] > 100 and prices["end"]["interest"] == 0 and prices["with"]["room"] < prices["without"]["room"] and prices["with"]["gdpc"] < prices["without"]["gdpc"]
+    assert told["nominal"] == [1, pytest.approx(1.02 ** 33)]
+
+
+def test_each_event_pulls_the_way_its_words_say(told):
+    met = told["met"]
+    assert met["robots"]["with"]["share"] < met["robots"]["without"]["share"] and met["robots"]["with"]["gdpc"] > met["robots"]["without"]["gdpc"]
+    assert met["office"]["with"]["freed"] > met["office"]["without"]["freed"]
+    assert met["energy"]["with"]["bal"] > met["energy"]["without"]["bal"] and met["energy"]["with"]["oilP"] < met["energy"]["without"]["oilP"] and met["energy"]["with"]["fund"] < met["energy"]["without"]["fund"]
+    assert met["medicine"]["with"]["share"] < met["medicine"]["without"]["share"] and met["medicine"]["with"]["pop"] > met["medicine"]["without"]["pop"]
+    assert met["medicine"]["patented"]["costs"] > met["medicine"]["with"]["costs"], "medicines with a patent cost more"
+    assert met["school"]["with"]["gdpc"] > met["school"]["without"]["gdpc"]
+
+
+def test_a_country_that_is_ready_takes_more_of_the_gain(told):
+    met = told["met"]
+    assert met["robots"]["ready"]["share"] < met["robots"]["with"]["share"] and met["office"]["ready"]["freed"] > met["office"]["with"]["freed"] and met["school"]["ready"]["gdpc"] > met["school"]["with"]["gdpc"]
+
+
+def test_events_stand_in_an_address_and_are_kept_within_the_rules(told):
+    assert told["event_code"] and told["event_bad"] == [None] * 3
+    assert told["event_far"] == {"robots": {"year": 2028, "strength": 1.5, "spread": 20}}
+
+
+def test_every_event_says_what_is_known_and_which_law_is_touched_and_whose_words_it_is(data):
+    held = {a["id"] for a in data["assumptions"]}
+    for e in data["events"]:
+        assert e["review_status"] == "unreviewed" and "Claude Opus 5.6" in e["mark"] and e["assumption"] in held
+        assert all(k["links"] for k in e["known"]) and e["laws"] and e["decide"]
+        assert all(law["url"].startswith("https://lovdata.no/lov/") and "/§" in law["url"] and " " not in law["url"] for law in e["laws"])
+
+
+def test_a_law_is_shown_only_while_its_words_stand_there():
+    """The build has the section: the event leads to it. The words are gone: the law is left out and named. The act is not in the build: the address alone."""
+    class Held:
+        tables = {"document": None, "section": None}
+
+        def rows(self, name):
+            return {"document": [{"id": "law:1"}, {"id": "law:2"}], "section": [{"id": "law:1/4a", "document_id": "law:1", "number": "4 a", "text": "Maskinen kan avgjøre saken."}, {"id": "law:2/1", "document_id": "law:2", "number": "1", "text": "Noe annet."}]}[name]
+
+    laws = [{"document_id": f"law:{n}", "place": place, "quote": "kan avgjøre saken", "title": f"Lov {n}", "why": "Prøve"} for n, place in ((1, "§ 4 a"), (2, "§ 1"), (3, "§ 1"))]
+    kept, changed = step._laws(Held(), [{"id": "e", "laws": laws}])
+    assert [(law["title"], law["section_id"]) for law in kept["e"]] == [("Lov 1", "law:1/4a"), ("Lov 3", None)] and changed == ["Lov 2"]
+    assert kept["e"][0]["url"] == "https://lovdata.no/lov/1/§4a"
+
+
+@pytest.mark.parametrize("wrong", [{"event": "ufo"}, {"known": [{"text": "Uten kilde", "links": []}]}, {"laws": [{"document_id": "law:1", "place": "§ 1"}]}, {"assumption": "finnes-ikke"}, {"year": 2020}, {"also": ["gull"]}, {"review_status": "reviewed"}])
+def test_an_event_that_lacks_a_source_a_law_or_its_mark_stops_the_build(tmp_path, wrong):
+    lines = copy.deepcopy(DRAFTS)
+    next(line for line in lines if line["kind"] == simulator.EVENT).update(wrong)
+    assert failed(built(tmp_path, drafts=lines))

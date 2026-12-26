@@ -17,8 +17,16 @@ for (let seed = 0; seed < 25; seed++) for (const more of [{}, every, least]) pat
 const numbers = o => Object.entries(o).flatMap(([k, v]) => k === "draw" && v === null && !o.fund ? [] : typeof v === "object" ? numbers(v) : [v]);
 let missing = null;
 try { simModel.make({ ...given, figures: given.figures.filter(f => f.key !== "fund") }); } catch (e) { missing = e.message; }
+// What if: each event alone, at the size and in the year its row says, with and without what makes the country ready.
+const event = (e, more = {}) => ({ events: { [e.event]: { year: e.year, strength: 1, spread: e.spread, ...more } } });
+const met = Object.fromEntries((given.events || []).map(e => { const y = e.event === "prices" ? e.year : e.year + e.spread - 1, pick = a => ({ share: a.share, gap: a.gap, room: a.room, gdpc: a.gdpc, pop: a.pop, fund: a.fund, bal: a.bal, freed: a.freed, oilP: a.oilP, interest: a.interest, costs: a.drives.costs });
+  const w = event(e), path = sim.run(sim.base(), w, 0), before = path.every(a => a.y >= e.year || JSON.stringify(a) === JSON.stringify(at(course, a.y)));
+  return [e.event, { before, without: pick(at(course, y)), with: pick(at(path, y)), ready: pick(at(sim.run(sim.prepared(sim.base(), e.event), w, 0), y)), end: pick(path[YEARS]), patented: pick(at(sim.run(sim.base(), event(e, { patented: true }), 0), y)) }]; }));
+const everyEvent = Object.assign({}, ...(given.events || []).map(e => event(e, { year: 2028, strength: 1.5, spread: 1 }).events));
+for (const seed of [0, 1, 2]) for (const more of [{}, every, least]) paths.push(go(more, { events: everyEvent, heat: 2, oilPrice: 30 }, seed));
+const eventCode = "robots=2034_1_10,medicine=2035_1.5_12_1";
 const budgets = [course[0], course[1], course[20]].map(a => { const b = sim.budget(a); return { b, in: sum(INCOME.map(k => b[k])), out: sum(SPENDING.map(k => b[k])) }; });
-const goals = sim.goals(course);   // before `asked` is read, so that the goals' weights are among them
+const nominal = [2027, 2060].map(sim.nominal), goals = sim.goals(course);   // before `asked` is read, so that the goals' weights are among them
 const fished = Object.fromEntries(["cod", "her"].map(k => [k, [.3, .5, .9, 1, 1.5, 2.5, 4].map(x => sim.allowed(x * given.fish[k].safe, given.fish[k]))]));
 console.log(JSON.stringify({
   first: year(course[0]), y2027: { ...year(course[1]), deficit: course[1].deficit }, y2035: year(at(course, 2035)), y2050: year(at(course, 2050)), last: year(course[YEARS]),
@@ -29,6 +37,7 @@ console.log(JSON.stringify({
   goals, fished, start: Object.keys(LEVERS).filter(k => !(sim.today[k] >= LEVERS[k].min && sim.today[k] <= LEVERS[k].max)),
   plans: given.plans.map(p => { const plan = sim.planOf(p.code); return { id: p.id, same: Boolean(plan) && sim.codeOf(plan) === p.code, end: plan && year(sim.run(plan, {}, 0)[YEARS]) }; }),
   codes: { none: sim.codeOf(sim.base()), back: sim.codeOf(sim.planOf("n1:")), bad: ["", "n1", "n2:oil=1", "n1:gull=1", "n1:oil=1_2", "n1:oil=x", "n1:oil=1e9"].map(sim.planOf), far: sim.codeOf(sim.planOf("n1:pension=99")) },
+  nominal, met, event_names: Object.keys(simModel.EVENTS), event_code: sim.eventsCode(sim.eventsOf("e:" + eventCode)) === eventCode, event_bad: ["gull=2030_1_1", "robots=x", "robots=2030"].map(sim.eventsOf), event_far: sim.eventsOf("robots=1999_9_99"),
   way: { tax: at(go({ tax: 4 }), 2040).gap - at(course, 2040).gap, climate: at(go({ climate: 5 }), 2040).cutEm - at(course, 2040).cutEm, fishing: at(go({ catch: 1.8 }), 2045).cod - at(course, 2045).cod, robots: at(go({ robot: 1 }), 2045).hands, robots_2060: at(go({ robot: 1.5 }), 2060).hands, cut_cost_2035: (at(go({ climate: 8 }), 2035).drives.costs - at(course, 2035).drives.costs) / given.assumptions.flatMap(a => a.values).find(v => v.key === "tonne_public").value,
     ...Object.fromEntries([2036, 2045].flatMap(y => [["oil_" + y, at(go({ oil: 2 }), y).oil], ["oil_" + y + "_today", at(course, y).oil]])),
     ai_fails: at(go({ tech: 1, health: 1, office: 2 }, { ai: 0 }), 2060).gap - at(course, 2060).gap },

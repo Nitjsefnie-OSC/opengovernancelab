@@ -11,6 +11,9 @@ const simModel = (() => {
     oil: .25, power: .2, industry: .2, climate: .1, farm: .25, fish: .5, catch: .05, tollFood: 1, tollGoods: 1, tollInput: 1, protect: .5, tax: .5,
     pension: .5, tech: .1, migration: .1, robot: .1, auto: .5, office: .25, open: 1, aid: .1, own: .1, health: .1, school: .1,
   };
+  // What if: something large that happens outside Norway's control, in a year the reader sets. Each names the choice that makes the country ready for it, where there is one.
+  const EVENTS = { robots: "robot", office: "office", energy: "power", medicine: "health", school: "school", prices: null };
+  const STRENGTH = { min: .5, max: 1.5, step: .25 }, SPREAD = { min: 1, max: 20, step: 1 }, FIRST_EVENT = 2028;
   const TAXES = ["vat", "tax_people", "employers", "social_security", "tax_companies", "fees"];
   const INCOME = [...TAXES, "returns", "other", "fund"], SPENDING = ["kom", "hosp", "pens", "sick", "def", "edu", "road", "rest", "new"];
   const clip = x => Math.max(0, Math.min(100, x)), mean = a => a.reduce((x, y) => x + y, 0) / a.length;
@@ -24,10 +27,10 @@ const simModel = (() => {
   function make(data) {
     const V = strict(Object.fromEntries(data.figures.map(f => [f.key, f.value])), "tallet"), A = strict(Object.fromEntries(data.assumptions.flatMap(a => a.values.map(v => [v.key, v.value]))), "antakelsen");
     const { ages: people, weather, fish } = data, B = Object.fromEntries(data.budget.groups.map(g => [g.id, [g.before, g.now]]));
-    const WORLD = { oilPrice: A.oil_price_later, ret: A.fund_return, growth: V.growth_per_hour, trade: 0, heat: 1, births: 1, ai: A.ai_delivers };
+    const WORLD = { oilPrice: A.oil_price_later, ret: A.fund_return, growth: V.growth_per_hour, trade: 0, heat: 1, births: 1, ai: A.ai_delivers, events: {} };
     const LEVERS = Object.fromEntries(Object.entries(STEPS).map(([k, step]) => [k, { min: A["least_" + k], max: A["most_" + k], step, most: A["term_" + k] }]));
     const today = Object.fromEntries(Object.keys(LEVERS).map(k => [k, A["start_" + k]]));
-    const base = () => TERMS.map(y => ({ ...today, ...(y >= 2038 ? { power: A.later_power, industry: A.later_industry } : {}) }));
+    const base = () => TERMS.map(y => ({ ...today, ...(y >= A.later_from ? { power: A.later_power, industry: A.later_industry } : {}) }));
 
     // --- people ---------------------------------------------------------------------------------------------------------
     // The share at work at each age. SSB gives it for six groups; how it falls within the two oldest is assumed and scaled to SSB's share.
@@ -106,6 +109,11 @@ const simModel = (() => {
 
     let deficit0 = B.fund[1] / V.prices_2027, reference = null, room0 = 1, each0 = 1;
 
+    // How much of an event has come in a year: 0 before it, then evenly up to its strength over the years it takes to spread. A price surge is there in full, and then over.
+    const come = (e, key, y) => !e || y < e.year ? 0 : key === "prices" ? (y < e.year + e.spread ? e.strength : 0) : e.strength * Math.min(1, (y - e.year + 1) / e.spread);
+    // The share of the gains a country takes that has chosen this much of what makes it ready. The losses come all the same.
+    const ready = (key, L) => A.event_unready + (1 - A.event_unready) * Math.min(1, L[EVENTS[key]] / (A.event_ready * LEVERS[EVENTS[key]].max));
+
     // One path from START to END: `plan` has one set of choices per term, `world` what Norway does not decide.
     function run(plan, world, seed) {
       const W = { ...WORLD, ...world }, Q = luck(seed), out = [], learnt = [], first = {};
@@ -113,6 +121,7 @@ const simModel = (() => {
       let extra = 0, newcomers = 0, wall = 0, hands = 0, done = 0, moved = 0, saveCare = 1, saveHospital = 1, own = 0;
       let cutting = 0, it = A.it_bill, triedCare = 1, triedHospital = 1, machines = 0;   // what cuts beyond today's pace cost a year, the bill for IT, the work left if every tool did as chosen, and the machines for Norwegian AI
       const sought = [];
+      let extraPower = 0;   // power an energy breakthrough has given so far, TWh a year
       const stock = { cod: fish.cod.start.slice(), her: fish.her.start.slice() };
       for (let t = 0; t <= YEARS; t++) {
         const y = START + t, q = Q.years[Math.min(t, YEARS - 1)], term = TERMS.reduce((n, from, i) => y >= from ? i : n, -1), set = term >= 0, L = set ? plan[term] : today;
@@ -127,8 +136,15 @@ const simModel = (() => {
         if (newcomers > 0) work -= A.newcomers_out * newcomers;
         if (!t) Object.assign(first, { all, work, care, old, young, grown });
         const tax = set ? L.tax : 0, tF = set ? L.tollFood / 100 : 0, tG = set ? L.tollGoods / 100 : 0, tI = set ? L.tollInput / 100 : 0;
+        // what if: how much of each event has come (`hit`), and how much of the gain the country takes (`got`)
+        const hit = Object.fromEntries(Object.keys(EVENTS).map(k => [k, come(W.events[k], k, y)])), got = Object.fromEntries(Object.entries(hit).map(([k, n]) => [k, EVENTS[k] && n ? n * ready(k, L) : n]));
+        const cheaper = A.event_power_price * hit.energy, dearer0 = A.event_rate * hit.prices, lifted = A.event_robot_value / 100 * got.robots;
+        const more0 = A.event_power * got.energy - extraPower; extraPower += more0; S += more0; U += more0 * A.event_power_used; industry += more0 * A.event_power_used;
+        const pay = each * (1 + A.event_robot_pay * lifted), offices = done + (1 - done) * Math.min(1, A.event_office / 100 * got.office);   // wages follow only a part of what the machines make
+        const kept0 = save * (1 - Math.min(1, A.event_robot_care / 100 * got.robots));
+        const drugs = got.medicine * A.event_drugs * (W.events.medicine && W.events.medicine.patented && y < W.events.medicine.year + A.event_patent ? 1 : 1 - A.event_open_cut / 100) + (W.events.medicine && !W.events.medicine.patented ? A.event_trials * hit.medicine : 0);
         const labour = work / first.work * (1 - A.work_tax * tax / A.work_tax_keep), short = Math.max(0, U - S);
-        const warm = t / 50 * between(W.heat, V.warming_low, V.warming_middle, V.warming_high);   // degrees warmer than in 2026
+        const warm = t / A.climate_years * between(W.heat, V.warming_low, V.warming_middle, V.warming_high);   // degrees warmer than in 2026
         // the sea
         const now = {};
         for (const k of ["cod", "her"]) {
@@ -143,23 +159,23 @@ const simModel = (() => {
         const dearer = A.duty_ours / 2 * (tF * tF * V.bought_food + tG * tG * V.bought_goods + A.duty_input * tI * tI * V.bought_input) + A.duty_food_cost * tF;
         const lost = (A.sale_lost * (V.sold_land * (1 - keep) + (V.sold_farmed + V.sold_wild) * (1 - keepFish)) + dearer) / V.value_2026;
         const sea0 = A.farmed_value * (farmed - 1);
-        const gdp = V.value_2026 * labour * each * (1 - lost - A.short_cost * short) + industry * A.industry_value + sea0 + wild - V.wild;
-        const pop = all / first.all, careNow = care / first.care * save;
+        const gdp = V.value_2026 * labour * each * (1 + lifted) * (1 - A.event_rate_gdp / 100 * dearer0) * (1 - lost - A.short_cost * short) + industry * A.industry_value + sea0 + wild - V.wild;
+        const pop = all / first.all, careNow = care / first.care * kept0 * (1 - Math.min(1, A.event_health / 100 * got.medicine));
         // public money, billion kroner in 2025 prices
-        const pens = V.spent_pensions * old / first.old * each ** A.pension_wages * A.pension_age ** t * (1 - A.pension_later * shift);
-        const spend = pens + V.spent_sickness * grown / first.grown * each + V.spent_young * young / first.young * each + V.spent_care * careNow * each + V.spent_rest * pop * each;
+        const pens = V.spent_pensions * old / first.old * pay ** A.pension_wages * A.pension_age ** t * (1 - A.pension_later * shift);
+        const spend = pens + V.spent_sickness * grown / first.grown * pay + V.spent_young * young / first.young * pay + V.spent_care * careNow * pay + V.spent_rest * pop * pay;
         if (!t) first.tax = (spend - deficit0) / gdp;
         const grow = gdp / V.value_2026;
         const damage = V.damage * (set ? q.damage : 1) * each ** A.damage_wealth * (1 + A.damage_warm * warm) * (1 - A.protect_most * (1 - Math.exp(-wall / V.protect_all)));
         // digital tools: what they cost to run, and what moving to shared open source does to that bill
-        const tools = set ? (A.tool_care * 100 * (2 - triedCare - triedHospital) + A.tool_office * done + A.tool_office_start * L.office ** 2 + A.tool_school * L.school ** 2) * (1 - A.own_tools * own) : 0, bill = it + tools;
-        const openCut = A.open_cut * moved * Q.open * bill, openPay = set ? A.open_move * L.open / 100 * it : 0, freedPay = A.office_leaves * A.office_work * done * pop * each;
+        const tools = set ? (A.tool_care * 100 * (2 - triedCare - triedHospital) + A.tool_office * offices + A.tool_office_start * L.office ** 2 + A.tool_school * L.school ** 2) * (1 - A.own_tools * own) : 0, bill = it + tools;
+        const openCut = A.open_cut * moved * Q.open * bill, openPay = set ? A.open_move * L.open / 100 * it : 0, freedPay = A.office_leaves * A.office_work * offices * pop * pay;
         const costs = set ? A.tonne_public * cutting + tools - openCut + openPay - freedPay
-          + A.robot_cost * L.robot ** 2 + (L.own - today.own) + L.auto + V.aid * (L.aid - 1) * grow + A.farm_cost * Math.max(0, farm - 1) + extra * A.newcomer_cost + L.protect + damage - V.damage : 0;
+          + A.robot_cost * L.robot ** 2 + (L.own - today.own) + L.auto + V.aid * (L.aid - 1) * grow + A.farm_cost * Math.max(0, farm - 1) + extra * A.newcomer_cost + L.protect + damage - V.damage + drugs + A.event_robot_cost * got.robots + A.event_school_cost * got.school + A.event_power_public * cheaper * S : 0;
         const duty = (V.bought_food * tF * bought(tF) + V.bought_goods * tG * bought(tG) + V.bought_input * tI * bought(tI)) * grow, sale = A.power_sale * (S - V.power_made);
         const deficit = t ? spend + costs - (first.tax + tax / 100) * gdp - duty - sale : B.fund[0] / V.prices_2026;
         // oil and gas
-        const oil = drilled(t) * more, price = (t < 3 ? V["oil_price_" + y] : W.oilPrice * A.dollar) * Math.exp(q.oil);
+        const oil = drilled(t) * more, price = (t < 3 ? V["oil_price_" + y] : (W.oilPrice - Math.max(0, W.oilPrice - A.event_oil_price) * Math.min(1, hit.energy)) * A.dollar) * Math.exp(q.oil);
         const flow = (n, kr) => Math.max(0, n * A.oil_income / 1000 * (kr - A.oil_floor));
         const cash = !t ? V.oil_cash_2026 / V.prices_2026 : t === 1 ? B.oil[1] / V.prices_2027 * flow(oil, price) / flow(drilled(1), V.oil_price_2027) : flow(oil, price);
         // power, food and gases
@@ -169,7 +185,7 @@ const simModel = (() => {
         const air = V.gases_oil * (oil / V.oil_2025) ** A.gases_oil_follow + V.gases_farms * (1 - A.gases_farm_follow + A.gases_farm_follow * farm) * A.gases_farm_fall ** t + gases;
         const share = V.care_work_years * careNow / (V.work_years * labour) * 100, most = A.care_most + A.care_most_rise * t;   // the share of all work that care takes
         const unpaid = Math.max(0, deficit - cash - fund);   // an empty fund means cuts that people feel
-        const room = (gdp * (1 - first.tax - tax / 100) - duty - unpaid - (1 - A.tonne_public) * cutting - (damage - V.damage)) / pop;
+        const room = (gdp * (1 - first.tax - tax / 100) - duty - unpaid - (1 - A.tonne_public) * cutting - (damage - V.damage) + cheaper * U) * (1 - A.event_squeeze / 100 * hit.prices) / pop;
         const xOil = V.sold_oil * oil * price / (V.oil_2025 * V.oil_price_2025), xFish = (V.sold_farmed * farmed + V.sold_wild * wild / V.wild) * keepFish;
         const xLand = (V.sold_land * grow + industry * A.industry_sold) * keep, xPow = V.sold_power * Math.max(0, bal) / (V.power_made - V.power_used), sell = xOil + xFish + xLand + xPow;
         const buy = (V.bought_food * bought(tF) + V.bought_goods * bought(tG) + V.bought_input * bought(tI) + V.bought_other) * grow;
@@ -177,16 +193,16 @@ const simModel = (() => {
           y, pop: all, old, v80, wa: grown, per80: grown / v80, gdp, gdpc: gdp * 1e6 / all, room: room * 1e6 / first.all, fund, fundpp: fund * 1e3 / all, deficit, cash, draw: fund ? deficit / fund * 100 : null,   // null: the fund is empty
 
           gap: (deficit - A.fund_return / 100 * fund) / gdp * 100, unpaid: unpaid / gdp * 100, oil, oilP: price, S, U, bal, supply: supply - U, dry, em: air, cutEm: (1 - air / V.gases_1990) * 100, food, harv: harvest,
-          share, short: Math.max(0, share - hands - most), hands, shift, careFte: V.care_work_years * careNow, tech: save, freed: V.care_work_years * care / first.care * (1 - save) + A.office_jobs * done * pop, own, dig: bill - openCut + openPay,
+          share, short: Math.max(0, share - hands - most), hands, shift, careFte: V.care_work_years * careNow, tech: save, freed: V.care_work_years * care / first.care * (1 - kept0) + A.office_jobs * offices * pop, interest: A.event_debt * dearer0 / 100, own, dig: bill - openCut + openPay,
           cod: now.cod.b / 1e3, codC: now.cod.landed / 1e3, codS: now.cod.b / fish.cod.safe, her: now.her.b / 1e3, herC: now.her.landed / 1e3, herS: now.her.b / fish.her.safe, wild, farm, fish: farmed, built,
           warm, dmg: damage, dmgS: damage / gdp * 1e3, sell, buy, trade: sell - buy, sellO: sell - xOil, xOil, xFish, xLand, xPow, duties: duty, open: 1 / (1 + against + tF * A.duty_closed), aid: set ? L.aid : 1,
-          drives: { pens, sick: grown * each, hosp: careNow * each, edu: young * each, pop: pop * each, gdp, costs, duty, extra: tax / 100 * gdp + sale },
+          drives: { pens, sick: grown * pay, hosp: careNow * pay, edu: young * pay, pop: pop * pay, gdp, costs, duty, extra: tax / 100 * gdp + sale },
         });
         if (t === YEARS) break;
         // on to the next year
-        const rain = V.power_water / 100 * between(W.heat, V.water_low, V.water_middle, V.water_high) / 50;   // more water in the rivers each year, TWh
+        const rain = V.power_water / 100 * between(W.heat, V.water_low, V.water_middle, V.water_high) / A.climate_years;   // more water in the rivers each year, TWh
         fund = Math.max(0, fund * (1 + W.ret / 100 + q.fund) + cash - deficit);
-        each *= 1 + (W.growth + Q.drift + (W.ai - A.ai_delivers) * A.ai_growth + (set ? A.auto_growth * (1 - Math.exp(-L.auto / A.auto_money)) * Q.auto * (1 + A.own_lift * own * Q.own) + (learnt[t - A.school_wait] || 0) : 0)) / 100 + q.growth;
+        each *= 1 + (W.growth + Q.drift + (W.ai - A.ai_delivers) * A.ai_growth + (set ? A.auto_growth * (1 - Math.exp(-L.auto / A.auto_money)) * Q.auto * (1 + A.own_lift * own * Q.own) + (learnt[t - A.school_wait] || 0) + A.event_adults * got.school : 0)) / 100 + q.growth;
         const ai = W.ai / A.ai_delivers, run = set ? L : today;
         it *= 1 + (t < A.it_fast ? A.it_growth : W.growth / 100);
         triedCare *= 1 - run.tech / 100; triedHospital *= 1 - run.health / 100;
@@ -195,13 +211,13 @@ const simModel = (() => {
           more *= Math.exp((sought[sought.length - 1 - wait] || 0) * up - Math.max(0, 1 - L.oil) * down);   // a new field takes years, and letting one go takes none
           S += L.power + rain; built += L.power; wall += L.protect; industry += L.industry;
           // Only cuts beyond today's pace cost anything here: the rest is decided already. A cut costs every year after it is made.
-          cutting += Math.max(0, L.climate - today.climate) * gases / 100 * Math.min(A.tonne_most, A.tonne_price * (1 + Math.max(0, L.climate - today.climate) / A.tonne_faster) * (V.gases_rest / gases) ** A.tonne_dearer);
+          cutting += Math.max(0, L.climate - today.climate) * gases / 100 * Math.min(A.tonne_most, A.tonne_price * (1 - Math.min(1, A.event_tonne / 100 * got.energy)) * (1 + Math.max(0, L.climate - today.climate) / A.tonne_faster) * (V.gases_rest / gases) ** A.tonne_dearer);
           const kept = machines * (1 - 1 / A.own_life) + L.own - today.own;   // machines wear out, so the power they use levels off
           U += L.industry + Math.max(0, L.climate - today.climate) * gases / 100 * A.tonne_power + A.auto_power * L.auto + A.own_power * (kept - machines); machines = kept;
           farm = Math.min(A.farm_most, farm * (1 + L.farm / 100)); farmed *= 1 + L.fish / 100; gases *= 1 - L.climate / 100;
           own += A.own_pace * (Math.max(0, 1 - Math.exp(-(L.own - today.own) / A.own_money)) - own);   // shared models take years to build and to spread
           const lift = 1 + A.own_lift * own * Q.own;
-          learnt[t] = (learnt[t - 1] || 0) + A.school_growth * L.school * Q.school;   // felt later, when the pupils are at work
+          learnt[t] = (learnt[t - 1] || 0) + A.school_growth * L.school * Q.school + A.event_pupils * got.school;   // felt later, when the pupils are at work
           saveCare *= 1 - L.tech * Q.tech * ai * lift * (1 - saveCare > V.care_known / 100 ? W.ai : 1) / 100;   // past what known tools can do, it takes tools nobody has yet
           saveHospital *= 1 - L.health * Q.health * ai * lift / 100;
           hands = Math.min(A.robot_most, hands + A.robot_hands * L.robot * Q.robot); done = Math.min(A.office_most, done + L.office * Q.office * ai * lift / 100); moved = Math.min(A.open_most, moved + L.open / 100);
@@ -211,11 +227,12 @@ const simModel = (() => {
         }
         save = (saveCare + saveHospital) / 2;
         const M = set ? L.migration : 1, lives = people.lives[t], moves = people.moves[t], next = new Array(OLDEST + 1);
+        const lived = a => 1 - (1 - lives[a]) * (1 - Math.min(1, A.event_deaths / 100 * got.medicine));
         let parents = 0;
-        for (let a = 20; a < 45; a++) parents += p[a];
+        for (let a = 20; a < 45; a++) parents += p[a];   // the same ages as the births in the data are counted by (simulator.of), so this is form and not a guess
         next[0] = parents * people.births[t] * W.births; extra = 0;
-        for (let a = 0; a < OLDEST; a++) { next[a + 1] = Math.max(0, p[a] * lives[a] + moves[a] * M); extra += moves[a] * (M - 1); }
-        next[OLDEST] = (p[OLDEST - 1] + p[OLDEST]) * lives[OLDEST - 1];
+        for (let a = 0; a < OLDEST; a++) { next[a + 1] = Math.max(0, p[a] * lived(a) + moves[a] * M); extra += moves[a] * (M - 1); }
+        next[OLDEST] = (p[OLDEST - 1] + p[OLDEST]) * lived(OLDEST - 1);
         p = next; newcomers += extra; extra = Math.max(0, extra) / 1e3;
       }
       return out;
@@ -280,7 +297,27 @@ const simModel = (() => {
       return plan;
     }
 
-    return { LEVERS, run, base, today, WORLD, goals, needsOf, budget, atWork, careNeed, spawners, allowed, reach, codeOf, planOf };
+    // The events as one line of text for an address: e:robots=2032_1_10,medicine=2035_1_15_1. Year, strength and years to spread, and for medicine a 1 when it is patented.
+    const eventsCode = events => Object.keys(EVENTS).filter(k => events[k]).map(k => { const e = events[k]; return k + "=" + [e.year, e.strength, e.spread, ...(e.patented ? [1] : [])].join("_"); }).join(",");
+    function eventsOf(code) {
+      const found = {}, within = (n, { min, max, step }) => Math.max(min, Math.min(max, Math.round(n / step) * step));
+      for (const part of String(code || "").replace(/^e:/, "").split(",").filter(Boolean)) {
+        const m = /^([a-z]+)=(\d{4})_(\d(?:\.\d+)?)_(\d{1,2})(_1)?$/.exec(part);
+        if (!m || !Object.hasOwn(EVENTS, m[1])) return null;
+        found[m[1]] = { year: Math.max(FIRST_EVENT, Math.min(END - 1, +m[2])), strength: within(+m[3], STRENGTH), spread: within(+m[4], SPREAD), ...(m[5] && m[1] === "medicine" ? { patented: true } : {}) };
+      }
+      return found;
+    }
+
+    // The same plan, with at least what makes the country ready for one event, as fast as the rules allow.
+    function prepared(plan, key) {
+      const lever = EVENTS[key], next = plan.map(t => ({ ...t }));
+      if (lever) next.forEach((t, i) => { const [low, high] = reach(next, i, lever); t[lever] = Math.max(low, Math.min(high, Math.max(t[lever], +(A.event_ready * LEVERS[lever].max).toFixed(2)))); });
+      return next;
+    }
+
+    const nominal = y => (1 + A.price_growth / 100) ** (y - 2027);   // what one krone in 2027 money is called in a later year
+    return { LEVERS, nominal, eventsCode, eventsOf, prepared, run, base, today, WORLD, goals, needsOf, budget, atWork, careNeed, spawners, allowed, reach, codeOf, planOf };
   }
-  return { make, START, END, YEARS, TERMS, CHOICES: Object.keys(STEPS), INCOME, SPENDING, TAXES };
+  return { make, EVENTS, STRENGTH, SPREAD, FIRST_EVENT, START, END, YEARS, TERMS, CHOICES: Object.keys(STEPS), INCOME, SPENDING, TAXES };
 })();

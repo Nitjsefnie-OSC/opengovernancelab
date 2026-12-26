@@ -450,7 +450,7 @@ function route() {
     : name === "service-areas" ? serviceAreasView()
     : name === "service-type" ? serviceTypeView(args[0])
     : name === "service-types" ? serviceTypesView()
-    : name === "simnorge" ? simPage.open(args[0], args[1])
+    : name === "simnorge" ? simPage.open(args[0], args.slice(1))
     : name === "slik-er-det-bygget" ? builtView()
     : name === "supervision" ? supervisionView()
     : name === "tilgjengelighet" ? accessibilityView()

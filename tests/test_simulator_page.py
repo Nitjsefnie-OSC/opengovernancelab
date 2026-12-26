@@ -33,6 +33,9 @@ const wait = ms => new Promise(r => setTimeout(r, ms)), f = document.getElementB
   await press(d().querySelectorAll(".sim-question button")[1]); out.tried = [f.contentWindow.location.hash, words(d().querySelector("#sim-spill [role=status]"))];
   const tax = d().getElementById("sim-tax"); tax.value = 99; tax.dispatchEvent(new Event("input", { bubbles: true })); await wait(400); out.taxed = f.contentWindow.location.hash;
   await press([...d().querySelectorAll(".sim button")].find(b => b.textContent === "Lag en ny vei herfra")); out.paths = d().querySelectorAll('[aria-label="Veiene dine"] button').length;
+  const what = () => d().getElementById("sim-hva-om"), other = [...what().querySelectorAll(".sim-row button")].find(b => b.textContent.startsWith("KI finner")); out.what = []; for (const i of [0, 1, 2, 3, 4, 5]) { await press(what().querySelectorAll(".sim-row button")[i]); out.what.push(words(what())); }
+  await press([...what().querySelectorAll(".sim-row button")].find(b => b.textContent === other.textContent)); await press([...what().querySelectorAll("button")].find(b => b.textContent === "Legg hendelsen inn i spillet")); out.placed = [f.contentWindow.location.hash, words(d().querySelector(".sim-placed")), d().querySelectorAll(".sim-chart .sim-event").length, d().querySelectorAll(".sim-chart .sim-l-without").length];
+  await press([...d().querySelectorAll(".sim-placed button")].at(-1)); out.gone = f.contentWindow.location.hash;
   const field = d().getElementById("sim-a-fund_return"), said = () => words(d().querySelector("#sim-antakelser [role=status]")), set = v => { field.value = v; field.dispatchEvent(new Event("change", { bubbles: true })); return wait(500); };
   out.fields = d().querySelectorAll("#sim-antakelser .sim-fields input").length; out.groups = [...d().querySelectorAll("#sim-antakelser .sim-assumed")].map(words); await set("4"); out.changed = [said(), words(sim), f.contentWindow.location.hash]; await set(""); out.refused = [said(), field.value];
   out.tables = [...d().querySelectorAll(".sim table")].map(t => [...t.querySelectorAll("thead th")].map(h => h.textContent));
@@ -103,6 +106,19 @@ def test_a_choice_changes_the_path_and_the_address_and_never_leaves_the_rules(dr
     assert "tax=2," in drawn["taxed"] and drawn["paths"] == 2   # two per cent is the most one term can raise it
 
 
+def test_each_event_shows_sources_guesses_and_judgement_apart_and_what_must_be_decided(drawn):
+    assert len(drawn["what"]) == 6
+    for text in drawn["what"]:
+        for words in ("Ingen vet om eller når den kommer", "Dette sier kildene", "Fra kilden", "Dette antar KI", "KIs vurdering", "Dette må mennesker avgjøre", "Lover som må leses på nytt", "Ikke validert", "Regnet ut av modellen"):
+            assert words in text, words
+
+
+def test_an_event_put_in_the_game_stands_on_the_timeline_in_the_chart_and_in_the_address(drawn):
+    address, line, marks, without = drawn["placed"]
+    assert "/e:medicine=2035_1_12" in address and "2035: KI finner nye medisiner" in line and marks == without == 1
+    assert "/e:" not in drawn["gone"]
+
+
 def test_an_address_that_is_no_path_says_so(drawn):
     assert "ikke en vei vi kan lese" in drawn["bad"]
 
@@ -114,7 +130,7 @@ def test_the_page_is_no_wider_than_the_screen(drawn):
 def test_a_plan_without_its_mark_is_not_drawn_and_no_measure_or_choice_lacks_words():
     assert 'p.plan && p.generated_by && p.review_status === "unreviewed"' in VIEW
     model = (SRC / "sim_model.js").read_text("utf-8")
-    levers = re.findall(r"(\w+): [\d.]", model[model.index("const STEPS = {"):model.index("const TAXES")])
+    levers = re.findall(r"(\w+): [\d.]", model[model.index("const STEPS = {"):model.index("  // What if:")])
     named = re.findall(r'^    (\w+): \["', VIEW[VIEW.index("const CHOICES"):VIEW.index("const GROUPS")], re.M)
     grouped = re.findall(r'"(\w+)"', " ".join(re.findall(r'", (\[[^\]]*\])', VIEW[VIEW.index("const GROUPS"):VIEW.index("const OUTSIDE")])))
     assert sorted(levers) == sorted(named) == sorted(grouped)
