@@ -226,6 +226,9 @@ def _build(args: argparse.Namespace) -> int:
         if path:
             inputs.append(Input(name=name, path=str(path), source=source, licence=licence, licence_verified=verified, reuse_basis=basis, attribution=attribution,
                                 retrieved_at=kostrafunctions.read_on(path), content_sha256=kostrafunctions.records_sha256(path), sha256_covers=kostrafunctions.COVERS))
+    if args.storting_audits:   # a public body's own report, published by Stortinget: open content
+        inputs.append(Input(name=ministries.REPORTS, path=str(ministries.REPORTS_FILE), source="stortinget-reports", licence=None, licence_verified=False, reuse_basis=OPEN_DOCUMENTS,
+                            attribution="Kilde: Riksrevisjonen, rapportene slik Stortinget har publisert dem.", retrieved_at=max(r["read_on"] for r in publishedguidance.rows_of(ministries.REPORTS_FILE))))
     if args.state_budget or args.state_services or args.storting_audits:
         steps.append(ministries.run)
     if args.state_services and not args.model_drafts:
