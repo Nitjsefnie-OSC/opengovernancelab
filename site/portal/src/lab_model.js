@@ -177,7 +177,7 @@ const labModel = (() => {
       "FORSØKET MITT" + (change.any ? "" : " (ikke endret noe ennå)"), ...(change.any && writtenBy ? [writtenBy] : []), change.any ? amended : "Jeg har ikke skrevet noe forslag ennå.", "",
       ...(judged.length ? ["DETTE HAR PROGRAMMET ALT FUNNET", ...judged.map(l => "- " + l.label + (l.sub ? ", " + l.sub : "") + ": " + l.verdict.why.join(" ")), ""] : []),
       ...(affected && affected.length ? ["HVEM OG HVA SOM BYGGER PÅ PARAGRAFEN I DAG (tallene gjelder hele tjenester, ikke paragrafen, og sier ikke hva en endring vil føre til)", ...affected.map(a => "- " + a), ""] : []),
-      ...(money && money.length ? ["BUDSJETTET: UTGIFTER OG INNTEKTER FRA DET VEDTATTE STATSBUDSJETTET (beløpene er ikke det paragrafen koster)", ...money.map(m => "- " + m), ""] : []),
+      ...(money && money.length ? ["BUDSJETTET: UTGIFTER OG INNTEKTER FRA DET VEDTATTE STATSBUDSJETTET OG KOMMUNENES REGNSKAP (beløpene er ikke det paragrafen koster)", ...money.map(m => "- " + m), ""] : []),
       "KILDER", ...sources.flatMap(s => ["", "[" + s.no + "] " + s.name, cut(s.text)]), "",
       ...(unread ? [unread + " koblinger er ikke med i pakken, fordi vi ikke har teksten deres eller fordi den ble for lang.", ""] : []), "Hentet fra Forvaltningstvilling Norge " + date + ". Kilden til lovteksten er Lovdata."].join("\n");
   }

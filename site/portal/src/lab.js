@@ -124,7 +124,7 @@ async function labView(id, asked) {
     { n: amended.length, title: "Endret før", is: d.kind === "law" ? (amended.length ? "Noten under paragrafen nevner " + (amended.length === 1 ? "én lov eller forskrift" : number(amended.length) + " lover og forskrifter") + " som har endret den." : "Noten under paragrafen nevner ingen endring.") : "Notene i forskrifter er ikke lest." },
   ].filter(Boolean);
   const list = el("ol", { class: "layers" }, layers.map(l => el("li", {}, el("span", { class: "figure" }, number(l.n)), el("span", {}, el("strong", {}, l.title + ". "), l.draft ? [notReviewed(), " "] : null, l.is))));
-  const money = labMoney.panel({ section: s, areas: areas ? areas.data : [] });
+  const money = labMoney.panel({ section: s, areas: areas ? areas.data : [], lines });
   // The answer every page about a provision shares (consequence.js). Where the lab has its own calculator, whose choices stand in the address, that one is kept and the answer comes without one.
   const affected = consequence.block({ sections: [s.id], name: sectionHead(s.number) }, { id: "lab-konsekvens", calculator: !lines.length });
   const bench = labBench.bench({ section: s, incoming: incoming.data, outgoing: outgoing.data, acts: acts.data, forms: forms && forms.data, types: types && types.data, comments, circulars, rulings, money, affected, own: lines.length ? labAssumption(lines, "lab/" + enc(id), asked) : null });
