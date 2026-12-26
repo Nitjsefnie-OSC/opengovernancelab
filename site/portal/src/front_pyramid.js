@@ -1,5 +1,5 @@
 // ---- the pyramid on the front page (the owner, 26 December 2026) -----------------------------------------------------------
-// A small picture of the law pyramid in the free space beside the opening words. It turns slowly, and one after another a few of
+// A small picture of the law pyramid beside the opening words, and under them on a phone. It turns slowly, and one after another a few of
 // the laws and regulations with the most connections light up, down through every layer, each with a line that says what is seen. Pressing it opens the
 // pyramid itself. The points, their places and the connections are those of the pyramid (pyramid.js), read from the same answer,
 // and which are shown follows from counts of them: nothing is picked by hand, scored or ranked.
@@ -7,7 +7,7 @@
 // reader who has asked for less motion, when it is out of sight, and while the pointer or the keyboard is on it. There is no button
 // to stop it: the owner took it away (26 December 2026).
 const frontPyramid = (() => {
-  const TURN = Math.PI * 2, ROUND = 100, EACH = 8, TILT = 0.36, WIDE = "(min-width: 1000px)";   // seconds for a whole turn, and for each connection
+  const TURN = Math.PI * 2, ROUND = 100, EACH = 8, TILT = 0.36;   // seconds for a whole turn, and for each connection
   const count = n => n.toLocaleString("nb-NO"), still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const KINDS = [["forskrift", "forskrift", "forskrifter"], ["guidance", "veiledning", "veiledninger"], ["service", "tjeneste", "tjenester"], ["form", "skjema", "skjemaer"]];
@@ -95,8 +95,8 @@ const frontPyramid = (() => {
       frame = requestAnimationFrame(tick);
     }
     const go = () => { if (!canvas.isConnected) left(); else if (!frame && may()) { before = performance.now(); frame = requestAnimationFrame(tick); } };
-    // Held still while someone points at it or has the keyboard on it.
-    const on = { pointer: false, keys: false }, hold = (what, held) => () => { on[what] = held; moving = !still() && !on.pointer && !on.keys; go(); };
+    // Held still while someone points at it or has the keyboard on it. A finger that has opened the Twin leaves the focus here, and does not hold it.
+    const on = { pointer: false, keys: false }, hold = (what, held) => e => { on[what] = held && (what !== "keys" || e.target.matches(":focus-visible")); moving = !still() && !on.pointer && !on.keys; go(); };
     box.addEventListener("pointerenter", hold("pointer", true)); box.addEventListener("pointerleave", hold("pointer", false)); box.addEventListener("focusin", hold("keys", true)); box.addEventListener("focusout", hold("keys", false));
     const recolour = () => { colours(); draw(); }, night = matchMedia("(prefers-color-scheme: dark)"), sight = new IntersectionObserver(rows => { seen = rows.at(-1).isIntersecting; go(); }), size = new ResizeObserver(() => { W = canvas.clientWidth; H = canvas.clientHeight; draw(); });
     const theme = new MutationObserver(recolour), cover = new MutationObserver(go);   // `inert` is set on the page while Utforsk lies over it
@@ -112,13 +112,10 @@ const frontPyramid = (() => {
   function part() {
     const canvas = el("canvas", { "aria-hidden": "true" }), says = el("p", { class: "says" }), more = el("div", { class: "more" }, el("p", {}, el("a", { href: "#utforsk" }, "Åpne Tvillingen")));
     const box = el("div", { class: "fpyr not-in-note", role: "group", "aria-label": "Lovpyramiden" }, el("a", { href: "#utforsk", "aria-label": "Åpne Tvillingen: lovpyramiden med alle lover og forskrifter, og hva som bygger på hva" }, canvas), says, more);
-    // Beside the words where there is room. On a phone it stands under the role cards, so that the choice of role is still on the first screen.
-    const wide = matchMedia(WIDE); setTimeout(() => start(box, canvas, says, more, wide)); return { box, beside: wide.matches };
+    setTimeout(() => start(box, canvas, says, more)); return box;
   }
-  function start(box, canvas, says, more, wide) {
-    const hero = document.querySelector(".hero"), roles = document.querySelector(".roles"); if (!box.isConnected || !hero) return;
-    const stand = () => { if (!box.isConnected) { wide.removeEventListener("change", stand); return; } hero.classList.toggle("beside", wide.matches); if (wide.matches) hero.append(box); else if (roles) roles.after(box); };
-    wide.addEventListener("change", stand);
+  function start(box, canvas, says, more) {
+    if (!box.isConnected) return;
     const fetch_ = () => { if (box.isConnected) pyramidView.load().then(() => { if (box.isConnected) run(box, canvas, says, more); }).catch(() => box.remove()); };   // a picture that did not come is no loss: the menu leads to the pyramid
     const near = new IntersectionObserver(rows => { if (!rows.some(r => r.isIntersecting)) return; near.disconnect(); if (window.requestIdleCallback) requestIdleCallback(fetch_, { timeout: 3000 }); else setTimeout(fetch_, 600); }, { rootMargin: "200px" });
     near.observe(box);
