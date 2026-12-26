@@ -74,7 +74,7 @@ LexImpact, for the French parliament, lets members change figures in tax and ben
 The owner asked for the lab to use the same money figures as the pyramid. Step 4, "Se budsjettet", shows this year, next year, the change and the share, at three levels with the closest first:
 
 1. **The posts that pay for what the section is about.** 60 pairs of law and budget made by an AI model, unreviewed: 51 for spending ("Utgifter") and 9 for income ("Inntekter"), such as the tax laws. The owner on 26 December 2026: a budget consists of both. The reader can try a percent and see kroner and the new share.
-2. **What the kommuner pay**, from their accounts, beside the state's general grant. The budget does not say how much of the grant goes to one service, and the page says so.
+2. **The state's general grant** to the kommuner or the fylkeskommuner. What the kommuner spent themselves stands just above, in the answer to "Hvis paragrafen endres" (`consequence.js`, the same answer as on the other pages about a provision: which kommuner, how many people, what it costs, which services), with the reader's own percent on it. The budget does not say how much of the grant goes to one service, and the page says so.
 3. **The ministry's whole budget**, said to be the ministry's and not the section's.
 
 None of the three is the cost of a section. The lab does not guess what a change of the text costs: the percent is the reader's own.

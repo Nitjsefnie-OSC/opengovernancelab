@@ -50,6 +50,12 @@ def used(tmp_path_factory) -> dict:
     return out
 
 
+def test_who_and_what_rests_on_the_section_stands_before_the_budget_with_one_calculator(used):
+    assert used["order"] == ["lab-folger", "lab-konsekvens", "lab-own", "lab-penger"]
+    assert used["percents"] == 0   # the lab's own calculator keeps the choices in the address, so the shared answer brings no second one
+    assert "Hvilke kommuner kan bli påvirket?" in used["affected"] and "Ikke validert" in used["affected"]
+
+
 def test_no_number_is_filled_in_for_the_reader(used):
     fresh = used["fresh"]
     assert fresh["percent"] == "" and fresh["results"] == [] and fresh["says"].startswith("Skriv en prosent") and fresh["hash"].count("/") == 1

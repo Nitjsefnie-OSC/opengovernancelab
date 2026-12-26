@@ -49,9 +49,9 @@ def test_income_is_shared_out_of_income_and_petroleum_income_has_no_share(told):
 
 
 def test_copied_text_keeps_the_marks_the_page_shows(told):
-    pair, service, *rest = told["copied"]
-    assert pair.endswith("w [Koblet av KI (Prøvemodell 1, 2026-12-26). Ikke validert.]") and service == "SFO, kommunenes regnskap 2025: 1.1 mill. kr netto. [Ikke validert]"
-    assert len(rest) == 2 and not any("KI" in line for line in rest) and "plain = copied(found, lines, budget)" in JS
+    pair, *rest = told["copied"]
+    assert pair.endswith("w [Koblet av KI (Prøvemodell 1, 2026-12-26). Ikke validert.]")
+    assert len(rest) == 2 and not any("KI" in line for line in rest) and "plain = copied(found, budget)" in JS
 
 
 def test_the_arithmetic(told):

@@ -124,7 +124,8 @@ export const ROUTES = [
   { name: "konsekvens", at: "konsekvens" },
   { name: "konsekvens-paragraf", from: "konsekvens", address: "konsekvens", kind: "konsekvens" },
   { name: "lab", at: "lab" },
-  { name: "lab-chosen", from: "lab", address: "lab", kind: "lab" },
+  { name: "lab-chosen", from: "section", address: "lab", kind: "lab" },   // from a section, since the first link on the lab's own page leads to a scenario
+  { name: "lab-scenario", at: "lab/scenario" },
   { name: "utforsk", at: "utforsk", over: true },   // lies over the whole page, so the header's controls are out of reach
   { name: "utforsk-tabell", at: "utforsk/tabell", over: true },
   { name: "utforsk-budsjett", at: "utforsk/budsjett", over: true },
