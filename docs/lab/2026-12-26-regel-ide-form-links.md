@@ -95,6 +95,10 @@ So 157 of the 176 that could be checked opened. The 124 are nearly all on addres
 | 59 | 5630 | Gravemelding, sanitærmelding og varslingsplan | Gravetillatelse i kommunal veg og grunn | yes | ok |
 | 60 | 3226 | Omsetningsoppgave for alkohol (Salgsbevilling) | Salgsbevilling for alkohol | yes | ok |
 
+## Links that named a person
+
+QA found that four addresses were Outlook wrappers with the e-mail address of a kommune's employee in code. A reading of all 11,497 names and addresses found one more: a scanned file named after a person, about a permit that says something of the person's health. It was not opened. The connector now takes the real address out of the wrapper and leaves the scan out. 19 forms carry the name of a fund or grant that is named after someone. That is the fund's own public name, and it stays.
+
 ## What is done with it
 
 - The weekly link check takes these links with the rest from the first run after they are live. A link that answers 404 is then shown as text with the day, and one in doubt keeps its link and gets a note.

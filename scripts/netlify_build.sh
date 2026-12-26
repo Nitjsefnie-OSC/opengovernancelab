@@ -376,7 +376,7 @@ wc -l "$WORK/repeals/repeals.jsonl"
 
 # The local regulations (issue #276): Norsk Lovtidend avd. II, what kommuner, fylkeskommuner and regional state bodies make
 # under a law, each with the list of legal bases its header gives. The packs are read the same way as avd. I, from
-# Lovdata's own list, and carried with licence_verified false; the owner said on 21 Dec 2026 to use api.lovdata.no. If
+# Lovdata's own list, and carried with licence_verified false; the owner said on 26 Dec 2026 yes to these packs from api.lovdata.no. If
 # the packs cannot be read the script stops here and the live site stays as it is. OGL_LOVTIDEND_DIR may hold them too.
 step "Norsk Lovtidend avd. II: local regulations"
 mkdir -p "$WORK/local-regulations"

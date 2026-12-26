@@ -406,7 +406,7 @@ ORIGINS.append(origin_record(SECOND_ACT, ORIGINS[0]["origin_text"], [(c["kind"],
 LOVTIDEND = dict(source="lovdata-lovtidend", licence="NLOD-2.0 (not stated for these files by the publisher)", licence_verified=False, reuse_basis=NOT_PROTECTED, attribution="Kilde: Lovdata, Norsk Lovtidend")
 
 
-localregulations.FEWEST_REGULATIONS = 1   # the bound is for the packs of avd. II whole
+
 # One local regulation as the connector reads it from the header of lf-20260211-0216 in Lovdata's pack lovtidend-avd2-2026
 # (issue #276). Its legal basis names a law that is not in the small graph here.
 LOCAL_REGULATION = {
@@ -594,7 +594,7 @@ def make_build(tmp_path: Path, graph: dict | None = None, drafts: list[dict] | N
     buildbasis.run(build, {})
     comingchanges.run(build, {})
     rulepower.run(build, {})
-    localregulations.run(build, {})
+    localregulations.run(build, {"fewest_local_regulations": 1})
     changedsections.run(build, {})
     screening.run(build, {})
     return build

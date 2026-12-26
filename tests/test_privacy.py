@@ -178,6 +178,8 @@ def test_the_export_reads_the_whole_folder_and_stops_on_a_fault_in_any_file_of_i
     ("data/new.json", '{"readers": {"Kari ba om dette": 40}}', "text from readers as the name of a field"),
     ("data/telemetry.json", '[["front", 2]]', "a count from readers below 10"),
     ("data/documents.json", '[["law:1", "a.b@example.org"]]', "holds an e-mail address"),
+    ("data/new.json", '[{"url": "https://ut.example.no/?data=05%7Ca.b%40example.org%7C1"}]', "holds an e-mail address"),
+    ("data/new.json", '[{"url": "https://ut.example.no/?url=https%3A%2F%2Fa.no%2F%3Fd%3Da.b%2540example.org"}]', "holds an e-mail address"),
     ("data/search/w-ab.json", '{"abc": "a word file holds only numbers", "navn": "x"}', "'navn' can be about a person"),
     ("feed/new.xml", "<feed><entry><email>x</email></entry></feed>", "the field 'email' can be about a person"),
     ("picture.png", None, "is not text, so it cannot be checked"),

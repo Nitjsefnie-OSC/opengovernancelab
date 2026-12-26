@@ -70,7 +70,46 @@ def test_every_row_is_marked_and_a_section_is_set_only_where_the_address_names_o
     assert {(b["ref"], b["section_id"], b["not_mapped"]) for b in build.rows("regelide_kommune_service_basis")} == {("§ 1", S1, None), ("§ 9", None, "section_not_in_document")}
     assert all((f["link_class"], f["review_status"]) == ("suggested", "unreviewed") for f in build.rows("regelide_kommune_form"))
     held = {c["check"]: c["passed"] for c in build.checks if c["check"].startswith("regelide kommune:")}
-    assert len(held) == 8 and all(held.values())
+    assert len(held) == 9 and all(held.values())
+
+
+WRAPPED = "https://eur05.safelinks.protection.outlook.com/?url=https%3A%2F%2Fskjema.no%2Fa%2F3%3Fx%3D1&data=05%7C02%7Cnavn.navnesen%40a.kommune.no%7C1fd5&reserved=0"
+
+
+def test_no_form_link_holds_a_persons_name_or_address(tmp_path: Path):
+    """QA on PR 873: an Outlook wrapper holds the e-mail address of the one who got the link, in code. A scanner names a file by who used it."""
+    links = [WRAPPED, "https://a.no/skjema?til=navn.navnesen%40a.kommune.no", "https://a.no/skjema?neste=https%3A%2F%2Fb.no%2F%3Fd%3Dnavn%2540b.no",
+             "https://www.a.kommune.no/download/Navn%20Navnesen_01022019.1234_001.pdf", "https://b.no/finn/?_t_q=plass&_t_ip=192.0.2.1:5&side=2"]
+    own = {"1820": {"prove-plass": [{"navn": "Søknad", "url": url} for url in links] + [{"navn": "Send til navn@a.no", "url": "https://a.no/x"}]}}
+    report = json.loads(write_regelide_kommune(tmp_path, forms=own).read_text("utf-8"))
+    text = (tmp_path / "regelide_kommune_forms.jsonl").read_text("utf-8")
+    assert [json.loads(line)["url"] for line in text.splitlines()] == ["https://skjema.no/a/3?x=1", "https://b.no/finn/?side=2"]
+    assert report["forms_left_out_for_naming_a_person"] == ["1820: prove-plass"] * 4 and "avnesen" not in text + json.dumps(report)
+
+
+def test_a_form_with_an_e_mail_address_in_its_link_stops_the_build(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(source, "names_a_person", lambda url, words: False)
+    monkeypatch.setattr(source, "address_of", lambda url: url)
+    import test_publish
+
+    own = {"1820": {"prove-plass": [{"navn": "Søknad", "url": WRAPPED}]}}
+    monkeypatch.setattr(test_publish, "write_regelide_kommune", lambda folder: write_regelide_kommune(folder, forms=own))
+    with pytest.raises(BuildFailed, match="holds an e-mail address") as failed:
+        make_build(tmp_path).write(tmp_path / "builds")
+    assert "navnesen" not in str(failed.value)
+
+
+@pytest.mark.parametrize("words, name", [
+    ("Plass Lenke til et annet nettsted, åpnes i nytt vindu.", "Plass"), ("Plass Lenke til et annet nettsted.", "Plass"), ("Klage pdf, 223 kB, åpnes i nytt vindu.", "Klage pdf, 223 kB"),
+    ("Plass Åpnes i nytt vindu.", "Plass"), ("Plass (PDF, 26 kB)", "Plass (PDF, 26 kB)"), ("Fond m.v.", "Fond m.v."), ("Lenke til et annet nettsted.", "Skjema"), (None, "Skjema")])
+def test_a_forms_name_is_without_what_a_site_adds_for_screen_readers(words, name):
+    assert source.form_name(words) == name
+
+
+def test_our_own_reading_of_the_sample_names_its_model_and_is_marked():
+    """AGENTS.md rule 4 (QA on PR 873): the mark over the page is about Regel-IDE's work, so ours has its own beside it."""
+    code = (Path(__file__).resolve().parents[1] / "site" / "portal" / "src" / "localservices.js").read_text("utf-8")
+    assert re.search(r'notReviewed\(\), " KI \(Claude Opus 5\.6\) leste for oss 60 [^\n]*26\.12\.2026[^\n]*Ingen person har kontrollert det', code)
 
 
 def test_a_run_of_the_connector_that_failed_stops_the_build(tmp_path: Path, monkeypatch):
