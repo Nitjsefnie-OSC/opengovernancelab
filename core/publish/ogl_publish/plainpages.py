@@ -1248,7 +1248,7 @@ def _fault(pages: _Pages, here: str, r: dict[str, Any]) -> str:
     where = f"{r['title']}, {r['place']}" if r["source_kind"] == "other" else f"{r['place']} i {r['title']}"
     against = "".join(f"<br>Passer ikke med {cited(a, (a['place'] + ' i ' if a['place'] else '') + a['title'])}" + (f": «{escape(a['quote'])}»" if a["quote"] else "")
                       + ("" if a["stands"] else " (ordene er endret siden feilen ble funnet)") + "." for a in r["against"])
-    note = " " + escape(r["against_note_nb"]) if r["against_note_nb"] else ""
+    note = " " + "".join(pages.web(part, "se kilden") if i % 2 else escape(part) for i, part in enumerate(re.split(r"(https://[^\s)]+)", r["against_note_nb"]))) if r["against_note_nb"] else ""
     if r["state"] == "fixed":
         state = f"Rettet. Kilden sa dette {day(r['closed']['on'])}: «{escape(r['closed']['now'])}» " + pages.web(r["closed"]["source"], "Se kilden") + "."
     elif r["state"] == "not_a_fault":

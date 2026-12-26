@@ -143,6 +143,8 @@ def test_a_finding_on_the_portal_shows_the_words_the_analysis_the_proposal_and_w
     assert said.index("Fra kildene") < said.index("Analyse fra KI") < said.index("Forslag fra KI")
     assert text(find(card, "mark")[0]) == rows[0]["fix"]["from"] and rows[0]["amendment_nb"] in said
     assert "Rettet. Kilden sa dette 4.1.2027: «De nye ordene.»" in text(render("faultCard", {"__args": [rows[2]]}))
+    noted = render("faultCard", {"__args": [{**rows[0], "against_note_nb": "Funnet av noen (https://example.org/a?b=1&c=r:2) og lest her."}]})
+    assert "https://example.org/a?b=1&c=r:2" in [a["attrs"].get("href") for a in find(noted, "a")] and "Funnet av noen (se kilden" in text(noted) and "https://example.org" not in text(noted)
     changed = text(render("faultCard", {"__args": [{**rows[0], "state": "text_changed"}]}))
     assert "vi vet ikke om feilen er rettet" in changed
 
