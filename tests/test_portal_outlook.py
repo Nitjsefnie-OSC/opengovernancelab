@@ -94,7 +94,7 @@ def test_the_warning_on_maintenance_says_when_the_area_moved_by_more_than_a_quar
     gap["whole"]["buildings"][0]["year"] = "2021"   # not the year before: what lies between is not known
     said = run(tmp_path, "outlook.watchOf(m)[0].text.split('uten Oslo. ')[1] || null", areas(12921, 8528, 12976), areas(200, 100, 100), areas(100, 125), areas(100, 126), areas(100, 74), areas(100, None, 200), gap)
     assert said[0] == "Arealet kommunen har rapportert til SSB, gikk fra 8\u00a0528 kvadratmeter i 2024 til 12\u00a0976 i 2025. Da kan tallet endre seg uten at dere bruker mer eller mindre. Sjekk arealet dere har rapportert."
-    assert [bool(s) for s in said] == [True, True, False, True, True, False, False]
+    assert [bool(s) for s in said] == [True, False, False, True, True, False, False]   # the second moved the year before the one warned about
 
 
 NUMBERS = {"renumbered": [{"old_code": "3823", "old_name": "Fyresdal", "changed_on": "2024-01-01", "how": "new_number"}], "kept": [],

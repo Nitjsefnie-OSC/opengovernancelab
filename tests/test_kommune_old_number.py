@@ -67,6 +67,8 @@ def test_the_plain_page_says_the_same(tmp_path: Path, monkeypatch, record: dict,
     pages = plainpages._Pages.__new__(plainpages._Pages)   # only its links are used, and none is noted as dead
     pages.noted = {}
     text = "".join(plainpages._economy_and_residents(pages, get(api, f"/v1/kommuner/{record['region_code']}")["data"], record["region_name"]))
+    several = [{"year": y, "number_then": "3823"} for y in ("2023", "2021", "2022")]
+    assert plainpages._number_words({}, several) == "Tallene for 2021, 2022 og 2023 har SSB under kommunens gamle nummer, 3823."
     for words in said:
         assert words in text, words
     for words in (*unsaid, "innsparing", "spart"):

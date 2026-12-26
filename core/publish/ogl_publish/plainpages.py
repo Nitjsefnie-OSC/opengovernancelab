@@ -730,7 +730,7 @@ def _number_words(whole: dict[str, Any], rows: list[dict[str, Any]]) -> str:
     for r in rows:
         if r["number_then"]:
             under.setdefault(r["number_then"], set()).add(r["year"])
-    said = [f"Tallene for {', '.join(sorted(years))} har SSB under kommunens gamle nummer, {escape(number)}." for number, years in sorted(under.items())]
+    said = [f"Tallene for {' og '.join(filter(None, [', '.join(sorted(years)[:-1]), max(years)]))} har SSB under kommunens gamle nummer, {escape(number)}." for number, years in sorted(under.items())]
     if other := [n for n in whole.get("earlier_numbers", ()) if n["how"] != "new_number"]:
         split = other[0]["how"] == "split"
         said.append(f"Kommunen fikk nytt nummer i {other[0]['changed_on'][:4]}, da {' og '.join(escape(n['old_name']) + ' (nummer ' + escape(n['old_code']) + ')' for n in other)} "
@@ -754,7 +754,7 @@ def _economy_and_residents(pages: _Pages, whole: dict[str, Any], name: str) -> l
         owned = [h for h in houses if h["owned_m2"]]
         jumps = [(a, b) for a, b in zip(owned, owned[1:]) if int(b["year"]) - int(a["year"]) == 1 and abs(b["owned_m2"] / a["owned_m2"] - 1) > AREA_JUMP]
         body += ['<h2 id="bygg">Byggene kommunen eier</h2>',
-                 table("Vedlikehold og areal", ["", *(h["year"] for h in houses)], source=ssb_table(pages, "12051"), rows=
+                 table("Vedlikehold og areal", ["", *(h["year"] for h in houses)], source=", ".join(ssb_table(pages, n) for n in ("12051", "11906", "12905")), rows=
                        [[escape(who), *("ikke oppgitt" if h[field] is None else number(h[field]) for h in houses)] for who, field in ((f"Kroner per kvadratmeter, {name}", "maintenance_per_m2"), ("Kroner per kvadratmeter, landet uten Oslo", "maintenance_per_m2_without_oslo"),
                                                                                                                                                  ("Areal, kvadratmeter", "owned_m2"), ("Brukt i alt, 1000 kroner", "maintenance_1000_kr"))]),
                  p(words) if (words := _number_words(whole, whole["buildings"])) else "",
