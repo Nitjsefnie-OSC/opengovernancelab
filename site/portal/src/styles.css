@@ -52,6 +52,10 @@
   .skip:focus { left: 8px; }
   a { color: var(--link); text-underline-offset: 3px; }
   a:hover { text-decoration-thickness: 2px; }
+  /* A link that leaves the portal opens in a window of its own (core.js outward, issue #710). The words after the stroke are what a
+     screen reader says for the arrow; a browser that does not know them takes the line before. The small numbered references have
+     no room for an arrow and say it in their aria-label. Not on paper, where nothing opens. */
+  @media screen{a[target="_blank"]::after{content:"\00a0↗";content:"\00a0↗" / " (åpnes i nytt vindu)"} .ki-refs a[target="_blank"]::after{content:none}}
   :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 2px; box-shadow: 0 0 0 6px var(--bg); }
   /* After a change of view the content gets focus, so that a keyboard and a screen reader start at its top. It is no control: a line
      over it says where the focus is, not a frame around the page. The clear outline is what a forced-colours mode draws. */
@@ -181,7 +185,7 @@
     .tools #tema, .about-row nav { display: none; } .top.open .tools #tema { display: inline-flex; } .top.open .about-row nav { display: revert; }
     .about-row { flex-basis: 100%; } .status { font-size: .74rem; padding: 1px 8px; }
   }
-  input[type=text], input[type=url], input[type=search], select, textarea { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--soft); border-radius: 4px; padding: 11px 12px; min-height: 48px; }
+  input[type=text], input[type=url], input[type=email], input[type=search], select, textarea { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--soft); border-radius: 4px; padding: 11px 12px; min-height: 48px; }
   select { max-width: 100%; }
   button { font: inherit; font-weight: 500; min-height: 48px; padding: 11px 18px; border-radius: 4px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
   button:hover { border-color: var(--soft); }
@@ -344,6 +348,7 @@
   #feedback textarea { display: block; width: 100%; margin: 6px 0 12px; }
   #feedback select { display: block; max-width: 100%; margin: 6px 0 12px; }
   #feedback .proof { border-left: 3px solid var(--accent); padding-left: 16px; margin: 4px 0 20px; } #feedback .proof p { margin: 0 0 12px; }
+  #feedback input[type=email] { display: block; width: 100%; margin: 6px 0 12px; }
   #feedback .proof input[type=url] { display: block; width: 100%; margin: 6px 0; }
   #feedback-form #feedback-row-leave { background: var(--panel); border-color: var(--line); color: var(--ink); } #feedback-form #feedback-row-leave:hover { border-color: var(--soft); }
   .trap { position: absolute; left: -5000px; width: 1px; height: 1px; opacity: 0; }
@@ -680,6 +685,7 @@
   .l-both .l-track{border:0;gap:0} .l-half{display:flex;flex:1 1 0;min-width:0} .l-half:first-child{justify-content:flex-end;border-right:1px solid var(--soft)} .l-half:first-child .l-bar{border-radius:4px 0 0 4px}
   .l-key{display:inline-block;box-sizing:border-box;width:16px;height:12px;border-radius:2px;flex:none} .landet .l-legend{display:flex;gap:6px 18px;border-top:0;padding:0;margin:6px 0;max-width:none} .l-legend li{max-width:none}
   .l-choices{display:flex;flex-wrap:wrap;gap:12px 32px;margin:12px 0} .l-choices>label{display:grid;gap:4px} .l-choices input[type=number]{min-height:44px;padding:8px 12px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--soft);border-radius:4px} .l-choice{border:0;padding:0;margin:0} .l-choice legend{padding:0;font-weight:500} .l-choice label{display:inline-flex;gap:6px;align-items:center;min-height:44px;margin-right:16px}
+  .k-inside{display:block;padding-left:18px} .k-guide,.k-guide ul{max-width:44rem} .k-guide li{margin:4px 0}
   @media (max-width:46rem){.l-bars li{grid-template-columns:minmax(0,1fr);padding:9px 0} .landet>section{margin:32px 0}}
   /* a ministry's page (issue #634) */
   .d-glance{list-style:none;padding:0;margin:14px 0 20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:12px 28px;max-width:none} .d-glance li{display:flex;flex-direction:column;max-width:none;border-top:2px solid var(--accent);padding-top:8px} .d-glance strong{font-size:1.6rem;font-weight:650;line-height:1.25} .d-glance a{padding:4px 0}
@@ -749,6 +755,7 @@
   .fault-part{border-left:3px solid var(--line);padding:2px 0 2px 16px;margin:0 0 18px;max-width:76ch} .fault-analyse{border-left-style:dashed} .fault-forslag{border-left-style:dotted;border-left-color:var(--ink)} .fault-part blockquote{margin:6px 0 14px}
   .fault-tools{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center} .fault-kinds{display:grid;gap:8px 48px} @media (min-width:60rem){.fault-kinds{grid-template-columns:1fr 1fr;align-items:start}}
   @media (max-width:47.99rem){.fault-card{padding-left:0}.fault-bar select,.fault-bar input[type=search]{width:100%}}
+
   /* The drawing on "Slik er det bygget": the parts in order, two stages in use and one, with a broken frame, that is not. */
   .built { display: grid; gap: 16px; margin: 16px 0 20px; } .bstage { border: 2px solid var(--accent); border-radius: 8px; padding: 14px 16px 16px; background: var(--tint); } .bstage.later { border: 2px dashed var(--soft); background: var(--bg); }
   .bstage h3 { margin: 0 0 12px; } .bstage ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 30px; } .bstage li { position: relative; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
