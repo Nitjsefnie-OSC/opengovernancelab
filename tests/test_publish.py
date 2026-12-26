@@ -677,6 +677,7 @@ LEGAL_SOURCES = ("/v1/sections/{id}/court-decisions", "/v1/sections/{id}/prepara
 NO_SUCH_TABLE = (
     "/v1/accuracy",
     "/v1/background-texts",
+    "/v1/budget-ties",
     "/v1/building-checklists",
     "/v1/change-alternatives",
     "/v1/decision-sheets",
@@ -692,6 +693,7 @@ NO_SUCH_TABLE = (
     "/v1/outdated-references",
     "/v1/role-briefs",
     "/v1/rule-faults",
+    "/v1/scenario-laws",
     "/v1/sections/{id}/checklist-points",
     "/v1/sections/{id}/duty-service",
     "/v1/sections/{id}/kostra-indicators",
