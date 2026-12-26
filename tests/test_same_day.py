@@ -120,6 +120,39 @@ def test_the_names_are_those_the_connectors_write():
         assert all(name in source for name in same_day.ASKED[what][3:]), what
 
 
+# --- older answers, for a preview or a build on someone's own machine only (issue #832) -------------------------------------
+
+LOCAL, PREVIEW = {}, {"NETLIFY": "true", "CONTEXT": "deploy-preview"}
+STRICT = [{"NETLIFY": "true", "CONTEXT": "production"}, {"NETLIFY": "true"}, {"NETLIFY": "true", "CONTEXT": "branch-deploy"}, {**PREVIEW, "INCOMING_HOOK_TITLE": "nightly"},
+          {"INCOMING_HOOK_URL": "https://x"}, {"CI": "true"}, {"GITHUB_ACTIONS": "true"}, {"CONTEXT": "production"}]
+
+
+@pytest.mark.parametrize("where", [LOCAL, PREVIEW])
+def test_older_answers_are_taken_whole_with_their_own_day(tmp_path, where, monkeypatch):
+    asked = answers(tmp_path / "asked")
+    do("keep", tmp_path, asked)
+    monkeypatch.setattr(same_day, "code_sha256", lambda what=same_day.LAW_CASES: "a connector changed since")   # what stopped the preview of #830
+    assert same_day.older(tmp_path / "store", tmp_path / "out", SESSIONS, "2026-12-26", environment=where) == TODAY
+    assert files(tmp_path / "out") == files(asked)
+    assert {lawcases.read_on(p) for p in (tmp_path / "out").glob("*.jsonl")} == {TODAY}   # the day the portal shows is the older one
+
+
+@pytest.mark.parametrize("where", STRICT)
+def test_production_the_nightly_build_and_a_workflow_never_get_older_answers(tmp_path, where):
+    do("keep", tmp_path, answers(tmp_path / "asked"))
+    for today in (TODAY, "2026-12-26"):
+        with pytest.raises(same_day.NotToday, match="never used in production"):
+            same_day.older(tmp_path / "store", tmp_path / "out", SESSIONS, today, environment=where)
+    assert files(tmp_path / "out") == {}
+
+
+@pytest.mark.parametrize("sessions, today", [(["2024-2025", "2025-2026"], "2026-12-26"), (SESSIONS, "2026-12-21")])
+def test_older_answers_for_other_sessions_or_from_a_day_to_come_are_not_taken(tmp_path, sessions, today):
+    do("keep", tmp_path, answers(tmp_path / "asked"))
+    with pytest.raises(same_day.NotToday):
+        same_day.older(tmp_path / "store", tmp_path / "out", sessions, today, environment=LOCAL)
+
+
 # --- the build script -----------------------------------------------------------------------------------------------------
 
 FAKE = """#!/usr/bin/env bash
@@ -168,6 +201,36 @@ def test_when_the_script_asks_stortinget(tmp_path, store, hook, has, calls):
     subprocess.run(["bash", "-euo", "pipefail", "-c", f"{function}\nask_stortinget"], check=True, cwd=ROOT,
                    env={**clean, **hook, "PYTHON": str(python), "STORE": store, "CASES": str(tmp_path), "HAS": has, "CALLS": str(tmp_path / "calls")})
     assert (tmp_path / "calls").read_text().splitlines() == calls
+
+
+BROKEN = """#!/usr/bin/env bash
+if [ "$1" = "-c" ]; then echo "2025-2026 2026-2027"; exit 0; fi
+if [ "$1" = "scripts/same_day.py" ]; then exec "$REAL" "$@"; fi
+echo "asked $4" >> "$CALLS"
+[ "$4" != "2026-2027" ]
+"""
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+@pytest.mark.parametrize("where, kept, goes_on", [(LOCAL, True, True), (PREVIEW, True, True), (LOCAL, False, False), *((where, True, False) for where in STRICT)])
+def test_when_stortinget_cannot_be_read_only_a_preview_or_a_local_build_goes_on(tmp_path, where, kept, goes_on):
+    """The script's own function, with the real store and a connector that cannot read the second session."""
+    script = (ROOT / "scripts" / "netlify_build.sh").read_text("utf-8")
+    starts = (script.index(name) for name in ("from_source() {", "ask_stortinget() {"))
+    function = "".join(script[start:script.index("\n}\n", start) + 3] for start in starts)
+    python = tmp_path / "python"
+    python.write_text(BROKEN, "utf-8")
+    python.chmod(0o755)
+    asked = answers(tmp_path / "asked", day="2026-12-20")
+    if kept:
+        assert same_day.main(["keep", "--store", str(tmp_path / "store" / "today"), "--out", str(asked), *SESSIONS], today="2026-12-20") == 0
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("INCOMING_HOOK") and k not in ("CI", "GITHUB_ACTIONS", "NETLIFY", "CONTEXT")}
+    done = subprocess.run(["bash", "-euo", "pipefail", "-c", f"{function}\nask_stortinget"], cwd=ROOT, capture_output=True, text=True,
+                          env={**clean, **where, "REAL": sys.executable, "PYTHON": str(python), "STORE": str(tmp_path / "store"), "CASES": str(tmp_path / "cases"), "WORK": str(tmp_path), "CALLS": str(tmp_path / "calls")})
+    assert (done.returncode == 0) is goes_on, done.stdout + done.stderr
+    assert ("THIS BUILD USES THE ANSWERS OF 2026-12-20" in done.stdout) is goes_on
+    assert (tmp_path / "failed-source").exists() is not goes_on   # what makes the whole build stop, with Stortinget named
+    assert files(tmp_path / "cases") == (files(asked) if goes_on else {})
 
 
 # --- what the portal says --------------------------------------------------------------------------------------------------
