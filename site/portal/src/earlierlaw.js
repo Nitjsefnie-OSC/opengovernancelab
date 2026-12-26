@@ -9,13 +9,16 @@ function earlierTimes(versions, gaps) {
   const out = [];
   versions.slice(0, -1).forEach((v, i) => {
     const cut = v.text === null ? null : gaps.filter(g => g.day >= v.from && g.day < v.to).sort((a, b) => a.day < b.day ? -1 : 1)[0], next = versions[i + 1];
-    if (v.text === null) { out.push({ from: v.from, to: v.to }); return; }
+    if (v.text === null) { out.push({ from: v.from, to: v.to, gone: v }); return; }
     if (!cut || cut.day > v.from) out.push({ from: v.from, to: cut ? cut.day : v.to, version: v, next: next.text === null ? null : next, missing: cut || null });
     if (cut) out.push({ from: cut.day, to: v.to, gap: cut });
   });
   return out.reverse();
 }
-const byAiToo = (v, readBy) => v.found === "read" ? " Programmet vårt kunne ikke avgjøre om ordlyden er riktig. KI (" + modelName(readBy.generated_by) + ") har lest den mot kunngjøringen " + day(readBy.read_on) + ". Ikke validert av et menneske." : "";
+// What the program could not settle and an AI has read says so where it stands: a wording, that a section went out, and that an act gave no new wording.
+const readByAi = (readBy, what, so = "") => " KI (" + modelName(readBy.generated_by) + ") har lest " + what + " " + day(readBy.read_on) + so + ". Ikke validert av et menneske.";
+const byAiToo = (v, readBy) => v.found !== "read" ? "" : v.text === null && v.gone ? " Programmet vårt kan ikke kontrollere at en paragraf gikk ut." + readByAi(readBy, "det i kunngjøringen")
+  : " Programmet vårt kunne ikke avgjøre om ordlyden er riktig." + readByAi(readBy, "den mot kunngjøringen");
 function earlierLaw(kept) {
   if (!kept) return null;
   const versions = kept.versions, newest = versions[versions.length - 1], times = earlierTimes(versions, kept.gaps), first = versions[0], known = times.filter(t => t.version).length;
@@ -25,6 +28,8 @@ function earlierLaw(kept) {
   const now = !kept.newest_is_today ? ["Den siste ordlyden Lexifina har, gjaldt fra " + day(newest.from) + ". Den er endret etter det, se «Hva som er endret i teksten»."]
     : !kept.in_force ? ["Paragrafen gikk ut " + day(newest.from) + "."]
     : versions.length === 1 ? ["Ordlyden har vært den samme siden " + day(newest.from) + "."] : ["Dagens ordlyd har stått siden " + day(newest.from) + ". ", made(newest)];
+  now.push(byAiToo({ ...newest, gone: !kept.in_force }, kept.read_by));
+  const someByAi = kept.no_new_wording.length || versions.some(v => v.found === "read");
   return el("details", { class: "lawtext earlierlaw" }, el("summary", {}, times.length ? "Hva paragrafen sa før (" + number(known) + " " + (known === 1 ? "tidligere ordlyd" : "tidligere ordlyder") + ")" : "Ordlyden er den samme siden " + day(newest.from)),
     el("div", { class: "earlier-in" }, el("p", {}, now),
       kept.gaps.length ? el("p", {}, el("strong", {}, "En endring mangler. "), "Vi har ikke ordlyden for hele tiden. Det står nedenfor hvor.") : null,
@@ -38,12 +43,13 @@ function earlierLaw(kept) {
             el("p", { class: "difflegend" }, el("del", {}, "Gjennomstreket"), " er tatt ut. ", el("ins", {}, "Understreket"), " er satt inn."),
             t.version.title !== t.next.title ? el("p", {}, "Tittelen: ", (wordDiff(t.version.title || "", t.next.title || "") || []).map(([kind, words]) => changedPart(kind, words))) : null,
             diffText(t.version.text, t.next.text)]) : null)
-        : t.gap ? el("p", { class: "earlier-gap" }, el("strong", {}, span(t) + ": ordlyden mangler. "), t.gap.said_nb + " Det kom med ", actLink(t.gap.act), ", men Lexifina har ikke tatt med endringen. Derfor viser vi ingen tekst for denne tiden.")
-        : el("p", {}, el("strong", {}, span(t) + ": "), "ingen paragraf hadde dette nummeret.")),
+        : t.gap ? el("div", { class: "earlier-gap" }, el("p", {}, el("strong", {}, span(t) + ": ordlyden mangler. "), "Paragrafen ble endret med ", actLink(t.gap.act), ", men Lexifina har ikke tatt med endringen. Kunngjøringen sier:"), el("blockquote", {}, t.gap.quote), el("p", {}, "Derfor viser vi ingen tekst for denne tiden."))
+        : el("p", {}, el("strong", {}, span(t) + ": "), "ingen paragraf hadde dette nummeret.", t.gone ? byAiToo({ ...t.gone, gone: true }, kept.read_by) : "")),
       kept.formerly.length ? el("p", {}, "Innholdet sto før " + day(kept.formerly[0].day) + " helt eller delvis i § " + [...new Set(kept.formerly.map(f => f.number))].join(" og § ") + ".") : null,
       first.from > kept.since ? el("p", {}, "Fra " + day(kept.since) + " til " + day(first.from) + " gjaldt det ingen § " + kept.number + " i loven.") : null,
-      el("p", { class: "soft" }, "Teksten før " + day(kept.since) + ", fra loven som gjaldt da, har vi ikke. Kilder: Norsk Lovtidend hos Lovdata (NLOD 2.0), og ", outside(kept.repository + "/blob/" + kept.commit + "/lover/" + kept.file, "Lexifina"),
-        " (CC0 1.0), som har satt sammen ordlydene fra kunngjøringene. Vi har kontrollert dem mot kunngjøringene med et program. Det er ingen offisiell utgave. Trenger du ordlyden i en sak, så les kunngjøringen.")));
+      kept.no_new_wording.length ? el("p", {}, "Lovdata nevner også ", kept.no_new_wording.map((a, i) => [i ? ", " : "", actLink(a)]), " blant endringene. Vi viser ingen ny ordlyd derfra." + readByAi(kept.read_by, kept.no_new_wording.length > 1 ? "kunngjøringene" : "kunngjøringen", " og mener at paragrafen ikke fikk nye ord")) : null,
+      el("p", { class: "soft" }, "Teksten før " + day(kept.since) + ", fra loven som gjaldt da, har vi ikke. Kilder: Norsk Lovtidend hos Lovdata (NLOD 2.0), og ", outside(kept.repository + "/blob/" + kept.source, "Lexifina"),
+        " (CC0 1.0), som har satt sammen ordlydene fra kunngjøringene. " + (someByAi ? "Et program har kontrollert dem mot kunngjøringene, men kunne ikke avgjøre alt. Resten er lest av KI og ikke validert av et menneske, og det står der det gjelder." : "Vi har kontrollert dem mot kunngjøringene med et program.") + " Det er ingen offisiell utgave. Trenger du ordlyden i en sak, så les kunngjøringen.")));
 }
 // A part that is made when the reader opens it: comparing many wordings at once would hold the page up.
 function later(words, make) {

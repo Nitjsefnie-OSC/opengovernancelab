@@ -31,7 +31,7 @@ TWO = ("Formål", "Kommunen skal gi god hjelp.\nStaten betaler for det.")
 
 
 def row(act: str, day: str, said: tuple[str, str] | None, number: str = "1") -> dict:
-    return {"law": L, "file": f"{NAME}/paragraf-{number}.md", "day": day, "act": act, "commit": "c", "number": number, "title": said and said[0], "text": said and said[1]}
+    return {"law": L, "file": f"{NAME}/paragraf-{number}.md", "day": day, "act": act, "commit": "c", "path": f"lover/{NAME}/paragraf-{number}.md", "number": number, "title": said and said[0], "text": said and said[1]}
 
 
 ACTS = {FIRST: ["§ 1. Formål", "Kommunen skal gi hjelp.", "Staten betaler for det."],
@@ -70,7 +70,9 @@ def test_an_act_in_the_note_without_a_version_holds_the_section_back_or_is_shown
     assert [h["why"] for h in checked(note=note)["held_back"]] == ["act_without_a_version"]
     line = {"law": L, "number": "1", "act": SILENT}
     assert checked(note=note, ai={**AI, "no_new_wording": [{**line, "why": "the same words"}]})["laws"][L]["sections"]["1"]["gaps"] == []
-    assert checked(note=note, ai={**AI, "gaps": [{**line, "day": "2015-07-01", "said_nb": "Et ord ble byttet."}]})["laws"][L]["sections"]["1"]["gaps"][0]["act"] == SILENT
+    gap = {**AI, "gaps": [{**line, "day": "2015-07-01", "quote": "I § 1 skal «god» endres til «bedre»."}]}
+    assert [h["why"] for h in checked(note=note, ai=gap)["held_back"]] == ["act_without_a_version"]   # words the act does not have are never quoted
+    assert checked(acts={**ACTS, SILENT: ["I § 1 skal «god» endres til «bedre»."]}, note=note, ai=gap)["laws"][L]["sections"]["1"]["gaps"][0]["act"] == SILENT
 
 
 def test_an_act_that_is_not_in_force_when_the_history_was_read_is_no_gap():
@@ -197,7 +199,7 @@ def test_the_export_writes_the_versions_and_says_so_only_when_it_is_given_them(t
     number, words = db.execute("SELECT number, text FROM section WHERE id = ?", (S1,)).fetchone()
     versions = [{"from": "2001-02-01", "to": "2010-07-01", "acts": [FIRST], "title": "Formål", "text": "Før.", "found": "whole"},
                 {"from": "2010-07-01", "to": None, "acts": [SECOND], "title": "Formål", "text": words, "found": "whole"}]
-    found = {"laws": {LAW: {"since": "2001-02-01", "sections": {number: {"number": number, "file": "x/paragraf-1.md", "versions": versions, "gaps": [], "formerly": []}}}}}
+    found = {"laws": {LAW: {"since": "2001-02-01", "sections": {number: {"number": number, "source": "c/x/paragraf-1.md", "versions": versions, "gaps": [], "formerly": [], "no_new_wording": []}}}}}
     (tmp_path / "e.json").write_text(json.dumps(file_of(found)), "utf-8")
     export(path, tmp_path / "with", earlier_law_versions=tmp_path / "e.json")
     export(path, tmp_path / "without")
@@ -224,9 +226,10 @@ def test_the_page_gives_the_days_the_act_and_both_sources():
 
 @needs_node
 def test_a_gap_is_said_to_be_one_and_no_text_is_given_for_it():
-    gap = {"law": L, "number": "1", "act": "2005-06-17-9", "day": "2005-07-01", "said_nb": "Et ord ble byttet."}
-    said = shown(checked(note=((SECOND, "2010-07-01", ""), ("2005-06-17-9", "2005-07-01", "")), ai={**AI, "gaps": [gap]}))
+    gap = {"law": L, "number": "1", "act": "2005-06-17-9", "day": "2005-07-01", "quote": "I § 1 skal «hjelp» endres til «støtte»."}
+    said = shown(checked(acts={**ACTS, "2005-06-17-9": [gap["quote"]]}, note=((SECOND, "2010-07-01", ""), ("2005-06-17-9", "2005-07-01", "")), ai={**AI, "gaps": [gap]}))
     assert "1.7.2005 til og med 30.6.2010: ordlyden mangler" in said and "1.2.2001 til og med 30.6.2005" in said and "En endring mangler" in said
+    assert "Kunngjøringen sier:" in said and gap["quote"] in said
 
 
 @needs_node
@@ -240,4 +243,24 @@ def test_what_an_ai_read_is_marked_where_it_stands():
     line = {"law": L, "number": "1", "day": "2001-02-01", "act": FIRST, "checksum": check.checksum("Kommunen må gi hjelp."), "why": "x"}
     rows = [row(FIRST, "2001-02-01", ("Formål", "Kommunen må gi hjelp.")), row(SECOND, "2010-07-01", ("Formål", "Kommunen skal gi god hjelp."))]
     said = shown(checked(rows, ai={**AI, "versions": [line]}), "Kommunen skal gi god hjelp.")
-    assert "KI (M 1) har lest den" in said and "Ikke validert" in said
+    assert "KI (M 1) har lest den" in said and "Ikke validert" in said and "med et program." not in said
+
+
+@needs_node
+def test_todays_wording_and_a_section_that_went_out_are_marked_when_an_ai_read_them():
+    now = "Kommunen skal gi billig hjelp."
+    line = {"law": L, "number": "1", "day": "2010-07-01", "act": SECOND, "checksum": check.checksum(now), "why": "x"}
+    said = shown(checked([ROWS[0], row(SECOND, "2010-07-01", ("Formål", now))], ai={**AI, "versions": [line]}), now)
+    top = said[said.index("Dagens ordlyd har stått siden"):]
+    assert top.index("KI (M 1) har lest den") < top.index("Vis hva som ble endret") and "Resten er lest av KI" in said and "med et program." not in said
+    out = checked([ROWS[0], row(SECOND, "2010-07-01", None)], ai={**AI, "versions": [{**line, "checksum": check.checksum(None)}]})
+    assert out["laws"][L]["sections"]["1"]["source"] == f"c/lover/{NAME}/paragraf-1.md"
+    said = shown(out, "")
+    assert "Paragrafen gikk ut" in said and "KI (M 1) har lest det i kunngjøringen" in said and "Ikke validert" in said
+
+
+@needs_node
+def test_an_act_an_ai_says_gave_no_new_words_is_told_as_the_ais_reading():
+    note = ((SECOND, "2010-07-01", ""), (SILENT, "2015-07-01", "(ikr. 1 juli 2015)"))
+    said = shown(checked(note=note, ai={**AI, "no_new_wording": [{"law": L, "number": "1", "act": SILENT, "why": "x"}]}), TWO[1])
+    assert "Vi viser ingen ny ordlyd derfra. KI (M 1) har lest kunngjøringen" in said and "med et program." not in said

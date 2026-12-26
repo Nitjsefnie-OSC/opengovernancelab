@@ -50,7 +50,7 @@ def files(checked: Mapping[str, Any], db: sqlite3.Connection, history: Mapping[s
                 about["left_out"] += 1
                 continue
             versions = [*earlier, {**newest, "text": newest["text"] if earlier or not is_today else None}]  # one wording all the time: it is the section's own
-            sections[row["id"]] = {"newest_is_today": is_today, "in_force": newest["text"] is not None, **{k: found[k] for k in ("number", "file", "gaps", "formerly")}, "versions": versions}
+            sections[row["id"]] = {"newest_is_today": is_today, "in_force": newest["text"] is not None, **{k: found[k] for k in ("number", "source", "gaps", "formerly", "no_new_wording")}, "versions": versions}
         if sections:
             out[f"{FOLDER}{law.replace(':', '-')}.json"] = {"document_id": law, "since": of["since"], **{k: checked[k] for k in ("repository", "commit", "licence", "as_of", "read_by")}, "sections": sections}
             about["documents"].append(law)

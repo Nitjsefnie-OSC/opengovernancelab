@@ -218,16 +218,18 @@ def check(rows: list[dict[str, Any]], acts: Mapping[str, list[str]], named: Mapp
     for law, sections in of.items():
         out = {}
         for key, versions in sections.items():
-            have, missing, formerly = {v["act"] for v in versions}, [], []
+            have, missing, formerly, same_wording = {v["act"] for v in versions}, [], [], []
             for act, day, said in named[law].get(key, []):
                 if (day or "") <= as_of:
                     formerly += [{"number": n, "day": day} for n in re.findall(r"tidligere § ([\d-]+(?: ?[a-zæøå](?![a-zæøå]))?)", said)]
                 if act in have or "Kongen bestemmer" in said or (day or act[:10]) > as_of:
                     continue
                 gap = gaps.get((law, key, act))
-                if gap:
-                    missing.append({k: gap[k] for k in ("day", "act", "said_nb")})
-                elif (law, key, act) not in silent:
+                if gap and run(gap["quote"]) in run("\n".join(acts.get(act) or [])):  # the page quotes the act, so the words must be the act's own
+                    missing.append({k: gap[k] for k in ("day", "act", "quote")})
+                elif (law, key, act) in silent:
+                    same_wording.append(act)
+                else:
                     held.append({"law": law, "number": versions[-1]["number"], "why": "act_without_a_version", "act": act, "day": day})
             by_day: dict[str, dict[str, Any]] = {}
             for v in versions:  # two acts on one day: only the last wording was the law, and both made it
@@ -241,7 +243,8 @@ def check(rows: list[dict[str, Any]], acts: Mapping[str, list[str]], named: Mapp
                 v["to"] = after["from"] if after else None
                 if after and v["text"] and after["text"]:
                     after["rewritten"] = difflib.SequenceMatcher(None, words(v["text"]), words(after["text"]), autojunk=False).ratio() < REWRITTEN
-            out[key] = {"number": versions[-1]["number"], "file": versions[-1]["file"], "versions": ordered, "gaps": missing, "formerly": formerly}
+            last = [v for v in versions if v["text"] is not None][-1]  # the file as it was when the wording was written: it is there also when the section is gone today
+            out[key] = {"number": versions[-1]["number"], "source": f"{last['commit']}/{last['path']}", "versions": ordered, "gaps": missing, "formerly": formerly, "no_new_wording": list(dict.fromkeys(same_wording))}
         for h in held:
             if h["law"] == law:
                 out.pop(number_key(h["number"]), None)

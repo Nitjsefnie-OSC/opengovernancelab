@@ -158,9 +158,9 @@ def fetch(pinned: Mapping[str, Any], get: Callable[[str], str] = _get) -> list[d
         name = c["folder"].rsplit("/", 1)[-1]
         for there, files in ((True, c["files"]), (False, c["gone"])):
             for file in files:
-                wanted.append(({"law": c["law"], "file": f"{name}/paragraf-{file}.md", "day": c["day"], "act": c["act"], "commit": c["commit"]}, there))
+                wanted.append(({"law": c["law"], "file": f"{name}/paragraf-{file}.md", "day": c["day"], "act": c["act"], "commit": c["commit"], "path": f"{c['folder']}/paragraf-{file}.md"}, there))
                 if there:
-                    addresses.append(f"{RAW}/{c['commit']}/{c['folder']}/paragraf-{file}.md")
+                    addresses.append(f"{RAW}/{c['commit']}/{wanted[-1][0]['path']}")
     with ThreadPoolExecutor(AT_ONCE) as pool:
         rows = _with_texts(wanted, list(pool.map(get, addresses)))
     if checksum(rows) != pinned["sha256"]:
