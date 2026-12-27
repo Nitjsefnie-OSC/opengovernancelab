@@ -119,6 +119,9 @@ def test_the_names_are_those_the_connectors_write():
         source = Path(str(module.__file__)).read_text("utf-8")
         assert all(name in source for name in same_day.ASKED[what][3:]), what
 
+    for what in (w for w in same_day.ASKED if w.startswith("ssb-")):  # issue #951
+        assert ssb.KEPT[what.removeprefix("ssb-")] == same_day.ASKED[what][3:], what
+
 
 # --- older answers, for a preview or a build on someone's own machine only (issue #832) -------------------------------------
 
@@ -180,6 +183,36 @@ def test_a_source_of_the_ministries_pages_is_asked_once_a_day(tmp_path, store, h
     subprocess.run(["bash", "-euo", "pipefail", "-c", f'{function}\nonce_a_day state-budget records.jsonl "$PLACE" "" "$PYTHON" -m dfo'], check=True, cwd=ROOT,
                    env={**clean, **hook, "PYTHON": str(python), "STORE": store, "PLACE": str(tmp_path), "HAS": has, "CALLS": str(tmp_path / "calls")})
     assert (tmp_path / "calls").read_text().splitlines() == calls
+
+
+SSB = ("ssb_population_by_age", "ssb_service_users", "ssb_kommune_accounts", "ssb_kostra_function_totals", "ssb_duty_indicators", "ssb_state_services")
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+@pytest.mark.parametrize("store, hook, has, each", [
+    ("/store", {}, "0", ["take"]),
+    ("/store", {}, "1", ["take", "asked", "keep"]),
+    ("/store", {"INCOMING_HOOK_TITLE": "nightly"}, "0", ["asked", "keep"]),
+    ("", {}, "0", ["asked"]),
+])
+def test_ssb_is_asked_for_each_of_its_six_files_once_a_day(tmp_path, store, hook, has, each):
+    """Issue #951: SSB took almost five minutes in every run by day."""
+    script = (ROOT / "scripts" / "netlify_build.sh").read_text("utf-8")
+    starts = (script.index(name) for name in ("from_source() {", "once_a_day() {", "ssb_once() {", "ask_ssb() {"))
+    functions = "".join(script[start:script.index("\n}\n", start) + 3] for start in starts)
+    python = tmp_path / "python"
+    python.write_text(FAKE.replace('"asked $4"', '"asked"'), "utf-8")
+    python.chmod(0o755)
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("INCOMING_HOOK")}
+    environment = {**clean, **hook, "PYTHON": str(python), "STORE": store, "SSBDIR": str(tmp_path), "HAS": has, "CALLS": str(tmp_path / "calls"), "WORK": str(tmp_path)}
+    run = ["bash", "-euo", "pipefail", "-c", f"{functions}\nask_ssb"]
+    subprocess.run(run, check=True, cwd=ROOT, env=environment)
+    assert (tmp_path / "calls").read_text().splitlines() == each * 6
+    for name in SSB:
+        (tmp_path / f"{name}.jsonl").write_text("{}\n", "utf-8")
+    (tmp_path / "calls").unlink()
+    subprocess.run(run, check=True, cwd=ROOT, env=environment)  # files that are there already are not asked for
+    assert not (tmp_path / "calls").exists()
 
 
 @pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")

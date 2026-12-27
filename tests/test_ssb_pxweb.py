@@ -273,8 +273,10 @@ def test_figures_for_another_set_of_kommuner_do_not_stand_in(tmp_path):
 def test_every_command_the_build_asks_ssb_with_can_use_the_last_good_run():
     from ssb_pxweb import __main__ as entry
     script = (Path(__file__).resolve().parents[1] / "scripts" / "netlify_build.sh").read_text("utf-8")
-    asked = re.findall(r'-m ssb_pxweb ([a-z-]+) --out "\$SSBDIR" \$\{STORE:\+--last-good "\$STORE/ssb"\}', script)
-    assert sorted(asked) == sorted(entry.KEPT) and script.count("-m ssb_pxweb ") == len(asked)
+    asked = re.findall(r'-m ssb_pxweb (\S+) --out "\$SSBDIR" \$\{STORE:\+--last-good "\$STORE/ssb"\}', script)
+    assert asked == ['"$1"', "state-services"] and script.count("-m ssb_pxweb ") == len(asked)
+    once = re.findall(r"^ +ssb_once ([a-z-]+) (\S+) \|\| return 1$", script, re.M)  # the one place that asks for the other five (issue #951)
+    assert sorted([*(command for command, _ in once), "state-services"]) == sorted(entry.KEPT) and all(entry.KEPT[command][0] == file for command, file in once)
 
 
 def test_every_run_asks_ssb_through_the_connectors_own_way_of_asking():

@@ -304,17 +304,33 @@ beside registers ask_registers
 # already holds the ssb_*.jsonl files to build without asking SSB.
 # When a table cannot be read, the figures an earlier build read are used, if they are at most two weeks old: the log says so, and the
 # portal shows the day they were read (issue #547). With no such figures the build stops.
-ask_ssb() {
-  if [ ! -s "$SSBDIR/ssb_kommune_accounts.jsonl" ]; then
-    from_source "SSB" "$PYTHON" -m ssb_pxweb population --out "$SSBDIR" ${STORE:+--last-good "$STORE/ssb"} || return 1
-    from_source "SSB" "$PYTHON" -m ssb_pxweb service-users --out "$SSBDIR" ${STORE:+--last-good "$STORE/ssb"} || return 1
-    from_source "SSB" "$PYTHON" -m ssb_pxweb accounts --out "$SSBDIR" ${STORE:+--last-good "$STORE/ssb"} || return 1
+# Each of the six is asked for once a day in UTC, as for the ministries' pages above: a build by day takes what an earlier build got the same day, and
+# only the nightly build always asks (issue #951). The log says how long SSB took to answer each.
+ssb_once() {  # ssb_once COMMAND FILE: the figures of one ssb_pxweb command
+  local began
+  if [ -s "$SSBDIR/$2" ]; then return 0; fi
+  if [ -n "$STORE" ] && [ -z "${INCOMING_HOOK_TITLE:-}${INCOMING_HOOK_URL:-}" ]; then
+    if "$PYTHON" scripts/same_day.py take --what "ssb-$1" --store "$STORE/today" --out "$SSBDIR"; then return 0; fi
   fi
-  if [ ! -s "$SSBDIR/ssb_kostra_function_totals.jsonl" ]; then from_source "SSB" "$PYTHON" -m ssb_pxweb function-totals --out "$SSBDIR" ${STORE:+--last-good "$STORE/ssb"} || return 1; fi
+  began=$SECONDS
+  from_source "SSB" "$PYTHON" -m ssb_pxweb "$1" --out "$SSBDIR" ${STORE:+--last-good "$STORE/ssb"} || return 1
+  echo "[ssb] $1: asked in $((SECONDS - began)) s"
+  if [ -n "$STORE" ]; then "$PYTHON" scripts/same_day.py keep --what "ssb-$1" --store "$STORE/today" --out "$SSBDIR"; fi
+}
+ask_ssb() {
+  local began
+  if [ ! -s "$SSBDIR/ssb_kommune_accounts.jsonl" ]; then
+    ssb_once population ssb_population_by_age.jsonl || return 1
+    ssb_once service-users ssb_service_users.jsonl || return 1
+    ssb_once accounts ssb_kommune_accounts.jsonl || return 1
+  fi
+  ssb_once function-totals ssb_kostra_function_totals.jsonl || return 1
   # What KOSTRA counts for a duty, per kommune (issue #233): five small queries. The build sets the figures beside the section
   # each bears on; the ties are unreviewed and the build holds them there.
-  if [ ! -s "$SSBDIR/ssb_duty_indicators.jsonl" ]; then from_source "SSB" "$PYTHON" -m ssb_pxweb duty-indicators --out "$SSBDIR" ${STORE:+--last-good "$STORE/ssb"} || return 1; fi
+  ssb_once duty-indicators ssb_duty_indicators.jsonl || return 1
+  began=$SECONDS
   once_a_day state-services ssb_state_services.jsonl "$SSBDIR" "" "$PYTHON" -m ssb_pxweb state-services --out "$SSBDIR" ${STORE:+--last-good "$STORE/ssb"}
+  echo "[ssb] state-services: ready in $((SECONDS - began)) s"
 }
 beside ssb ask_ssb
 
@@ -502,6 +518,7 @@ wc -l "$WORK/repeals/repeals.jsonl"
 step "users and cost of service areas (SSB)"
 mkdir -p "$WORK/service-areas"
 wait_for ssb "SSB's figures"
+grep -E "^\[ssb\]|^\[store\] (ssb-|state-services)" "$WORK/ssb.log" 2> /dev/null || true  # how long SSB took, and what an earlier build of the day had
 if [ -f "$WORK/ssb.log" ]; then grep '^\[figures\]' "$WORK/ssb.log" || true; fi
 stored service-area-links --out "$WORK/service-areas/group_links.jsonl" --out "$WORK/service-areas/kommune_user_groups.jsonl" -- core/ontology/lab/run_kommune_groups.py --population "$SSBDIR/ssb_population_by_age.jsonl" --users "$SSBDIR/ssb_service_users.jsonl" \
   --laws-pack "$PACKS/gjeldende-lover.tar.bz2" --out "$WORK/service-areas" > "$WORK/service-area-links.log"
