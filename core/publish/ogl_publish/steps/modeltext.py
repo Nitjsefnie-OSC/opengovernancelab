@@ -29,8 +29,45 @@ from ogl_ontology.checklists import DOUBT, READING
 from ogl_ontology.groups.topics import load_figures, load_topics
 from ogl_ontology.services import REASONING_ID
 
-from .. import countrybrief, decisionsheet, groups, kommunebrief, ministrybrief, perspectives, rolebrief, serviceideas
-from ..api import ASSIGNMENT_WAY_ID, ASSIGNMENT_WAYS, BACKGROUND_QUESTION_ID, BACKGROUND_QUESTIONS, BACKGROUND_WAY_ID, BACKGROUND_WAYS, CHANGE_ALTERNATIVE_ID, CHANGE_ALTERNATIVES, DEMAND_WAY_ID, DEMAND_WAYS, HAZARD_QUESTION_ID, HAZARD_QUESTIONS, HAZARD_WAY_ID, HAZARD_WAYS, MEETING_STEP_ID, MEETING_STEPS, NOTICE_QUESTION_ID, NOTICE_QUESTIONS, NOTICE_WAY_ID, NOTICE_WAYS, TOPIC_ASK_ID, TOPIC_DECIDES_ID, TOPIC_ID, TOPIC_SIDES, TOPIC_WAY_ID, TOPIC_WAY_PARTS, TOPIC_WAYS
+from .. import (  # one to a line, in alphabetical order (issue #620)
+    countrybrief,
+    decisionsheet,
+    groups,
+    kommunebrief,
+    ministrybrief,
+    perspectives,
+    rolebrief,
+    serviceideas,
+)
+from ..api import (  # one to a line, in alphabetical order (issue #620)
+    ASSIGNMENT_WAYS,
+    ASSIGNMENT_WAY_ID,
+    BACKGROUND_QUESTIONS,
+    BACKGROUND_QUESTION_ID,
+    BACKGROUND_WAYS,
+    BACKGROUND_WAY_ID,
+    CHANGE_ALTERNATIVES,
+    CHANGE_ALTERNATIVE_ID,
+    DEMAND_WAYS,
+    DEMAND_WAY_ID,
+    HAZARD_QUESTIONS,
+    HAZARD_QUESTION_ID,
+    HAZARD_WAYS,
+    HAZARD_WAY_ID,
+    MEETING_STEPS,
+    MEETING_STEP_ID,
+    NOTICE_QUESTIONS,
+    NOTICE_QUESTION_ID,
+    NOTICE_WAYS,
+    NOTICE_WAY_ID,
+    TOPIC_ASK_ID,
+    TOPIC_DECIDES_ID,
+    TOPIC_ID,
+    TOPIC_SIDES,
+    TOPIC_WAYS,
+    TOPIC_WAY_ID,
+    TOPIC_WAY_PARTS,
+)
 from ..build import Build
 from ..modeltext import OUTCOMES, REVIEW_STATUS, Sources, check_draft, mark, marking_faults
 from ..tables import Column, Table

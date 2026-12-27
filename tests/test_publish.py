@@ -21,7 +21,37 @@ from ogl_publish.__main__ import DRAFTS_LICENCE
 from ogl_publish.api import MINISTRIES_ARE, MINISTRY_DUTIES_ARE, ROUTES, Api, _laws_of_areas, openapi
 from ogl_publish.build import NOT_PROTECTED, OPEN_DOCUMENTS, PUBLIC_STATEMENTS, Build, BuildFailed, Input, licence_stated, publish
 from ogl_publish.portal import page as portal_page
-from ogl_publish.steps import buildbasis, changedsections, changes, comingchanges, duties, euacts, euchanges, forms, hearings, kommunesources, kor, lawcases, lawgraph, legalsources, localregulations, moreduties, origin, pendingbills, regelide, regelidekommune, reporting, rulepower, rundskrivcomments, screening, servicecosts, serviceproduction, services, supervision, topics
+from ogl_publish.steps import (  # one to a line, in alphabetical order (issue #620)
+    buildbasis,
+    changedsections,
+    changes,
+    comingchanges,
+    duties,
+    euacts,
+    euchanges,
+    forms,
+    hearings,
+    kommunesources,
+    kor,
+    lawcases,
+    lawgraph,
+    legalsources,
+    localregulations,
+    moreduties,
+    origin,
+    pendingbills,
+    regelide,
+    regelidekommune,
+    reporting,
+    rulepower,
+    rundskrivcomments,
+    screening,
+    servicecosts,
+    serviceproduction,
+    services,
+    supervision,
+    topics,
+)
 from ogl_publish.store import load, open_readonly
 from ogl_publish.tables import Column, Table, TableError, write_table
 
