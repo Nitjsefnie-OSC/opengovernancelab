@@ -3,26 +3,27 @@
 // tile as big as what that service costs for one, so a full room is a heavy load. In the landscape the ages lie along the ground and what services
 // cost for one person of each age is the height, so the area is the load. The table under them has the same numbers, for the keyboard and a screen reader.
 // Who uses what, and what one costs, is Statistics Norway's (/v1/service-use). How many there are of each age in a year is the game's model's own
-// answer (sim_model.js), and so is how much work technology saves in health and care. No people are counted here a second time.
+// answer (sim_model.js). No people are counted here a second time. What one costs stays as it is today: the model can say that less work is needed in health
+// and care, and that is told in words, but work is only a part of a cost, so it does not lower it.
 const simPeople = (() => {
   const LAYERS = [["De minste", "0–5 år", 0, 5, "--v-barnehage"], ["Barn og unge", "6–19 år", 6, 19, "--ok"], ["I arbeidsfør alder", "20–66 år", 20, 66, "--accent"], ["Pensjonister", "67–79 år", 67, 79, "--reg"], ["De eldste", "80 år og eldre", 80, 105, "--error"]];
   // The rooms, the oldest first: the layer, the name, and the services whose users stand there. None: the rest of the layer.
   const ROOMS = [[4, "Sykehjem", ["nursing_home"]], [4, "Hjemmetjeneste", ["home_care"]], [4, "Uten daglig omsorg", null], [3, "Sykehjem", ["nursing_home"]], [3, "Hjemmetjeneste", ["home_care"]], [3, "Uten daglig omsorg", null],
     [2, "Omsorg under 67 år", ["nursing_home", "home_care"]], [2, "Studerer", ["university", "upper_secondary"]], [2, "Resten", null], [1, "Grunnskole", ["school"]], [1, "Videregående", ["upper_secondary", "university"]], [1, "Resten", null], [0, "Barnehage", ["kindergarten"]], [0, "Hjemme", null]];
-  const CARE = ["nursing_home", "home_care"], SAVED = [...CARE, "hospital"], OLDEST = 105, sum = (list, f = x => x) => list.reduce((n, x) => n + f(x), 0), layerOf = a => LAYERS.findIndex(l => a >= l[2] && a <= l[3]);
+  const CARE = ["nursing_home", "home_care"], OLDEST = 105, sum = (list, f = x => x) => list.reduce((n, x) => n + f(x), 0), layerOf = a => LAYERS.findIndex(l => a >= l[2] && a <= l[3]);
 
   // Everything the views show for one year of a way, worked out from the ages the model gives. `start` is the first year, which sets how large a part of each age uses a service.
   function rates(services, start) {
     return new Map(services.map(s => { const r = new Array(OLDEST + 1).fill(0); for (const g of s.ages) { const to = g.age_to === null ? OLDEST : g.age_to, all = sum(start.slice(g.age_from, to + 1)); for (let a = g.age_from; a <= to; a++) r[a] += all ? g.users / all : 0; } return [s.service, r]; }));
   }
-  function year(services, rate, a, saves = true) {
-    const people = a.ages, layers = LAYERS.map(([, , from, to]) => sum(people.slice(from, to + 1))), price = s => s.kroner_for_one * (saves && SAVED.includes(s.service) ? a.tech : 1);
+  function year(services, rate, a) {
+    const people = a.ages, layers = LAYERS.map(([, , from, to]) => sum(people.slice(from, to + 1)));
     const use = new Map(services.map(s => { const r = rate.get(s.service), by = LAYERS.map(() => 0); people.forEach((n, x) => { by[layerOf(x)] += n * r[x]; }); return [s.service, by]; }));
     // SSB counts everyone under 67 who gets care as one group, so they stand together with those of working age.
     const rooms = ROOMS.map(([k, , held]) => held ? sum(held, id => !use.has(id) ? 0 : k === 2 && CARE.includes(id) ? use.get(id)[0] + use.get(id)[1] + use.get(id)[2] : use.get(id)[k]) : 0), given = LAYERS.map((_, k) => sum(ROOMS.map((r, i) => r[0] === k ? rooms[i] : 0)));
     ROOMS.forEach(([k, , held], i) => { if (!held) rooms[i] = Math.max(0, layers[k] - given[k]); });
-    const rows = services.map(s => { const users = sum(use.get(s.service)); return { s, users, by: use.get(s.service), one: price(s), kroner: users * price(s) }; });
-    return { y: a.y, all: a.pop, layers, rooms, rows, kroner: sum(rows, r => r.kroner), each: sum(rows, r => r.kroner) / a.wa, saved: 1 - a.tech };
+    const rows = services.map(s => { const users = sum(use.get(s.service)); return { s, users, by: use.get(s.service), one: s.kroner_for_one, kroner: users * s.kroner_for_one }; });
+    return { y: a.y, all: a.pop, layers, rooms, rows, kroner: sum(rows, r => r.kroner), each: sum(rows, r => r.kroner) / a.wa, less: 1 - a.tech };
   }
   // A thousand figures shared out so that they add up: the largest remainders get what is left.
   function figures(rooms, unit) { const exact = rooms.map(n => n / unit), out = exact.map(Math.floor), left = Math.round(sum(exact)) - sum(out); exact.map((x, i) => [x - out[i], i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, left).forEach(([, i]) => { out[i]++; }); return out; }
@@ -32,21 +33,21 @@ const simPeople = (() => {
     const VIEW = [["Rommene", "Norge som tusen mennesker. Hver står i tjenesten de bruker til daglig. Ruten under dem er så stor som det tjenesten koster for én, så et fullt rom er en tung last. Den stiplede streken er hvor fullt det var i 2026."],
       ["Landskapet", "Alderen går bortover fra fødsel til høy alder, og bredden er hvor mange de er. Høyden er hva tjenestene koster for én i den alderen. Arealet er lasten. Den stiplede streken er 2026."]];
     let view = 0, now = null, first = null, rate = null, W = 0, H = 0, men = [], frame = 0, colour = {}, fit = null, unit = 1, path = [];
-    const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches, bn = n => nf(n / 1e9), kr = n => n >= 1e6 ? nf(n / 1e6, 2) + " mill. kr" : n >= 1e4 ? nf(Math.round(n / 1e3) * 1e3) + " kr" : nf(Math.round(n / 10) * 10) + " kr", many = n => n >= 1e6 ? nf(n / 1e6, 1) + " mill." : nf(Math.round(n / 100) * 100);
+    const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches, bn = n => nf(n / 1e9), kr = n => n >= 1e6 ? nf(n / 1e6, 2) + " mill. kr" : n >= 1e4 ? nf(Math.round(n / 1e3) * 1e3) + " kr" : nf(Math.round(n / 10) * 10) + " kr", counted = (s, n) => many(n) + " " + s.many, many = n => n >= 1e6 ? nf(n / 1e6, 1) + " mill." : nf(Math.round(n / 100) * 100);
     const buttons = VIEW.map(([name], i) => el("button", { type: "button", "aria-pressed": String(!i), onclick: () => { view = i; fit = null; men.forEach(m => { m.x = null; }); buttons.forEach((b, j) => b.setAttribute("aria-pressed", String(j === i))); explains.textContent = VIEW[i][1]; size(); } }, name));
     explains.textContent = VIEW[0][1];
     const node = el("section", { id: "sim-folk", "aria-label": "Tusen mennesker i tjenestene" }, el("h2", {}, "Tusen mennesker i tjenestene de bruker"), says, el("div", { class: "sim-row", role: "group", "aria-label": "Velg visning" }, buttons), explains, canvas, el("details", {}, el("summary", {}, "Tallene bak"), table),
       el("ul", { class: "soft" }, el("li", {}, sourced(), " Hvem som bruker tjenestene, og hva én koster i dag: ", [...new Map(services.flatMap(s => s.links).map(l => [l.url, l])).values()].map((l, i) => [i ? ", " : "", outside(l.url, l.words)]), "."),
-        el("li", {}, worked(), " Hvor mange det er i hver alder i årene som kommer, og hvor mye arbeid teknologi sparer i helse og omsorg."),
+        el("li", {}, worked(), " Hvor mange det er i hver alder i årene som kommer, og hvor mye arbeid som trengs i helse og omsorg."),
         el("li", {}, "Vi regner med at hver alder bruker tjenestene like mye som i dag, at alle på 80 år og eldre teller likt i omsorgen, og at én koster det samme som i dag, uten prisstigning. Det er antakelser, ikke målinger."),
         el("li", {}, "I rommene står hver person ett sted. Fastlege, sykehus, psykisk helsevern, barnevern og SFO er derfor bare i landskapet og tabellen.")));
 
     function told() {
       const same = now.y === first.y, more = (now.kroner / first.kroner - 1) * 100, each = (now.each / first.each - 1) * 100, step = x => (x >= 0 ? "opp " : "ned ") + nf(Math.abs(x)) + " prosent";
-      says.replaceChildren(el("strong", {}, `I ${now.y} koster elleve tjenester ${bn(now.kroner)} mrd. kr. `), same ? `Det er ${kr(now.each)} for hver person mellom 20 og 66 år.` : `I ${first.y} var det ${bn(first.kroner)}. Det er ${step(more)}. For hver person mellom 20 og 66 år er det ${kr(now.each)}, ${step(each)}.` + (now.saved > .005 ? ` Teknologi sparer ${nf(now.saved * 100)} prosent av arbeidet i helse og omsorg på denne veien.` : ""));
-      table.replaceChildren(el("table", { class: "rows plain" }, el("caption", { class: "o-sr" }, "Elleve tjenester i " + first.y + " og " + now.y), el("thead", {}, el("tr", {}, ["Tjeneste", "Brukere " + first.y, "Brukere " + now.y, "Koster for én", "Mrd. kr " + first.y, "Mrd. kr " + now.y].map((h, i) => el("th", { scope: "col", class: i ? "num" : null }, h)))),
-        el("tbody", {}, now.rows.map((r, i) => { const w = first.rows[i], cell = (h, v) => el("td", { class: "num", "data-head": h }, v); return el("tr", {}, el("th", { scope: "row" }, r.s.title, el("div", { class: "soft" }, r.s.what, " ", r.s.note || "")), cell("Brukere " + first.y, many(w.users)), cell("Brukere " + now.y, many(r.users)), cell("Koster for én", [kr(r.one), el("div", { class: "soft" }, r.one < r.s.kroner_for_one * .995 ? kr(r.s.kroner_for_one) + " i " + r.s.cost_year + ", resten sparer teknologi i modellen" : "tall fra " + r.s.cost_year)]), cell("Mrd. kr " + first.y, nf(w.kroner / 1e9, 1)), cell("Mrd. kr " + now.y, nf(r.kroner / 1e9, 1))); }),
-          el("tr", {}, el("th", { scope: "row" }, "Til sammen"), el("td"), el("td"), el("td"), el("td", { class: "num", "data-head": "Mrd. kr " + first.y }, bn(first.kroner)), el("td", { class: "num", "data-head": "Mrd. kr " + now.y }, el("strong", {}, bn(now.kroner)))))));
+      says.replaceChildren(el("strong", {}, `I ${now.y} koster elleve tjenester ${bn(now.kroner)} mrd. kr. `), same ? `Det er ${kr(now.each)} for hver person mellom 20 og 66 år.` : `I ${first.y} var det ${bn(first.kroner)}. Det er ${step(more)}. For hver person mellom 20 og 66 år er det ${kr(now.each)}, ${step(each)}.` + (now.less > .005 ? ` I modellen trengs det ${nf(now.less * 100)} prosent mindre arbeid for hver bruker i helse og omsorg på denne veien. Det er ikke trukket fra i kronene.` : ""));
+      table.replaceChildren(el("table", { class: "rows plain" }, el("caption", { class: "o-sr" }, "Elleve tjenester i " + first.y + " og " + now.y), el("thead", {}, el("tr", {}, ["Tjeneste", "Brukere eller besøk " + first.y, same ? null : "Brukere eller besøk " + now.y, "Koster for én", "Mrd. kr " + first.y, same ? null : "Mrd. kr " + now.y].map((h, i) => h && el("th", { scope: "col", class: i ? "num" : null }, h)))),
+        el("tbody", {}, now.rows.map((r, i) => { const w = first.rows[i], cell = (h, v) => el("td", { class: "num", "data-head": h }, v); return el("tr", {}, el("th", { scope: "row" }, r.s.title, el("div", { class: "soft" }, r.s.what, " ", r.s.note || "")), cell("Brukere eller besøk " + first.y, counted(r.s, w.users)), same ? null : cell("Brukere eller besøk " + now.y, counted(r.s, r.users)), cell("Koster for én", [kr(r.one), el("div", { class: "soft" }, "tall fra " + r.s.cost_year)]), cell("Mrd. kr " + first.y, nf(w.kroner / 1e9, 1)), same ? null : cell("Mrd. kr " + now.y, nf(r.kroner / 1e9, 1))); }),
+          el("tr", {}, el("th", { scope: "row" }, "Til sammen"), el("td"), same ? null : el("td"), el("td"), el("td", { class: "num", "data-head": "Mrd. kr " + first.y }, bn(first.kroner)), same ? null : el("td", { class: "num", "data-head": "Mrd. kr " + now.y }, el("strong", {}, bn(now.kroner)))))));
     }
 
     // ---- the pictures --------------------------------------------------------------------------------------------------------------------------
@@ -97,7 +98,7 @@ const simPeople = (() => {
         for (let a = from; a <= to; a++) { const x2 = x + now.ages[a] * u, l = Math.round(x), w = Math.round(x2) - l; let y = foot; order.forEach((r, i) => { const h = rate.get(r.s.service)[a] * r.one * tall; y -= h; if (h < .1 || !w) return; g.globalAlpha = [.78, .5, .32, .64, .42][i % 5]; g.fillStyle = colour[k]; g.fillRect(l, y, w, h); if (h > 15) { const o = seen.get(r) || { x: l, y, h, x2: l }; if (Math.abs(o.y - y) < 14) o.x2 = l + w; seen.set(r, o); } }); x = x2; }
         g.globalAlpha = 1; for (const [r, o] of seen) { g.font = "600 12px Inter, system-ui, sans-serif"; const words = r.s.title.replace(" for voksne", ""), w = g.measureText(words).width; if (w + 10 < o.x2 - o.x) { g.lineWidth = 3; g.lineJoin = "round"; g.strokeStyle = colour.ground; g.strokeText(words, o.x + 5, o.y + o.h / 2 + 4); write(words, o.x + 5, o.y + o.h / 2 + 4, { size: 12, bold: true }); } }
         g.setLineDash([4, 3]); g.lineWidth = 1.6; g.strokeStyle = colour.ink; g.beginPath(); let q = at[k]; g.moveTo(q, foot); for (let a = from; a <= to; a++) { const y = foot - height(a, first) * tall; g.lineTo(q, y); q += first.ages[a] * u; g.lineTo(q, y); } g.lineTo(q, foot); g.stroke(); g.setLineDash([]);
-        const load = bn(sum(now.rows, r => r.by[k] * r.one)) + " mrd. kr", low = wide ? 0 : [0, 1, 0, 1, 2][k], words = wide ? name : ages.replace(" og eldre", "+"), least = at[k]; g.fillStyle = colour.ink; g.fillRect(at[k], foot, 1, 8);
+        const load = bn(sum(now.rows, r => r.by[k] * r.one)) + " mrd. kr", low = wide ? 0 : [0, 1, 2, 0, 1][k], words = wide ? name : ages.replace(" og eldre", "+"), least = at[k]; g.fillStyle = colour.ink; g.fillRect(at[k], foot, 1, 8);
         if (wide) { write(words, least, foot + 20, { bold: true }); write(ages, least, foot + 36, { size: 12, colour: colour.soft }); write(load, least, foot + 52, { size: 12, colour: colour.soft }); }
         else { const long = words + " " + load; g.font = "600 12px Inter, system-ui, sans-serif"; const l = Math.min(least, W - g.measureText(long).width - 4), w = write(words, l, foot + 22 + low * 19, { size: 12, bold: true }); write(load, l + w + 5, foot + 22 + low * 19, { size: 12, colour: colour.soft }); } });
       return false;

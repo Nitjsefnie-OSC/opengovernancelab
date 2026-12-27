@@ -36,7 +36,7 @@ def year(ages: list[int] = SAME, tech: float = 1) -> dict:
 def test_the_first_year_has_the_users_and_the_sums_of_the_source():
     now = year()
     assert [round(r["users"]) for r in now["rows"]] == [250, 1000, 457, 654]
-    assert round(now["kroner"]) == 250 * 200 + 1000 * 100 + 457 * 1000 + 654 * 500 and now["saved"] == 0
+    assert round(now["kroner"]) == 250 * 200 + 1000 * 100 + 457 * 1000 + 654 * 500 and now["less"] == 0
 
 
 def test_every_person_stands_in_one_room_and_nobody_is_lost():
@@ -54,9 +54,12 @@ def test_twice_as_many_of_the_oldest_use_twice_as_much_and_the_others_as_before(
     assert [round(r["users"]) for r in older["rows"]] == [250, 1000, 457 + 260, 654 + 520]
 
 
-def test_work_that_technology_saves_lowers_the_cost_of_care_and_not_of_school():
-    now, saved = year(), year(tech=0.9)
-    assert [round(b["one"] / a["one"], 3) for a, b in zip(now["rows"], saved["rows"])] == [1, 1, 0.9, 0.9] and saved["saved"] == pytest.approx(0.1)
+def test_less_work_in_the_model_is_never_taken_off_the_cost_or_called_a_saving():
+    """QA on PR 949: the model's share of work lowered the whole cost of a user, buildings too, and the page called it a saving (AGENTS.md, rule 5)."""
+    now, less = year(), year(tech=0.9)
+    assert [r["one"] for r in less["rows"]] == [s["kroner_for_one"] for s in SERVICES] and less["kroner"] == now["kroner"] and less["less"] == pytest.approx(0.1)
+    said = (SRC / "sim_people.js").read_text("utf-8")
+    assert "prosent mindre arbeid for hver bruker i helse og omsorg" in said and "Det er ikke trukket fra i kronene." in said and "spar" not in said.lower()
 
 
 @pytest.mark.parametrize("rooms", [[333.4, 333.3, 333.3], [0, 999.6, 0.4], [10.5, 20.5, 969]])
@@ -68,5 +71,5 @@ def test_the_thousand_figures_add_up(rooms):
 def test_the_page_says_what_is_measured_what_is_worked_out_and_what_is_assumed():
     said = (SRC / "sim_people.js").read_text("utf-8")
     assert "sourced(), \" Hvem som bruker tjenestene" in said and "worked(), \" Hvor mange det er i hver alder" in said
-    for words in ("hver alder bruker tjenestene like mye som i dag", "alle på 80 år og eldre teller likt", "uten prisstigning", "Det er antakelser, ikke målinger.", "SAVED.includes"):
+    for words in ("hver alder bruker tjenestene like mye som i dag", "alle på 80 år og eldre teller likt", "uten prisstigning", "Det er antakelser, ikke målinger."):
         assert words in said
