@@ -324,6 +324,14 @@ def test_choices_pull_the_way_they_say(told):
 
 # --- the plans, and the line a path is written as --------------------------------------------------------------------------
 
+def test_office_work_is_what_the_occupations_add_up_to_without_leaders(data):
+    row = {v["key"]: v for a in data["assumptions"] for v in a["values"] if v["key"].startswith("office_")}
+    # SSB table 11418 for 2025: advisers and case workers, and clerks, finance, personnel and IT. With leaders it is what "high" says.
+    assert row["office_jobs"]["value"] == round((93760 + 45518) / 1000) and row["office_jobs"]["high"] == round((93760 + 45518 + 49358) / 1000)
+    assert row["office_work"]["value"] == round(93.8 + 42.2) and row["office_work"]["high"] == round(93.8 + 42.2 + 65.0)
+    assert all("11418" in row[k]["links"][0]["url"] and "ikke med" in row[k]["how"] for k in ("office_jobs", "office_work"))
+
+
 def test_every_plan_is_one_the_rules_of_the_game_allow_and_says_whose_it_is(told, data):
     assert {p["about"] for p in data["plans"]} == {"player", "way"} and len({p["question"] for p in data["plans"] if p["question"]}) == 3
     assert all(p["generated_by"]["model"] and p["review_status"] == "unreviewed" and "KI" in p["mark"] for p in data["plans"])
