@@ -70,7 +70,7 @@ function listSources(body) {
       el("li", {}, el("strong", {}, "Lovteksten, lest av KI for oss: " + number(entries.own) + " tjenester."), " Skrevet av KI (" + aiWrote(body.data.filter(madeHere)) + ") ut fra lover og noen sentrale forskrifter."),
       theirs.length ? el("li", {}, el("strong", {}, "Regel-IDE: " + number(entries.regelide_kommune) + " tjenester."), " Listen er laget av KI hos Regel-IDE, datert " + day(theirs[0].written_on) + ". De oppgir ikke hvilken modell. ", outside(theirs[0].url, "Se listen hos Regel-IDE"), ". ",
         measured.length ? "Regel-IDE har latt KI kontrollere stikkprøver. Riktig var " + measured.map(m => number(m.right) + " av " + number(m.drawn) + " for " + (REGELIDE_RIGHT[m.what] || m.what)).join(", ") + "." : null) : null,
-      state.length ? el("li", {}, el("strong", {}, "Statlige virksomheters egne nettsider: " + number(state.length) + " tjenester."), " KI (" + aiWrote(state) + ") har lest sidene, valgt tjenestene og koblet dem til paragrafer. En annen KI-modell har kontrollert koblingene. Den kalte mange av dem delvise, og det står ved paragrafen. ",
+      state.length ? el("li", {}, el("strong", {}, "Statlige virksomheters egne nettsider: " + number(state.length) + " tjenester."), " KI (" + aiWrote(state) + ") har lest sidene, valgt tjenestene og koblet dem til paragrafer. En annen KI-modell (" + [...new Set(state.flatMap(t => t.legal_basis).filter(b => b.checked_by).map(b => b.checked_by.model + " " + b.checked_by.version))].join(", ") + ") har kontrollert koblingene. Den kalte mange av dem delvise, og det står ved paragrafen. ",
         outside(REPO + "/blob/main/docs/lab/2026-12-27-state-services.md", "Se hvordan de er valgt og kontrollert"), ". ", notReviewed()) : null,
       theirs.length ? el("li", {}, el("strong", {}, "Slått sammen av KI"), " (" + placed + "), som har vurdert hvilke oppføringer som er samme tjeneste. Derfor er oversikten kortere enn listene til sammen. ", notReviewed()) : null,
       theirs.length ? el("li", {}, el("strong", {}, "Skjemaene:"), " KI (Claude Opus 5.6) leste for oss 60 tilfeldige koblinger mellom skjema og tjeneste 26.12.2026. Etter KI-ens vurdering passet 57, én passet delvis og to passet ikke. Ingen person har kontrollert det. ",
@@ -82,6 +82,12 @@ const inFields = rows => [...new Set(rows.map(t => t.field || NO_FIELD))].sort((
 // The three levels of the one list. A service both kommuner and fylkeskommuner provide stands under both.
 const SERVICE_LEVELS = { kommune: ["Kommune", "Tjenester kommunene yter", t => !ofState(t) && t.level !== "fylkeskommune"], fylkeskommune: ["Fylkeskommune", "Tjenester fylkeskommunene yter", t => t.level.includes("fylkeskommune")], stat: ["Stat", "Tjenester staten yter", ofState] };
 const NO_MINISTRY = "uten-departement", noMinistry = "Ikke under et departement i Enhetsregisteret";
+// How many services of the state the list shows, from how many bodies, and how many show a section. It counts the ministry the reader has chosen.
+function stateLead(rows, ministry) {
+  const bodies = new Set(rows.map(t => t.state.body)).size, withLaw = rows.filter(t => t.legal_basis.length).length, one = rows.length === 1;
+  return "Her er " + number(rows.length) + (one ? " tjeneste" : " tjenester") + " fra " + number(bodies) + (bodies === 1 ? " statlig virksomhet" : " statlige virksomheter") + (!ministry ? "" : ministry === NO_MINISTRY ? " som ikke ligger under et departement i Enhetsregisteret" : " under " + ministry) + ". "
+    + (withLaw === rows.length ? (one ? "Den viser paragrafene den bygger på." : "Hver av dem viser paragrafene den bygger på.") : number(withLaw) + " av dem viser paragrafene de bygger på. For de andre har vi ikke funnet noen.");
+}
 async function serviceTypesView(asked, ministry) {
   const body = await api("/service-types"), all = body.data, byName = (x, y) => x.label.localeCompare(y.label, "nb"), known = new Map(all.map(t => [t.id, t]));
   const at = SERVICE_LEVELS[asked] ? asked : "kommune", of = key => all.filter(SERVICE_LEVELS[key][2]), mine = of(at), stat = at === "stat";
@@ -90,7 +96,7 @@ async function serviceTypesView(asked, ministry) {
   const ministries = stat ? [...new Set(mine.map(under))].sort((x, y) => (x === NO_MINISTRY) - (y === NO_MINISTRY) || x.localeCompare(y, "nb")) : [];
   // A narrower service stands under the one it is a part of. When the words asked for are only in the narrower one, the broader one is shown with it.
   const words = t => [t.label, t.recipients, t.purpose, t.result, t.state && t.state.body, ...(t.sources || []).map(s => s.title)].filter(Boolean).join(" ").toLowerCase();
-  const search = el("input", { type: "search", id: "tjeneste-filter", placeholder: stat ? "f.eks. foreldrepenger" : "f.eks. barnehage", autocomplete: "off" }), count = el("p", { class: "soft count", role: "status" }), list = el("div", {});
+  const search = el("input", { type: "search", id: "tjeneste-filter", placeholder: stat ? "f.eks. foreldrepenger" : "f.eks. barnehage", autocomplete: "off" }), count = el("p", { class: "soft count", role: "status" }), list = el("div", {}), lead = el("p", { class: "lead" });
   const pick = ministries.length > 1 ? el("select", { id: "tjeneste-departement" }, el("option", { value: "" }, "Alle departementer"),
     ministries.map(m => el("option", { value: m, selected: m === ministry ? "" : null }, (m === NO_MINISTRY ? noMinistry : m) + " (" + number(mine.filter(t => under(t) === m).length) + ")"))) : null;
   const groups = (rows, open) => inFields(rows).map(([f, held]) =>
@@ -100,6 +106,7 @@ async function serviceTypesView(asked, ministry) {
     const asks = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean), fits = t => asks.every(w => words(t).includes(w)), chosen = pick && pick.value;
     const here = chosen ? mine.filter(t => under(t) === chosen) : mine, found = here.filter(fits), withParts = rows => [...new Set(rows.map(t => t.part_of ? known.get(t.part_of.id) : t))], shown = withParts(found), fields = inFields(shown).length;
     count.replaceChildren(asks.length ? number(found.length) + " av " + number(here.length) + " tjenester" : number(here.length) + (here.length === 1 ? " tjeneste i " : " tjenester i ") + number(fields) + (fields === 1 ? " område" : " områder"));
+    if (stat) lead.replaceChildren(stateLead(here, chosen));
     // The words are looked for at the other levels as well, so that a reader who does not know who has the service still finds it.
     const beside = asks.length ? levels.filter(key => key !== at).map(key => [key, all.filter(t => SERVICE_LEVELS[key][2](t) && !SERVICE_LEVELS[at][2](t) && fits(t))]).filter(([, rows]) => rows.length) : [];
     list.replaceChildren(...groups(shown, asks.length || (chosen && shown.length <= 40)),
@@ -108,13 +115,13 @@ async function serviceTypesView(asked, ministry) {
   };
   search.addEventListener("input", draw); draw();
   if (pick) pick.addEventListener("change", () => { history.replaceState(null, "", "#service-types/stat" + (pick.value ? "/" + enc(pick.value) : "")); draw(); });   // the address can be shared
-  const several = all.some(t => (t.sources || []).length > 1), withLaw = mine.filter(t => t.legal_basis.length).length, bodies = new Set(mine.map(t => t.state && t.state.body)).size;
+  const several = all.some(t => (t.sources || []).length > 1), withLaw = mine.filter(t => t.legal_basis.length).length;
   const law = withLaw === mine.length ? "Hver av dem viser paragrafene den bygger på." : number(withLaw) + " av dem viser paragrafene de bygger på. ";
   show(trailBar(), el("p", {}, el("span", { class: "tag draft merke-ki" }, "Skrevet av KI"), notReviewed()),
     el("p", { class: "overline" }, "Tjenester og lovhjemler"), el("h1", { class: "small" }, SERVICE_LEVELS[at][1]), servicesOrSolutions("service-types"),
     levels.length > 1 ? el("nav", { class: "l-jump", "aria-label": "Hvem som yter tjenesten" }, el("ul", {}, levels.map(key => { const says = SERVICE_LEVELS[key][0] + " (" + number(of(key).length) + ")";
       return el("li", {}, key === at ? el("strong", { "aria-current": "page", style: "display:inline-block;padding:10px 0" }, says) : link("service-types/" + key, says)); }))) : null,
-    stat ? [el("p", { class: "lead" }, "Her er " + number(mine.length) + " tjenester fra " + number(bodies) + " statlige virksomheter. " + law + (withLaw === mine.length ? "" : "For de andre har vi ikke funnet noen.")),
+    stat ? [lead,
       el("p", {}, "KI har lest virksomhetenes egne nettsider, og valgt tjenester folk og små bedrifter trenger i vanlige livshendelser. Vi har ikke tall for hvor mye de brukes. Staten har mange flere tjenester enn disse.")]
       : [el("p", { class: "lead" }, "Her er " + number(mine.length) + (at === "kommune" ? " tjenester i kommunene. " : " tjenester i fylkeskommunene. ") + law + (withLaw === mine.length ? "" : at === "kommune" ? "De andre er noe kommuner tilbyr, og som vi ikke har noen paragraf for." : "For de andre har vi ingen paragraf.")),
         el("p", {}, "KI har laget oversikten " + (several ? "av flere kilder" : "ut fra lovteksten (" + aiWrote(mine) + ")") + ". Kildene står ved hver tjeneste. Ingen som kjenner fagfeltet, har validert den, og den er ikke fullstendig.")],

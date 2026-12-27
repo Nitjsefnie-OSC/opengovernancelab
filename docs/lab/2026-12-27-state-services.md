@@ -28,14 +28,24 @@ For 327 of the 349 the AI read the body's page. For 22 it read only the title of
 
 The same AI read the laws and regulations in Lovdata's open packs and tied each service to the sections it rests on, with the exact words it chose them for. Another model (Claude Fable 5.2) then judged every tie. It was not told that 113 wrong neighbouring sections had been mixed in.
 
-| | Judged | Whole | Part | Rejected |
+| First reading | Judged | Whole | Part | Rejected |
 |---|---|---|---|---|
 | The ties | 806 | 482 | 319 | 5 |
 | The wrong ones mixed in | 113 | 4 | 28 | 81 |
 
-The five it rejected were removed. So a "whole" is a fairly safe yes, and a "part" is a weak one: about a quarter of the wrong sections were also called "part". The portal writes beside such a section that it covers only a part of the service, and what is missing.
+The five it rejected were removed, which left 801. So a "whole" is a fairly safe yes, and a "part" is a weak one: about a quarter of the wrong sections were also called "part". The portal writes beside such a section that it covers only a part of the service, and what is missing.
 
-338 of the 349 have a section. The other 11 say why the AI found none.
+The file has 812 ties, 485 whole and 327 part. The way from 801 to 812:
+
+| | Ties | Whole | Part |
+|---|---|---|---|
+| Left from the first reading | 801 | 482 | 319 |
+| Taken out: three services where the sections were too general | -4 | 0 | -4 |
+| Added: rules that apply from 1 January 2027, judged by the same second model, with no wrong ones mixed in | +19 | +5 | +14 |
+| Left out: the two services that are the kommune's, which have their sections on the list already | -4 | -2 | -2 |
+| In the file | 812 | 485 | 327 |
+
+336 of the 347 new services have a section. The other 11 say why the AI found none.
 
 ## What the build does with them
 
