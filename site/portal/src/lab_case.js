@@ -63,10 +63,13 @@ const labCase = (() => {
       block("analysis", "De andre paragrafene som bestemmer dette i dag", "sak-paragrafer", GROUPS.map(([g, title, under]) => { const laws = ROLES.slice(1).flatMap(([role]) => c.laws.filter(l => l.group === g && l.role === role)), count = ROLES.slice(1).map(([role, , words]) => [laws.filter(l => l.role === role).length, words.toLowerCase()]).filter(([n]) => n);
         return laws.length ? el("details", { "data-in-full": "" }, el("summary", {}, el("strong", {}, title), " (" + listOf(count.map(([n, words]) => number(n) + " " + words)) + ")"), el("p", { class: "soft" }, under), el("ul", { class: "lab-effects" }, laws.map(lawLine))) : null; })),
       block("proposal", "En mulig rekkefølge", "sak-rekke", el("dl", { class: "decide-who" }, c.path.map(p => el("div", {}, el("dt", {}, p.when), el("dd", {}, claim(p.what, "forslag")))))),
-      el("section", { class: "group" }, el("h2", { class: "small" }, "Dette er ikke med"), el("ul", {}, c.missing.map(m => el("li", {}, m))), el("p", { class: "soft" }, "Listen er laget av KI. Det kan mangle regler som også betyr noe."))];
+      el("section", { class: "group" }, el("h2", { class: "small" }, "Dette er ikke med"), el("ul", {}, c.missing.map(m => el("li", {}, m))), el("p", { class: "soft" }, "Listen er laget av KI. Det kan mangle regler som også betyr noe.")),
+      c.quoted.length ? groundsOf(c) : null];
   }
   // The line under the title: Lovdata, and every publisher the case quotes, once each.
   const sourcesOf = c => el("p", { class: "soft sources" }, "Kilder: ", outside("https://api.lovdata.no/", "Lovdata"), [...new Map(c.quoted.map(s => [s.publisher, s.url]))].map(([name, url]) => [" · ", outside(url, name)]), ". Resten er skrevet av KI og er ikke validert.");
+  // Why each publisher's words can be shown here, one line for each ground.
+  const groundsOf = c => el("details", {}, el("summary", {}, "Hvorfor vi kan gjengi sitatene"), el("ul", {}, [...new Set(c.quoted.map(s => s.reuse_basis))].map(basis => el("li", {}, [...new Set(c.quoted.filter(s => s.reuse_basis === basis).map(s => s.publisher))].join(" · "), ": ", REUSE_GROUNDS[basis], "."))), el("p", { class: "soft" }, OUR_READING));
   const lineOf = c => el("li", {}, link("lab/sak/" + enc(c.case), c.title), el("div", {}, c.question));
   // The way in from Lovlab's first page. Nothing when the build has no cases.
   async function wayIn() {
