@@ -68,7 +68,9 @@ One more was closed because it was the twin of one of the 13, and one that held 
 
 In a random sample of 118 findings outside the most serious class, 2.5 % were wrong (95 % interval 0.9 to 7.2).
 
-Most of the errors had two causes:
+The same evening the thread that finds the legal basis for state services handed over 75 more possible faults, found by one model and checked by another. Each was read again in the text and at the place it should point to. 61 were added. 11 were on the list already, two are corrected on 1 January 2027 by acts already adopted, and one could not be shown from an open source. One of the 61 was turned around: the checkers had taken the right reference for the wrong one.
+
+Most of the errors in the first 249 had two causes:
 
 - **One reference in DiBK's checklists was judged alone.** The right reference often stood in the same point, or the explanation said why the odd one was there.
 - **A correction was already adopted, but not in force.** Such a finding now says so in `coming_nb`, with the date and the act.
