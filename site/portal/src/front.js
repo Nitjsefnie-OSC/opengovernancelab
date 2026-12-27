@@ -289,7 +289,8 @@ async function lawsView() {
       limits: "Dette er mulige feil, ikke bekreftede feil. KI har funnet steder der lover, forskrifter og rundskriv ser ut til å ikke passe sammen, vise til noe som er borte, eller være skrevet feil. Ingen jurist har kontrollert dem." }));
     if (rows.outdated_reference !== undefined) view.querySelector(".tasks").append(taskItem({ title: "Hjelp til med å finne utdaterte henvisninger", draft: true, go: ["outdated-references", "Se listen og si hva som er riktig"],
       limits: "Et program har funnet henvisninger som kan vise til opphevede regler. Det er mulige feil, ikke påviste. Du trenger ingen konto, men en lenke til kilden." }));
-    counts.replaceChildren(number(rows.document) + " lover og sentrale forskrifter med " + number(rows.section) + " paragrafer, lest fra Lovdatas åpne datasett. Tallet er alle dokumentene i datagrunnlaget, også de som er vedtatt og ikke trådt i kraft; det står på dokumentet. Et dokument som ikke er her, er ikke dermed opphevet."); }
+    const kinds = documentsByKind(rows.document, body.data.notes);
+    counts.replaceChildren(number(rows.document) + " dokumenter med " + number(rows.section) + " paragrafer, lest fra Lovdatas åpne datasett" + (kinds ? ": " + kinds : "") + ". Tallet er alle dokumentene i datagrunnlaget, også de som er vedtatt og ikke trådt i kraft; det står på dokumentet. Et dokument som ikke er her, er ikke dermed opphevet."); }
   foot(body);
 }
 
@@ -330,7 +331,7 @@ async function aboutView() {
     const placed = typeof notPlaced === "number" ? rows.reference - notPlaced : null;
     const stat = (label, figure, sub) => el("li", { class: "stat" }, el("div", { class: "label" }, label), el("div", { class: "figure" }, number(figure)), el("div", { class: "sub" }, sub));
     stats.replaceChildren(...[
-      stat("Lover og forskrifter", rows.document, "gjeldende dokumenter fra Lovdata"),
+      stat("Dokumenter", rows.document, ["gjeldende fra Lovdata", documentsByKind(rows.document, body.data.notes)].filter(Boolean).join(": ")),
       stat("Paragrafer", rows.section, "i lover og forskrifter"),
       stat("Henvisninger", rows.reference, placed === null ? "som dokumentene selv oppgir" : number(placed) + " av dem peker på et dokument eller en paragraf i datagrunnlaget"),
       stat("Lenker til EU-rettsakter", rows.eu_act_mention, "i lover og forskrifter"),

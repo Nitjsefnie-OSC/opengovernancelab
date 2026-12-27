@@ -378,6 +378,9 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     build.notes["law_graph"] = {key: meta.get(key) for key in ("schema_version", "source", "pack_dates", "files", "documents",
                                                                "documents_without_sections", "resolved_reference_edges",
                                                                "links_whose_words_fit_an_own_section", "links_outside_sections", "links_to_a_later_act_left_out")}
+    # Lovdata's pack of regulations holds other kinds of document too, and the first part of dokid says which (SF, DEL, INS, STV): issue #570.
+    build.notes["law_graph"]["regulations_by_dokid"] = dict(sorted(Counter(
+        str(r["dokid"] or "").partition("/")[0] for r in build.rows("document") if r["kind"] == "forskrift").items()))
     build.notes["law_graph"]["texts_outside_sections"] = {"texts": len(outside), "documents": len({r["document_id"] for r in outside}),
                                                          "characters": sum(r["characters"] for r in outside), "withheld": sorted(r["id"] for r in outside if r["withheld"]),
                                                          "partly_withheld": sorted(r["id"] for r in outside if r["names_left_out"])}
