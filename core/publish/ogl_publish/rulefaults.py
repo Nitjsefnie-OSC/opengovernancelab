@@ -108,6 +108,24 @@ def shape_faults(line: Mapping[str, Any]) -> list[str]:
     return faults
 
 
+def is_about(quote: str, words: str, citation: str) -> bool:
+    """Whether the quote of a finding has the very citation a program found in ``words``, which are the text around it and can be cut.
+
+    The two are laid over each other at the citation, and every letter and figure they share has to be the same: "§ 3" in another sentence of the section is another citation."""
+    at = words.find(citation)
+    said, around, cited = (re.sub(r"\W+", "", text).lower() for text in (quote, words, citation))
+    if at < 0 or not cited:
+        return False
+    start, found = len(re.sub(r"\W+", "", words[:at])), said.find(cited)
+    while found >= 0:
+        shift = start - found
+        first, last = max(0, shift), min(len(around), shift + len(said))
+        if around[first:last] == said[first - shift:last - shift]:
+            return True
+        found = said.find(cited, found + 1)
+    return False
+
+
 def act(document_id: str, title: str | None) -> str:
     """An act as a rule cites it: "lov 27. juni 2008 nr. 71 om planlegging og byggesaksbehandling (plan- og bygningsloven)"."""
     kind, year, month, dayno, number = _DOCUMENT.fullmatch(document_id).groups()  # type: ignore[union-attr]

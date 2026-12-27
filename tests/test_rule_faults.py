@@ -9,13 +9,14 @@ from pathlib import Path
 import pytest
 
 from ogl_publish import plainpages, rulefaults
-from ogl_publish.api import NORWEGIAN, NORWEGIAN_SHORT, RULE_FAULT_CAVEATS, Api
+from ogl_publish.api import NORWEGIAN, NORWEGIAN_SHORT, OUTDATED_FAULTS, RULE_FAULT_CAVEATS, Api
+from ogl_publish.build import Input
 from ogl_publish.export import export
-from ogl_publish.steps import modeltext
+from ogl_publish.steps import modeltext, outdatedreferences
 from ogl_publish.steps import rulefaults as step
 from ogl_publish.store import load
 from test_portal_reader import NODE, ROOT, run_reader
-from test_publish import LAW, S1, TIES, get, make_build, pack
+from test_publish import LAW, LOVTIDEND, S1, TIES, get, make_build, pack
 from test_rundskriv_comments_portal import find, needs_node, render, text
 
 import scripts.rule_faults as keeper
@@ -318,3 +319,62 @@ def test_a_finding_is_closed_as_fixed_only_when_the_new_words_have_been_read(tmp
 def test_a_source_outside_the_packs_is_listed_for_reading_by_hand_with_its_age(words):
     [row] = keeper.report([outside(words)], {}, keeper.date(2026, 12, 27))["to_open_by_hand"]["www.example.no"]
     assert row["days_since"] == 7 and row["quote"] == "Søknaden sendes fylkesmannen."
+
+
+# --- the findings about a reference a program found (issue #554) ----------------------------------------------------
+
+@pytest.mark.parametrize("quote, words, citation, same", [
+    ("Søknaden følger loven § 3 og gebyret", "Søknaden følger loven § 3 og gebyret i forskriften.", "loven § 3", True),
+    ("Først dette. Søknaden følger loven § 3", "Søknaden følger loven § 3 og gebyret", "loven § 3", True),        # each reaches further than the other
+    ("Klagen følger loven § 3 og fristen", "Søknaden følger loven § 3 og gebyret i forskriften.", "loven § 3", False),   # the same provision, cited in another sentence
+    ("loven § 3 ikke, men loven § 3 her", "Bruk loven § 3 ikke, men loven § 3 her.", "loven § 3", True),
+    ("Søknaden følger loven", "Søknaden følger loven § 3 og gebyret", "loven § 3", False),
+    ("Søknaden", "Søknaden", "", False),
+])
+def test_a_finding_is_about_a_reference_only_when_it_has_that_very_citation(quote, words, citation, same):
+    assert rulefaults.is_about(quote, words, citation) is same
+
+
+def reference(said: dict, n: int, **change) -> dict:
+    return {"id": "outdated:" + str(n) * 20, "document_id": LAW, "section_id": S1, "kind": "document_not_in_packs", "cited_document_id": "law:1983-03-04-3", "cited_section_id": None, "cited_paths": ["lov/1983-03-04-3"],
+            "citation": said["quote"].split()[1], "words": "Før det. " + said["quote"] + " og mer.", "links": 1, "evidence": None, "lovdata_footnotes": [], "set_aside": None, "mentions_kommune": False, "in_sample": False,
+            "method": outdatedreferences.METHOD, "method_version": 1, "review_status": "unreviewed", **change}
+
+
+@pytest.fixture(scope="module")
+def tied(tmp_path_factory, words):
+    tmp = tmp_path_factory.mktemp("tied")
+    shut = finding(words, quote=" ".join(words["quote"].split()[:3]), fix=None, closed={**CLOSED, "how": "not_a_fault"})
+    build = make_build(tmp, drafts=[*TIES, finding(words), finding(words, type="ordlyd"), shut])
+    build.inputs.append(Input(name=outdatedreferences.INPUT, path=str(ROOT / "LICENSE"), **LOVTIDEND))
+    build.input_sha256[outdatedreferences.INPUT] = "0" * 64
+    build.add(outdatedreferences.OUTDATED_REFERENCE, [reference(words, 1), reference(words, 2, words="En annen setning med " + words["quote"].split()[1] + " i.")])
+    step.run(build, {})
+    assert failed(build) == []
+    database = load(build.write(tmp / "builds"), tmp / "served")
+    export(database, tmp / "dist", ROOT / "site" / "portal")
+    return build, database, tmp / "dist", finding(words)["id"], shut["id"]
+
+
+def test_a_reference_leads_to_the_findings_about_it_and_a_closed_one_is_kept_in_the_data_alone(tied):
+    build, database, dist, open_one, shut = tied
+    assert {(t["reference_id"][-1], t["fault_id"]) for t in build.rows("outdated_reference_fault")} == {("1", open_one), ("1", shut)}   # not the one about the wording, and not row 2
+    assert build.notes["rule_fault"]["outdated_references"] == {"laws": {"on_the_list": 1, "not_on_the_list": 1}, "regulations": {"on_the_list": 0, "not_on_the_list": 0}}
+    whole = get(Api(database), "/v1/outdated-references")
+    assert {r["id"][-1]: r["faults"] for r in whole["data"]} == {"1": [open_one], "2": []} and whole["page"]["with_faults"] == 1 and OUTDATED_FAULTS in whole["caveats"]
+    if NODE is not None:
+        mine = run_reader(dist, [("/outdated-references", {"limit": 50})])[0][0]["body"]
+        assert {k: mine[k] for k in ("data", "page", "caveats")} == json.loads(json.dumps({k: whole[k] for k in ("data", "page", "caveats")}))
+    page = (dist / "les/utdaterte-henvisninger.html").read_text("utf-8")
+    assert page.count("../#mulige-feil/" + open_one.removeprefix("rule-fault-")) == 1 and "For 1 av dem har KI skrevet" in page and "Det er ikke validert." in page
+
+
+@needs_node
+def test_the_page_says_that_ki_has_read_a_reference_and_leads_to_what_it_wrote(tied):
+    rows = json.loads((tied[2] / "data/outdated_references.json").read_text("utf-8"))
+    first, second = (r for r in find(render("outdatedTable", {"__args": [rows]}), "tr") if find(r, "td"))
+    first, second = (first, second) if "KI har lest den" in text(first) else (second, first)
+    assert "#mulige-feil/" + tied[3].removeprefix("rule-fault-") in [a["attrs"].get("href") for a in find(first, "a")] and "Ikke validert" in text(first)
+    assert "KI har lest den" not in text(second)
+    assert "For 1 av dem har KI skrevet hva den mener er galt" in text(render("outdatedProgress", {"__args": [rows]}))
+    assert "har KI skrevet" not in text(render("outdatedProgress", {"__args": [[dict(r, faults=[]) for r in rows]]}))

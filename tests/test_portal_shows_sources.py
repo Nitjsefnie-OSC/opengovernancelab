@@ -85,6 +85,7 @@ NOT_NAMED = {
     ("circular_requirement", "settled_by"): "the model that settled seven of the rows; the page names the two that read every row",
     ("outdated_reference", "set_aside"): "the page's answer leaves out the rows set aside and says so; the reason for each stands in the data (issue #559)",
     ("outdated_reference", "method_version"): _VERSION, ("outdated_reference_check", "reference_id"): _ID,
+    ("outdated_reference_fault", "reference_id"): _ID, ("outdated_reference_fault", "fault_id"): _ID,
     ("link_status", "carried_by"): "where the address stands, for the one who mends it; the note stands at the link itself",
     ("link_status", "final_url"): "for the one who mends the address; the page says that the link led to a front page",
     ("ministry_budget", "post_group"): "the page has the sums, one for each kind of expense",

@@ -4031,6 +4031,8 @@ OUTDATED_CHECKS = ("A row is checked when somebody has sent a report with a sour
                    "only the rows of the random sample can, when all of them are read.")
 OUTDATED_MISSES = ("The list lacks references Lovdata has not linked, references to a section that exists and now says something else, and section numbers not found where a regulation cites. "
                    "Norsk Lovtidend is read from 2001, so a law or regulation repealed before that is shown as not found and not as repealed.")
+OUTDATED_FAULTS = ("faults names the findings in the list of possible faults that are about this very reference: a language model has read it and written what is wrong, why it matters and a proposed correction. They are the "
+                   "model's and unreviewed, and no lawyer has checked them. A row without one is either not read yet, or read and not found to be a likely fault; the data does not say which.")
 OUTDATED_SUGGESTED = {"link_class": "suggested", "review_status": "unreviewed", "method": "link_to_a_provision_that_is_gone, version 1",
                       "meaning": "found by this project's program from Lovdata's own links; a possible outdated reference for a person to check, never a statement that the law is wrong"}
 OUTDATED_TABLES = ("outdated_reference", "section")
@@ -4051,9 +4053,27 @@ def outdated_checks(db: sqlite3.Connection) -> dict[str, list[dict[str, Any]]]:
     return found
 
 
-def outdated_reference(row: dict[str, Any], checks: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
+def outdated_faults(db: sqlite3.Connection) -> dict[str, list[str]]:
+    """The findings about each row that somebody has not closed; empty for a build without the list of possible faults."""
+    found: dict[str, list[str]] = {}
+    if _has_table(db, "outdated_reference_fault"):
+        for tie in db.execute('SELECT t.reference_id, t.fault_id FROM "outdated_reference_fault" AS t JOIN "rule_fault" AS f ON f.id = t.fault_id WHERE f.state IN (\'open\', \'text_changed\') ORDER BY t.fault_id'):
+            found.setdefault(tie["reference_id"], []).append(tie["fault_id"])
+    return found
+
+
+def outdated_tables(db: sqlite3.Connection) -> tuple[str, ...]:
+    return OUTDATED_TABLES + tuple(name for name in ("outdated_reference_check", "outdated_reference_fault") if _has_table(db, name))
+
+
+def outdated_caveats(db: sqlite3.Connection) -> tuple[str, ...]:
+    return (OUTDATED_IS, OUTDATED_CHECKS, *((OUTDATED_FAULTS,) if _has_table(db, "outdated_reference_fault") else ()), OUTDATED_MISSES, CURRENT_LAW_ONLY)
+
+
+def outdated_reference(row: dict[str, Any], checks: dict[str, list[dict[str, Any]]], faults: Mapping[str, list[str]]) -> dict[str, Any]:
     return dict(row, cited_paths=json.loads(row["cited_paths"]), lovdata_footnotes=json.loads(row["lovdata_footnotes"]), evidence=json.loads(row["evidence"]) if row["evidence"] else None,
-                mentions_kommune=bool(row["mentions_kommune"]), in_sample=bool(row["in_sample"]), checks=checks.get(row["id"], []))
+                mentions_kommune=bool(row["mentions_kommune"]), in_sample=bool(row["in_sample"]), checks=checks.get(row["id"], []),
+                faults=faults.get(row["id"], []))
 
 
 def outdated_references(request: Request) -> Answer:
@@ -4065,13 +4085,12 @@ def outdated_references(request: Request) -> Answer:
         if kind not in ("law", "forskrift"):
             raise ApiError(400, "kind must be law or forskrift")
         where, values = " AND d.kind = ?", [kind]
-    checks = outdated_checks(request.db)
+    checks, faults = outdated_checks(request.db), outdated_faults(request.db)
     rows = request.rows(OUTDATED_ROW + where + OUTDATED_ORDER + " LIMIT ? OFFSET ?", (*values, request.limit + 1, start))
     ids = [r["id"] for r in request.rows('SELECT r.id FROM "outdated_reference" AS r JOIN "document" AS d ON d.id = r.document_id WHERE r.set_aside IS NULL' + where, tuple(values))]
-    tables = OUTDATED_TABLES + (("outdated_reference_check",) if _has_table(request.db, "outdated_reference_check") else ())
-    return Answer([outdated_reference(r, checks) for r in rows[: request.limit]], tables, statements=OUTDATED_SUGGESTED,
-                  caveats=(OUTDATED_IS, OUTDATED_CHECKS, OUTDATED_MISSES, CURRENT_LAW_ONLY),
-                  page={"limit": request.limit, "next_after": str(start + request.limit) if len(rows) > request.limit else None, "rows": len(ids), "checked": sum(i in checks for i in ids)})
+    return Answer([outdated_reference(r, checks, faults) for r in rows[: request.limit]], outdated_tables(request.db), statements=OUTDATED_SUGGESTED,
+                  caveats=outdated_caveats(request.db),
+                  page={"limit": request.limit, "next_after": str(start + request.limit) if len(rows) > request.limit else None, "rows": len(ids), "checked": sum(i in checks for i in ids), "with_faults": sum(i in faults for i in ids)})
 
 
 RULE_FAULT_TABLES = ("rule_fault",)
@@ -4483,6 +4502,8 @@ NORWEGIAN: dict[str, str] = {
     OUTDATED_CHECKS: ("En rad er kontrollert når noen har sendt en melding med kilde, og prosjektet har åpnet kilden og sett at den sier det meldingen sier. Raden viser da svaret, kilden og meldingen. To "
                       "kontroller som er uenige, vises begge. Det er ikke en jurists vurdering. Folk melder om radene som ser feil ut, så kontrollene kan ikke si hvor ofte listen har rett. Det kan bare "
                       "radene i det tilfeldige utvalget, når alle er lest."),
+    OUTDATED_FAULTS: ("faults viser funnene på listen over mulige feil som gjelder nettopp denne henvisningen: KI har lest den og skrevet hva som er galt, hvorfor det betyr noe, og et forslag til retting. "
+                      "Det er KIs egne ord. De er ikke validert, og ingen jurist har kontrollert dem. En rad uten slike funn er enten ikke lest ennå, eller lest uten at KI mente den var en sannsynlig feil. Dataene sier ikke hvilken."),
     OUTDATED_MISSES: ("Listen mangler henvisninger Lovdata ikke har lenket, henvisninger til en paragraf som finnes, men i dag handler om noe annet, og paragrafnumre som ikke ble funnet når det er en forskrift "
                       "som viser til dem. Norsk Lovtidend er lest fra 2001, så en lov eller forskrift som ble opphevet før det, står som ikke funnet og ikke som opphevet."),
     RULE_FAULTS_ARE: ("En rad er en mulig feil i en lov, en forskrift, et rundskriv eller en annen offentlig kilde: ordene som står der, hva de ikke passer med, hvorfor det betyr noe, og et forslag til retting. KI har funnet og "
@@ -4786,6 +4807,7 @@ NORWEGIAN_SHORT: dict[str, str] = {
     REPORTING_MEASURED: "KI-måling: listen mangler mye, omtrent like mange paragrafer som den har, eller flere.",
     OUTDATED_IS: "Dette er mulige utdaterte henvisninger funnet av et program, ikke påviste feil.",
     OUTDATED_CHECKS: "En kontrollert rad viser svaret og kilden, men er ikke vurdert av en jurist.",
+    OUTDATED_FAULTS: "KI har skrevet hva som kan være galt med noen av henvisningene, og det er ikke validert.",
     OUTDATED_MISSES: "Listen er ikke fullstendig: henvisninger uten lenke hos Lovdata mangler.",
     MINISTRIES_ARE: "Departementet er det Lovdata oppgir; det sier ikke hvem reglene gjelder for.",
     MINISTRY_BUDGET_IS: "Budsjettet er det Stortinget vedtok i desember, uten inntekter, lån og overføringen til oljefondet.",
@@ -4961,7 +4983,7 @@ ROUTES: tuple[Route, ...] = (
     Route("/v1/sections/{id}/kor-duties", "The reporting duties in KOR that state a section as legal basis", section_kor_duties, PAGING, ("kor_duty", "kor_link")),
     Route("/v1/documents/{id}/kor-duties", "The reporting duties in KOR that state a document, or a section of it, as legal basis", document_kor_duties, PAGING, ("kor_duty", "kor_link")),
     Route("/v1/outdated-references", "References in current law to a provision that is gone: possible faults for a person to check, unreviewed, each with the checks made of it (issue #559)",
-          outdated_references, (Param("kind", "law or forskrift: the kind of document that cites; both when not given"), *PAGING), ("outdated_reference", "outdated_reference_check")),
+          outdated_references, (Param("kind", "law or forskrift: the kind of document that cites; both when not given"), *PAGING), ("outdated_reference", "outdated_reference_check", "outdated_reference_fault")),
     Route("/v1/rule-faults", "Possible faults in laws, regulations, circulars and registers, each with the words, what they do not fit with and a proposed correction, by a language model, unreviewed",
           rule_faults, (Param("responsible", "the body that can see to a correction, as the rows name it"), Param("state", "open, text_changed, fixed or not_a_fault; all when not given"), *PAGING), RULE_FAULT_TABLES),
     Route("/v1/supervision-powers", "Sections that may give a state body supervision, or a sanction, a kommune can meet: unreviewed candidates (issue #234)",
