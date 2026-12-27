@@ -523,6 +523,37 @@ def test_every_table_of_every_step_that_carries_generated_by_is_through_the_gate
     assert marked == {"model_text", *modeltext.NOT_THROUGH_THE_GATE}
 
 
+APART = "model text: every line and every row made by a model has the model's version, and the day in a field of its own"
+
+
+@pytest.mark.parametrize("more", [{"generated_by": {"model": "testmodell", "version": "2026-12-22"}}, {"generated_by": {"model": "testmodell", "version": ""}}, {"written_on": None}, {"written_on": "22. desember"}])
+def test_a_line_with_a_day_for_a_version_or_without_its_day_stops_the_build_whatever_its_kind(tmp_path: Path, more: dict):
+    """Issue #976: 1,444 lines had the day in the place of the model's version."""
+    assert APART not in failed(law_build(tmp_path, [draft(), draft(id="d-2", kind="service_build_basis")]))
+    assert APART in failed(law_build(tmp_path, [draft(), draft(id="d-2", kind="service_build_basis", **more)]))
+
+
+@pytest.mark.parametrize("version, day, stopped", [("5.6", "2026-12-22", False), ("2026-12-22", "2026-12-22", True), ("5.6", None, True)])
+def test_a_row_of_any_table_keeps_the_version_and_the_day_apart(tmp_path: Path, version: str, day: str | None, stopped: bool):
+    build = law_build(tmp_path)
+    build.add(Table(name="service_solution", description="", key=("id",), columns=(Column("id"), Column("generated_by", "json"), Column("written_on"))),
+              [{"id": "x", "generated_by": {"model": "testmodell", "version": version}, "written_on": day}])
+    modeltext.guard(build, {})
+    assert (APART in failed(build)) is stopped
+
+
+def test_every_table_with_generated_by_has_a_column_for_the_day():
+    import importlib
+    import pkgutil
+
+    from ogl_publish import steps
+
+    tables = [t for m in pkgutil.iter_modules(steps.__path__) for t in getattr(importlib.import_module(f"ogl_publish.steps.{m.name}"), "TABLES", ())]
+    columns = {t.name: {c.name for c in t.columns} for t in tables}
+    without = {name for name, c in columns.items() if "generated_by" in c and not c & set(modeltext.DAY_COLUMNS)}
+    assert without <= modeltext.NO_DAY_COLUMN and "service_build_basis" in columns
+
+
 @pytest.mark.parametrize("own_check, stopped", [(None, True), (False, True), (True, False)])
 def test_the_list_of_systems_may_say_which_model_wrote_it_only_while_its_own_check_passes(tmp_path: Path, own_check, stopped: bool):
     build = law_build(tmp_path)

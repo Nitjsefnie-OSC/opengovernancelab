@@ -33,7 +33,7 @@ from ogl_ontology.services import REASONING_ID
 from .. import countrybrief, decisionsheet, groups, kommunebrief, ministrybrief, ministryissue, perspectives, rolebrief, serviceideas
 from ..api import ASSIGNMENT_WAY_ID, ASSIGNMENT_WAYS, BACKGROUND_QUESTION_ID, BACKGROUND_QUESTIONS, BACKGROUND_WAY_ID, BACKGROUND_WAYS, CHANGE_ALTERNATIVE_ID, CHANGE_ALTERNATIVES, CITIZEN_WAY_ID, CITIZEN_WAYS, DEMAND_WAY_ID, DEMAND_WAYS, FIRM_WAY_ID, FIRM_WAYS, HAZARD_QUESTION_ID, HAZARD_QUESTIONS, HAZARD_WAY_ID, HAZARD_WAYS, MEETING_STEP_ID, MEETING_STEPS, NOTICE_QUESTION_ID, NOTICE_QUESTIONS, NOTICE_WAY_ID, NOTICE_WAYS, SECTION_WAY_ID, section_way_key, SECTION_WAY_SIDES, TOPIC_ASK_ID, TOPIC_DECIDES_ID, TOPIC_ID, TOPIC_SIDES, TOPIC_WAY_ID, TOPIC_WAY_PARTS, TOPIC_WAYS
 from ..build import Build
-from ..modeltext import OUTCOMES, REVIEW_STATUS, Sources, check_draft, mark, marking_faults
+from ..modeltext import OUTCOMES, REVIEW_STATUS, Sources, check_draft, is_day, mark, marking_faults, says_model_and_day
 from ..tables import Column, Table
 from . import accuracy, circularrequirements, dutyservices, moreduties
 from .topics import SPENT
@@ -149,6 +149,9 @@ NOT_THROUGH_THE_GATE: dict[str, str] = {
     "simulator_floor": "the game in two layers: needs, projects, numbers and proposed wordings. Most of it rests on figures and on judgement and not on law, so the gate cannot read it. steps/simulator.py looks the "
                        "words from each law up in the build, leaves a law out when they no longer stand there, and holds every row unreviewed with the AI mark.",
 }
+# Where a table keeps the day of what generated_by names. The tables below have none: the accuracy count says its day in its notes, and Regel-IDE's lists name no model. A test holds that every other table has one.
+DAY_COLUMNS = ("written_on", "drafted", "read_on")
+NO_DAY_COLUMN = frozenset({*(t.name for t in accuracy.TABLES), "regelide_service", "regelide_kommune_service"})
 MARKS_HELD_BY: dict[str, str] = {
     "budget_tie": "budget ties: every pair names the model that made it, is unreviewed and says why",
     "lab_case": "lab cases: every text names the model that made it, is unreviewed and says so",
@@ -277,7 +280,24 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     }
 
 
+def _marks_without_model_or_day(build: Build) -> list[str]:
+    """Every line of the drafts and every row of a table that does not keep the model's version and the day apart, each in its own field (issue #976)."""
+    found = [f"line {n}: {line.get('id') if isinstance(line, Mapping) else None}" for n, line in enumerate(moreduties.lines_of(build), 1)
+             if not (isinstance(line, Mapping) and says_model_and_day(line.get("generated_by"), line.get("written_on")))]
+    for name, table in build.tables.items():
+        columns = {c.name for c in table.columns}
+        if "generated_by" not in columns:
+            continue
+        day = next((c for c in DAY_COLUMNS if c in columns), None)
+        for r in build.rows(name):
+            made = r["generated_by"]
+            if made and (isinstance(made, Mapping) and is_day(made.get("version")) if day is None else not says_model_and_day(made, r[day])):
+                found.append(f"{name}: {', '.join(str(r[k]) for k in table.key)}")
+    return found
+
+
 def guard(build: Build, options: Mapping[str, Any]) -> None:
+    build.check_none("model text: every line and every row made by a model has the model's version, and the day in a field of its own", _marks_without_model_or_day(build))
     passed = {c["check"] for c in build.checks if c["passed"]}
     build.check_none("model text: no table but model_text and those NOT_THROUGH_THE_GATE names carries generated_by, so none goes past the gate",
                      sorted(name for name, table in build.tables.items()

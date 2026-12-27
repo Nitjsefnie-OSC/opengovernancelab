@@ -22,7 +22,7 @@ function dutyServiceTable(rows, first) {
     { head: "Tjeneste", value: r => [...r.services, ...servicesNaming(r)].map(s => s.label).join(", ") || (r.sort === "service" ? NO_SERVICE : ""), cell: r => r.services.length ? servicesMeeting(r) : servicesNaming(r).length ? namedFor(servicesNaming(r)) : r.sort === "service" ? el("strong", {}, NO_SERVICE) : "–" },
     { head: "Paragraf", value: r => dutyLaw(r) + " " + sectionLabel(r.section_number, r.section_title), cell: r => [link("section/" + enc(r.section_id), sectionLabel(r.section_number, r.section_title)), el("div", { class: "soft" }, dutyLaw(r))] },
     { head: "Ordene i paragrafen", value: r => r.quote, cell: r => "«" + r.quote + "»" },
-    { head: "Status", value: r => "Ikke validert " + dutyServiceRemark(r), cell: r => [notReviewed(), dutyServiceRemark(r) ? el("div", { class: "soft" }, dutyServiceRemark(r)) : null] },
+    { head: "Status", value: r => "Ikke validert " + dutyServiceBy([r]) + " " + dutyServiceRemark(r), cell: r => [notReviewed(), el("div", { class: "soft" }, dutyServiceBy([r])), dutyServiceRemark(r) ? el("div", { class: "soft" }, dutyServiceRemark(r)) : null] },
   ], [...rows].sort((a, b) => a.unsure - b.unsure), { id: "plikt-tjeneste", label: "Avgrens på lov, tjeneste eller ord", hint: "f.eks. barnehage", keep: r => DUTY_SHOWN.find(([key]) => key === chosen.value)[2](r),
     extra: [el("label", { for: "plikt-tjeneste-vis" }, "Vis", chosen)], empty: "Ingen paragrafer passer med det du har valgt." });
   chosen.addEventListener("change", table.redraw);
@@ -35,8 +35,9 @@ const dutyServiceCounts = p => el("div", { class: "figures-wrap" }, el("table", 
 async function dutyServicesView(of) {
   const body = await everyRow("/duty-services", of ? { document: of } : {}), rows = body.data, p = body.page, law = of && rows.length ? dutyLaw(rows[0]) : null;
   visit(law ? "Plikter og tjenester: " + short(law, 24) : "Plikter og tjenester");
-  show(trailBar(), el("p", {}, el("span", { class: "tag draft merke-ki" }, "Lest av KI"), notReviewed(), rows.length ? el("span", { class: "soft" }, " " + dutyServiceBy(rows) + ".") : null),
+  show(trailBar(), el("p", {}, el("span", { class: "tag draft merke-ki" }, "Lest av KI"), notReviewed()),
     el("p", { class: "overline" }, law || "Kommunens plikter i lov"), el("h1", { class: "small" }, "Hvilke plikter fant vi ingen tjeneste til?"),
+    rows.length ? el("p", { class: "soft" }, "Lest av KI (" + dutyServiceBy(rows) + "). ", notReviewed()) : null,   // under the heading, so that the short copy has it too (issue #976)
     rows.length ? el("p", { class: "lead" }, number(p.service) + " av " + number(p.duties) + " paragrafer ber kommunen gi noen en tjeneste, slik KI leser dem. For ", el("strong", {}, number(p.service_not_found) + " av de " + number(p.service)),
       " fant KI ingen tjeneste som dekker det loven ber om. ", p.of_them_named_by_another_source ? "Siden har listen fått flere tjenester fra Regel-IDE, som oppgir " + number(p.of_them_named_by_another_source) + " av disse paragrafene som hjemmel. " : null, "At vi ikke fant en tjeneste, betyr ikke at kommunene lar være å gi den: listen vår er et utkast og er ikke fullstendig.")
       : el("p", { class: "lead" }, "Ingen paragrafer i loven er koblet til tjenester i dataene våre."),

@@ -34,13 +34,18 @@ PAGES = {"care": "service-area-kommune/service_area:proving/0301", "kommune": "k
 @pytest.fixture(scope="module")
 def notes(tmp_path_factory) -> dict:
     tmp = tmp_path_factory.mktemp("notes")
-    export(load(make_build(tmp).write(tmp / "builds"), tmp / "served"), tmp / "dist", ROOT / "site" / "portal")
+    return copies(make_build(tmp), tmp, PAGES)
+
+
+def copies(build, tmp: Path, pages: dict[str, str]) -> dict:
+    """What the two buttons copy on each page of the build, by the page's name."""
+    export(load(build.write(tmp / "builds"), tmp / "served"), tmp / "dist", ROOT / "site" / "portal")
     shutil.copy(ROOT / "tests" / "portal_short_note_run.html", tmp / "dist" / "run.html")
     server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(tmp / "dist")))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         done = subprocess.run([CHROME, "--headless", "--no-sandbox", "--disable-gpu", "--no-proxy-server", f"--user-data-dir={tmp / 'profile'}", "--virtual-time-budget=90000",
-                               "--dump-dom", f"http://127.0.0.1:{server.server_port}/run.html#{quote(json.dumps(PAGES))}"], capture_output=True, text=True, timeout=120)
+                               "--dump-dom", f"http://127.0.0.1:{server.server_port}/run.html#{quote(json.dumps(pages))}"], capture_output=True, text=True, timeout=120)
     finally:
         server.shutdown()
         server.server_close()
