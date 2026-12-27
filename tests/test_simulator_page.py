@@ -44,6 +44,11 @@ const wait = ms => new Promise(r => setTimeout(r, ms)), f = document.getElementB
   await press(what().querySelectorAll(".sim-row button")[0]); const care = () => words(what().querySelector(".sim-if tbody tr")), share = d().getElementById("sim-a-event_robot_care"), earlier = care();
   share.value = 40; share.dispatchEvent(new Event("change", { bubbles: true })); await wait(500); out.guess = [earlier, care(), words(what().querySelector(".sim-facts")).includes("endret av deg")];
   out.if_heads = [...what().querySelectorAll(".sim-if thead th")].map(words);
+  const land = [...d().querySelectorAll(".sim-controls details, .sim-two details")].find(n => words(n.querySelector("summary")) === "Verden utenfor Norge"), world = () => words(land);
+  const again = () => [...d().querySelectorAll(".sim-two details")].find(n => words(n.querySelector("summary")) === "Verden utenfor Norge"), oil = () => d().getElementById("sim-w-oilPrice").value;
+  out.world = [world()]; await press([...land.querySelectorAll("button")].find(b => b.textContent === "Lav oljepris")); out.world.push(oil()); const low = d().getElementById("sim-a-world_oil_low");
+  low.value = 55; low.dispatchEvent(new Event("change", { bubbles: true })); await wait(500); out.world.push(oil(), words(again())); await press([...again().querySelectorAll("button")].find(b => b.textContent === "Som ventet")); out.world.push(oil());
+  out.points = [...d().querySelectorAll(".sim > section")].filter(n => /av 100 poeng|Poeng fra 0 til 100/.test(words(n))).map(words);
   out.tables = [...d().querySelectorAll(".sim table")].map(t => [...t.querySelectorAll("thead th")].map(h => h.textContent));
   out.tablet = []; for (const w of [768, 900, 1024]) { f.style.width = w + "px"; await wait(300); out.tablet.push(over()); } f.style.width = "375px"; await wait(400); out.narrow = over();
   f.contentWindow.location.hash = "simnorge/n1:tull"; await wait(900); out.bad = words(d().querySelector(".sim .error"));
@@ -123,6 +128,27 @@ def test_an_event_put_in_the_game_stands_on_the_timeline_in_the_chart_and_in_the
     address, line, marks, without = drawn["placed"]
     assert "/e:medicine=2035_1_12" in address and "2035: KI finner nye medisiner" in line and marks == without == 1
     assert "/e:" not in drawn["gone"]
+
+
+def test_the_ready_made_worlds_are_assumptions_marked_where_they_stand(drawn):
+    before, low, changed, after, back = drawn["world"]
+    row = next(r for r in DRAFTS if r["id"] == "simulator-verdener")
+    model = row["generated_by"]["model"] + " " + row["generated_by"]["version"]
+    assert "Antakelse foreslått av KI" in before and "Ikke validert" in before and model in before and "2026" in before
+    assert "Oljepris: 40 dollar fatet (ingen kilde – skjønn)" in before and before.count("ingen kilde – skjønn") == 3 and before.count("et valg i spillet") == 3
+    assert low == "40" and changed == "55" and "Oljepris: 55 dollar fatet (endret av deg)" in after and back == "70", "a changed number moves the world the reader stands in"
+
+
+def test_no_world_is_written_into_the_page():
+    assert not re.search(r"(oilPrice|trade|growth|heat|ai|births|ret): ?[\d.]", VIEW)
+
+
+def test_every_table_of_points_says_that_an_ai_decided_them(drawn):
+    row = next(r for r in DRAFTS if r["id"] == "simulator-malene")
+    says = f"KI ({row['generated_by']['model']} {row['generated_by']['version']}, "
+    assert len(drawn["points"]) == 2, "the goals, and the reader against the AIs"
+    for section in drawn["points"]:
+        assert says in section and "2026) har bestemt hvordan poengene gis. De er et valg, og ikke et mål på hva som er riktig. Ikke validert" in section
 
 
 def test_an_event_on_the_timeline_is_said_to_be_imagined_there_too(drawn):

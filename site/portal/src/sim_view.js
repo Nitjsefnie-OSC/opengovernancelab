@@ -41,7 +41,7 @@ const simPage = (() => {
   const GROUPS = [["KI, programvare og roboter", ["own", "open", "health", "tech", "robot", "school", "office", "auto"]], ["Statens ressurser", ["tax", "pension", "oil", "catch"]], ["Miljøet", ["climate", "power"]], ["Det alle trenger", ["farm", "protect", "migration"]], ["Det vi lever av", ["industry", "fish"]], ["Handel og samarbeid", ["tollFood", "tollGoods", "tollInput", "aid"]]];
   const OUTSIDE = [["oilPrice", "Oljepris", 30, 120, 5, v => nf(v) + " dollar fatet"], ["ret", "Avkastning i oljefondet, etter prisstigning", 0, 6, .5, v => nf(v, 1) + " % i året"], ["growth", "Vekst i verdien av hver arbeidstime", 0, 2.5, .1, v => nf(v, 1) + " % i året"],
     ["ai", "Hvor mye KI leverer", 0, 1, .1, v => v < .05 ? "ingenting" : v < .3 ? "lite" : v < .75 ? "noe" : "mye"], ["trade", "Ekstra toll andre legger på våre varer", 0, 30, 1, v => nf(v) + " %"], ["heat", "Utslipp i verden", 0, 2, .25, v => v < .5 ? "lave" : v < 1.5 ? "middels" : "høye"], ["births", "Fødsler", .7, 1.3, .05, v => nf(v * 100) + " % av SSBs hovedbane"]];
-  const WORLDS = [["Som ventet", {}], ["KI leverer ingenting", { ai: 0 }], ["KI leverer mye", { ai: 1 }], ["Lav oljepris", { oilPrice: 40 }], ["Handelskrig", { trade: 20, growth: .7 }], ["Varmere verden", { heat: 2 }]];
+  const WORLDS = [["Som ventet", null], ["KI leverer ingenting", "ai_none"], ["KI leverer mye", "ai_much"], ["Lav oljepris", "oil_low"], ["Handelskrig", "trade_war"], ["Varmere verden", "warmer"]];   // how far each moves the world is an assumption: simModel.WORLDS
 
   // ---- what if: what each event is shown by, and how big it can be ---------------------------------------------------------------------------------
   const SHOWN_BY = { robots: ["share", "freed", "gap", "room", "fundpp"], office: ["freed", "dig", "gap", "room"], energy: ["bal", "fundpp", "gap", "room"], medicine: ["share", "pop", "gap", "room"], school: ["gdpc", "room", "gap"], prices: ["room", "interest", "gdpc", "gap"] };
@@ -76,7 +76,7 @@ const simPage = (() => {
     // Changes the model can work with: known names, numbers, and an answer that is a number in every year. Anything else is left out.
     function usable(changes) {
       const known = Object.fromEntries(Object.entries(changes || {}).filter(([k, v]) => Object.hasOwn(given, k) && Number.isFinite(v) && v !== given[k]));
-      try { const m = made(known); return m.run(m.base(), m.WORLD, 1).every(a => Object.entries(a).every(([k, v]) => typeof v === "object" || Number.isFinite(v))) && Object.values(m.LEVERS).every(L => L.min < L.max && L.most > 0) ? known : null; } catch (error) { return null; }
+      try { const m = made(known); return m.run(m.base(), m.WORLD, 1).concat(...Object.values(m.worlds).map(w => m.run(m.base(), w, 1))).every(a => Object.entries(a).every(([k, v]) => typeof v === "object" || Number.isFinite(v))) && Object.values(m.LEVERS).every(L => L.min < L.max && L.most > 0) ? known : null; } catch (error) { return null; }
     }
     build({});
     // Every result says that it rests on guesses nobody has validated, and leads to them.
@@ -86,7 +86,7 @@ const simPage = (() => {
       return [kind("Regnet ut av modellen"), " ", to, "."];
     };
     const toAssumptions = id => { const all = document.getElementById("sim-antakelser"), one = id && document.getElementById("sim-a-" + id), held = one || all; all.open = true; held.open = true; held.scrollIntoView(); held.querySelector("summary").focus({ preventScroll: true }); };
-    const st = { mine: [{ id: "mine-1", name: "Din vei", plan: M.base(), from: null }], now: 0, term: 0, year: START, seed: 0, world: { ...M.WORLD }, metric: "share", rival: "", open: new Set([0]), event: null, settings: {} };
+    const st = { mine: [{ id: "mine-1", name: "Din vei", plan: M.base(), from: null }], now: 0, term: 0, year: START, seed: 0, world: { ...M.WORLD }, preset: null, metric: "share", rival: "", open: new Set([0]), event: null, settings: {} };
     const eventRows = Object.keys(SHOWN_BY).flatMap(k => (data.events || []).filter(e => e.event === k && e.generated_by && e.review_status === "unreviewed")), placed = () => eventRows.filter(e => st.world.events[e.event]).sort((a, b) => st.world.events[a.event].year - st.world.events[b.event].year);
     const mine = () => st.mine[st.now], untouched = p => p.id !== "base" && M.codeOf(p.plan) === "n1:", rival = () => players.find(p => p.id === st.rival);
 
@@ -156,7 +156,7 @@ const simPage = (() => {
       const COLUMNS = [["share", "Arbeid i helse og omsorg", "prosentpoeng"], ["gap", "Mangler i budsjettet", "prosentpoeng"], ["room", "Igjen etter skatt", "tusen kr per innbygger"], ["cutEm", "Utslippskutt", "prosentpoeng"]];
       const change = (key, after, before) => signed(MEASURES[key][2](after) - MEASURES[key][2](before), MEASURES[key][3]);
       const words = p => p.text.split(/(?=Mot: )/).map(w => { const m = /^(For|Mot): (.*)$/s.exec(w.trim()); return el("p", {}, m ? [el("strong", {}, m[1] + ": "), m[2]] : w); });
-      const failing = p => { const dead = { ...M.WORLD, ai: 0 }; return change("gap", result(p.plan, dead).mid[LAST], result(BASE.plan, dead).mid[LAST]); };
+      const failing = p => { const dead = { ...M.WORLD, ...M.worlds.ai_none }; return change("gap", result(p.plan, dead).mid[LAST], result(BASE.plan, dead).mid[LAST]); };
       const line = p => { const a = result(p.plan, M.WORLD).mid[LAST]; return el("tr", {}, el("th", { scope: "row" }, p.title, el("div", { class: "sim-words" }, words(p), uses(p) ? el("p", {}, el("strong", {}, "Hvis KI ikke leverer: "), "budsjettet endrer seg med " + failing(p) + " prosentpoeng.") : null,
           p.links.length ? el("p", { class: "soft" }, "Kilder: ", p.links.map((l, i) => [i ? " · " : "", outside(l.url, l.words)])) : null, el("button", { type: "button", onclick: () => tryWay(p) }, "Prøv dette", el("span", { class: "o-sr" }, ": " + p.title)), " ", rules(p.plan, "Se hvilke regler det berører", p.title))),
         COLUMNS.map(([k, head, unit]) => el("td", { class: "num", "data-head": head + ", " + unit }, change(k, a, ended)))); };
@@ -275,11 +275,14 @@ const simPage = (() => {
         el("div", { class: "sim-terms", role: "group", "aria-label": "Stortingsperiode" }, TERMS.map((y, i) => el("button", { type: "button", "aria-pressed": String(i === st.term), onclick: e => { st.term = i; st.year = y; const at = [...e.currentTarget.parentNode.children].indexOf(e.currentTarget); controls(); when(); part.controls.querySelectorAll(".sim-terms button")[at].focus(); } }, termName(i)))),
         GROUPS.map(([name, keys], g) => { const changed = keys.filter(k => p.plan.some((t, i) => t[k] !== BASE.plan[i][k])).length, d = el("details", { open: st.open.has(g) ? "" : null }, el("summary", {}, name, changed ? el("span", { class: "soft" }, " · " + changed + " endret") : null),
           keys.map(k => { const [low, high] = M.reach(p.plan, st.term, k); return slider("sim-" + k, CHOICES[k], low, high, p.plan[st.term][k], M.LEVERS[k].step, v => choose(k, v)); })); d.addEventListener("toggle", () => { if (d.open) st.open.add(g); else st.open.delete(g); }); return d; }),
-        el("details", {}, el("summary", {}, "Verden utenfor Norge"), el("p", {}, "Dette bestemmer ingen i Norge. Den samme verden gjelder for alle veiene, så du ser hva som holder når den endrer seg. Hvor langt hver knapp flytter skalaene under, er et valg KI har gjort. Du kan endre alt."),
-          el("p", { class: "sim-row" }, WORLDS.map(([name, w]) => el("button", { type: "button", onclick: () => { st.world = { ...M.WORLD, ...w, events: st.world.events }; worldNow(); refresh(); status.textContent = "Verden: " + name.toLowerCase() + "."; } }, name))), part.world = el("div")));
+        el("details", {}, el("summary", {}, "Verden utenfor Norge"), el("p", {}, "Dette bestemmer ingen i Norge. Den samme verden gjelder for alle veiene, så du ser hva som holder når den endrer seg."), el("p", { class: "sim-worlds-by" }, kind("Antakelse foreslått av KI", "draft merke-ki"), notReviewed(), el("span", { class: "soft" }, " Hvor langt hver knapp flytter skalaene, er foreslått av " + byline(worldsFrom) + ".")),
+          el("ul", { class: "sim-worlds" }, WORLDS.map(([name, id]) => el("li", {}, el("button", { type: "button", onclick: () => { st.preset = id; st.world = { ...M.WORLD, ...M.worlds[id], events: st.world.events }; worldNow(); refresh(); status.textContent = "Verden: " + name + "."; } }, name), el("span", { class: "soft" }, " " + moves(id))))), el("p", {}, el("button", { type: "button", onclick: () => toAssumptions(worldsFrom.id) }, "Se kildene og endre tallene")), part.world = el("div")));
       worldNow();
     }
-    const worldNow = () => fill(part.world, OUTSIDE.map(([k, name, min, max, step, words]) => slider("sim-w-" + k, [name, words, null], min, max, st.world[k], step, v => { st.world[k] = v; soon(); return v; })));
+    const worldsFrom = data.assumptions.find(a => a.id === "simulator-verdener");
+    // What a world changes, in the words of the scales, with what each number rests on.
+    const moves = id => id ? Object.entries(simModel.WORLDS[id]).map(([k, key]) => { const [, name, , , , words] = OUTSIDE.find(o => o[0] === k), v = worldsFrom.values.find(x => x.key === key); return name + ": " + words(M.worlds[id][k]) + " (" + (key in assumed ? "endret av deg" : RESTS_ON[v.rests_on]) + ")"; }).join(". ") + "." : "Antakelsene øverst på siden, slik de står nå.";
+    const worldNow = () => fill(part.world, OUTSIDE.map(([k, name, min, max, step, words]) => slider("sim-w-" + k, [name, words, null], min, max, st.world[k], step, v => { st.preset = null; st.world[k] = v; soon(); return v; })));
     function showWays() {
       fill(part.ways, el("div", { class: "sim-row", role: "group", "aria-label": "Veiene dine" }, st.mine.map((p, i) => el("button", { type: "button", "aria-pressed": String(i === st.now), onclick: () => { st.now = i; refresh(); } }, p.name))),
         el("div", { class: "sim-row" }, el("button", { type: "button", onclick: () => { const from = TERMS[st.term]; add("Vei fra " + from, mine().plan, from); refresh(); status.textContent = "Ny vei. Den er lik den forrige fram til " + from + ", og du kan endre den videre."; } }, "Lag en ny vei herfra"),
@@ -329,6 +332,9 @@ const simPage = (() => {
         el("div", { class: "sim-goals" }, keys.map(k => el("p", {}, el("strong", {}, GOALS[k] + ": "), nf(own ? g[k] : h[k]) + " av 100 poeng" + (own ? ", mot " + nf(h[k]) + " på dagens kurs" : ""), bar(own ? g[k] : h[k])))),
         el("p", { class: "soft" }, "Ikke med i modellen ennå: " + lacks + ". ", link("utforsk/" + place, "Se de målte tallene og lovene i Tvillingen")))));
     }
+    // Who decided how points are given stands by every table that has them.
+    const pointsFrom = data.assumptions.find(a => a.id === "simulator-malene");
+    const pointsBy = () => el("p", { class: "sim-points-by" }, "KI (" + byline(pointsFrom) + ") har bestemt hvordan poengene gis. De er et valg, og ikke et mål på hva som er riktig. ", notReviewed(), " ", el("button", { type: "button", onclick: () => toAssumptions(pointsFrom.id) }, "Se og endre hva som gir poeng"));
     function board() {
       const rows = [{ p: BASE }, ...st.mine.filter(p => !untouched(p)).map(p => ({ p, own: true })), ...players.map(p => ({ p, ai: p.row }))].map(r => { const g = futures(r.p.plan).goals; return { ...r, g, sum: Object.values(g).reduce((x, y) => x + y, 0) / 5 }; }).sort((x, y) => y.sum - x.sum);
       fill(part.board, el("div", { class: "datatable" }, el("table", { class: "rows plain" }, el("caption", {}, "Poeng fra 0 til 100, i snitt over " + FUTURES + " framtider. Hvert mål teller likt her."),
@@ -368,7 +374,7 @@ const simPage = (() => {
         const next = usable(changes);
         if (!next) return false;
         const ways = st.mine.map(p => M.codeOf(p.plan)), world = M.WORLD;
-        build(next); held.clear(); st.mine.forEach((p, i) => { p.plan = M.planOf(ways[i]) || M.base(); }); st.world = Object.fromEntries(Object.entries(M.WORLD).map(([k, v]) => [k, st.world[k] === world[k] ? v : st.world[k]]));
+        build(next); held.clear(); st.mine.forEach((p, i) => { p.plan = M.planOf(ways[i]) || M.base(); }); st.world = Object.fromEntries(Object.entries(M.WORLD).map(([k, v]) => [k, st.world[k] === world[k] ? v : st.world[k]])); if (st.preset) Object.assign(st.world, M.worlds[st.preset]);
         count(); results(); refresh(); return true;
       }
       const field = v => {
@@ -412,8 +418,8 @@ const simPage = (() => {
       new ResizeObserver(() => { const w = drawing.clientWidth; if (w && w !== width) { width = w; chart(); } }).observe(drawing);
       const page = el("div", { class: "sim" }, el("p", { class: "overline" }, "SIM Norge"), el("h1", { class: "small" }, "Styr Norge til 2060"), el("p", { class: "lead" }, "Du velger, og modellen viser hva som kan følge av valgene. Resultatene bygger på antakelser fra KI som ingen har validert, og er ikke en prognose. ", toPlay("Gå rett til spillet")), bad ? el("p", { class: "error" }, "Lenken inneholdt ikke en vei vi kan lese. Du ser dagens kurs.") : null,
         el("section", {}, assumptions()), el("section", {}, el("h2", {}, "Hva skjer hvis vi fortsetter som i dag?"), part.summary), el("section", {}, part.questions), eventRows.length ? el("section", { id: "sim-hva-om" }, el("h2", {}, "Hva om noe stort skjer?"), el("p", {}, "Velg en hendelse, og bestem når den kommer og hvor stor den blir. Da ser du hva den kan gjøre med landet, og hva vi må bestemme før den kommer."), part.whatIf) : null, part.play,
-        el("section", {}, el("h2", {}, "Hvordan går det med målene?"), el("p", {}, worked(), " De tre perspektivene er de samme som i resten av portalen. Poengene er modellens. Hvor mye hver ting teller, er et valg KI har skrevet, og ikke en fasit."), part.goals),
-        el("section", {}, el("h2", {}, "Du mot KI-ene"), el("p", {}, worked(), " Alle veiene møter de samme framtidene. Ingen KI kjører mens du spiller: planene er laget på forhånd."), part.board),
+        el("section", {}, el("h2", {}, "Hvordan går det med målene?"), el("p", {}, worked(), " De tre perspektivene er de samme som i resten av portalen. "), pointsBy(), part.goals),
+        el("section", {}, el("h2", {}, "Du mot KI-ene"), el("p", {}, worked(), " Alle veiene møter de samme framtidene. Ingen KI kjører mens du spiller: planene er laget på forhånd."), pointsBy(), part.board),
         el("section", {}, el("h2", {}, "Statsbudsjettet"), part.budget), el("section", {}, grounds()), caveats(body));
       return page;
     }, start() { width = drawing.clientWidth; refresh(); } };

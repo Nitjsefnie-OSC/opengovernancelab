@@ -14,6 +14,8 @@ const simModel = (() => {
   // What if: something large that happens outside Norway's control, in a year the reader sets. Each names the choice that makes the country ready for it, where there is one.
   const EVENTS = { robots: "robot", office: "office", energy: "power", medicine: "health", school: "school", prices: null };
   const STRENGTH = { min: .5, max: 1.5, step: .25 }, SPREAD = { min: 1, max: 20, step: 1 }, FIRST_EVENT = 2028;
+  // The worlds a reader can choose with one press: which of the world's numbers each moves, and the assumption that says how far.
+  const WORLDS = { ai_none: { ai: "world_ai_none" }, ai_much: { ai: "world_ai_much" }, oil_low: { oilPrice: "world_oil_low" }, trade_war: { trade: "world_war_toll", growth: "world_war_growth" }, warmer: { heat: "world_heat" } };
   const TAXES = ["vat", "tax_people", "employers", "social_security", "tax_companies", "fees"];
   const INCOME = [...TAXES, "returns", "other", "fund"], SPENDING = ["kom", "hosp", "pens", "sick", "def", "edu", "road", "rest", "new"];
   const clip = x => Math.max(0, Math.min(100, x)), mean = a => a.reduce((x, y) => x + y, 0) / a.length;
@@ -28,6 +30,7 @@ const simModel = (() => {
     const V = strict(Object.fromEntries(data.figures.map(f => [f.key, f.value])), "tallet"), A = strict(Object.fromEntries(data.assumptions.flatMap(a => a.values.map(v => [v.key, v.value]))), "antakelsen");
     const { ages: people, weather, fish } = data, B = Object.fromEntries(data.budget.groups.map(g => [g.id, [g.before, g.now]]));
     const WORLD = { oilPrice: A.oil_price_later, ret: A.fund_return, growth: V.growth_per_hour, trade: 0, heat: 1, births: 1, ai: A.ai_delivers, events: {} };
+    const worlds = Object.fromEntries(Object.entries(WORLDS).map(([id, moves]) => [id, Object.fromEntries(Object.entries(moves).map(([k, key]) => [k, A[key]]))]));
     const LEVERS = Object.fromEntries(Object.entries(STEPS).map(([k, step]) => [k, { min: A["least_" + k], max: A["most_" + k], step, most: A["term_" + k] }]));
     const today = Object.fromEntries(Object.keys(LEVERS).map(k => [k, A["start_" + k]]));
     const base = () => TERMS.map(y => ({ ...today, ...(y >= A.later_from ? { power: A.later_power, industry: A.later_industry } : {}) }));
@@ -317,7 +320,7 @@ const simModel = (() => {
     }
 
     const nominal = y => (1 + A.price_growth / 100) ** (y - 2027);   // what one krone in 2027 money is called in a later year
-    return { LEVERS, nominal, eventsCode, eventsOf, prepared, run, base, today, WORLD, goals, needsOf, budget, atWork, careNeed, spawners, allowed, reach, codeOf, planOf };
+    return { LEVERS, nominal, eventsCode, eventsOf, prepared, run, base, today, WORLD, worlds, goals, needsOf, budget, atWork, careNeed, spawners, allowed, reach, codeOf, planOf };
   }
-  return { make, EVENTS, STRENGTH, SPREAD, FIRST_EVENT, START, END, YEARS, TERMS, CHOICES: Object.keys(STEPS), INCOME, SPENDING, TAXES };
+  return { make, EVENTS, WORLDS, STRENGTH, SPREAD, FIRST_EVENT, START, END, YEARS, TERMS, CHOICES: Object.keys(STEPS), INCOME, SPENDING, TAXES };
 })();
