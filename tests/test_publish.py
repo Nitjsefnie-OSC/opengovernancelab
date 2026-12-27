@@ -6,6 +6,7 @@ import io
 import json
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tarfile
@@ -17,7 +18,7 @@ import pytest
 from ogl_ontology.groups.production import lines as production_lines
 from ogl_ontology.services.build_basis import basis_lines, solution_lines
 from ogl_publish.__main__ import DRAFTS_LICENCE
-from ogl_publish.api import MINISTRIES_ARE, MINISTRY_DUTIES_ARE, ROUTES, Api, openapi
+from ogl_publish.api import MINISTRIES_ARE, MINISTRY_DUTIES_ARE, ROUTES, Api, _laws_of_areas, openapi
 from ogl_publish.build import NOT_PROTECTED, OPEN_DOCUMENTS, PUBLIC_STATEMENTS, Build, BuildFailed, Input, licence_stated, publish
 from ogl_publish.portal import page as portal_page
 from ogl_publish.steps import buildbasis, changedsections, changes, comingchanges, duties, euacts, forms, hearings, kommunesources, kor, lawcases, lawgraph, localregulations, moreduties, origin, pendingbills, regelide, regelidekommune, reporting, rulepower, rundskrivcomments, screening, servicecosts, serviceproduction, services, supervision, topics
@@ -2665,6 +2666,28 @@ def test_hearings_come_by_deadline_and_a_feed_that_was_not_read_is_not_an_empty_
     hearings.run(build, {})
     without = Api(load(build.write(tmp_path / "two" / "builds"), tmp_path / "two" / "served"))
     assert get(without, "/v1/hearings")["data"]["ministry_consultations"] is None
+
+
+@pytest.mark.parametrize("kommune, both, fylkeskommune, counted, concerns", [(5, 5, 7, 10, True), (5, 4, 7, 9, False), (0, 0, 12, 0, False)])
+def test_a_section_for_the_fylkeskommune_alone_is_no_duty_of_a_kommune_beside_a_hearing_or_a_bill(tmp_path: Path, kommune: int, both: int, fylkeskommune: int, counted: int, concerns: bool):
+    """Issue #776: opplæringslova has all three kinds. The count beside it is the one in the table of service areas, and it decides the sign."""
+    build = make_build(tmp_path)
+    (row,) = (r for r in build.rows("duty_candidate") if r["document_id"] == LAW)
+    levels = ["kommune"] * kommune + ["fylkeskommune+kommune"] * both + ["fylkeskommune"] * fylkeskommune
+    build._rows["duty_candidate"] = [{**row, "id": f"duty:{n}", "section_id": f"{LAW}/paragraf-{n}", "levels": level} for n, level in enumerate(levels)]
+    for name in ("storting_hearing", "ministry_consultation", "pending_bill"):
+        del build.tables[name], build._rows[name]
+    hearings.run(build, {})
+    pendingbills.run(build, {})
+    named = [r for name in ("ministry_consultation", "pending_bill") for r in build.rows(name) if [law["document_id"] for law in r["laws"]] == [LAW]]
+    assert len(named) == 2 and {law["duty_sections"] for r in named for law in r["laws"]} == {counted}
+    consultation = next(r for r in named if "id" in r)
+    assert not consultation["kommune_words"] and not consultation["service_words"] and consultation["may_concern_kommuner"] is concerns
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE duty_candidate (document_id, section_id, levels)")
+    db.executemany("INSERT INTO duty_candidate VALUES (?, ?, ?)", [(r["document_id"], r["section_id"], r["levels"]) for r in build.rows("duty_candidate")])
+    (law,) = _laws_of_areas(db, {"area": [{"document_id": LAW, "document_title": "", "document_short_title": ""}]})["area"]
+    assert law["duties"] == counted
 
 
 @pytest.mark.parametrize("change, check", [

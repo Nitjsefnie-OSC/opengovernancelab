@@ -109,6 +109,7 @@ export const ROUTES = [
   { name: "duties-doc", from: "duties" },
   { name: "more-duties", at: "more-duties" },
   { name: "duty-services", at: "duty-services" },
+  { name: "simnorge", at: "simnorge" },
   { name: "supervision", at: "supervision" },
   { name: "mulige-feil", at: "mulige-feil" },
   { name: "mulige-feil-hos", at: "mulige-feil/hos/" + encodeURIComponent("Kommunal- og distriktsdepartementet") },

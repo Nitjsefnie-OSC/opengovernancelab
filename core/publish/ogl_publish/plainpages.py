@@ -526,6 +526,24 @@ def _headings(outside: list[dict[str, Any]]) -> str:
     return "; ".join(said) + (f"; og {number(len(outside) - NAMED)} til i datafilen" if len(outside) > NAMED else "")
 
 
+# What Lovdata's pack of regulations holds, by the first part of its document id; core.js has the same words, and a test holds both alike.
+REGULATION_KINDS = {"SF": ("forskrift", "forskrifter"), "DEL": ("delegering eller ikraftsetting", "delegeringer og ikraftsettinger"),
+                    "INS": ("instruks eller lignende", "instrukser og lignende"), "STV": ("stortingsvedtak", "stortingsvedtak")}
+REGULATIONS_HOLD = "Forskrifter telles her som alle dokumenter i Lovdatas fil for sentrale forskrifter. Den fila har også delegeringer, ikraftsettinger, instrukser og stortingsvedtak."
+
+
+def regulation_kinds(held: dict[str, int]) -> str:
+    """Each kind with its count: the four, then any other prefix under its own name, so that they add up to every document listed."""
+    def words(prefix: str) -> tuple[str, str]:
+        if prefix in REGULATION_KINDS:
+            return REGULATION_KINDS[prefix]
+        rest = f"merket {prefix} i Lovdatas dokumentnummer" if prefix else "uten dokumentnummer fra Lovdata"
+        return f"dokument {rest}", f"dokumenter {rest}"
+    keys = [*REGULATION_KINDS, *sorted(k for k in held if k not in REGULATION_KINDS)]
+    said = [f"{number(held.get(k, 0))} {words(k)[held.get(k, 0) != 1]}" for k in keys]
+    return ", ".join(said[:-1]) + " og " + said[-1]
+
+
 def _lists_of_documents(pages: _Pages, documents: list[list[Any]]) -> None:
     letters: dict[str, list[tuple[str, list[Any]]]] = defaultdict(list)
     years: dict[str, list[tuple[str, list[Any]]]] = defaultdict(list)
@@ -547,7 +565,12 @@ def _lists_of_documents(pages: _Pages, documents: list[list[Any]]) -> None:
         for k in shown:
             here = f"{one}-{ascii_name[k]}.html"
             pages.write(here, f"{plural}: {k.upper() if len(k) == 1 else k}", [ul(item(here, name, d) for name, d in sorted(groups[k], key=lambda e: (e[0].lower(), e[1][0])))], ["section"])
-        pages.write(f"{one}.html", f"{plural} {words}", [p(f"{number(sum(map(len, groups.values())))} {one} i Lovdatas åpne filer. Hver har en egen side med teksten; de uten paragrafer står samlet for hvert år."),
+        total = number(sum(map(len, groups.values())))
+        held = (pages.build.get("notes", {}).get("law_graph") or {}).get("regulations_by_dokid")  # a build from before issue #570 does not say
+        lead = (f"{total} {one} i Lovdatas åpne filer. Hver har en egen side med teksten; de uten paragrafer står samlet for hvert år." if one == "lover" else
+                f"{total} dokumenter i Lovdatas åpne fil for sentrale forskrifter{': ' + escape(regulation_kinds(held)) if held else ''}. "
+                "Listene under har alle sammen. Hvert dokument har en egen side med teksten; de uten paragrafer står samlet for hvert år.")
+        pages.write(f"{one}.html", f"{plural} {words}", [p(lead),
                     ul(pages.to(f"{one}.html", f"{one}-{ascii_name[k]}.html", k.upper() if len(k) == 1 else k) + f" ({number(len(groups[k]))})" for k in shown)], ["section"], "lover", ["documents.json"])
 
 
@@ -1011,7 +1034,7 @@ def _ministries(pages: _Pages) -> None:
         words = pages.to(listing, ministry_file(name), name) if name in files else escape(name)
         return words + f": {number(r['laws'])} lover og {number(r['regulations'])} forskrifter" + (f". [{KI_STATEMENTS[head['kind']]}] {escape(head['text'])} ({escape(head['mark'])})" if head else "")
     pages.write(listing, "Departementer", [
-        p("Hvert departement med statsbudsjettet, hvem tjenestene er for, hva Riksrevisjonen har funnet, og ideer til forbedring.") if files else p("Vi fikk ikke hentet budsjettet, brukertallene, årsverkene eller rapportene fra Riksrevisjonen da siden ble bygget."), ul(map(said, rows))], ["ministries"], "departementer", ["ministries.json"])
+        p("Hvert departement med statsbudsjettet, hvem tjenestene er for, hva Riksrevisjonen har funnet, og ideer til forbedring.") if files else p("Vi fikk ikke hentet budsjettet, brukertallene, årsverkene eller rapportene fra Riksrevisjonen da siden ble bygget."), p(REGULATIONS_HOLD), ul(map(said, rows))], ["ministries"], "departementer", ["ministries.json"])
     for name, file in files.items():
         here = ministry_file(name)
         heard = [f for f in ("hearings.json",) if (pages.out / "data" / f).is_file()]
