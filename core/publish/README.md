@@ -131,7 +131,8 @@ With `--storting-hearings` the build has `storting_hearing`, and with `--ministr
 Route: `/v1/hearings`, both lists whole. The page `#horinger` shows open deadlines first, `#horinger/kommune` those that may concern kommuner, and a law decision's page shows the committee's hearings on its case.
 
 - **The feed has no deadline.** The page says so and links to the consultation. Deadlines need the ministries' own list, which refuses programs; the owner asked for access on 22 December 2026 (`docs/outreach/regjeringen-tilgang.md`). The letter says that the feed is read in the nightly build and that this stops if they object.
-- **A night without the feed is published without it.** The file is then empty, the table is not made, and the page says the ministries' consultations could not be read. If Stortinget does not answer, the build stops.
+- **A night without the feed is published without it.** The file is then empty, the table is not made, and the page says the ministries' consultations could not be read. If Stortinget does not answer, the build stops; only a deploy preview or a build on someone's own machine goes on, with the lists an earlier build kept.
+- **The pages say when Stortinget was read** (issue #881): `retrieved_at` of the input `storting_hearings`, a day in UTC. The ministries' list has its own day, and the two are never given as one.
 - **Open or closed is not in the build.** The page compares the deadline with the reader's clock. Stortinget's own word for the state is not always kept up to date: hearings with a deadline in September still said "Aktiv" in December.
 - **`may_concern_kommuner` is a search for words** (`steps/hearings.py` has the three signs and the list of words), unreviewed, and how often it is right is not measured. Every row is shown with the words it rests on.
 - **Who took part or answered is not read.**

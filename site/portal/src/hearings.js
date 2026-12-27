@@ -65,8 +65,17 @@ function openWords(open, sent, ending = "") {
 function ministriesNote(sent) {
   if (!sent) return ministriesMissing();
   const saved = listSaved(sent);
-  return saved ? el("p", { class: "soft" }, "Høringene fra departementene er fra ", outside("https://www.regjeringen.no/no/dokument/hoyringar/id1763/", "listen hos regjeringen.no"), savedWords(saved) + " Listen har bare titler, så merket «kan angå kommuner» bygger bare på tittelen" + (sent.some(c => (c.cited_by || []).length) ? ", eller på at KI har tatt høringen med i oppsummeringen av en kommune." : ".")) : null;
+  return saved ? el("p", { class: "soft" }, "Høringene fra departementene er fra ", outside("https://www.regjeringen.no/no/dokument/hoyringar/id1763/", "listen hos regjeringen.no"), savedWords(saved) + onlyTitles(sent)) : null;
 }
+const onlyTitles = sent => " Listen har bare titler, så merket «kan angå kommuner» bygger bare på tittelen" + (sent.some(c => (c.cited_by || []).length) ? ", eller på at KI har tatt høringen med i oppsummeringen av en kommune." : ".");
+// The day Stortinget's lists were read, from the answer's own provenance: null in a build made without it, and then nothing is said. The ministries' list has its own day (ministriesNote).
+const stortingListed = body => ((body.provenance || []).find(p => p.input === "storting_hearings" && p.retrieved_at) || {}).retrieved_at || null;
+const stortingWords = body => stortingListed(body) ? "Høringene i Stortinget er lest " + day(stortingListed(body)) + ". Nye høringer og endrede frister etter den dagen er ikke med." : null;
+const stortingNote = body => stortingWords(body) ? el("p", { class: "soft" }, stortingWords(body)) : null;
+// Where one list has both: the two days in one text, each with its own source, so that neither is taken for the other's. `site` is the way to the ministries' list.
+const bothDays = (body, site) => ["Høringene i Stortinget er lest " + day(stortingListed(body)) + ". Departementenes er fra ", site, ", lagret " + day(listSaved(body.data.ministry_consultations)) + ". Nye høringer og endrede frister etter de dagene er ikke med."];
+const hasBothDays = body => Boolean(stortingListed(body) && listSaved(body.data.ministry_consultations));
+const readNotes = body => hasBothDays(body) ? el("p", { class: "soft" }, bothDays(body, outside("https://www.regjeringen.no/no/dokument/hoyringar/id1763/", "listen hos regjeringen.no")), onlyTitles(body.data.ministry_consultations)) : [stortingNote(body), ministriesNote(body.data.ministry_consultations)];
 const listSaved = sent => (sent || []).map(c => c.list_saved).filter(Boolean).sort().pop();
 const savedWords = saved => ", lagret " + day(saved) + ". Nye høringer og endrede frister etter den dagen er ikke med.";
 const ministriesMissing = () => el("p", {}, "Vi fikk ikke hentet høringene fra departementene da siden ble bygget. Det kan finnes åpne høringer som ikke står her. ", outside("https://www.regjeringen.no/no/dokument/hoyringar/id1763/", "Se dem hos regjeringen.no"), ".");
@@ -93,7 +102,7 @@ function kommuneHearings(body, chosen, types, areas, own, now = Date.now()) {
       chosen ? "Listen er lik for alle kommuner. " + chosen.name + " kan selv velge å svare." : null),
     open.length ? list(open.slice(0, SHOWN)) : null,
     open.length > SHOWN ? el("details", {}, el("summary", {}, "Vis " + number(open.length - SHOWN) + " til"), list(open.slice(SHOWN))) : null,
-    undatedFold(ministries, now, spent), ministriesNote(sent),
+    undatedFold(ministries, now, spent), readNotes(body),
     el("p", { class: "soft" }, "Et program har valgt høringene ut fra ordene i tittelen og omtalen" + ((sent || []).some(c => (c.cited_by || []).length) ? " og fra KI-oppsummeringene av kommuner" : "") + ". Det kan ta feil, og en høring som ikke står her, kan også angå kommuner. ", link("horinger", "Se alle høringene"), "."));
   return { count: open.length, section };
 }
@@ -108,7 +117,7 @@ function openHearings(body, kommune, now = Date.now()) {
     el("p", {}, openWords(open, body.data.ministry_consultations, kommune ? " som kan angå kommuner" : ""), open.length > SHOWN ? " Her er de " + number(SHOWN) + " med kortest frist." : null, kommune ? [" Et program har valgt ut fra ordene i teksten. Det kan ta feil. ", notReviewed()] : null),
     open.length ? el("ul", { class: "list" }, open.slice(0, SHOWN).map(h => el("li", {}, el("span", { class: "tag strong" }, hearingDate(h, true)), el("span", { class: "tag" }, daysLeft(hearingEnd(h), now)), " ",
       outside(h.url, hearingTitle(h)), el("div", { class: "soft" }, h.cases ? [h.committee, " · ", h.written ? "skriftlig innspill" : "muntlig høring"] : [h.ministry, " · sendt ut " + day(h.published)])))) : null,
-    ministriesNote(body.data.ministry_consultations),
+    readNotes(body),
     el("p", { class: "go" }, link("horinger", "Se alle høringene"), " · ", link("horinger/kommune", "Se dem som kan angå kommuner")));
 }
 // On the page of a law and of a service: the open hearings whose title or short text leads there. Nothing is shown when none does.
@@ -116,10 +125,11 @@ function hearingsAbout(body, kind, id, now = Date.now()) {
   const law = kind === "law", about = h => law ? h.laws.some(l => l.document_id === id) : h.service_words.some(s => s.service_type_id === id);
   const open = openOnes(body.data, now).filter(about), sent = undated(body.data).filter(about);
   if (!open.length && !sent.length) return null;
+  const ministries = open.some(h => !h.cases) || sent.length > 0;
   return el("section", { class: "group", id: "horinger-her" }, el("h2", { class: "small" }, law ? "Høringer som nevner loven" : "Høringer som kan gjelde tjenesten"),
     el("p", { class: "soft" }, law ? "Et program har funnet lovens navn i tittelen eller omtalen. Det kan ta feil. " : "Et program har funnet ord for tjenesten i tittelen eller omtalen. Det kan ta feil. ", notReviewed(), " ", link("horinger", "Se alle høringene"), "."),
     open.length ? el("ul", { class: "list" }, open.map(h => hearingItem(h, now))) : null, undatedFold(sent, now),
-    open.some(h => !h.cases) || sent.length ? ministriesNote(body.data.ministry_consultations) : null);
+    open.some(h => h.cases) ? ministries ? readNotes(body) : stortingNote(body) : ministries ? ministriesNote(body.data.ministry_consultations) : null);
 }
 // Set in after the page is drawn, so that the page does not wait for the list or fall with it.
 async function putHearingsAbout(place, kind, id) {
@@ -149,7 +159,7 @@ async function hearingsView(only) {
     el("p", {}, el("strong", {}, "Vis: "), choice("horinger", !sent ? "åpne i Stortinget" : dated ? "alle åpne" : "åpne i Stortinget og nyeste fra departementene", total, !kommune), " · ", choice("horinger/kommune", "kan angå kommuner", forKommuner, kommune)),
     dated ? el("p", { class: "tabs" }, part("fra-stortinget", "Fra Stortinget (" + number(storting.length) + ")"), part("fra-departementene", "Fra departementene (" + number(ministries.length) + ")")) : null,
     el("p", { class: "soft" }, "Titler, frister og omtaler er kildenes egne. «Kan angå kommuner» er vår egen leting etter ord, eller en kobling KI har gjort, ikke en vurdering. En høring uten merket kan også angå kommuner."),
-    el("section", { class: "group", id: "fra-stortinget", tabindex: "-1" }, el("h2", { class: "small" }, "Stortinget: åpen frist, den nærmeste først (" + number(storting.length) + ")"),
+    el("section", { class: "group", id: "fra-stortinget", tabindex: "-1" }, el("h2", { class: "small" }, "Stortinget: åpen frist, den nærmeste først (" + number(storting.length) + ")"), stortingNote(body),
       storting.length ? el("ul", { class: "list" }, storting.map(h => hearingItem(h, now))) : el("p", { class: "soft" }, "Ingen med åpen frist i dette utvalget.")),
     el("section", { class: "group", id: "fra-departementene", tabindex: "-1" }, el("h2", { class: "small" }, dated ? "Departementene: åpen frist, den nærmeste først (" + number(ministries.length) + ")" : sent ? "Departementene: nyeste først (" + number(newest.length) + ")" : "Departementene"),
       ministriesNote(sent),
@@ -163,10 +173,10 @@ async function hearingsView(only) {
   foot(body);
 }
 // On the page of a law decision: the committee's hearings on the case. Null is a build that read none; an empty list is a case without one.
-function caseHearings(list) {
+function caseHearings(list, body) {
   if (!list) return null;
   return [el("h3", {}, "Høringer i komiteen (" + number(list.length) + ")"),
     list.length ? el("ul", { class: "list" }, list.map(h => el("li", {}, outside(h.url, (h.written ? "Skriftlig høring" : "Muntlig høring") + (h.committee ? " i " + h.committee[0].toLowerCase() + h.committee.slice(1) : "")),
       el("div", { class: "soft" }, h.cancelled ? "avlyst" : [!h.written && h.start ? "holdt " + day(h.start) + (h.input_deadline ? " · " : "") : "", h.input_deadline ? "frist for innspill " + dayAndHour(h.input_deadline) : ""]))))
-      : el("p", { class: "soft" }, "Stortinget oppgir ingen høring på saken i sesjonene som er lest.")];
+      : el("p", { class: "soft" }, "Stortinget oppgir ingen høring på saken i sesjonene som er lest."), stortingNote(body)];
 }
