@@ -91,7 +91,7 @@ async function ministryIssueBench(name, matter) {
       [kiBlock("analysis", { ...row, mark: null }, { about: "om saken" }, el("p", {}, row.why), el("p", {}, workbench.sourcesOf(m.refs))), el("p", { class: "note" }, T.NOT_DONE), m.rule ? el("ul", { class: "wb-facts" }, statement(m.rule)) : null, asked.what,
         ownPart("tittel", field("Egen tittel, hvis dere vil bytte ut den fra KI", () => ui.s.title, v => { ui.s.title = v; }, "saken", 0))],
       [el("h3", {}, "Dette sier kildene"), el("p", { class: "soft" }, "KI har koblet kildene til saken. Ingen har kontrollert koblingen. Ta ut det som ikke passer."), el("ul", { class: "wb-facts" }, m.facts.map(held)),
-        m.lacks.length ? el("p", { class: "soft" }, "Dette har vi ikke funnet for saken: " + joined(m.lacks) + ".") : null,
+        m.lacks.length ? el("p", { class: "soft" }, "Dette har vi ikke funnet for saken: " + sectionReport.joined(m.lacks) + ".") : null,
         row.laws.length ? [el("h3", {}, "Lover og regler saken gjelder"), el("p", { class: "soft" }, "KI har valgt dem. Listen er ikke komplett."), el("ul", {}, row.laws.map(l => el("li", {}, link("document/" + enc(l.document_id), docName("", l.title)))))] : null],
       [el("p", { class: "note" }, T.NOT_PROOF), el("p", {}, "Rekkefølgen er ikke en rangering. Ingen er valgt på forhånd."),
         el("article", { class: "wb-alt" }, el("h3", {}, "Fortsette som i dag"), el("p", {}, "KI har ikke skrevet hva som taler for å fortsette som i dag. Det må dere vurdere selv."), ownPart("fortsette som i dag", of("same", "Hva taler for å fortsette som i dag?", "gives"), of("same", "Hva taler mot å fortsette som i dag?", "costs"))), m.ways.map(way),
