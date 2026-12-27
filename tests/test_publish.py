@@ -753,6 +753,7 @@ LEGAL_SOURCES = ("/v1/sections/{id}/court-decisions", "/v1/sections/{id}/prepara
 # the order of the alphabet, so that two pull requests that each add a page seldom change the same lines (issue #620).
 NO_SUCH_TABLE = (
     "/v1/accuracy",
+    "/v1/area-texts",
     "/v1/background-texts",
     "/v1/budget-ties",
     "/v1/building-checklists",
@@ -763,6 +764,7 @@ NO_SUCH_TABLE = (
     "/v1/kommune-spending",
     "/v1/kostra-functions",
     "/v1/kostra-functions/{code}",
+    "/v1/lab-cases",
     "/v1/link-status",
     "/v1/meeting-steps",
     "/v1/ministry-texts",

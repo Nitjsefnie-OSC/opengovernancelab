@@ -11,7 +11,10 @@ const ACCESSIBILITY_RUN = { day: "2026-12-25", routes: 67, widths: [1920, 2560, 
 // `open` is what axe could not decide on the page, and `left` what is still undecided.
 const MEASURED_APART = [
   { route: "arbeidsbenk-bakgrunn", what: "arbeidsbenken for Stortinget, med én paragraf", day: "2026-12-25", build: "b51d20b7fd41c2188", faults: 0, open: 259, left: 0 },
+  { route: "arbeidsbenk-bedrift", what: "arbeidsbenken for bedriftsledelse, før noe er fylt ut", day: "2026-12-26", build: "b33b51b079318a228", faults: 0, open: 9, left: 4 },
+  { route: "arbeidsbenk-brev", what: "arbeidsbenken for innbyggere, med én tjeneste", day: "2026-12-26", build: "b33b51b079318a228", faults: 0, open: 25, left: 2 },
   { route: "arbeidsbenk-departement", what: "siden der departementslederen velger departement", day: "2026-12-26", build: "b33b51b079318a228", faults: 0, open: 11, left: 0 },
+  { route: "arbeidsbenk-innbygger", what: "siden der en innbygger velger hva vedtaket gjelder", day: "2026-12-26", build: "b33b51b079318a228", faults: 0, open: 17, left: 2 },
   { route: "arbeidsbenk-jurist", what: "siden der kommunejuristen velger loven som skal gås gjennom", day: "2026-12-26", build: "b2d97b30604dc2321", faults: 0, open: 11, left: 4 },
   { route: "arbeidsbenk-kommunekrav", what: "arbeidsbenken for krav fra departementet til kommunene", day: "2026-12-26", build: "b33b51b079318a228", faults: 0, open: 47, left: 2 },
   { route: "arbeidsbenk-motet", what: "siden der en folkevalgt velger kommune", day: "2026-12-26", build: "b1457fe44fb8f9cb8", faults: 0, open: 7, left: 0 },

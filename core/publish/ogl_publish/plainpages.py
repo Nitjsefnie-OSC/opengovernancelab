@@ -33,13 +33,14 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter, defaultdict
+from collections.abc import Mapping
 from html import escape
 from pathlib import Path
 from typing import Any, Callable, Iterable
-from urllib.parse import quote, urldefrag
+from urllib.parse import quote, unquote, urldefrag
 
 from .api import section_head, section_own_title
-from .build import NOT_PROTECTED, OPEN_DOCUMENTS, PUBLIC_STATEMENTS, licence_stated
+from .build import NOT_PROTECTED, OPEN_DOCUMENTS, PUBLIC_STATEMENTS, SHORT_QUOTES, licence_stated
 from .steps.stategrants import CHANGES as GRANT_CHANGES
 
 FOLDER = "les"
@@ -73,6 +74,7 @@ REUSE_GROUNDS = {
     PUBLIC_STATEMENTS: "forslag og uttalelser fra offentlige organer om loven og hvordan den brukes, er uten opphavsrett (åndsverkloven § 14), og dokumentene er åpne (offentleglova § 7)",
     OPEN_DOCUMENTS: "dokumenter fra offentlige organer er åpne (offentleglova § 7)",
     NOT_PROTECTED: "lover, forskrifter, vedtak og rettsavgjørelser er uten opphavsrett (åndsverkloven § 14)",
+    SHORT_QUOTES: "korte sitater fra det som er publisert, er lov når kilden er oppgitt (åndsverkloven § 29)",
 }
 OUR_READING = "Dette er vår lesning av loven, ikke en juridisk vurdering."
 # Where a reader opens each source, as core.js SOURCE_PAGES has it (issue #435); a test holds the two lists alike.
@@ -1072,6 +1074,21 @@ def _service_areas(pages: _Pages, areas: list[dict[str, Any]]) -> None:
 CHECKLIST_SERVICES = ("service_type:byggesaksbehandling", "service_type:forhaandskonferanse-i-byggesak")  # the same two as in checklists.js
 
 
+LINKED_LAWS = (("SAK10", re.compile(r"dibk\.no/(?:byggeregler|regelverk)/sak/(?:\d+/)*(\d+-\d+)")), ("TEK17", re.compile(r"dibk\.no/.*tek17/(?:\d+/)*(\d+-\d+)")),
+               ("pbl.", re.compile(r"lovdata\.no/lov/2008-06-27-71/§(\d+-\d+)")))
+
+
+def linked_place(basis: Mapping[str, Any]) -> str | None:
+    """Where the owner's link on a legal basis goes, when that is another place than the words name; ``linkedPlace`` in checklists.js."""
+    said = re.sub(r"(\d)\.(\d)", r"\1-\2", basis["as_written"]).lower()
+    for law, at in LINKED_LAWS:
+        if found := at.search(unquote(basis["link"] or "")):
+            named = [code for code in (name.lower().rstrip(".") for name, _ in LINKED_LAWS) if code in said]
+            agrees = (not named or law.lower().rstrip(".") in named) and re.search(rf"(?<!\d){found[1]}(?!\d)", said)
+            return None if agrees else f"{law} § {found[1]}"
+    return None
+
+
 def _checklists(pages: _Pages, here: str) -> list[str]:
     """DiBK's checklists for building permits, briefly: each point by theme with its legal basis, and what a language model asks about it."""
     points = pages.data("building_checklists.json", {"points": []})["points"]
@@ -1082,14 +1099,20 @@ def _checklists(pages: _Pages, here: str) -> list[str]:
         themes[x["theme"] or "Uten tema"].append(x)
     asked = [(x, d) for x in points for d in x["doubts"]]
     where = lambda s: pages.section(here, s["section_id"], _basis_name(s))  # noqa: E731
+    basis_of = lambda b: pages.web(b["link"], b["as_written"]) if b["link"] else escape(b["as_written"])  # noqa: E731
+
+    def basis_doubted(x: dict[str, Any], d: dict[str, Any]) -> str:
+        linked = next((b for b in x["basis"] if b["as_written"] == d["basis_as_written"] and b["link"]), {"link": None, "as_written": d["basis_as_written"]})
+        other = linked_place(linked)
+        return basis_of(linked) + "." + (f" Lenken der går til {other}." if other else "")
     body = ["<h2>Sjekklister for byggesak</h2>", p(f"{number(len(points))} punkter fra ", pages.web(DIBK_LISTS, "DiBKs nasjonale sjekklister"), ", ord for ord. Der en annen enn DiBK eier punktet, står det ved punktet.")]
     if asked:
         body += ["<h3>Hjemler KI stiller spørsmål ved</h3>", p(f"Analyse fra KI ({ai_wrote([dict(d, drafted=d['written_on']) for _, d in asked])}). {DRAFT} KI mener at stedet ser ut til å handle om noe annet enn det punktet spør om."),
-                 ul(f"{escape(x['number'])} {escape(x['name'])} {'En av hjemlene' if len(x['basis']) > 1 else 'Hjemmelen'} er: {escape(d['basis_as_written'])}. KI mener: {escape(d['why_nb'])} I {where(d['section'])} står det: «{escape(d['quote'])}» "
+                 ul(f"{escape(x['number'])} {escape(x['name'])} Punktet og hjemmelen er skrevet av {escape(x['owner_name'])}, sist oppdatert {day(x['updated'])}. {'En av hjemlene' if len(x['basis']) > 1 else 'Hjemmelen'} er: {basis_doubted(x, d)} KI mener: {escape(d['why_nb'])} I {where(d['section'])} står det: «{escape(d['quote'])}» "
                     + (f"KI foreslår: {escape(d['should_be'])}." if d["should_be"] else "KI har ikke funnet et sted som passer bedre.") for x, d in asked)]
     for theme, own in themes.items():
         body += [f"<h3>{escape(theme)}</h3>", ul(f"{escape(x['number'])} {escape(x['name'])}" + (f" (punkt fra {escape(x['owner_name'])})" if x["owner_name"] != "DiBK" else "")
-                 + (f" Hjemmel: {escape('; '.join(b['as_written'] for b in x['basis']))}." if x["basis"] else "") for x in own)]
+                 + (f" Hjemmel: {'; '.join(map(basis_of, x['basis']))}." if x["basis"] else "") + f" Sist oppdatert {day(x['updated'])}." for x in own)]
     return body
 
 

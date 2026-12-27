@@ -121,13 +121,13 @@ def run_service_users(out: Path, on: str, retrieved_at: str | None = None, get=p
 
 
 def run_accounts(out: Path, on: str, retrieved_at: str | None = None, get=pxweb.ask) -> dict:
-    def every_function(kommuner, get, retrieved_at):
+    def every_function(kommuner, get, retrieved_at, earlier):
         dataset = get(pxweb.data_url(accounts.TOTALS_TABLE, accounts.SPENDING_SELECT))
         pxweb.check(dataset, accounts.TOTALS_TABLE)
         return accounts.function_spending(dataset, kommuner, retrieved_at)
 
-    def every_topic(kommuner, get, retrieved_at):
-        records, not_read = topics.read(kommuner, get, retrieved_at)
+    def every_topic(kommuner, get, retrieved_at, earlier):
+        records, not_read = topics.read(kommuner, get, retrieved_at, earlier)
         for table in not_read:
             print(f"[figures] SSB table {table} could not be read; the topics are without its figures", file=sys.stderr)
         return records
@@ -158,7 +158,7 @@ def _run_tables(out: Path, on: str, tables, records_file: str, manifest_file: st
     if any(t["kommuner_not_in_table"] for t in facts["tables"].values()):
         failures.append("kommune_missing_in_table")
     for further in more:
-        found = further(kommuner, get, retrieved_at)
+        found = further(kommuner, get, retrieved_at, earlier)
         if len(found) != len(kommuner):
             failures.append("kommune_missing_in_functions")
         records += found

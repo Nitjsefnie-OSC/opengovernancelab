@@ -4,8 +4,8 @@
 // one is the kommuneleder's. Nothing is written by a model here: AI's statements come from the kommune's brief, let into the build
 // through its gate (ogl_publish.kommunebrief). The page recommends nothing. What the reader writes stays in this browser.
 const workbench = (() => {
-  const LABEL = { fact: "Fakta", retold: "Gjengitt av KI fra kilden", sum: "Regnestykke fra Forvaltningstvilling Norge", figureTold: "Tall fra SSB, gjengitt av KI", sumTold: "Regnestykke fra Forvaltningstvilling Norge, gjengitt av KI", duty: "Mulig plikt, ikke validert", found: "Funnet av et program", analysis: "Analyse fra KI", proposal: "Forslag fra KI", own: "Vår tekst" };
-  const LOOK = { fact: "ki-fakta", retold: "wb-retold", sum: "wb-sum", figureTold: "wb-retold", sumTold: "wb-retold", duty: "wb-maybe", found: "wb-sum", analysis: "ki-analyse", proposal: "ki-forslag", own: "wb-own" };
+  const LABEL = { fact: "Fakta", retold: "Gjengitt av KI fra kilden", sum: "Regnestykke fra Forvaltningstvilling Norge", figureTold: "Tall fra SSB, gjengitt av KI", sumTold: "Regnestykke fra Forvaltningstvilling Norge, gjengitt av KI", duty: "Mulig plikt, ikke validert", found: "Funnet av et program", analysis: "Analyse fra KI", proposal: "Forslag fra KI", own: "Vår tekst", mine: "Min tekst" };   // `mine` where one person writes for themselves
+  const LOOK = { fact: "ki-fakta", retold: "wb-retold", sum: "wb-sum", figureTold: "wb-retold", sumTold: "wb-retold", duty: "wb-maybe", found: "wb-sum", analysis: "ki-analyse", proposal: "ki-forslag", own: "wb-own", mine: "wb-own" };
   const BY_AI = [LABEL.retold, LABEL.figureTold, LABEL.sumTold, LABEL.analysis, LABEL.proposal];
   const PROPOSED = " (forslag fra KI)";   // after a title AI has proposed, wherever it stands outside the KI block: in the text, among the choices, in the list of drafts
   const STEPS = ["Saken", "Analysen", "Alternativene", "Teksten"];
@@ -91,7 +91,7 @@ const workbench = (() => {
     const refs = list => [...new Set((list || []).map(r => { const key = r.url + "|" + r.title; let i = keys.indexOf(key); if (i < 0) { i = keys.push(key) - 1; sources.push(r); } return i + 1; }))].sort((a, b) => a - b);
     const head = (text, at) => blocks.push({ kind: "part", text, at }), sub = (text, at) => blocks.push({ kind: "sub", text, at }), p = (text, at) => blocks.push({ kind: "p", text, at });
     const say = (st, at) => blocks.push({ kind: "p", label: st.label + (st.more || ""), text: st.text, refs: refs(st.refs), at });
-    const mine = (more, text, at) => { const all = lines(text); if (!all.length) blocks.push({ kind: "p", label: LABEL.own + more, text: "ikke fylt ut.", at }); for (const l of all) blocks.push({ kind: "p", label: LABEL.own + more, text: l, at }); };
+    const mine = (more, text, at) => { const all = lines(text), own = m.alone ? LABEL.mine : LABEL.own; if (!all.length) blocks.push({ kind: "p", label: own + more, text: "ikke fylt ut.", at }); for (const l of all) blocks.push({ kind: "p", label: own + more, text: l, at }); };
     const made = today => p(m.name + ". Laget " + day(today) + " med Forvaltningstvilling Norge, et privat initiativ og ikke en offentlig tjeneste.");
     // The possible duties the reader has ticked, how many were left out, and what the list is not. `none` is what is said without laws.
     function duties(s, laws, none) {
@@ -202,7 +202,7 @@ const workbench = (() => {
   const statement = (st, as = "li") => el(as, {}, tag(st.label), " ", st.text, sourcesOf(st.refs));
   const own = whole => kiMarked(whole.data.brief) ? whole.data.brief : null;   // a text that does not say how AI made it is not used at all, as in kiBlock
   const inBox = (kind, b, about, ...body) => kiBlock(kind, { ...b, mark: null }, { about }, ...body);   // the brief's own mark names the summary, and this box may hold a part of it that is a proposal
-  const madeBy = b => b.generated_by.model + " " + b.generated_by.version + ", " + day(b.written_on);
+  const madeBy = b => kiMade(b);
 
   async function listView(code) {
     const [whole, areas, all] = await Promise.all([api("/kommuner/" + enc(code)), api("/service-areas"), api("/decision-sheets").catch(notThere)]);
@@ -266,7 +266,7 @@ const workbench = (() => {
     const field = (label, get, set, at, rows) => { const id = "wb-" + controls.length + "-" + slug(label), node = el(rows ? "textarea" : "input", { id, class: "wb-field", type: rows ? null : "text", rows: rows || null, autocomplete: "off" });
       node.addEventListener("input", () => { set(node.value); changed(at); if (o.redraw) o.redraw(ui, at); }); controls.push(() => { node.value = get(); }); return el("p", { class: "wb-p" }, el("label", { for: id }, label), node); };
     const tick = (label, get, set, at, long) => { const node = el("input", { type: "checkbox", "aria-label": long || null }); node.addEventListener("change", () => { set(node.checked); changed(at); if (o.redraw) o.redraw(ui, at); }); controls.push(() => { node.checked = get(); }); return el("label", { class: "wb-tick" }, node, label); };
-    const ownPart = (id, ...fields) => el("div", { class: "wb-ownpart", role: "group", "aria-label": LABEL.own + ": " + id }, tag(LABEL.own), fields);
+    const ownPart = (id, ...fields) => el("div", { class: "wb-ownpart", role: "group", "aria-label": (m.alone ? LABEL.mine : LABEL.own) + ": " + id }, tag(m.alone ? LABEL.mine : LABEL.own), fields);
 
     // --- the area: figures and possible duties
     const costBox = el("div", {}), dutyBox = el("div", {}), sameBox = el("div", {});
@@ -348,6 +348,8 @@ const workbench = (() => {
     if (code === "paragraf") return sectionBench(matter);
     if (code === "stortinget") return backgroundBench(matter);
     if (code === "naering") return noticeBench(matter);
+    if (code === "bedrift") return firmBench();
+    if (code === "innbygger") return citizenBench(matter);
     if (code === "motet") return caseBench(matter);
     if (code === "jurist") return dutyBench(matter);
     if (code === "departement") return ministryBench(matter, part);
