@@ -246,6 +246,21 @@ const REUSE_GROUNDS = {
   "offentleglova/vidarebruk": "dokumenter fra offentlige organer er åpne (offentleglova § 7)",
   "åndsverkloven § 14": "lover, forskrifter, vedtak og rettsavgjørelser er uten opphavsrett (åndsverkloven § 14)",
 };
+
+// Lovdata's pack of regulations holds other kinds of document too (issue #570). plainpages.py has the same words.
+const REGULATION_KINDS = { SF: ["forskrift", "forskrifter"], DEL: ["delegering eller ikraftsetting", "delegeringer og ikraftsettinger"],
+  INS: ["instruks eller lignende", "instrukser og lignende"], STV: ["stortingsvedtak", "stortingsvedtak"] };
+const REGULATIONS_HOLD = "Forskrifter telles her som alle dokumenter i Lovdatas fil for sentrale forskrifter. Den fila har også delegeringer, ikraftsettinger, instrukser og stortingsvedtak.";
+// "781 lover, … og 116 stortingsvedtak": the laws and each kind of the rest, which add up to all the documents. Null when the build does not say.
+function documentsByKind(documents, notes) {
+  const held = ((notes || {}).law_graph || {}).regulations_by_dokid;
+  if (!held) return null;
+  const words = k => REGULATION_KINDS[k] || [k ? "merket " + k + " i Lovdatas dokumentnummer" : "uten dokumentnummer fra Lovdata"].flatMap(rest => ["dokument " + rest, "dokumenter " + rest]);
+  const laws = documents - Object.values(held).reduce((sum, n) => sum + n, 0);
+  const keys = [...Object.keys(REGULATION_KINDS), ...Object.keys(held).filter(k => !REGULATION_KINDS[k]).sort()];
+  const said = [number(laws) + (laws === 1 ? " lov" : " lover"), ...keys.map(k => number(held[k] || 0) + " " + words(k)[held[k] === 1 ? 0 : 1])];
+  return said.slice(0, -1).join(", ") + " og " + said[said.length - 1];
+}
 const licenceNote = licence => { if (!licence) return "prosjektet har ikke funnet noen lisens fra utgiveren"; const m = /\((.*)\)\s*$/.exec(licence || ""); return (m && LICENCE_NOTES[m[1]]) || "ikke kontrollert av prosjektet"; };
 // The terms of one source. A licence is named only where the publisher states one; without it the line gives the ground for
 // reuse and no warning, since what a public body has published itself needs no licence (the owner's rule, AGENTS.md rule 6).

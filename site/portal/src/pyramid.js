@@ -311,6 +311,7 @@ const pyramidView = (() => {
     side = i; chosen = group = view = theme = -1; move({ turn: s.mid, zoom: 1 });
     show(back(), el("h3", { id: "xp-pname", tabindex: "-1" }, s.whole),
       el("p", { class: "kind" }, `${count(s.n[0])} lover, ${count(s.n[1])} forskrifter, ${count(s.n[2])} veiledninger og ${count(s.n[3])} tjenester og skjemaer`),
+      s.n[1] ? el("p", { class: "xnote" }, REGULATIONS_HOLD) : null,
       s.amount === null ? null : el("p", {}, `${kroner(s.amount / 1000)} i statsbudsjettet for ${body.data.budget.year}, ${shareOf(s)} av utgiftene. `, pyramidMoney.wasWords(s.i, s.amount), s.widened ? "Siden er tegnet bredere enn det, så den kan ses. " : "", el("a", { href: "#departementer/" + enc(s.whole) + "/budsjett" }, "Se budsjettet")),
       s.n[2] ? null : el("p", {}, "Vi har ikke hentet veiledning på dette området ennå. Det betyr ikke at den ikke finnes."),
       here.some(n => n.listed_in) ? el("p", { class: "xnote" }, "Veiledningen her er ikke komplett. " + OLDER) : null,
