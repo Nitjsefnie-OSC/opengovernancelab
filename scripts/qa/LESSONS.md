@@ -439,3 +439,6 @@ Deploy of 20aa437 was ready in 141 s, against 13 min for the morning retry. `/da
 
 ## 27 Dec 2026: main passed QA's chain but failed the build's hard checks
 #926 gave role briefs an `edited_on`. But `steps/rolebrief.py` builds the AI mark it checks from `written_on` alone, while `kommunebrief.py` passes `edited_on` too. Unit tests and QA's chain were green, yet the portal-data run on main 7b25dcf stopped at "role brief: every row carries … the AI mark: horingsinstans". Every build from that main would have failed, so the evening publish would too. **Check:** for a PR that touches `core/publish/drafts/*.jsonl` or a step's hard check, run the build's hard checks over the real committed drafts before the merge. After each merge batch, look at the portal-data run on main and treat a red one as a broken main.
+
+## 27 Dec 2026: a waiting queue job hit the two-hour background limit
+A queue job that waited for the jobs before it, and then ran its own chain, was stopped at the session's two-hour limit for a background command, in the middle of #931's chain. Nothing was merged, and the job after it waited for a "queue done" that never came. **Check:** start a queue job only when the one before it has ended, with no long wait inside it. Better still, put everything that is ready into one batch.
