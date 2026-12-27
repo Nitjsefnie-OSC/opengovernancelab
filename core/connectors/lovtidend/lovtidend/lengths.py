@@ -79,7 +79,7 @@ def wordings(markup: str) -> list[list[Any]]:
         elif current and _ENDS.match(text) and not _NUMBERED.match(text):
             current = None
         elif current:
-            current[3] += len(text) + 1
+            current[3] += len(text) + bool(current[3])   # a space between two paragraphs, none before the first
     return out
 
 
