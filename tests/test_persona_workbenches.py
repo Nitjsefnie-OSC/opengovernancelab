@@ -323,7 +323,7 @@ def test_a_workbench_that_is_not_built_is_never_a_pass(runs: dict, tmp_path: Pat
     script = shutil.copy(SCRIPT, tmp_path / "scripts")
     beside.write_text(json.dumps({**LIST, "personas": [{**p, "state": "not built", "ground": [{"step": "alternatives", "route": None, "needs": None, "says": "prøve", "state": "missing"}]} for p in PERSONAS if p["id"] == "departementsleder"]}), "utf-8")
     done = subprocess.run([NODE, str(script), "http://127.0.0.1:9"], capture_output=True, text=True, timeout=60, env=os.environ)
-    assert done.returncode == 0 and "0 of 2 cases pass, 0 fail, 0 not judged, 2 not built." in done.stdout and "alternatives: missing (prøve; missing)" in done.stdout, done.stdout + done.stderr
+    assert done.returncode == 0 and "0 of 3 cases pass, 0 fail, 0 not judged, 3 not built." in done.stdout and "alternatives: missing (prøve; missing)" in done.stdout, done.stdout + done.stderr
 
 
 @needs_browser
@@ -843,6 +843,19 @@ def assignment(then: str, **more):
     return section_report(f"""(() => {{ const ministry = {{ auditName: a => "Dokument 3:" + a.number, amountOf: (l, n) => String(n) }}; {task}
       const f = {{ ...ministryTask.findingOf({json.dumps(HOD)}, {json.dumps(FINDING)}, {json.dumps(d)}), code: "", areas: [], lawSource: {{}} }}, a = ministryTask.empty();
       const words = () => ministryTask.textOf(f, a, "2026-12-25").map(b => (b.label ? b.label + ": " : "") + b.text); return {then}; }})()""")
+
+
+@needs_node
+def test_the_money_and_the_counts_behind_an_issue_are_the_builds_and_what_we_worked_out_says_so():
+    listed, bench = (re.search(rf"const {name} = .+?\n}}\)\(\);\n", (ROOT / f"site/portal/src/{file}.js").read_text("utf-8"), re.S).group(0) for name, file in (("ministryIssues", "ministry_issues"), ("issueTask", "workbench_issue")))
+    row = {**issue("koe"), "issue": "koe", "signs": ["money", "change"], "chapters": ["0732", "0733"], "lines": [{"id": "stays", "from_year": "2015", "year": "2025", "since": 12.0}], "findings": {}, "share": 61.5, "laws": [{"document_id": "law:2001-01-01-1", "title": "Prøveloven"}]}
+    data = {"stands": "I dag", "audits": [], "lines": [{"id": "stays", "title": "Opphold", "means": "opphold", "kind": "use", "year": "2025", "value": 200, "table": "10261", "url": "https://www.ssb.no/statbank/table/10261", "ahead": None}],
+            "budget": {"year": 2027, "chapters": [{"chapter": c, "chapter_title": t, "now": n, "url": "https://statsbudsjettet.dfo.no/" + c} for c, t, n in (("0732", "Sykehus", 1000), ("0733", "Annet", 500), ("0734", "Ikke med", 9))]}}
+    said = assignment(f"""(() => {{ const kroner = n => n * 1000 + " kroner", pct = n => n + " %", signed = (n, w) => "+" + w(n); {listed} {bench}
+      const i = issueTask.issueOf({json.dumps(HOD)}, {json.dumps(row)}, {json.dumps(data)}); return {{ facts: i.facts.flatMap(f => f.says.map(x => x.label + ": " + x.text)), lacks: i.lacks, law: i.laws[0].url }}; }})()""")
+    assert said["facts"][:3] == ["Fakta: Kapittel 732 Sykehus er på 1000 kroner i 2027.", "Fakta: Kapittel 733 Annet er på 500 kroner i 2027.", "Regnestykke fra Forvaltningstvilling Norge: Kapitlene er til sammen 61.5 % av departementets utgifter. De betaler også for annet enn denne saken."]
+    assert said["facts"][3:] == ["Fakta: Opphold: 200 opphold, 2025.", "Regnestykke fra Forvaltningstvilling Norge: Opphold: endringen fra 2015 til 2025 er +12 %."]
+    assert said["lacks"] == ["Riksrevisjonen", "Stortinget", "Eget mål"] and said["law"] == "https://lovdata.no/lov/2001-01-01-1"
 
 
 @needs_node
