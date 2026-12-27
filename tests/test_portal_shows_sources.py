@@ -38,6 +38,7 @@ NOT_NAMED = {
                                                                                                              ("state_grant_kommune", "proposed_innbyggertilskudd"), ("state_grant_kommune", "innbyggertilskudd"))},
     ("rule_power", "method_version"): _VERSION,
     ("service_type_description", "model_text_id"): _ID,
+    ("service_type_appeal", "document_ids"): "the answer gives them with their titles as `documents`, which the page shows",
     **{("service_build_basis", name): _ANOTHER for name in ("section_ids", "regulation_ids")},
     ("service_solution", "licence_basis"): "how the licence was read; the page shows the licence, and the link goes to the code where it stands",
     ("local_regulation", "source_file"): _ID, ("local_regulation_basis", "regulation_id"): _ID, ("regelide_kommune_form", "service_id"): _ID, ("regelide_kommune_service_basis", "service_id"): _ID,

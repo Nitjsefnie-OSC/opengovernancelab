@@ -688,6 +688,10 @@ async function staticApi(path, params) {
     if (!parts[1]) return envelope(all, "service_types", { sources: (await file("build.json")).service_sources });
     const found = all.find(t => t.id === parts[1]);
     if (!found) throw new Error("Ingen tjenestetype har id " + parts[1] + " i dette bygget");
+    if (parts[2] === "appeal") {  // where to complain about a decision on the service
+      if (!(await file("build.json")).has_service_appeals) throw new Error("Dette bygget har ikke klagereglene");
+      return envelope((await file("service_appeals.json"))[parts[1]], "service_appeal");
+    }
     if (parts[2] === "build-basis") return envelope(await file("build_basis/" + parts[1].replace(/^service_type:/, "") + ".json").catch(missing("Dette bygget har ikke byggegrunnlag for tjenester")), "service_build_basis");
     return envelope(found, "service_type");
   }

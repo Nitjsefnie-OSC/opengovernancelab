@@ -1,0 +1,222 @@
+"""Where to complain about a decision on a service, the time limit and who decides (issue #571): read from the acts, held against the acts, and never guessed."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+import test_publish
+from ogl_publish import api as api_module
+from ogl_publish.api import Api
+from ogl_publish.build import BuildFailed
+from ogl_publish.export import export
+from ogl_publish.steps import appealrules
+from ogl_publish.store import load
+from test_publish import LAW, MADE, S1, SOURCE_LINES, TYPE, TYPE_GONE, get, make_build, small_graph
+from test_rundskriv_comments_portal import find, needs_node, render, text
+
+ROOT = Path(__file__).resolve().parents[1]
+COMMITTED = ROOT / "core/publish/drafts/appeal_rules.jsonl"
+FVL, NEW = "law:1967-02-10-0", "law:1999-12-31-1"   # the second stands for the new law on administration, which is passed and not in force
+SAYS = {"27": "I underretningen skal videre gis opplysning om klageadgang, klagefrist, klageinstans og den nærmere fremgangsmåte ved klage.", "28": "Klageinstansen er kommunestyret.", "29": "Fristen er 3 uker.", "32": "Klagen sendes til den som traff vedtaket."}
+LEGAT = "service_type:legat"   # on the list with no section of this build
+
+
+def graph(complaint: str = "Kommunens vedtak kan påklages til statsforvalteren.", more: str = "") -> dict:
+    made = small_graph()
+    made["nodes"] += [
+        {"id": FVL, "type": "law", "title": "Lov om behandlingsmåten i forvaltningssaker (forvaltningsloven)", "short_title": "Forvaltningsloven – fvl", "eli": "https://lovdata.no/eli/lov/1967/02/10", "lov_id": "1967-02-10-0", "ministries": [], "date_in_force_raw": "1970-01-01"},
+        {"id": NEW, "type": "law", "title": "Lov om saksbehandlingen i offentlig forvaltning (forvaltningsloven)", "short_title": None, "eli": "https://lovdata.no/eli/lov/1999/12/31/1", "lov_id": "1999-12-31-1", "ministries": [], "date_in_force_raw": "Kongen bestemmer"},
+        {"id": "chapter:1967-02-10-0:0", "type": "chapter", "law_id": FVL, "number": "0", "title": "Uten kapittel"}]
+    sections = [(FVL, "chapter:1967-02-10-0:0", n, words) for n, words in SAYS.items()] + [(LAW, "chapter:2001-01-01-1:kapittel-1", "3", complaint), *([(LAW, "chapter:2001-01-01-1:kapittel-1", "4", more)] if more else [])]
+    for law, chapter, n, words in sections:
+        key = f"section:{law.removeprefix('law:')}:paragraf-{n}"
+        made["nodes"] += [{"id": key, "type": "section", "law_id": law, "chapter_id": chapter, "number": n, "title": "Klage", "status": "in_force"}, {"id": f"paragraph:{key}:1", "type": "paragraph", "section_id": key, "ordinal": 1, "text": words}]
+    return made
+
+
+def says(answer: str, section: str | None, quote: str, document: str = "LOV-1967-02-10") -> dict:
+    return {"answer_nb": answer, "passages": [{"document": document, "section": section, "quote": quote}]}
+
+
+def general(level: str) -> dict:
+    return {"id": f"appeal-general-{level}", "kind": "appeal_rule", **MADE, "document": "LOV-1967-02-10", "general": level, "read_sections": [],
+            "rules": [{"levels": [level], "body": says("Kommunestyret.", "28", SAYS["28"]), "deadline": says("3 uker.", "29", SAYS["29"]), "send_to": says("Til den som gjorde vedtaket.", "32", SAYS["32"])}]}
+
+
+BODY = says("Statsforvalteren.", "3", "Kommunens vedtak kan påklages  til statsforvalteren.", "LOV-2001-01-01-1")
+LINE = {"id": "appeal-lov-2001-01-01-1", "kind": "appeal_rule", **MADE, "document": "LOV-2001-01-01-1", "general": None, "read_sections": ["3"], "rules": [{"levels": ["kommune"], "body": BODY}]}
+LINES = (general("kommune"), general("stat"), LINE)
+
+
+def built(tmp: Path, lines=LINES, law: dict | None = None):
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(test_publish, "SOURCE_LINES", (*SOURCE_LINES, *lines))
+        return make_build(tmp, law or graph())
+
+
+@pytest.fixture(scope="module")
+def served(tmp_path_factory) -> tuple[Api, Path]:
+    tmp = tmp_path_factory.mktemp("appeals")
+    database = load(built(tmp).write(tmp / "builds"), tmp / "served")
+    export(database, tmp / "dist")
+    return Api(database), tmp / "dist"
+
+
+def appeal(api: Api, service: str) -> dict:
+    return get(api, f"/v1/service-types/{service}/appeal")["data"]
+
+
+def test_the_act_comes_first_and_the_general_rule_is_said_to_be_that(served):
+    (rule,) = appeal(served[0], TYPE)["rules"]
+    assert [d["document_id"] for d in rule["documents"]] == [LAW] and rule["review_status"] == "unreviewed" and rule["generated_by"] == MADE["generated_by"]
+    assert (rule["body"]["state"], rule["body"]["text"]) == ("own", "Statsforvalteren.") and rule["body"]["passages"][0]["section_number"] == "3" and rule["body"]["passages"][0]["document_id"] == LAW
+    assert [(rule[k]["state"], rule[k]["passages"][0]["section_number"], rule[k]["passages"][0]["document_id"]) for k in ("deadline", "send_to")] == [("general", "29", FVL), ("general", "32", FVL)]
+
+
+def test_the_answer_says_in_norwegian_that_ai_read_it_and_where_the_words_are_from(served):
+    body = get(served[0], f"/v1/service-types/{TYPE}/appeal")
+    assert {p["input"] for p in body["provenance"]} >= {"model_drafts", "law_graph"} and all(nb != c for c, nb in zip(body["caveats"], body["caveats_nb"], strict=True)) and "Ingen har kontrollert svarene" in body["caveats_nb"][0]
+
+
+def test_every_service_has_an_answer_and_one_without_a_section_is_told_as_not_known(served):
+    api, dist = served
+    kept = json.loads((dist / "data" / "service_appeals.json").read_text("utf-8"))
+    assert set(kept) == {t["id"] for t in get(api, "/v1/service-types")["data"]} and kept[TYPE] == appeal(api, TYPE)
+    for service in (TYPE_GONE, LEGAT):
+        (rule,) = kept[service]["rules"]
+        assert rule["documents"] == [] and {rule[k]["reason"] for k in appealrules.PARTS} == {"no_section"} and not any(rule[k]["text"] for k in appealrules.PARTS)
+
+
+def test_the_letter_and_the_law_that_is_not_in_force_are_named(served, monkeypatch):
+    assert appeal(served[0], TYPE)["coming_law"] is None   # a law this build does not have is not named
+    monkeypatch.setattr(api_module, "COMING_GENERAL_LAW", NEW)
+    said = appeal(served[0], TYPE)
+    assert said["letter"]["section_number"] == "27" and [s["section_number"] for s in said["general"]] == ["28", "29", "32"]
+    assert said["coming_law"]["document_id"] == NEW
+
+
+def test_the_ordinary_page_has_the_same_answers(served):
+    page = (served[1] / "les" / "tjeneste" / "proving.html").read_text("utf-8")
+    assert "Slik klager du på et vedtak" in page and "<strong>Hvem avgjør klagen?</strong> Statsforvalteren. Står i" in page and "Dette er den vanlige regelen" in page and "Oppsummert av KI (testmodell 1" in page
+    assert "Vi vet ikke hvilke klageregler som gjelder" in (served[1] / "les" / "tjeneste" / "legat.html").read_text("utf-8")
+
+
+def rule_of(build, service: str = TYPE) -> dict:
+    return next(r for r in build.rows("service_type_appeal") if r["service_type_id"] == service)
+
+
+def test_an_answer_whose_words_are_gone_from_the_act_is_not_shown(tmp_path: Path):
+    build = built(tmp_path, law=graph("Kommunens vedtak kan påklages til departementet."))
+    body = rule_of(build)["body"]
+    assert (body["state"], body["text"], body["reason"]) == ("unread", None, "words_changed") and [(p["section_id"], p["quote"]) for p in body["passages"]] == [("section:2001-01-01-1:paragraf-3", None)]
+    assert build.notes["appeal_rules"]["words_gone"] == ["LOV-2001-01-01-1 3"]
+
+
+def test_the_general_rule_is_not_given_when_the_act_has_a_section_on_complaints_nobody_has_read(tmp_path: Path):
+    rule = rule_of(built(tmp_path, law=graph(more="Klagefristen er én uke.")))
+    assert rule["body"]["state"] == "own" and (rule["deadline"]["state"], rule["deadline"]["reason"]) == ("unread", "section_not_read") and rule["deadline"]["passages"][0]["section_id"].endswith("paragraf-4")
+
+
+def test_an_act_that_has_not_been_read_gives_no_answer(tmp_path: Path):
+    build = built(tmp_path, LINES[:2])
+    assert rule_of(build)["document_ids"] == [LAW] and {rule_of(build)[k]["reason"] for k in appealrules.PARTS} == {"not_read"}
+    state_only = built(tmp_path / "state", (*LINES[:2], {**LINE, "rules": [{"levels": ["stat"], "body": BODY}]}))   # read for the state is not read for a kommune
+    assert rule_of(state_only)["body"]["reason"] == "not_read"
+
+
+def test_words_that_cite_law_that_is_gone_are_not_shown():
+    law = object.__new__(appealrules._Law)
+    law.at = appealrules.Sources.of([{"id": LAW, "kind": "law", "lov_id": "2001-01-01-1", "title": "Lov om prøving", "short_title": None, "in_force_state": "in_force"}],
+                                    [{"id": S1, "document_id": LAW, "ordinal": 1, "number": "1", "title": "Klage", "text": "Vedtak kan påklages etter gamleloven § 9. Fristen er én uke.", "status": "in_force"}])
+    law.gone, law.failed, law.whole = {S1: ["gamleloven § 9"]}, set(), {}
+    old = law.answer(says("Nemnda.", "1", "Vedtak kan påklages etter gamleloven § 9.", "LOV-2001-01-01-1"))
+    assert (old["state"], old["reason"], old["text"]) == ("unread", "outdated_reference", None)
+    assert law.answer(says("1 uke.", "1", "Fristen er én uke.", "LOV-2001-01-01-1"))["state"] == "own"
+
+
+def test_the_words_of_an_act_without_sections_are_read_from_the_pack(tmp_path: Path, monkeypatch):
+    made = graph()
+    decision = "forskrift:2017-10-25-2463"
+    made["nodes"].append({"id": decision, "type": "forskrift", "title": "Delegering av kompetanse", "short_title": None, "eli": "https://lovdata.no/eli/forskrift/2017/10/25/2463", "lov_id": "2017-10-25-2463", "ministries": [],
+                          "date_in_force_raw": "2018-01-01", "source_path": "sf/sf-20171025-2463.xml"})
+    monkeypatch.setattr(appealrules, "_members", lambda path: [("sf/sf-20171025-2463.xml", "<html><body><main><p>Myndigheten etter <a>loven § 3</a> delegeres til statsforvalterne.</p></main></body></html>")])
+    told = says("Statsforvalteren.", None, "Myndigheten etter loven § 3 delegeres til statsforvalterne.", "FOR-2017-10-25-2463")
+    body = rule_of(built(tmp_path, (*LINES[:2], {**LINE, "rules": [{"levels": ["kommune"], "body": told}]}), made))["body"]
+    assert body["state"] == "own" and body["passages"] == [{"document_id": decision, "section_id": None, "quote": told["passages"][0]["quote"]}]
+
+
+def test_a_rule_for_some_sections_a_named_service_or_beside_the_rest():
+    first, rest, beside, named = ({"levels": ["kommune"], "sections": ["5-*", "2"]}, {"levels": ["kommune"]}, {"levels": ["kommune"], "sections": ["7"], "adds": True}, {"levels": ["kommune"], "services": ["service_type:a"]})
+    line = {"rules": [first, rest, beside, named]}
+    of = lambda *numbers, service="service_type:b", level="kommune": appealrules.rules_for(line, level, service, numbers)  # noqa: E731
+    assert of("5-1") == [first] and of("2", "3") == [first, rest] and of("7") == [rest, beside] and of("50-1") == [rest]
+    assert of("5-1", service="service_type:a") == [named] and of("5-1", level="stat") == []
+
+
+@pytest.mark.parametrize("change, fault", [
+    ({"review_status": "accepted"}, "the line is not made or marked as it must be"),
+    ({"document": "Prøveloven"}, "the line is not made or marked as it must be"),
+    ({"rules": [{"body": BODY}]}, "a rule has a field that is not known, or does not say whether it is for the kommuner or the state"),
+    ({"rules": [{"levels": ["kommune"], "body": {**BODY, "passages": []}}]}, "an answer has no sentence, or not the words it rests on"),
+    ({"rules": [{"levels": ["kommune"], "body": BODY, "no_appeal": BODY}]}, "a rule says both that one cannot complain and how to do it"),
+    ({"general": "stat"}, "the general rule must be one rule in forvaltningsloven with all three answers"),
+])
+def test_a_line_that_says_too_little_is_a_fault(change, fault):
+    assert appealrules.line_faults(LINES) == [] and fault in {f for _, f in appealrules.line_faults([*LINES[:2], {**LINE, **change}])}
+
+
+def test_two_lines_for_one_act_or_no_general_rule_stop_the_build(tmp_path: Path):
+    assert ("stat", "the general rule is not there") in appealrules.line_faults([LINES[0], LINE])
+    with pytest.raises(BuildFailed, match="appeal rules: every line is marked, stands once"):
+        built(tmp_path, (*LINES, LINE)).write(tmp_path / "builds")
+
+
+def test_a_build_with_no_lines_has_no_table_and_no_file(tmp_path: Path):
+    build = make_build(tmp_path)
+    assert "service_type_appeal" not in build.tables
+    database = load(build.write(tmp_path / "builds"), tmp_path / "served")
+    export(database, tmp_path / "dist")
+    assert not (tmp_path / "dist" / "data" / "service_appeals.json").exists() and Api(database).answer("GET", f"/v1/service-types/{TYPE}/appeal", "")[0] == 404
+
+
+def test_the_committed_lines_hold():
+    lines = [json.loads(x) for x in COMMITTED.read_text("utf-8").splitlines()]
+    assert appealrules.line_faults(lines) == [] and len(lines) >= 97 and {x["kind"] for x in lines} == {"appeal_rule"}
+
+
+# --- the page ---
+PLACE = {"section_id": "section:x:3", "section_number": "3", "section_title": "Klage", "document_id": "law:x", "document_title": "Lov om prøving", "document_short_title": "Prøveloven", "quote": "Vedtaket kan påklages til statsforvalteren."}
+USUAL = {**PLACE, "section_id": "section:f:29", "section_number": "29", "document_id": "law:f", "document_short_title": "Forvaltningsloven – fvl", "quote": "Fristen er 3 uker."}
+ACT = {"document_id": "law:x", "document_title": "Lov om prøving", "document_short_title": "Prøveloven"}
+UNREAD = {"state": "unread", "text": None, "reason": "not_read", "passages": []}
+RULE = {"documents": [ACT], "about": None, "no_appeal": None, "body": {"state": "own", "text": "Statsforvalteren.", "reason": None, "passages": [PLACE]}, "deadline": {"state": "general", "text": "3 uker.", "reason": None, "passages": [USUAL]},
+        "send_to": {**UNREAD, "reason": "section_not_read", "passages": [{**PLACE, "quote": None}]}, **MADE}
+DATA = {"rules": [RULE], "general": [USUAL], "letter": USUAL, "coming_law": {"document_id": "law:ny", "document_title": "Ny", "document_short_title": None}}
+
+
+@needs_node
+def test_the_block_tells_the_acts_own_rule_the_general_one_and_what_is_not_known_apart():
+    block = render("appealNode", DATA)
+    own, usual, unknown = map(text, find(block, "dd"))
+    assert block["attrs"]["class"] == "ki" and block["attrs"]["id"] == "klage" and text(block).startswith("Oppsummert av KI testmodell 1, 22.12.2026 Ikke validert")
+    assert own == "Statsforvalteren.Står i Prøveloven § 3." and usual == "3 uker.Den vanlige regelen. KI fant ingen egen regel i Prøveloven. Se Forvaltningsloven § 29."
+    assert unknown == "Vet ikke. Det er kommet en paragraf om klage som KI ikke har lest ennå. Se Prøveloven § 3." and "Loven bak tjenesten kan ha egne regler." in text(block)
+    assert "«Vedtaket kan påklages til statsforvalteren.»" in text(find(block, "details")[0]) and "Den gjelder ikke ennå" in text(block) and "#section/section%3Ax%3A3" in {a["attrs"]["href"] for a in find(block, "a")}
+
+
+@needs_node
+def test_an_act_nobody_has_read_is_told_once_and_a_service_without_a_section_has_no_text_from_ai():
+    unread = render("appealNode", {**DATA, "rules": [{**RULE, "body": UNREAD, "deadline": UNREAD, "send_to": UNREAD}]})
+    assert find(unread, "dd") == [] and text(unread).count("KI har ikke lest hva Prøveloven sier om klage ennå.") == 1
+    none = render("appealNode", {**DATA, "rules": [{**RULE, "documents": [], "body": UNREAD, "deadline": UNREAD, "send_to": UNREAD}]})
+    assert none["attrs"]["class"] == "group" and "Vi vet ikke hvilke klageregler som gjelder" in text(none) and "Statsforvalteren" not in text(none) and "Oppsummert av KI" not in text(none)
+
+
+@needs_node
+def test_a_decision_nobody_can_complain_about_says_only_that_and_two_acts_have_a_heading_each():
+    no = {**RULE, "about": "Kommuneplanen", "no_appeal": {**RULE["body"], "text": "Du kan ikke klage."}, "body": None, "deadline": None, "send_to": None}
+    block = render("appealNode", {**DATA, "rules": [no, RULE]})
+    assert [text(h) for h in find(block, "h3")] == ["Kommuneplanen", "Andre vedtak etter Prøveloven"] and len(find(block, "dd")) == 3 and "Du kan ikke klage." in text(block)

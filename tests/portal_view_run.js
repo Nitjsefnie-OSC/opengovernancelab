@@ -46,6 +46,7 @@ const code = [
   "faults.js",
   "faults_picture.js",
   "power.js",
+  "appeals.js",
   "services.js",
   "localservices.js",
   "buildbasis.js",
