@@ -172,6 +172,39 @@
   #xp .rbars.open i i{border:1.5px dashed var(--inn);background:none}
   #xp .rbars.open.to i i{border-color:var(--ut)}
   #xp .rbars u{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
+  /* The line of time over the picture (twin_time.js). */
+  #xp #xp-time{padding:10px 16px 6px;border-bottom:1px solid var(--line)}
+  #xp #xp-time[hidden]{display:none}
+  #xp .trow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+  #xp #xp-tplay{min-width:104px;min-height:40px;font-weight:600}
+  #xp #xp-tnow{flex:1 1 320px;margin:0;font-size:14px;color:var(--soft);font-variant-numeric:tabular-nums}
+  #xp #xp-tnow b{font-size:17px;color:var(--ink)}
+  #xp #xp-toff[hidden]{display:none}
+  #xp .tdraw{position:relative;flex:1 1 320px}
+  #xp #xp-time canvas{display:block;width:100%;touch-action:pan-y;cursor:ew-resize}
+  #xp #xp-tline{height:74px;margin-top:4px}
+  #xp #xp-tall{height:42px}
+  #xp .tkeys{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;pointer-events:none}
+  #xp .tdraw:has(.tkeys:focus-visible){outline:3px solid var(--focus);outline-offset:2px;border-radius:6px}
+  #xp .rflow{fill:none;stroke:var(--ink);stroke-width:1.5;stroke-linecap:round;stroke-dasharray:.1 17;stroke-dashoffset:calc((var(--off,0) - var(--flow,0))*1px);pointer-events:none}
+  #xp #xp-stage:is([data-time=lover],[data-time=tjenester]) #xp-rstage svg{opacity:.35}
+  /* While time is on, the line and the picture get the screen: the search stands still above them, and the line follows the reader. */
+  #xp .timed #xp-top{position:static}
+  #xp .timed #xp-time{position:sticky;top:0;z-index:4;background:var(--bg2)}
+  #xp .timed #xp-stage{height:clamp(600px,calc(100vh - 250px),920px)}
+  #xp.small .timed #xp-stage{height:auto}
+  #xp .timed .pviews{display:none}
+  #xp .timed #xp-body{--top:0px}
+  @media(max-width:699px),(max-height:700px){#xp .timed #xp-time{position:static}}
+  @media(max-width:699px){#xp #xp-tnow{order:3;flex-basis:100%;font-size:13px}#xp #xp-tshow{order:2;flex-basis:100%}#xp #xp-toff{order:1;margin-left:auto}
+   #xp #xp-time .pchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#xp #xp-time .pchip{flex:none}#xp #xp-tperiods{flex-basis:100%}#xp #xp-tline{height:60px}#xp .timed .pictures{display:none}
+   #xp #xp-tlist table:not(.few) :is(tr,td){display:block}#xp #xp-tlist table:not(.few) thead{position:absolute;clip-path:inset(50%)}#xp #xp-tlist table:not(.few) tr{border-top:1px solid var(--line);padding:8px 0}#xp #xp-tlist table:not(.few) td{border:0;padding:1px 0}}
+  #xp #xp-tlist{padding:0 16px 16px}
+  #xp #xp-tlist:empty{display:none}
+  #xp #xp-tlist table{width:100%;max-width:1100px;border-collapse:collapse;margin:0 0 14px;font-size:14px}
+  #xp #xp-tlist :is(th,td){text-align:left;vertical-align:top;padding:8px 14px 8px 0;border-top:1px solid var(--line)}
+  #xp #xp-tlist th{border-top:0;color:var(--soft);font-weight:600;font-size:13px}
+  #xp #xp-tlist .num{text-align:right;font-variant-numeric:tabular-nums}
   /* The pyramid and the table of the same items, and the way from one to the other (issue #497). */
   #xp:not(.small) .pictures{display:none}
   #xp .pictures{display:flex;margin:8px 12px 0;gap:4px;padding:4px;border:1px solid var(--line);border-radius:10px;background:var(--solid);pointer-events:auto;box-shadow:0 2px 8px #1e2b3c18}

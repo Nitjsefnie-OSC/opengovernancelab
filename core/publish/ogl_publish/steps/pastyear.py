@@ -50,7 +50,18 @@ PAST_YEAR_CHANGE = Table(
         Column("read_from", nullable=False, description="header, note (the act's own bracket in a note under a section) or own_day"),
     ))
 
-TABLES = (PAST_YEAR_CHANGE,)
+SINCE = "2014-01-01"   # the first year of the budgets the Twin plays beside the changes
+SINCE_READ_FROM = (*READ_FROM, "adopted")
+LAW_CHANGE = Table(
+    name="law_change_since_2014", sources=("law_graph", "laws_pack"),
+    description="The same as past_year_change, for every change since 2014 the build knows of, for the time line of the Twin (issue #946).",
+    key=("document_id", "act_id", "date"), indexes=(("date", "document_id"),),
+    columns=(
+        *(c for c in PAST_YEAR_CHANGE.columns if c.name != "read_from"),
+        Column("read_from", nullable=False, description="header, note, own_day, or adopted: no day is known, so the change stands on the day the act was adopted"),
+    ))
+
+TABLES = (PAST_YEAR_CHANGE, LAW_CHANGE)
 
 
 def days_of(act_id: str, notes: Iterable[str]) -> set[str]:
@@ -70,10 +81,10 @@ def a_year_before(day: str) -> str:
     return (start + timedelta(days=1)).isoformat()
 
 
-def run(build: Build, options: Mapping[str, Any]) -> None:
-    documents = {r["id"]: r for r in build.rows("document") if r["kind"] in ("law", "forskrift")}
-    last = max((r["in_force_as_of"] for r in documents.values() if r["in_force_as_of"]), default=None)
-    first = a_year_before(last) if last else None
+def changes_between(build: Build, documents: Mapping[str, Mapping[str, Any]], first: str | None, last: str | None, by_adoption: bool = False) -> tuple[list[dict[str, Any]], int, set[str]]:
+    """Every change from `first` to `last`, how many acts of that time have no day, and the regulations that carry out EU acts.
+
+    With `by_adoption` an act whose note gives no day stands on the day it was adopted, and its row says so."""
     within = lambda day: bool(first and last and day and first <= day <= last)
     rows: dict[tuple[str, str, str], dict[str, Any]] = {}
 
@@ -99,7 +110,10 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     no_day = 0
     for (document, act), found in notes.items():
         days = days_of(act, found)
-        no_day += not days and within(act.split(":")[1][:10])
+        own = act.split(":")[1][:10]
+        no_day += not days and within(own)
+        if by_adoption and not days and _ISO.fullmatch(own) and within(own):
+            add(document, act, own, adopted_by(document, act), "adopted")
         for day in days:
             if within(day):
                 add(document, act, day, adopted_by(document, act), "note")
@@ -110,7 +124,15 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
         if own and within(min(own)):
             add(document, document, min(own), "storting" if r["kind"] == "law" else "eu" if document in carries_out else "ministry", "own_day", 1)
 
-    out = [rows[key] for key in sorted(rows, key=lambda k: (k[2], k[0], k[1]))]
+    return [rows[key] for key in sorted(rows, key=lambda k: (k[2], k[0], k[1]))], no_day, carries_out
+
+
+def run(build: Build, options: Mapping[str, Any]) -> None:
+    documents = {r["id"]: r for r in build.rows("document") if r["kind"] in ("law", "forskrift")}
+    last = max((r["in_force_as_of"] for r in documents.values() if r["in_force_as_of"]), default=None)
+    first = a_year_before(last) if last else None
+    within = lambda day: bool(first and last and day and first <= day <= last)
+    out, no_day, carries_out = changes_between(build, documents, first, last)
     build.add(PAST_YEAR_CHANGE, out)
     build.check_none("past year: every day is within the twelve months", [f"{r['document_id']} {r['date']}" for r in out if not within(r["date"])])
     build.check_none("past year: every row has a known origin and a known place it was read", [r["document_id"] for r in out if r["came_from"] not in FROM or r["read_from"] not in READ_FROM])
@@ -125,3 +147,10 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
         "acts_of_the_year_without_a_day": no_day,
         "what_is_not_here": "earlier changes of a regulation than its last; whether a change in an older regulation came from the EU; acts whose note gives no day",
     }
+    since, _, _ = changes_between(build, documents, SINCE, last, by_adoption=True)
+    build.add(LAW_CHANGE, since)
+    build.check_none("changes since 2014: every day is from 2014 to the day of the pack", [f"{r['document_id']} {r['date']}" for r in since if not SINCE <= r["date"] <= (last or "")])
+    build.check_none("changes since 2014: every row has a known origin and a known place it was read", [r["document_id"] for r in since if r["came_from"] not in FROM or r["read_from"] not in SINCE_READ_FROM])
+    kept = {(r["document_id"], r["act_id"], r["date"]) for r in since}
+    build.check_none("changes since 2014: the last twelve months are all among them", [f"{r['document_id']} {r['date']}" for r in out if (r["document_id"], r["act_id"], r["date"]) not in kept])
+    build.notes["law_change_since_2014"] = {"from": SINCE, "to": last, "rows": len(since), "by_origin": dict(sorted(Counter(r["came_from"] for r in since).items())), "by_place_read": dict(sorted(Counter(r["read_from"] for r in since).items()))}

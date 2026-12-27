@@ -1,0 +1,84 @@
+"""The Twin through time (issue #946): one day for the laws, the money and the services. The figures are made up and small. No network."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+from test_rundskriv_comments_portal import needs_node, render, text
+
+SRC = Path(__file__).resolve().parents[1] / "site" / "portal" / "src"
+JS, RIVER, EXPLORE = ((SRC / name).read_text("utf-8") for name in ("twin_time.js", "budget_river.js", "explore.js"))
+pytestmark = needs_node
+
+LAW, OTHER, REG, SERVICE = "law:2001-01-01-1", "law:2002-02-02-2", "forskrift:2020-03-03-3", "service_type:prove"
+ANSWER = {
+    "from": "2014-01-01", "to": "2026-12-27", "documents": [LAW, REG, "law:1999-01-01-9"], "acts": ["law:2016-06-17-5", "law:2026-05-05-7"], "came_from": ["storting", "ministry", "eu"], "read_from": ["header", "note", "own_day", "adopted"],
+    "changes": [["2016-07-01", 0, 0, 0, 1], ["2020-03-03", 1, None, 2, 2], ["2026-05-05", 0, 1, 0, 3], ["2026-06-01", 2, 1, 0, 1]],   # the last is a document the pyramid does not have
+    "budgets": {"years": [2014, 2015, 2026, 2027], "income": [{"id": "vat", "amounts": [100, 200, 300, 400]}, {"id": "tax_companies", "amounts": [0, 0, 50, 60]}],
+                "receivers": [{"id": "pension", "amounts": [100, 200, 350, 460]}], "ministries": [{"id": "Finansdepartementet", "amounts": [1, 2, 3, 4]}], "left_over": [-5, 0, 0, 0]}}
+COMING = [{"document_id": OTHER, "date": "2027-07-01", "kind": "law", "act_id": "law:2026-12-18-90", "parts": [{"change": "change", "stands_under": "section"}, {"change": "ends", "stands_under": "section"}]},
+          {"document_id": REG, "date": "2027-12-31", "kind": "forskrift", "act_id": REG, "parts": [{"change": "ends", "stands_under": "header"}]},   # its own last day: not a change, and never a start
+          {"document_id": OTHER, "date": None, "kind": "law", "act_id": None}, {"document_id": LAW, "date": "2026-12-01", "kind": "law", "act_id": None}]
+MODEL = {"nodes": [{"i": 0, "id": LAW, "t": "law", "layer": 0, "name": "Prøveloven"}, {"i": 1, "id": OTHER, "t": "law", "layer": 0, "name": "Annen lov"}, {"i": 2, "id": REG, "t": "forskrift", "layer": 1, "name": "Prøveforskriften"},
+                   {"i": 3, "id": SERVICE, "t": "service", "layer": 3, "name": "Prøving"}], "up": [[], [], [0], [0, 1]]}
+
+
+def run(code: str):
+    return json.loads(text(render(f"((a, c, m) => {{ globalThis.matchMedia = () => ({{ matches: false }}); twinTime.read(a, c, m); return el('p', {{}}, JSON.stringify({code})); }})", {"__args": [ANSWER, COMING, MODEL]})))
+
+
+def test_the_changes_are_in_order_and_a_coming_one_is_only_what_is_decided_with_a_day_ahead():
+    found = run("twinTime.events.map(e => [e.day, e.n, e.from, e.how])")
+    day = lambda iso: run(f"twinTime.toDay('{iso}')")
+    assert found == [[day("2016-07-01"), 0, "storting", "note"], [day("2020-03-03"), 2, "eu", "own_day"], [day("2026-05-05"), 0, "storting", "adopted"], [day("2027-07-01"), 1, "storting", "coming"]]
+
+
+def test_what_is_lit_follows_the_day_both_ways_and_a_service_follows_its_laws():
+    at = lambda a, b, d: run(f"(twinTime.set(twinTime.toDay('{a}'), twinTime.toDay('{b}'), 0), (c => [[...c.keys()], [...twinTime.servicesIn(c).keys()]])(twinTime.changedUpTo(twinTime.toDay('{d}'))))")
+    assert at("2014-01-01", "2027-12-31", "2015-01-01") == [[], []]
+    assert at("2014-01-01", "2027-12-31", "2016-07-02") == [[0], [3]]
+    assert at("2014-01-01", "2027-12-31", "2020-12-31") == [[0, 2], [3]]
+    assert at("2017-01-01", "2027-12-31", "2020-12-31") == [[2], []]   # what was changed before the period is not in it
+    assert at("2017-01-01", "2027-12-31", "2027-07-02") == [[2, 0, 1], [3]]
+
+
+def test_the_budget_is_that_years_and_the_year_before_stands_beside_it():
+    of = lambda iso: run(f"(twinTime.set(0, 5000, 0), (b => [b.year, b.before, b.off, b.income.get('vat'), b.most])(twinTime.budgetOn(twinTime.toDay('{iso}'))))")
+    assert of("2014-06-01") == [2014, None, -5, [0, 100, 100], 460]
+    assert of("2015-12-01") == [2015, 2014, 0, [100, 200, 200], 460]
+    assert of("2028-06-01") == [2027, 2026, 0, [300, 400, 400], 460]   # no budget is made up for a year without one
+    year, before, _, (was, now, drawn), _ = of("2015-01-10")
+    assert (year, before, was, now) == (2015, 2014, 100, 200) and 100 < drawn < 200   # on its way, while the words already say this year's
+
+
+def test_the_periods_end_today_and_what_is_ahead_is_its_own():
+    periods = run("twinTime.periods().map(([w, a, b]) => [w, a - twinTime.toDay('2026-12-27'), b - twinTime.toDay('2026-12-27')])")
+    assert [p[0] for p in periods] == ["Siste 12 måneder", "Siste 5 år", "Fra 2014 til i dag", "Vedtatt framover"]
+    assert periods[0][1:] == [-364, 1] and periods[2][2] == 1 and periods[3][1] == 0 < periods[3][2]
+
+
+def test_a_change_with_no_known_day_says_that_it_stands_on_the_day_it_was_adopted():
+    said = run("twinTime.events.map(twinTime.did)")
+    assert said == ["Endret ved lov 17.6.2016 nr. 5", "Ny", "Endret ved lov 5.5.2026 nr. 7. Vi kjenner bare dagen den ble vedtatt", "Endres fra denne dagen ved lov 18.12.2026 nr. 90"]
+
+
+def test_a_regulation_that_ends_is_left_out_and_one_that_starts_or_is_repealed_says_so():
+    """QA on PR 959: 108 regulations' own last day stood as the day they began to apply."""
+    whole = lambda change, act: {"document_id": OTHER, "date": "2027-03-01", "kind": "law", "act_id": act, "parts": [{"change": change, "stands_under": "header"}]}
+    of = lambda *rows: run(f"(twinTime.read(a, {json.dumps(rows)}, m), twinTime.events.filter(e => e.how.startsWith('coming')).map(twinTime.did))")
+    assert of(whole("ends", OTHER)) == [] and of(whole("starts", OTHER)) == ["Ny fra denne dagen"]
+    assert of(whole("repeal", "law:2026-12-18-90")) == ["Oppheves denne dagen ved lov 18.12.2026 nr. 90"]
+
+
+def test_the_page_says_what_older_years_lack_and_what_the_figures_are_not():
+    for words in ("Derfor ser eldre år roligere ut enn de var", "ikke justert for prisstigning", "At loven er endret, betyr ikke at tjenesten er det", "skiller ikke budsjettet ut skatt fra selskaper", "går ikke helt opp"):
+        assert words in JS, words
+    assert "Koblingene mellom lover og penger har vi bare for budsjettene i 2026 og 2027" in EXPLORE and "står under «Folk»" in RIVER
+    assert not re.search(r"\bspar", JS + RIVER) and "fetch(" not in JS.replace("notFetched(", "") and not re.search(r"https?://", JS)
+
+
+def test_nothing_plays_by_itself_and_less_motion_draws_no_flight():
+    assert re.findall(r"(?<!function )\bplay\(\)", JS) == ["play()"]   # only when a period is pressed; the button has the function itself
+    assert "if (!still()) for (let i = next" in JS and "playing && !still()" in JS

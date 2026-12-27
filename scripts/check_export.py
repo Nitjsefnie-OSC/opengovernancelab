@@ -111,7 +111,7 @@ def main(argv: list[str]) -> int:
             if route == "circular-requirements" and most:
                 whole.append((f"/documents/{db.execute('SELECT document_id FROM section WHERE id = ?', most).fetchone()[0]}/{route}", {}))
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'past_year_change'").fetchone():
-        whole.append(("/past-year-changes", {}))
+        whole += [("/past-year-changes", {}), ("/twin-time", {})]
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'law_sheet'").fetchone():
         whole.append(("/law-stack", {}))
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'in_force_decree'").fetchone():

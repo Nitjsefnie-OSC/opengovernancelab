@@ -9,14 +9,14 @@ const pyramidMoney = (() => {
   const bn = n => digits(n / 1e9, Math.abs(n) < 1e10 ? 1 : 0), one = n => digits(n / 1e9, 1), part = (n, all) => digits(n / all * 100, 1) + "\u00a0%";
   const grows = (now, before) => before ? (now - before) / before : null;
   const change = (now, before) => { const c = grows(now, before); if (c === null) return "ny"; const said = digits(Math.abs(c) * 100, 1); return (said === "0,0" ? "" : c > 0 ? "+" : "−") + said + "\u00a0%"; };
-  let paid = null;
+  let paid = null, shown = null;   // shown: the budget of the day the reader has gone to on the time line (twin_time.js)
   const read = budget => { paid = budget && budget.amounts_before ? budget : null; };
 
   // ---- the picture ---------------------------------------------------------------------------------------------------------
   // The rim is as deep as the change in per cent, so its area follows the change in kroner. The deepest is a change of a fifth or more.
-  const before = i => paid ? paid.amounts_before[i] : null;
-  const rim = (i, now) => { const c = now === null || !paid ? null : grows(now, before(i)); return c ? { deep: 0.02 + Math.min(0.24, Math.abs(c) * 1.2), less: c < 0 } : null; };
-  const under = (i, now, small) => now === null || !paid || before(i) === null ? null : `${bn(before(i))} → ${bn(now)} mrd.` + (small ? "" : ` (${change(now, before(i))})`);
+  const before = i => paid ? paid.amounts_before[i] : null, onTheDay = (i, now, name) => { const o = shown && shown.ministries.get(name); return shown ? o && o[0] ? o : [null, null] : [before(i), now]; };
+  const rim = (i, given, name) => { const [was, now] = onTheDay(i, given, name), c = now === null || !paid ? null : grows(now, was); return c ? { deep: 0.02 + Math.min(0.24, Math.abs(c) * 1.2), less: c < 0 } : null; };
+  const under = (i, given, small, name) => { const [was, now] = onTheDay(i, given, name); return now === null || !paid || was === null ? null : `${bn(was)} → ${bn(now)} mrd.` + (small ? "" : ` (${change(now, was)})`); };
   function stripes(g, [x0, y0, x1, y1], colour, step) { g.strokeStyle = colour; g.lineWidth = 1.5; g.beginPath(); for (let s = x0 - (y1 - y0); s < x1; s += step) { g.moveTo(s, y1); g.lineTo(s + y1 - y0, y0); } g.stroke(); }
   function drawRim(g, points, less, colour) {
     g.save(); g.beginPath(); points.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath();
@@ -49,5 +49,5 @@ const pyramidMoney = (() => {
   const wasWords = (i, now) => paid && before(i) !== null && now !== null ? `I ${paid.year_before} var det ${kr(before(i))}. Endringen er ${change(now, before(i))}. ` : "";
   const legend = on => on ? [key("more", "Mer i " + paid.year), key("less", "Mindre")] : [];
   const words = { bn, change, key, kr, off, part, table, NOT_MORE, SOURCES };
-  return { read, rim, under, drawRim, overview, wasWords, legend, words, get budget() { return paid; }, get there() { return !!paid; } };
+  return { read, at(b) { shown = b; }, rim, under, drawRim, overview, wasWords, legend, words, get budget() { return paid; }, get there() { return !!paid; } };
 })();

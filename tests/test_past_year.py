@@ -26,7 +26,8 @@ class Small:
         return self.given[name]
 
     def add(self, table, rows):
-        self.table, self.out = table, rows
+        self.added = {**getattr(self, "added", {}), table.name: rows}
+        self.out = self.added["past_year_change"]
 
     def check_none(self, name, offending):
         if offending:
@@ -48,6 +49,15 @@ def test_the_twelve_months_end_on_the_day_of_the_pack_and_hold_no_day_outside():
     header = [{"document_id": REG, "act_id": f"forskrift:{day}-{n}", "from_date": None, "in_force": day} for n, day in enumerate(("2025-12-27", "2025-12-28", "2026-12-27", "2026-12-28"), 1)]
     build, rows = made(document=[document(REG)], document_change=header)
     assert [r[0] for r in rows] == ["2025-12-28", "2026-12-27"] and build.failed == [] and build.notes["past_year"]["from"] == "2025-12-28"
+
+
+def test_the_longer_list_has_the_same_changes_and_those_since_2014_with_no_day_on_the_day_of_the_act():
+    note = "Endret ved lover 19 juni 2015 nr. 48 (i kraft 1 juli 2015), 3 mars 2016 nr. 7, 5 mai 2013 nr. 2."
+    acts = ("law:2015-06-19-48", "law:2016-03-03-7", "law:2013-05-05-2")
+    build, year = made(document=[document(LAW_ID), document(NEW, "2026-03-03")], section_change=[{"document_id": LAW_ID, "act_id": a, "note": note, "role": "amending_act"} for a in acts])
+    rows = [(r["date"], r["document_id"], r["act_id"], r["read_from"]) for r in build.added["law_change_since_2014"]]
+    assert rows == [("2015-07-01", LAW_ID, acts[0], "note"), ("2016-03-03", LAW_ID, acts[1], "adopted"), ("2026-03-03", NEW, NEW, "own_day")] and build.failed == []
+    assert [r[1] for r in year] == [NEW]   # the list of the last twelve months never uses the day of adoption
 
 
 def test_a_day_is_taken_only_from_the_acts_own_bracket():
