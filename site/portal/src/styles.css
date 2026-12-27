@@ -535,6 +535,8 @@
   details.lawtext > summary { padding: 14px 18px; font-weight: 500; cursor: pointer; min-height: 48px; }
   details.lawtext > p { margin: 0; padding: 10px 18px 14px; }
   .earlier-in { padding: 0 18px 14px; } .earlier-in h3 { margin: 18px 0 8px; } details.lawtext .difftext { border: 1px solid var(--line); border-radius: 8px; }
+  .earlier-one, .earlier-diff { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 8px; padding: 0 14px; } .earlier-diff { margin: 12px 0; } details.lawtext .earlier-one > .text { border: 0; border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+  .earlier-one > summary, .earlier-diff > summary { cursor: pointer; min-height: 44px; padding: 10px 0; font-weight: 500; } .earlier-gap { padding: 10px 14px; margin: 0 0 8px; border: 2px dashed var(--line); border-radius: 8px; }
   .earlier-in .soft, .since .list + .soft { margin-top: 14px; } del + ins { margin-left: 4px; }
   .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   del { text-decoration: line-through; text-decoration-thickness: 2px; background: var(--warnbg); color: var(--ink); } ins { text-decoration: underline; text-decoration-thickness: 2px; background: var(--okbg); color: var(--ink); }
