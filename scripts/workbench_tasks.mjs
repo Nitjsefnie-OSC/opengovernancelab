@@ -85,6 +85,7 @@ const nothingChosen = page => page.locator(".wb input[type=radio]:checked, .wb-d
 async function affected(page, inside, tied) {
   const fold = page.locator(inside + " .consequence-fold").first(); if (await fold.count() && !await fold.evaluate(d => d.open)) await fold.locator("summary").first().click();
   const box = page.locator(inside + " .consequence").first(); await box.waitFor(); await page.waitForFunction(q => !/^\s*Henter /.test(document.querySelector(q).textContent), inside + " .consequence");
+  await page.waitForFunction(q => ["Hvilke kommuner", "Hvor mange innbyggere", "Hva koster det", "Hvilke tjenester"].every(x => document.querySelector(q).innerText.includes(x)), inside + " .consequence", { timeout: 10000 }).catch(() => {});   // on a busy machine the answer comes a little after; what is missing is judged below
   const says = flat(await box.innerText());
   return given("who is affected if the provision is changed, and what it costs today, can be read on the bench", ["Hvilke kommuner", "Hvor mange innbyggere", "Hva koster det", "Hvilke tjenester"].every(q => says.includes(q)) && /sier ikke hva en endring vil føre til/.test(says) && !(tied && /kommuner kan bli påvirket\? Det kan vi ikke svare på/.test(says)), cut(says, 260));
 }
@@ -454,7 +455,7 @@ Object.assign(WALKS, {
     let on = null; if (held.other) { await go(list); await item(held.other).click(); await ready(page); on = await page.locator("#wb-analysen a", { hasText: "Lag et oppdrag om hele rapporten" }).count(); }
     await go(list + "/sak-finnes-ikke"); await page.getByText("Vi fant ikke saken i adressen.").waitFor(); const which = /\/ministries|\/ministry\//, fault = r => r.fulfill({ status: 502, body: "" });
     await go(list + "/sak-" + held.id); await page.route(which, fault); await page.reload(); await page.waitForFunction(() => document.querySelector("#view .error, #view .notfetched, .wb-preview p")); const gone = await page.locator("#view").innerText(); await page.unroute(which, fault);
-    const unproved = "De viser ikke at forslaget virker.", undone = "Vi vet ikke hva departementet eller etatene har gjort med saken.";
+    const unproved = "De viser ikke at forslaget virker.", undone = "Vi vet ikke hva departementet eller etatene har gjort med saken utover det som står her.";
     return [given("W-01 the decision, when it is due and why the issue matters stand on the first screen", /Hva vil dere gjøre med saken/.test(head.h1) && /^Når: ./.test(head.when) && head.lead.includes(held.title) && head.seen, cut(head.h1 + " · " + head.lead)),
       given("every quote and every figure behind the issue's signs stands in the text with its source", held.signs.length > 0 && !lost.length && !figures.length, lost.concat(figures).length ? cut(lost.concat(figures)[0]) : held.quotes.length + " quotes, " + (held.chapters.length + held.lines.length) + " figures"),
       given("W-02 the page and the text say that AI tied the sources to the issue, and that nobody has checked it", [page1, first].every(t => /KI har koblet kildene til saken\. Ingen har kontrollert koblingen\./.test(t)), "said"),
