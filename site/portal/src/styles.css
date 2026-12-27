@@ -138,7 +138,7 @@
      second. The menu asks for the rest of the first row, so the search always starts the second. */
   @media (min-width: 72rem) {
     .top { position: sticky; top: 0; z-index: 20; }
-    html { scroll-padding-top: 8rem; }
+    html { scroll-padding-top: 9.5rem; }   /* at the top, the band and the header take about 137 pixels: a focused element stands clear of them */
     .top .wrap { gap: 4px 16px; }
     .top nav.fold { flex: 1 1 calc(100% - 22rem); } .top nav.fold ul { gap: 4px 10px; font-size: .94rem; }   /* ten items keep one row from 1152 pixels */
     #search { max-width: 40rem; } .about-row { flex-wrap: nowrap; }   /* the search takes the room that is left; an auto margin on the links would take it first */
