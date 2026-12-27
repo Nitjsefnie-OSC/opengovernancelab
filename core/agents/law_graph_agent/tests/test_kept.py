@@ -142,3 +142,15 @@ def test_the_graph_is_the_same_byte_for_byte_with_a_store_and_without(tmp_path, 
     assert graph(new) == wanted   # from the store of the pack before
     assert graph(new) == wanted   # and from its own
     assert "Staten kan" in wanted and "Ny lov" in wanted and "Alle kan" not in wanted and (tmp_path / "store" / "graph-laws.sqlite").exists()
+
+
+@pytest.mark.parametrize("cores", [1, 3])
+def test_all_cores_give_the_same_answers_in_the_same_order_with_a_store_and_without(tmp_path, monkeypatch, cores):
+    """Issue #900."""
+    monkeypatch.setattr(kept.os, "sched_getaffinity", lambda _: set(range(cores)), raising=False)
+    files = [(f"{n}.xml", f"fil {n}") for n in range(50)]
+    expected = [shout(f) for f in files]
+    assert list(Kept(None, "a-reader").each_on_all_cores(files, shout)) == expected
+    for found in (0, 50):
+        store = Kept(tmp_path, "a-reader")
+        assert list(store.each_on_all_cores(files, shout)) == expected and store.found == found

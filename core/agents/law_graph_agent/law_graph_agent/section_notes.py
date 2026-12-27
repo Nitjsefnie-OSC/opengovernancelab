@@ -237,7 +237,7 @@ def build(pack: Path, retrieved_at: str) -> tuple[list[dict[str, Any]], list[dic
     per_file = []
     files = with_notes = 0
     not_read = []
-    for name, found in Kept.from_environment("section-notes").each(_members(pack), _notes_of_file):
+    for name, found in Kept.from_environment("section-notes").each_on_all_cores(_members(pack), _notes_of_file):
         files += 1
         if found is None:
             continue
