@@ -387,12 +387,12 @@ make_links() {
 beside links make_links
 
 # What the forms ask (issue #910): the open definitions of the apps in Altinn that Felles datakatalog and Oppgaveregisteret name, for the previews in
-# the catalogue of solutions. Some 140 apps, four at a time, two to three minutes; it starts when both lists are there and is waited for before the
-# build. The owner said yes to these lines on 27 December 2026. It never stops the build and is ended after five minutes: the page then says that the
+# the catalogue of solutions. Some 140 apps, eight at a time, 67 seconds on that day; it starts when both lists are there and is waited for before the
+# build. The owner said yes to these lines on 27 December 2026, for about two minutes at most. It never stops the build and is ended after two minutes: the page then says that the
 # previews were not fetched. A build by day takes what an earlier build got the same day. Set OGL_FORM_DEFINITIONS_DIR to a folder that holds altinn_forms.jsonl to build without asking.
 ask_form_definitions() {
   local ABSENT="[previews] the forms' definitions could not be read: the catalogue of solutions says that the previews were not fetched"
-  once_a_day form-definitions altinn_forms.jsonl "$FORMDEFDIR" "" timeout 300 "$PYTHON" -m altinn_resources forms \
+  once_a_day form-definitions altinn_forms.jsonl "$FORMDEFDIR" "" timeout 120 "$PYTHON" -m altinn_resources forms \
     --services "$FDKDIR/fdk_services.jsonl" --register "$FORMS/oppgaveregisteret_forms.jsonl" --out "$FORMDEFDIR"
 }
 beside form_definitions ask_form_definitions

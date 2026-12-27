@@ -21,7 +21,7 @@ from typing import Any
 from . import __version__, definitions
 
 LOCAL_FORMS = ("KOMM", "FYLK", "IKS")
-WORKERS = 4
+WORKERS = 8
 FEWEST_SHARE = 0.5   # below this share of the apps, the run did not read the source and says so
 OUT = "altinn_forms.jsonl"
 LICENCE = {"claimed": None, "verified": False, "evidence": "No licence is stated for the definitions. They are what public bodies have written and published themselves (contract, section 6).",

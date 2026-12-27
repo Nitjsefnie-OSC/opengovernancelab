@@ -22,7 +22,7 @@ python -m altinn_resources forms --services data/derived/services/fdk_services.j
 
 An Altinn 3 app gives its own definition to anyone, as JSON and without sign-in. This command reads it for the apps kommuner, fylkeskommuner and interkommunale selskaper have registered in Felles datakatalog, and for the forms in Oppgaveregisteret whose web address is such an app. It writes `altinn_forms.jsonl` (about 1.4 MB, not committed): each form's pages and fields in the form's own words, for a preview. No form is opened, filled in or sent.
 
-On 27 December 2026 it asked 142 apps in about two minutes, four at a time, and got 137 definitions with 4,991 fields. Five gave none. Limits:
+On 27 December 2026 it asked 142 apps in 67 seconds, eight at a time, and got 137 definitions with 4,991 fields. Five gave none. Limits:
 
 - What depends on an answer is marked; the rule is not kept.
 - Lists for the one who is signed in (own children, own properties) are not open: `options` is then null.
