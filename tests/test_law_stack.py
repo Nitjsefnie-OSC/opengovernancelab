@@ -1,0 +1,134 @@
+"""The stack of laws since 2001: how long the sections were, which laws are counted, and the picture on "Lovendringer" (issue #963)."""
+
+from __future__ import annotations
+
+import json
+import shutil
+from types import SimpleNamespace
+
+import pytest
+from lovtidend import lengths
+from ogl_publish.steps import lawstack
+from test_past_year import Small
+from test_rundskriv_comments_portal import render, text
+
+A, B, GONE, OLD, NEXT = "law:1999-07-02-63", "law:2010-06-25-28", "law:2003-05-09-30", "law:1980-06-13-24", "law:2026-06-19-70"
+needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="node is needed to run the page's own code")
+
+
+def article(number: str, words: str) -> str:
+    return f'<article class="legalArticle" data-name="§{number}"><h3>§ {number}. Tittel</h3><article class="legalP">{words}</article></article>'
+
+
+# --- the connector: what an act says about length ---
+
+def test_an_acts_own_sections_are_counted_without_their_headings():
+    markup = "<main><section class=\"section\">" + article("1", "Ti tegn &aelig;.") + article("2 a", "Kort.") + "</section></main>"
+    assert lengths.own_sections(markup) == [["1", len("Ti tegn æ.")], ["2a", 5]]
+
+
+def test_the_new_words_are_counted_for_the_law_and_the_section_they_belong_to():
+    lines = ["I lov 2. juli 1999 nr. 63 om pasientrettigheter gjøres følgende endringer:", "§ 3-1 skal lyde:", "Tolv tegn her", "og fem", "§ 3-2 nytt tredje ledd skal lyde:", "Nytt",
+             "§ 3-3 første ledd skal lyde:", "Bytt", "§ 3-4 oppheves.", "§ 3-5 andre ledd oppheves.", "I lov 25. juni 2010 nr. 28 gjøres følgende endringer:", "Ny § 7 a skal lyde:", "Ny her"]
+    markup = "<main><section>" + "".join(f"<p>{line}</p>" for line in lines) + "</section></main>"
+    said = [(law, number, what) for law, number, what, _ in lengths.wordings(markup)]
+    assert said == [(A, "3-1", "whole"), (A, "3-2", "add"), (A, "3-3", "part"), (A, "3-4", "gone"), (A, "3-5", "cut"), (B, "7a", "whole")]
+    assert {number: n for _, number, _, n in lengths.wordings(markup)}["3-2"] == len("Nytt") and lengths.wordings("<main><section><p>§ 1 skal lyde:</p><p>Ord</p></section></main>") == []   # no law is named, so nothing is guessed
+
+
+# --- the step ---
+
+def test_the_length_is_worked_out_from_today_and_back():
+    events = [("2005-01-01", "law:a"), ("2012-01-01", "law:b"), ("2020-01-01", "law:c")]
+    rows, measured = lawstack.lengths_of(300, events, {"law:a": [("whole", 150)], "law:c": [("add", 100)]}, "1999-01-01", 90, None)
+    assert rows == [["1999-01-01", 90, "announced"], ["2005-01-01", 150, "wording"], ["2012-01-01", 200, "carried"], ["2020-01-01", 300, "added"]] and measured == 2
+    assert lawstack.lengths_of(80, [("2012-01-01", "law:b")], {}, "1999-01-01", None, "2012-01-01") == ([["2012-01-01", 80, "added"]], 1)   # it was not there before
+    assert lawstack.lengths_of(80, [("2004-01-01", "law:b")], {"law:b": [("whole", 80)]}, "2005-01-01", 50, None)[0] == [["2005-01-01", 80, "today"]]   # changed before the law began to apply
+
+
+@pytest.mark.parametrize(("title", "is_one"), [("Pasient- og brukerrettighetsloven", True), ("Lov om endringer i skatteloven", False), ("Lov om endring av straffeloven", False), ("Lov om oppheving av jordlova § 5", False),
+                                              ("Midlertidig lov om utsatt frist", False), ("Lov om lønnsnemndbehandling av arbeidstvisten", False), ("Lov om vern mot smittsomme sykdommer", True), (None, False)])
+def test_acts_that_only_change_others_or_are_for_a_time_are_no_sheet(title, is_one):
+    assert lawstack.is_a_law(title) is is_one
+
+
+class Built(Small):
+    def __init__(self, folder, records, repeals, **rows):
+        super().__init__(section=[], **rows)
+        self.folder, self.made = folder, {}
+        for name, lines in ((lawstack.INPUT, records), ("repeals", repeals)):
+            (folder / name).write_text("".join(json.dumps(r) + "\n" for r in lines), "utf-8")
+
+    def input(self, name):
+        return SimpleNamespace(path=str(self.folder / name))
+
+    def add(self, table, rows):
+        self.made[table.name] = rows
+
+    def check(self, name, passed, detail=""):
+        if not passed:
+            self.failed.append(name)
+
+
+def law(ident, title, begins, state="in_force"):
+    return {"id": ident, "kind": "law", "title": title, "short_title": None, "in_force_as_of": "2026-12-24", "date_in_force_raw": begins, "in_force_state": state}
+
+
+def record(ident, title, begins, sections=(), wordings=()):
+    return {"law": ident, "title": title, "date_in_force_raw": begins, "sections": list(sections), "wordings": list(wordings)}
+
+
+@pytest.fixture
+def built(tmp_path):
+    section = {"id": "s1", "document_id": A, "number": "§ 1", "ordinal": 1, "status": "in_force", "text": "x" * 200}
+    note = {"document_id": A, "section_id": "s1", "act_id": "law:2012-06-22-48", "role": "amending_act", "note": "Endret ved lov 22 juni 2012 nr. 48 (i kraft 1 juli 2012)."}
+    build = Built(tmp_path, [record("law:2012-06-22-48", "Lov om endringer i A", "2012-07-01", wordings=[[A, "1", "whole", 200], [A, "2", "gone", 0]]), record(GONE, "Borteloven", "2004-01-01", [["1", 70]]), record("law:2005-01-01-1", "Glemtloven", "2005-01-01")],
+                  [{"document": GONE, "act": "law:2015-01-01-1", "date_in_force_raw": "2015-02-01"}, {"document": OLD, "act": "law:2009-01-01-1", "date_in_force_raw": "2009-03-01"}],
+                  document=[law(A, "A-loven", "2000-01-01"), law(NEXT, "Nesteloven", None, "not_in_force"), law("law:2012-06-22-48", "Lov om endringer i A", "2012-07-01")], section_change=[note])
+    build.given["section"] = [section]
+    lawstack.run(build, {})
+    return build
+
+
+def test_a_law_is_one_sheet_with_the_day_it_came_and_the_day_it_went(built):
+    assert {s["law_id"]: (s["from_date"], s["to_date"], s["has_text"]) for s in built.made["law_sheet"]} == {A: ("2000-01-01", None, 1), GONE: ("2004-01-01", "2015-02-01", 1), OLD: ("1980-06-13", "2009-03-01", 0)}
+    rows = {(r["law_id"], r["section"]): r for r in built.made["law_sheet_section"]}
+    assert rows[A, "1"]["lengths"][-1] == ["2012-07-01", 200, "today"] and rows[A, "2"]["to_date"] == "2012-07-01" and rows[A, "2"]["lengths"][0][2] == "typical" and rows[GONE, "1"]["lengths"] == [["2004-01-01", 70, "announced"]]
+    assert built.failed == [] and built.notes["law_stack"]["laws_gone_with_no_repeal_found"] == 1 and built.notes["law_stack"]["laws_without_text"] == 1   # the one with no repeal found is counted, and given no day
+
+
+def test_the_file_counts_days_and_is_null_where_the_text_is_unknown(built):
+    laws = {r[0]: r for r in lawstack.compact(built.made["law_sheet"], built.made["law_sheet_section"], lambda d: None if d is None else int(d[:4]) - 2001)}
+    assert laws[OLD] == [OLD, None, -21, 8, None] and laws[GONE] == [GONE, "Borteloven", 3, 14, [["1", None, 3, 70]]]
+
+
+# --- the page ---
+
+DATA = {"from": "2001-01-01", "to": "2026-12-24", "counts": {"changes": 4, "changes_with_a_measured_length": 3, "laws_gone_with_no_repeal_found": 1},
+        "laws": [[A, "A-loven – A", -500, None, [["1", None, -500, 2600, 4000, 5200], ["2", 6000, -500, 2600], ["3", None, 8000, 2600]]], [GONE, "Borteloven", 1000, 5000, [["1", None, 1000, 2600]]], [OLD, None, -7000, 3000, None]]}
+
+
+def page(js: str) -> object:
+    return json.loads(text(render(f"(d => {{ const m = lawStack.read(d); return el('p', {{}}, JSON.stringify({js})); }})", {"__args": [DATA]})))
+
+
+@needs_node
+def test_the_counts_follow_the_day_and_give_a_range_where_text_is_unknown():
+    assert page("[lawStack.totals(m, 0), lawStack.totals(m, 4500), lawStack.totals(m, 9000)]") == [[[2, 2, 3], [4, 4, 4], [4, 4, 4]], [[2, 2, 2], [3, 3, 3], [4, 4, 4]], [[1, 1, 1], [2, 2, 2], [3, 3, 3]]]
+    assert page("m.changes.map(c => [c.day, c.touched])") == [[4000, [0]], [6000, [1]], [8000, [2]]]
+    assert page("m.laws.map(l => l.name)") == ["A-loven", "Borteloven", "Lov 13. juni 1980 nr. 24"]
+
+
+@needs_node
+def test_growth_is_claimed_only_for_the_laws_that_applied_all_the_time():
+    assert page("lawStack.facts(m)") == {"now": 1, "then": [2, 3], "fresh": 1, "left": 2, "same": 1, "text": 50, "sections": 0, "changes": 3}
+    said = text(render("(d => { const m = lawStack.read(d); return el('div', {}, lawStack.summary(lawStack.facts(m)), lawStack.words(m)); })", {"__args": [DATA]}))
+    assert "1 lover kommet til, og 2 er opphevet" in said and "50 % lengre" in said and "Ikke validert" in said and "75 prosent" in said and "Bildet sier ikke om lovene er en byrde" in said
+    assert page("lawStack.years(m).slice(-4)") == [[2004, 0, 0, 0], [2003, 1, 0, 0], [2002, 0, 0, 0], [2001, 0, 0, 0]]
+
+
+@needs_node
+def test_a_range_is_said_as_a_range_and_a_law_without_text_says_so():
+    assert page("[lawStack.moved([110, 110, 110], [100, 100, 100], 2001), lawStack.moved([90, 100, 110], [100, 100, 100], 2001)]") == ["+10 % siden 2001", "−10 til +10 %"]
+    said = lambda i, a, x: text(render(f"(d => {{ const m = lawStack.read(d); return el('div', {{}}, lawStack.sayLaw(m, m.laws[{i}], {a}, {x})); }})", {"__args": [DATA]}))
+    assert "Vi har ikke teksten" in said(2, 0, 100) and "Endret 1 gang i perioden. Teksten er 50 % lengre." in said(0, 0, 4500) and "Ikke endret i perioden." in said(0, 0, 100) and "Åpne loven" in said(0, 0, 100) and "Opphevet" in said(1, 0, 2000)

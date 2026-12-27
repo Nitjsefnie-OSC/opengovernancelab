@@ -62,6 +62,7 @@ const code = [
   "coming.js",
   "lawchanges.js",
   "lawpicture.js",
+  "law_stack.js",
   "consequence.js",
   "decision.js",
   "country.js",

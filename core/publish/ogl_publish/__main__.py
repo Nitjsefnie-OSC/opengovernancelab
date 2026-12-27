@@ -60,6 +60,7 @@ def _build(args: argparse.Namespace) -> int:
         labcases,
         lawcases,
         lawgraph,
+        lawstack,
         linkstatus,
         localregulations,
         markings,
@@ -136,6 +137,11 @@ def _build(args: argparse.Namespace) -> int:
             inputs.append(Input(name=outdatedreferences.CHECKS, path=str(args.reference_checks), source="this project's checks of possible outdated references", licence="Apache-2.0", licence_verified=False,
                                 attribution="Kontrollene av mulige utdaterte henvisninger er skrevet i prosjektet, fra leseres meldinger med lenke til kilden."))
         steps.append(outdatedreferences.run)
+    lengths = args.law_changes.with_name(lawstack.FILE) if args.law_changes and args.repeals else None
+    if lengths and lengths.exists():
+        # How long the sections of each law were and are made: the connector writes it beside law_changes.jsonl, from the same files (issue #963).
+        inputs.append(Input(name=lawstack.INPUT, path=str(lengths), source="lovdata-lovtidend", licence="NLOD-2.0 (not stated for these files by the publisher)",
+                            licence_verified=False, reuse_basis=NOT_PROTECTED, attribution=LOVTIDEND, content_sha256=lawstack.records_sha256(lengths), sha256_covers=lawstack.COVERS))
     if args.ministry_consultations and not args.storting_hearings:
         print("--ministry-consultations needs --storting-hearings: one step reads both", file=sys.stderr)
         return 2
@@ -443,6 +449,8 @@ def _build(args: argparse.Namespace) -> int:
         steps.append(changetexts.run)  # after the changes it writes about
     steps.append(rulepower.run)  # who the basis of each regulation lets make it
     steps.append(pastyear.run)  # what changed in the last twelve months, and where each change came from
+    if any(i.name == lawstack.INPUT for i in inputs):
+        steps.append(lawstack.run)  # every law as one sheet, and how long its sections were after each change
     steps.append(changedsections.run)  # after forms, services and duties: it counts what rests on a changed section
     steps.append(screening.run)  # last: it counts what the steps before it made
     steps.append(modeltext.guard)  # reads the tables of every step: no model text goes past the gate
