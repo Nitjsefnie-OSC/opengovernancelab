@@ -1677,7 +1677,8 @@ CATALOGUE_IS = ("A catalogue service is what a public body itself has registered
                 "their bases are shown with the forms from Oppgaveregisteret. The catalogue is not a full list of public services: a body that "
                 "has registered nothing is not in it, and most entries are digital services registered through Altinn. For the services kommuner "
                 "have registered, this project has written down which of its draft service types each belongs to, or why it has none: that is the "
-                "project's reading, not reviewed and not in the catalogue. Few kommuner have registered any.")
+                "project's reading, not reviewed and not in the catalogue. Few kommuner have registered any. An entry for which the catalogue "
+                "names no responsible body is left out and not counted; build.notes.services.catalogue_services_left_out says how many.")
 SERVICE_TYPE_TABLES = ("service_type", "service_type_source", "service_type_basis", "service_type_description", "service_type_catalogue_service", "catalogue_service", "section", "chapter", "document")
 BASIS_ROW = ('SELECT b.service_type_id, b.ordinal, b.role, b.source, b.ref, b.section_id, b.document_id, b.in_build, s.number AS section_number, s.title AS section_title, s.chapter_id, '
              'd.title AS document_title, d.short_title AS document_short_title FROM "service_type_basis" AS b '
@@ -4701,7 +4702,8 @@ NORWEGIAN: dict[str, str] = {
                    "offentlige tjenester: et organ som ikke har registrert noe, er ikke med, og de fleste oppføringene er digitale tjenester "
                    "registrert gjennom Altinn. For tjenestene kommuner har registrert, har prosjektet skrevet ned hvilke av sine "
                    "tjenestetyper hver hører til, eller hvorfor den ikke har noen: det er prosjektets lesning, ikke validert, og står ikke "
-                   "i katalogen. Få kommuner har registrert noe."),
+                   "i katalogen. Få kommuner har registrert noe. En oppføring der katalogen ikke navngir "
+                   "noe ansvarlig organ, er ikke med og ikke talt."),
     REGELIDE_IS: ("En tjeneste fra Regel-IDE står i Regel-IDEs åpne tjenestekatalog: offentlige tjenester for familier med et alvorlig sykt "
                   "barn. Katalogen sier selv at den er et maskinelt forslag, kontrollert av en KI og ikke av et menneske, og den oppgir ikke hvilken "
                   "modell. Den er verken et offentlig organs register eller prosjektets egen liste. Hver hjemmel er en ELI-adresse hos Lovdata som "
