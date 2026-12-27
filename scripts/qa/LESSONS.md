@@ -428,3 +428,6 @@ Also: one desk run on the live site saw "api is not defined" twice at 1920 px; a
 
 ## 27 Dec 2026: two PRs on netlify_build.sh merged cleanly but broke the slices tests run
 #904 merged with main after #902 without a conflict, and test_build_script and test_portal_data passed. But test_kartverket and test_earlier_law cut a slice of the script and run it, and the slice now ended in an `else` with no `fi`. QA's chain caught it before the merge. **Check:** for any change to `scripts/netlify_build.sh`, run every test that reads that file (`grep -l netlify_build.sh tests/*.py`), not just test_build_script.
+
+## 27 Dec 2026: a quote missing from a build's section text can still be in the law
+For #924, the quote from ekteskapsloven § 7 (letter e, fourth paragraph) was not in the 22 Dec build's `section.text`, but it is in Lovdata's consolidated text. **Check:** when a quote is missing from the build, read the section at the source before calling it invented. If the build drops the text after a lettered list, that is a reader fault for its own issue.
