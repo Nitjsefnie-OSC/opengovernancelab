@@ -21,6 +21,7 @@ from ogl_publish.kommunebrief import loose_digits, marking_faults
 from ogl_publish.ministry import LINES, MINISTRIES
 from ogl_publish.ministrybrief import grade_faults
 from ogl_publish.ministryissue import FEWEST, KIND, MOST, SIGNS, Evidence, order, rows_of
+from ogl_publish.ministrywork import KIND as WORK
 from ogl_publish.steps import ministryissue as step, modeltext
 from ogl_publish.store import load
 
@@ -369,6 +370,8 @@ def test_every_point_in_the_repository_rests_on_rows_that_hold_and_every_row_is_
     behind = [i["sources"] for d in lines_of(DRAFTS) if d["kind"] == KIND for i in d["issues"] if i.get("sources")]
     assert [f for ids in behind for f in facts.faults(ids)] == []
     used += [f for ids in behind for f in ids]
+    for d in (d for d in lines_of(DRAFTS) if d["kind"] == WORK):
+        used += [*d["assumed"]["facts"], *(f for w in d["work"] for f in w["facts"])]
     assert sorted(set(used)) == sorted(r["id"] for r in rows)
 
 

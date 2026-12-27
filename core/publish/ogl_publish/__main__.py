@@ -66,6 +66,7 @@ def _build(args: argparse.Namespace) -> int:
         ministries,
         ministrybrief,
         ministryissue,
+        ministrywork,
         modeltext,
         moreduties,
         origin,
@@ -431,6 +432,7 @@ def _build(args: argparse.Namespace) -> int:
     if args.model_drafts:
         steps.append(countrybrief.run)  # after every step that finds a duty, a reporting duty or a circular's requirement: it adds them up
         steps.append(ministrybrief.run)
+        steps.append(ministrywork.run)  # reads the same file of figures and quotes as the issues
         steps.append(ministryissue.run)  # after the ministries, whose figures and findings it ties each issue to
     if args.service_types:
         steps.append(buildbasis.run)  # after services, KOSTRA functions and rundskriv: it counts what each service has
