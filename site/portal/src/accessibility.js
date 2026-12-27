@@ -14,6 +14,7 @@ const MEASURED_APART = [
   { route: "arbeidsbenk-bedrift", what: "arbeidsbenken for bedriftsledelse, før noe er fylt ut", day: "2026-12-26", build: "b33b51b079318a228", faults: 0, open: 9, left: 4 },
   { route: "arbeidsbenk-brev", what: "arbeidsbenken for innbyggere, med én tjeneste", day: "2026-12-26", build: "b33b51b079318a228", faults: 0, open: 25, left: 2 },
   { route: "arbeidsbenk-departement", what: "siden der departementslederen velger departement", day: "2026-12-26", build: "b33b51b079318a228", faults: 0, open: 11, left: 0 },
+  { route: "arbeidsbenk-departementssak", what: "arbeidsbenken for én av de viktigste sakene for et departement", day: "2026-12-27", build: "b7e824641320ddd25", faults: 0, open: 253, left: 0 },
   { route: "arbeidsbenk-innbygger", what: "siden der en innbygger velger hva vedtaket gjelder", day: "2026-12-26", build: "b33b51b079318a228", faults: 0, open: 17, left: 2 },
   { route: "arbeidsbenk-jurist", what: "siden der kommunejuristen velger loven som skal gås gjennom", day: "2026-12-26", build: "b2d97b30604dc2321", faults: 0, open: 11, left: 4 },
   { route: "arbeidsbenk-kommunekrav", what: "arbeidsbenken for krav fra departementet til kommunene", day: "2026-12-26", build: "b33b51b079318a228", faults: 0, open: 47, left: 2 },
