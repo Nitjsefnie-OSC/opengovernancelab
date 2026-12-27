@@ -948,9 +948,42 @@ def _overall(pages: _Pages, o: dict[str, Any] | None) -> list[str]:
             "" if any(o["responsible"] in x["text"] for x in o["passages"]) else p(f"Om ansvaret står det: «{escape(o['responsible'])}»", *([" (", pages.web(o["report"]["url"], f"Riksrevisjonens rapport, side {o['report']['page']} i PDF-en"), ")"] if o["report"] else []))]
 
 
+def _ministry_issues(pages: _Pages, name: str, m: dict[str, Any]) -> list[str]:
+    """The issues to look at first, as ministry_issues.js lists them: what each rests on in the sources' own words, and what AI wrote with its mark on every line."""
+    rows = [r for r in m.get("issues") or [] if r["listed"]]
+    if not rows:
+        return []
+    signs = {"audit": "Riksrevisjonen har funnet det", "storting": "Stortinget har bedt om noe", "money": "minst 5 prosent av utgiftene", "change": "et tall endrer seg minst 5 prosent", "priority": "departementet tar det opp selv"}
+    audits, lines, chapters = {x["id"]: x for x in m["audits"] or []}, {x["id"]: x for x in m["lines"] or []}, {x["chapter"]: x for x in (m["budget"] or {}).get("chapters", [])}
+
+    def facts(r: dict[str, Any]) -> list[str]:
+        out = [f"Riksrevisjonen fant: «{escape(x['conclusions'][r['findings'].get(i, 0)])}» (" + pages.web(x["recommendation_url"] or x["document_url"], x["title"]) + ")" for i in r["audits"] if (x := audits.get(i)) and x["conclusions"]]
+        out += [f"Stortinget har bedt om: «{escape(x['text'])}» (" + pages.web(x["url"], f"vedtak {x['number']}, {day(x['decided'])}") + ")"
+                + (f". {escape(x['unfinished']['ministry'])} skriver at arbeidet ikke er ferdig (" + pages.web(x["unfinished"]["url"], f"{x['unfinished']['title']}, side {x['unfinished']['page']}") + ")" if x["unfinished"] else "") for x in r["requests"]]
+        out += [f"Utgifter i {m['budget']['year']}: " + pages.web(x["url"], f"kapittel {int(x['chapter'])} {x['chapter_title']}") + f", {_money(x['now'])} millioner kroner. Kapittelet betaler også for annet." for c in r["chapters"] if (x := chapters.get(c))]
+        for move in r["lines"]:
+            if x := lines.get(move["id"]):
+                ahead = "" if move["ahead"] is None else f", og {number(move['ahead'])} i {move['ahead_year']} " + ("etter SSBs framskriving" if x["kind"] == "right" else "etter vårt regnestykke")
+                out.append(f"{escape(x['title'])}: {number(move['from'])} i {move['from_year']}, {number(move['value'])} i {move['year']}{ahead} (" + pages.web(x["url"], f"SSB, tabell {x['table']}") + ")")
+        if own := r["priority"]:
+            out.append(f"Departementet skriver selv: «{escape(own['quote'])}» (" + pages.web(own["url"], f"{own['title']}, side {own['page']}") + ")")
+        return out
+    body = ['<h2 id="saker">Saker å se på først</h2>',
+            p(f"{escape(rows[0]['mark'])} KI har valgt sakene, koblet kildene til dem og skrevet forslagene. Rekkefølgen er en telling: Jo flere av fem tegn vi finner i kildene, jo høyere står saken. "
+              "Har to saker like mange, kommer den med de største utgiftene først. Et tegn viser hvem som har pekt på saken, ikke hvor viktig den er. [Ikke validert]")]
+    for r in rows:
+        here = f"sak-{slug(r['issue'])}"
+        source = f"(Kilde: {a('#' + here, 'faktaene under saken')})"
+        body += [f"<h3>{r['position']}. {escape(r['title'])}</h3>", p(f"[{KI_STATEMENTS['analyse']}] {escape(r['why'])} {source}"),
+                 f'<p id="{here}">{"Utfordring" if r["type"] == "utfordring" else "Mulighet"}. {len(r["signs"])} av 5 tegn: ' + ", ".join(signs[s] for s in r["signs"]) + ". Dette sier kildene:</p>", ul(facts(r)),
+                 ul(f"[{KI_STATEMENTS['forslag']}] {escape(w['field'])}: {escape(w['what'])} For: {escape(w['gives'])} Mot: {escape(w['costs'])} {source}" for w in r["ways"])]
+    return body
+
+
 def _ministry(pages: _Pages, here: str, name: str, m: dict[str, Any]) -> list[str]:
-    """One ministry as ministry.js shows it: the AI summary, Riksrevisjonen's findings, whom the services are for, the budget and the staff."""
-    body = _brief(pages, m["brief"], name, "departementet", "tall fra denne siden") if m["brief"] else [p("KI-oppsummeringen er ikke med denne gangen. Den vises bare når alle tallene den bygger på, er hentet og uendret.")]
+    """One ministry as ministry.js shows it: the issues to look at first, the AI summary, Riksrevisjonen's findings, whom the services are for, the budget and the staff."""
+    body = _ministry_issues(pages, name, m)
+    body += _brief(pages, m["brief"], name, "departementet", "tall fra denne siden") if m["brief"] else [p("KI-oppsummeringen er ikke med denne gangen. Den vises bare når alle tallene den bygger på, er hentet og uendret.")]
 
     def missing(id_: str, title: str, what: str, href: str, words: str) -> list[str]:
         """A part the build could not fetch, as ministry.js says it: never as zero or none."""

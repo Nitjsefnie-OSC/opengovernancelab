@@ -185,6 +185,7 @@ def test_the_brief_is_on_the_kommunes_own_answer_and_the_others_have_none(tmp_pa
 def test_a_brief_changed_after_it_was_written_says_both_days(tmp_path: Path):
     """Issue #841: the same words for a kommune, the country, a role and a ministry."""
     build = with_briefs(tmp_path, {**held(), "edited_on": "2026-12-26"})
+    assert [c["check"] for c in build.checks if not c["passed"]] == []
     api = Api(load(build.write(tmp_path / "builds"), tmp_path / "served"))
     shown = get(api, "/v1/kommuner/0301")["data"]["brief"]
     assert (shown["written_on"], shown["edited_on"]) == ("2026-12-22", "2026-12-26") and shown["mark"] == "Oppsummert av KI (Prøvemodell 1, 22.12.2026), endret av KI 26.12.2026. Ikke validert."
