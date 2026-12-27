@@ -84,8 +84,10 @@ def test_the_areas_are_kept_for_a_week_and_read_again_when_a_kommune_comes_or_th
 def test_a_night_without_the_kommune_boundaries_still_publishes(tmp_path):
     """Kartverket's boundaries are a map beside the build (issue #160): with them the export gets the file, and without them it goes on."""
     script = (Path(__file__).parents[1] / "scripts" / "netlify_build.sh").read_text("utf-8")
-    part = script[script.index('step "kommune boundaries'):script.index('step "plain files"')]
-    run = 'set -euo pipefail\nstep() { :; }\n' + part + 'echo "ARGS" ${borders[@]+"${borders[@]}"}\n'
+    asks = script[script.index('KVDIR='):script.index('step "Lovdata\'s packs"')]  # beside the rest (issue #900)
+    part = asks + script[script.index('step "kommune boundaries'):script.index('step "plain files"')]
+    beside = script[script.index("beside() {"):script.index('step "the sources that are asked')]
+    run = 'set -euo pipefail\nstep() { :; }\nsource_failed() { :; }\n' + beside + part + 'echo "ARGS" ${borders[@]+"${borders[@]}"}\n'
     env = {"PATH": os.environ["PATH"], "WORK": str(tmp_path), "PYTHON": "false"}
     without = subprocess.run(["bash", "-c", run], env=env, capture_output=True, text=True, timeout=30)
     assert without.returncode == 0 and without.stdout.splitlines()[-1] == "ARGS" and "could not be read" in without.stderr

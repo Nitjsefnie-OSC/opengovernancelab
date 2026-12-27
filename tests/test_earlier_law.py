@@ -137,11 +137,13 @@ def test_the_pinned_list_is_for_the_commit_in_the_code_and_holds_no_text():
 
 def test_a_night_without_lexifina_still_publishes(tmp_path):
     script = (ROOT / "scripts/netlify_build.sh").read_text("utf-8")
-    part = script[script.index('step "what sections said on earlier days'):script.index("# The laws and regulations each act says it repeals whole")]
+    beside = script[script.index("beside() {"):script.index('step "the sources that are asked')]
+    asks = script[script.index("LEXDIR="):script.index("mkdir -p \"$LTI\"")] + script[script.index('rm -rf "$WORK/earlier-law"'):script.index('step "law graph"')]  # beside the law graph (issue #900)
+    part = beside + asks + script[script.index('step "what sections said on earlier days'):script.index("# The laws and regulations each act says it repeals whole")]
     fake = tmp_path / "python"
-    fake.write_text('#!/bin/sh\necho "$@" >> "$WORK/asked"\ncase "$*" in *" fetch "*) exit ${FETCH:-0};; *) exit ${CHECK:-0};; esac\n', "utf-8")
+    fake.write_text('#!/bin/sh\necho "$@" >> "$WORK/asked"\ncase "$*" in *" fetch "*) exit ${FETCH:-0};; *) echo "{}" > "$WORK/earlier-law/earlier_law_versions.json"; exit ${CHECK:-0};; esac\n', "utf-8")
     fake.chmod(0o755)
-    run = ('set -euo pipefail\nstep() { :; }\nstored() { while [ "$1" != -- ]; do shift; done; shift; "$PYTHON" "$@"; }\nSTORE=""\nPACKS=packs\nlovtidend_packs=(--pack one --pack two)\n'
+    run = ('set -euo pipefail\nstep() { :; }\nsource_failed() { :; }\nstored() { while [ "$1" != -- ]; do shift; done; shift; "$PYTHON" "$@"; }\nSTORE=""\nPACKS=packs\nlovtidend_packs=(--pack one --pack two)\n'
            + part + 'echo "ARGS" ${earlier_law[@]+"${earlier_law[@]}"}\n')
     env = {"PATH": os.environ["PATH"], "WORK": str(tmp_path), "PYTHON": str(fake)}
     for fault in ({"FETCH": "2"}, {"CHECK": "1"}, {"CHECK": "2"}):

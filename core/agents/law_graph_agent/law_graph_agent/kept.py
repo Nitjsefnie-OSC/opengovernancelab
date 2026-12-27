@@ -162,6 +162,16 @@ class Kept:
         self._finish(asked if forget else None)
         print(f"[store] {self.reader}: {self.found} of {self.found + self.read} files taken from the store", file=sys.stderr)
 
+    def each_on_all_cores(self, items: Iterable[Item], read: Callable[[Item], Any], forget: bool = True) -> Iterator[Any]:
+        """``each``, with the files that must be read shared between as many processes as there are cores (issue #900). The answers and
+        their order are the same. ``read`` must be a function of a module, so that the processes can find it."""
+        cores = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
+        if cores == 1:
+            yield from self.each(items, read, forget=forget)
+            return
+        with ProcessPoolExecutor(max_workers=cores) as pool:
+            yield from self.each(items, read, pool, forget)
+
     def _answer(self, entry: tuple[str, str | Future[str] | None, Item | None], read: Callable[[Item], Any]) -> Any:
         key, text, item = entry
         if isinstance(text, str):
