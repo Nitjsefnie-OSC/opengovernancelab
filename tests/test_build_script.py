@@ -136,8 +136,15 @@ def test_the_build_script_reads_regelide_at_a_pinned_commit_before_the_build():
     connector = script.index("-m public_services regelide")
     assert connector < script.index("-m ogl_publish build")
     assert re.search(r"^REGELIDE_COMMIT=[0-9a-f]{40}$", script, re.M)
+    assert re.search(r"^REGELIDE_KOMMUNE_COMMIT=[0-9a-f]{40}$", script, re.M) and '--commit "$REGELIDE_KOMMUNE_COMMIT"' in script   # issue #866
     assert '--commit "$REGELIDE_COMMIT"' in script and "OGL_REGELIDE_DIR" in script
     assert '-e ".[conformance]"' in script   # rdflib and pyshacl, which the connector needs for JSON-LD and the SHACL gate
+
+
+def test_the_build_script_passes_the_local_regulations_the_connector_wrote():
+    script = SCRIPT.read_text("utf-8")
+    assert script.index("-m lovtidend local") < script.index("-m ogl_publish build")
+    assert '--local-regulations "$WORK/local-regulations/local_regulations.jsonl"' in script
 
 
 def test_the_build_script_reads_lovtidends_in_force_decrees_from_the_packs_it_has():
@@ -153,7 +160,7 @@ def test_the_build_script_reads_lovtidends_in_force_decrees_from_the_packs_it_ha
 
 ASKED = ("stortinget hearings", "stortinget law-cases", "oppgaveregisteret forms", "kor duties", "public_services fdk", "ssb_pxweb population",
          "ssb_pxweb service-users", "ssb_pxweb accounts", "ssb_pxweb function-totals", "ssb_pxweb duty-indicators", "helsedirektoratet commentaries",
-         "public_services regelide")
+         "public_services regelide", "public_services regelide-kommune")
 
 # Stands in for Python and curl: writes down when each command starts and ends. A connector takes a fifth of a second. The one
 # named by FAILS ends with exit code 2 at once. The build itself ends the script, so nothing after it is run.
@@ -182,6 +189,7 @@ case "$what" in
   "oppgaveregisteret forms") echo "{}" > "$out/oppgaveregisteret_forms.jsonl" ;;
   "kor duties") echo "{}" > "$out/kor_duties.jsonl" ;;
   "public_services fdk") echo "{}" > "$out/fdk_services.jsonl" ;;
+  "public_services regelide-kommune") echo "{}" | tee "$out/regelide_kommune.manifest.json" "$out/regelide_kommune_services.jsonl" > "$out/regelide_kommune_forms.jsonl" ;;
   "public_services regelide") echo "{}" | tee "$out/regelide_services.manifest.json" "$out/regelide_services.jsonl" > "$out/regelide_legal_links.jsonl" ;;
   "ogl_ontology.duties "*) mkdir -p "$out"; echo "{}" > "$out/kommune_duty_sections.jsonl" ;;
   "helsedirektoratet commentaries") echo "{}" > "$out/helsedirektoratet_commentaries.jsonl" ;;
@@ -189,8 +197,8 @@ case "$what" in
   "kommune_outlook all") mkdir -p "$out"; echo "{}" > "$out/outlook_dsb.json"; echo "[outlook] dsb: read" ;;
   "lovtidend origin") echo "{}" > "$out/law_origin.jsonl" ;;
   "lovtidend changes") echo "{}" > "$out/law_changes.jsonl" ;;
-  "lovtidend local") echo "{}" > "$out/local_regulations.jsonl" ;;
   "lovtidend repeals") echo "{}" > "$out/repeals.jsonl" ;;
+  "lovtidend local") echo "{}" > "$out/local_regulations.jsonl" ;;
   "ogl_ontology.services "*) echo "{}" > "$out/service_types.jsonl" ;;
   "run_asserted.py") echo "{}" | tee "$WORK/form-links/service_law_links_asserted.jsonl" > "$WORK/kor-links/service_law_links_asserted.jsonl" ;;
   "run_kommune_costs.py") echo "{}" | tee "$out/group_links.jsonl" > "$out/kommune_service_costs.jsonl" ;;
@@ -268,7 +276,7 @@ def test_a_source_that_cannot_be_read_stops_the_script_before_the_build(tmp_path
 
 
 NAMED = {"stortinget": "Stortinget", "oppgaveregisteret": "Oppgaveregisteret", "kor": "Kommunalt rapporteringsregister (KOR)", "public_services": "Felles datakatalog",
-         "public_services regelide": "Regel-IDE's service catalogue", "ssb_pxweb": "SSB", "helsedirektoratet": "Helsedirektoratet"}
+         "public_services regelide": "Regel-IDE's service catalogue", "public_services regelide-kommune": "Regel-IDE's list of kommune services", "ssb_pxweb": "SSB", "helsedirektoratet": "Helsedirektoratet"}
 
 
 @needs_bash
@@ -281,6 +289,21 @@ def test_a_dead_source_stops_the_build_at_the_next_step_and_the_last_line_names_
     assert last.endswith(f": {NAMED.get(what) or NAMED[what.split()[0]]} could not be read, or its answer did not pass the checks")
     assert f"a stand-in failure of {what}" in run.stderr  # what the connector said itself
     assert "start check_graph.py" not in calls  # nothing more is made for a build that cannot be
+
+
+@needs_bash
+def test_every_pack_of_local_regulations_is_read_and_handed_to_the_build(tmp_path):
+    """Issue #276: the closed years and this year's pack go to the connector together, and its file and Regel-IDE's list go to the build."""
+    folder = tmp_path / "lovtidend"
+    folder.mkdir()
+    (folder / "lovtidend-avd2-2001-2025.tar.bz2").write_bytes(b"not a pack")
+    noted = RECORDING_PYTHON.replace('echo "start $what" >> "$CALLS"', 'echo "start $what" >> "$CALLS"; if [ "$what" = "lovtidend local" ]; then echo "$*" > "$CALLS.local"; fi')
+    run, calls = _recorded(tmp_path, python_code=noted)
+    assert run.returncode == 7 and calls.index("end lovtidend local") < calls.index("start ogl_publish build")   # the stand-in ends the script at the build
+    asked = (tmp_path / "calls.local").read_text("utf-8")
+    assert re.findall(r"--pack \S+/(\S+)", asked) == ["lovtidend-avd2-2001-2025.tar.bz2", "lovtidend-avd2-2026.tar.bz2"]
+    build = (tmp_path / "calls.build").read_text("utf-8")
+    assert "/local-regulations/local_regulations.jsonl" in build and "--regelide-kommune " in build
 
 
 @needs_bash

@@ -206,6 +206,8 @@ const SOURCE_PAGES = [
   ["bufdir", "Bufdir", "https://www.bufdir.no/fagstotte/produkter/"],
   ["kudos", "Kudos (DFØ)", "https://kudos.dfo.no/"],
   ["dibk", "DiBK, sjekklister for byggesak", "https://sjekkliste-bygg.ft.dibk.no/"],
+  ["regel-ide-kommune", "Regel-IDE, kommunetjenester", "https://finnuro.github.io/regel-ide/kommunetjenester/"],
+  ["regel-ide", "Regel-IDE, tjenestekatalog", "https://finnuro.github.io/regel-ide/katalog/tjenester/"],
   ["domstol", "Høyesterett", "https://www.domstol.no/no/hoyesterett/avgjorelser/"],
   ["klimaservicesenter", "Norsk klimaservicesenter", "https://klimaservicesenter.no/kss/klimaprofiler/kommunevise-klimaprofiler"],
   ["dsb-kommuneundersokelsen", "DSB, Kommuneundersøkelsen", "https://www.dsb.no/ros-og-beredskap/kommuner/kommuneundersokelsen/"],

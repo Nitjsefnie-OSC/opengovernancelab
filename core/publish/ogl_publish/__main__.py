@@ -70,6 +70,7 @@ def _build(args: argparse.Namespace) -> int:
         perspectives,
         publishedguidance,
         regelide,
+        regelidekommune,
         reporting,
         robek,
         rolebrief,
@@ -241,6 +242,11 @@ def _build(args: argparse.Namespace) -> int:
         inputs.append(Input(name=regelide.INPUT, path=str(args.regelide), source=regelide.SOURCE, licence="NLOD-2.0",
                             licence_verified=True, attribution=regelide.ATTRIBUTION, content_sha256=regelide.records_sha256(args.regelide), sha256_covers=regelide.COVERS))
         steps.append(regelide.run)
+    if args.regelide_kommune:
+        # The same repository's list of kommune services with the kommuner's forms (issue #866). The list states NLOD 2.0; the step checks it again.
+        inputs.append(Input(name=regelidekommune.INPUT, path=str(args.regelide_kommune), source=regelidekommune.SOURCE, licence="NLOD-2.0", licence_verified=True,
+                            attribution=regelidekommune.ATTRIBUTION, content_sha256=regelidekommune.records_sha256(args.regelide_kommune), sha256_covers=regelidekommune.COVERS))
+        steps.append(regelidekommune.run)
     if args.kostra_indicators:
         # Figures of SSB's beside the section each bears on (issue #233). SSB states CC BY 4.0; the contract does not mark it verified. The ties
         # are this project's own draft and travel with the code.
@@ -319,13 +325,6 @@ def _build(args: argparse.Namespace) -> int:
         steps.append(billremarks.run)
     if args.rundskriv_comments or args.udir_guidance or args.nav_guides or args.nav_statements or args.bufdir_documents or args.bufdir_statements:
         steps.append(rundskrivcomments.run)  # one table for all of them
-    if args.local_regulations:
-        # Lovdata's open packs of Norsk Lovtidend avd. II, the local regulations (issue #276). As for avd. I, Lovdata's list of the
-        # files names no licence for them, so the licence is not marked as verified. The owner said yes to them on 26 December 2026.
-        inputs.append(Input(name=localregulations.INPUT, path=str(args.local_regulations), source="lovdata-lovtidend",
-                            licence="NLOD-2.0 (not stated for these files by the publisher)", licence_verified=False, reuse_basis=NOT_PROTECTED, attribution=LOVTIDEND_II,
-                            content_sha256=localregulations.records_sha256(args.local_regulations), sha256_covers=localregulations.COVERS))
-        steps.append(localregulations.run)
     if args.storting_hearings:
         inputs.append(Input(name=hearings.HEARINGS, path=str(args.storting_hearings), source="stortinget", licence="NLOD", licence_verified=True, attribution=STORTINGET,
                             content_sha256=hearings.records_sha256(args.storting_hearings), sha256_covers=hearings.COVERS))
@@ -343,6 +342,13 @@ def _build(args: argparse.Namespace) -> int:
         inputs.append(Input(name=linkstatus.INPUT, path=str(args.link_status), source="this project's link check", licence="Apache-2.0", licence_verified=False,
                             attribution=LINK_CHECK, retrieved_at=linkstatus.checked_on(args.link_status)))
         steps.append(linkstatus.run)
+    if args.local_regulations:
+        # Lovdata's open packs of Norsk Lovtidend avd. II, the local regulations (issue #276). As for avd. I, Lovdata's list of the
+        # files names no licence for them, so the licence is not marked as verified. The owner said yes to them on 26 December 2026.
+        inputs.append(Input(name=localregulations.INPUT, path=str(args.local_regulations), source="lovdata-lovtidend",
+                            licence="NLOD-2.0 (not stated for these files by the publisher)", licence_verified=False, reuse_basis=NOT_PROTECTED, attribution=LOVTIDEND_II,
+                            content_sha256=localregulations.records_sha256(args.local_regulations), sha256_covers=localregulations.COVERS))
+        steps.append(localregulations.run)
     if args.model_drafts:
         # Texts a language model wrote earlier, each let in only through the gate (issue #256). They are marked as AI and
         # unreviewed; no model is called here. No publisher states a licence for the file, so it is not marked as verified (rule 6).
@@ -532,6 +538,7 @@ def main(argv: list[str] | None = None) -> int:
     build.add_argument("--storting-budget", type=Path, help="stortinget_decisions_{session}.jsonl from python -m stortinget session, for the budget of the coming year; needs --state-budget")
     build.add_argument("--state-services", type=Path, help="ssb_state_services.jsonl from python -m ssb_pxweb state-services: whom the state's services reach, its staff and the residents by age")
     build.add_argument("--storting-audits", type=Path, help="storting_audits.jsonl from python -m stortinget audits: what Riksrevisjonen found")
+    build.add_argument("--regelide-kommune", type=Path, help="regelide_kommune.manifest.json from python -m public_services regelide-kommune, with its two .jsonl files beside it")
     build.add_argument("--regelide", type=Path, help="regelide_services.manifest.json from python -m public_services regelide, with its two .jsonl files beside it")
     build.add_argument("--kostra-indicators", type=Path, help="ssb_duty_indicators.jsonl from python -m ssb_pxweb duty-indicators: KOSTRA figures per kommune, set beside the sections they bear on")
     build.add_argument("--duties", type=Path, help="kommune_duty_sections.jsonl from python -m ogl_ontology.duties, run on the same graph")

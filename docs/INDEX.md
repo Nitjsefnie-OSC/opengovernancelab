@@ -71,4 +71,5 @@ Path, type, status, date, and related issues and pull requests. The convention i
 | [docs/lab/2026-12-22-supervision-powers.md](lab/2026-12-22-supervision-powers.md) | lab | proposed | 2026-12-22 | issues #122, #234; PR #359 |
 | [docs/lab/2026-12-22-duty-indicators-and-kostra.md](lab/2026-12-22-duty-indicators-and-kostra.md) | lab | proposed | 2026-12-22 | issues #122, #232, #233 |
 | [docs/lab/2026-12-22-ai-models-reading-law.md](lab/2026-12-22-ai-models-reading-law.md) | lab | proposed | 2026-12-22 | issues #122, #215, #327, #331; PRs #330, #353, #476 |
+| [docs/lab/2026-12-26-regel-ide-form-links.md](lab/2026-12-26-regel-ide-form-links.md) | lab | proposed | 2026-12-26 | issues #866, #424 |
 | [docs/notes/2026-12-22-decisions.md](notes/2026-12-22-decisions.md) | notes | draft | 2026-12-22 | issues #121, #152, #258, #271; PR #444 |
