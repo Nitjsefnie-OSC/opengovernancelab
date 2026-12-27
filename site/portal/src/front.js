@@ -331,7 +331,7 @@ async function aboutView() {
     const placed = typeof notPlaced === "number" ? rows.reference - notPlaced : null;
     const stat = (label, figure, sub) => el("li", { class: "stat" }, el("div", { class: "label" }, label), el("div", { class: "figure" }, number(figure)), el("div", { class: "sub" }, sub));
     stats.replaceChildren(...[
-      stat("Dokumenter", rows.document, ["gjeldende fra Lovdata", documentsByKind(rows.document, body.data.notes)].filter(Boolean).join(": ")),
+      stat("Dokumenter", rows.document, ["fra Lovdatas åpne filer", documentsByKind(rows.document, body.data.notes)].filter(Boolean).join(": ")),
       stat("Paragrafer", rows.section, "i lover og forskrifter"),
       stat("Henvisninger", rows.reference, placed === null ? "som dokumentene selv oppgir" : number(placed) + " av dem peker på et dokument eller en paragraf i datagrunnlaget"),
       stat("Lenker til EU-rettsakter", rows.eu_act_mention, "i lover og forskrifter"),

@@ -65,3 +65,18 @@ def test_the_portal_says_the_same_words_as_the_plain_page():
     laws = 4418 - sum(held.values())
     assert said.replace("\xa0", " ") == f"{laws} lover, " + plainpages.regulation_kinds(held).replace("\xa0", " ")
     assert unsaid is None and hold == plainpages.REGULATIONS_HOLD
+
+
+@needs_node
+def test_a_ministry_with_no_storting_decision_is_not_said_to_have_one():
+    """One ministry's count: the note says what the file holds, and never that this ministry's count holds each kind (most have no STV)."""
+    core, lists = ((SITE / "src" / name).read_text("utf-8") for name in ("core.js", "lists.js"))
+    hold = core[core.index("const REGULATIONS_HOLD"):].split("\n", 1)[0]
+    start = lists.index("function ministryLaws(")
+    code = lists[start:lists.index("\n}\n", start) + 3]
+    m = {"laws": 1, "regulations": 1, "law_duty_candidates": None, "documents": []}
+    script = ("const number = String, el = (tag, attrs, ...kids) => kids.flat(9).join('');\n" + hold + "\n" + code +
+              f"console.log(ministryLaws({json.dumps(m)}, 'Kunnskapsdepartementet')[0])")
+    said = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True).stdout.strip()
+    assert said == "1 lov og 1 sentral forskrift. " + plainpages.REGULATIONS_HOLD
+    assert "telles her som alle dokumenter i Lovdatas fil" in said and "Den fila har også" in said and "teller også" not in said

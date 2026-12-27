@@ -250,7 +250,7 @@ const REUSE_GROUNDS = {
 // Lovdata's pack of regulations holds other kinds of document too (issue #570). plainpages.py has the same words.
 const REGULATION_KINDS = { SF: ["forskrift", "forskrifter"], DEL: ["delegering eller ikraftsetting", "delegeringer og ikraftsettinger"],
   INS: ["instruks eller lignende", "instrukser og lignende"], STV: ["stortingsvedtak", "stortingsvedtak"] };
-const REGULATIONS_HOLD = "Tallene for forskrifter teller også delegeringer, ikraftsettinger, instrukser og stortingsvedtak som står i Lovdatas fil for sentrale forskrifter.";
+const REGULATIONS_HOLD = "Forskrifter telles her som alle dokumenter i Lovdatas fil for sentrale forskrifter. Den fila har også delegeringer, ikraftsettinger, instrukser og stortingsvedtak.";
 // "781 lover, … og 116 stortingsvedtak": the laws and each kind of the rest, which add up to all the documents. Null when the build does not say.
 function documentsByKind(documents, notes) {
   const held = ((notes || {}).law_graph || {}).regulations_by_dokid;

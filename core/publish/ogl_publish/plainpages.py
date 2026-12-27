@@ -527,7 +527,7 @@ def _headings(outside: list[dict[str, Any]]) -> str:
 # What Lovdata's pack of regulations holds, by the first part of its document id; core.js has the same words, and a test holds both alike.
 REGULATION_KINDS = {"SF": ("forskrift", "forskrifter"), "DEL": ("delegering eller ikraftsetting", "delegeringer og ikraftsettinger"),
                     "INS": ("instruks eller lignende", "instrukser og lignende"), "STV": ("stortingsvedtak", "stortingsvedtak")}
-REGULATIONS_HOLD = "Tallene for forskrifter teller også delegeringer, ikraftsettinger, instrukser og stortingsvedtak som står i Lovdatas fil for sentrale forskrifter."
+REGULATIONS_HOLD = "Forskrifter telles her som alle dokumenter i Lovdatas fil for sentrale forskrifter. Den fila har også delegeringer, ikraftsettinger, instrukser og stortingsvedtak."
 
 
 def regulation_kinds(held: dict[str, int]) -> str:
@@ -564,8 +564,9 @@ def _lists_of_documents(pages: _Pages, documents: list[list[Any]]) -> None:
             here = f"{one}-{ascii_name[k]}.html"
             pages.write(here, f"{plural}: {k.upper() if len(k) == 1 else k}", [ul(item(here, name, d) for name, d in sorted(groups[k], key=lambda e: (e[0].lower(), e[1][0])))], ["section"])
         total = number(sum(map(len, groups.values())))
+        held = (pages.build.get("notes", {}).get("law_graph") or {}).get("regulations_by_dokid")  # a build from before issue #570 does not say
         lead = (f"{total} {one} i Lovdatas åpne filer. Hver har en egen side med teksten; de uten paragrafer står samlet for hvert år." if one == "lover" else
-                f"{total} dokumenter i Lovdatas åpne fil for sentrale forskrifter: {escape(regulation_kinds(pages.build['notes']['law_graph']['regulations_by_dokid']))}. "
+                f"{total} dokumenter i Lovdatas åpne fil for sentrale forskrifter{': ' + escape(regulation_kinds(held)) if held else ''}. "
                 "Listene under har alle sammen. Hvert dokument har en egen side med teksten; de uten paragrafer står samlet for hvert år.")
         pages.write(f"{one}.html", f"{plural} {words}", [p(lead),
                     ul(pages.to(f"{one}.html", f"{one}-{ascii_name[k]}.html", k.upper() if len(k) == 1 else k) + f" ({number(len(groups[k]))})" for k in shown)], ["section"], "lover", ["documents.json"])
