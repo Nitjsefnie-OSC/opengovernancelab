@@ -76,7 +76,20 @@ On a cloud machine with four cores, from an empty store, before pull requests 90
 | Both parts in one build, while other tests ran on the machine | 866 |
 | The page part, with the data taken from a server on the same machine | 136, of which 118 for the kept wordings and the export |
 
-The kept data is 163 MB to fetch and 693 MB as a database. The two ways gave the same site: 18,774 files, the same byte for byte but for `data/portal_data.json` and `data/store.json`, which are about the build. The data was made with the page files deleted, and the other build from the whole repository. Not measured: a build on Netlify, and the workflow on GitHub.
+The kept data is 163 MB to fetch and 693 MB as a database. The two ways gave the same site: 18,774 files, the same byte for byte but for `data/portal_data.json` and `data/store.json`, which are about the build. The data was made with the page files deleted, and the other build from the whole repository.
+
+**On Netlify and GitHub, on 27 December 2026 after the merge.** The first build that took the data was 20aa4379. It went live 2 minutes and 21 seconds after it began, against 13 minutes and 6 seconds for the build that made everything the same morning (4dd8647c, with 901 and 902). `data/portal_data.json` said `"taken": true`, and the 185 kept wordings were the same in number. The workflow took between 12 and 19 minutes when it did not have to wait for an earlier run of its own.
+
+The hard checks also stopped data on GitHub twice that afternoon, for a row without the mark that AI wrote it. No build on Netlify was started for it, and the site stayed as it was.
+
+## How a publish is done
+
+1. Merge what changes the data with `[skip netlify]` in the merge message.
+2. Wait until `portal-data` is green for the newest commit on main. When it is red, mend that first.
+3. Merge last, without the mark, a pull request that changes only page files (`python scripts/portal_data.py page-side` lists them). Its data has the same key, so the build is short.
+4. When it is live, `data/portal_data.json` on the site says `"taken": true`. If it says `false`, the build made everything itself: the site is right, and it took longer.
+
+At most three publishes a day, at about 07:00, 13:00 and 19:00 in Norway, since each one costs credits. Outside those times only for a private person's name, a wrong statement of the law, or a broken site.
 
 ## Next
 

@@ -329,7 +329,7 @@ function dataTable(caption, columns, rows, options) {
         if (x === null || x === undefined || x === "") return 1; if (y === null || y === undefined || y === "") return -1;
         return (down ? -1 : 1) * (c.number ? x - y : String(x).localeCompare(String(y), "nb", { numeric: true })); });   // numbers inside words by their size: § 2 before § 10
     }
-    heads.forEach((h, i) => h.setAttribute("aria-sort", sort === i ? (down ? "descending" : "ascending") : "none"));
+    heads.forEach((h, i) => h.setAttribute("aria-sort", sort === i ? (down ? "descending" : "ascending") : "none")); if (o.sorted) o.sorted(sort, down);
     const pages = Math.max(1, Math.ceil(seen.length / TABLE_ROWS)); if (page >= pages) page = 0;
     body.replaceChildren(...seen.slice(page * TABLE_ROWS, (page + 1) * TABLE_ROWS).map(r => el("tr", {}, columns.map((c, i) =>
       el(i ? "td" : "th", { scope: i ? null : "row", class: c.number ? "num" : null, "data-head": i ? c.head : null }, c.cell ? c.cell(r) : c.number ? said(c.value(r) === null || c.value(r) === undefined ? null : number(c.value(r))) : said(c.value(r)))))));
@@ -340,9 +340,10 @@ function dataTable(caption, columns, rows, options) {
       " Side " + (page + 1) + " av " + pages + " ", el("button", { type: "button", disabled: page >= pages - 1 ? "" : null, onclick: () => { page++; draw(); } }, "Neste")] : []));
   }
   field.addEventListener("input", () => { text = field.value; page = 0; draw(); });
-  const node = el("div", { class: "datatable" }, el("div", { class: "tablebar" }, el("label", { for: id + "-filter" }, o.label || "Avgrens", field), o.extra || null, count),
+  const node = el("div", { class: "datatable" }, el("div", { class: "tablebar" }, o.bare ? null : el("label", { for: id + "-filter" }, o.label || "Avgrens", field), o.extra || null, count),
     el("div", { class: "figures-wrap" }, el("table", { class: "rows" }, el("caption", {}, caption), el("thead", {}, el("tr", {}, heads)), body)), pager);
   node.redraw = () => { page = 0; draw(); };
+  node.order = (i, turn) => { down = turn ? !down : !!columns[i].number; sort = i; page = 0; draw(); };   // the same as pressing a heading; `turn`: the other way round
   node.rows = () => seen;   // every row the reader has narrowed to, in the order shown, also those on other pages
   draw();
   return node;

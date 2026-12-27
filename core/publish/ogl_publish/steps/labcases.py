@@ -19,7 +19,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from ..build import Build
+from ..build import OPEN_DOCUMENTS, SHORT_QUOTES, Build
 from ..modeltext import REVIEW_STATUS, marking_faults
 from ..tables import Column, Table
 from .modeltext import INPUT, drafts_of, sources_of
@@ -38,7 +38,9 @@ NAMED = {"decisions": ("who", "what"), "ways": ("title", "what", "pro", "con"), 
 FIELDS = _MARKS | {"case", "title", "question", "weighing", "weighing_rule", "missing", *CLAIMS, *NAMED}
 SECTION_FIELDS = _MARKS | {"case", "group", "role", "section_id", "quote", "protects", "effect", "change", "pro", "con"}
 WEIGHED = {"title", "floor", "compare", "sections", "sources"}
-SOURCE_FIELDS = {"id", "publisher", "title", "language", "url", "read_on", "until", "words"}
+SOURCE_FIELDS = {"id", "publisher", "title", "language", "url", "read_on", "until", "words", "reuse_basis"}
+# Offentleglova covers what Norwegian public bodies have published themselves. Every other publisher, a consultant for a public body too, is quoted on the right to quote.
+NORWEGIAN_PUBLIC_BODIES = {"Direktoratet for byggkvalitet", "Arbeidsgruppen for plan og byggesak, mai 2025"}
 _NAMED_SECTION = re.compile(r"§§?\s*[\d-]+[a-z]?")
 _NUMBER = re.compile(r"\d+(?:,\d+)?")
 
@@ -134,6 +136,7 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
         return
     published = {s["id"]: s for s in json.loads(Path(build.input(SOURCES).path).read_text("utf-8"))["sources"]}
     build.check_none("lab cases: a published source has its own words, an address and the day it was read", [s["id"] for s in published.values() if set(s) != SOURCE_FIELDS or not all(_filled(s[k]) for k in ("publisher", "title", "language", "read_on", "words")) or not str(s["url"]).startswith("https://")])
+    build.check_none("lab cases: every quote has the ground its publisher gives", [s["id"] for s in published.values() if s.get("reuse_basis") != (OPEN_DOCUMENTS if s["publisher"] in NORWEGIAN_PUBLIC_BODIES else SHORT_QUOTES)])
     of_case = {line.get("case"): {t.get("section_id") for t in ties if t.get("case") == line.get("case")} for line in lines}
     wrong = [(t.get("id"), faults) for t in ties if (faults := section_made_wrong(t))] + [(line.get("id"), faults) for line in lines if (faults := made_wrong(line, of_case[line.get("case")], set(published)))]
     build.check_none("lab cases: every line is marked and made as it must be", wrong)

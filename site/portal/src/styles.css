@@ -14,6 +14,7 @@
     --v-eldre:#d9591b; --v-skole:#257de0; --v-barnehage:#079375; --v-helse:#a87800;   /* the four services in the sack, and the way ahead (outlook.js) */
     --law:#0062ba; --reg:#6a4bb0; --svc:#d4520f;   /* the layers of the law pyramid */
     --fk-flood:#1c5fc4; --fk-slide:#d9591b; --fk-surge:#0d8f7c; --fk-clay:#8b2f8f; --fk-water:#d5e6f3; --fk-built:#e4e2dc; --fk-road:#b9b6ad;   /* the hazard map (hazardmap.js) */
+    --fl-pit:#2a2320; --fl-on:#ffffff; --fl-wood:#c98f4e; --fl-dark:#8a5a26; --fl-broken:#e8786f;   /* the floor in SIM Norge (floor_view.js) */
     --sky-1:#cfe5f8; --sky-2:#fdf6ea; --hill-1:#8fbbdc; --hill-2:#d6e7f3; --ridge:#1f5f96; --fog:#ffffff; --fog-o:.34; --fogline:#7fa9c9; --ghost:#6c7f94;
     color-scheme: light;
     --page: 68rem;
@@ -28,6 +29,7 @@
     --v-eldre:#e76624; --v-skole:#338ced; --v-barnehage:#00a888; --v-helse:#d28e05;
     --law:#56c8ff; --reg:#b39cf0; --svc:#ff9a62;
     --fk-flood:#4a95f0; --fk-slide:#e06a25; --fk-surge:#18a586; --fk-clay:#b04fa0; --fk-water:#16304d; --fk-built:#26324a; --fk-road:#51607a;
+    --fl-pit:#04080f; --fl-on:#ffffff; --fl-wood:#b57f45; --fl-dark:#7a5026; --fl-broken:#e8786f;
     --sky-1:#0d2342; --sky-2:#0a1526; --hill-1:#234a70; --hill-2:#11263f; --ridge:#8cc7f8; --fog:#9cc4e6; --fog-o:.24; --fogline:#5d87ad; --ghost:#8a9ab0;
     color-scheme: dark;
   } }
@@ -41,6 +43,7 @@
     --v-eldre:#e76624; --v-skole:#338ced; --v-barnehage:#00a888; --v-helse:#d28e05;
     --law:#56c8ff; --reg:#b39cf0; --svc:#ff9a62;
     --fk-flood:#4a95f0; --fk-slide:#e06a25; --fk-surge:#18a586; --fk-clay:#b04fa0; --fk-water:#16304d; --fk-built:#26324a; --fk-road:#51607a;
+    --fl-pit:#04080f; --fl-on:#ffffff; --fl-wood:#b57f45; --fl-dark:#7a5026; --fl-broken:#e8786f;
     --sky-1:#0d2342; --sky-2:#0a1526; --hill-1:#234a70; --hill-2:#11263f; --ridge:#8cc7f8; --fog:#9cc4e6; --fog-o:.24; --fogline:#5d87ad; --ghost:#8a9ab0;
     color-scheme: dark;
   }
@@ -798,6 +801,16 @@
   .fault summary strong{font-weight:600} .fault .tag{margin:0 6px 4px 0} .fault-what{display:block;max-width:70ch;overflow-wrap:anywhere} .fault-card{padding:0 0 20px 18px;overflow-wrap:anywhere} #view>.fault-card{padding-left:0}
   .fault-part{border-left:3px solid var(--line);padding:2px 0 2px 16px;margin:0 0 18px;max-width:76ch} .fault-analyse{border-left-style:dashed} .fault-forslag{border-left-style:dotted;border-left-color:var(--ink)} .fault-part blockquote{margin:6px 0 14px}
   .fault-tools{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center} .fault-kinds{display:grid;gap:8px 48px} @media (min-width:60rem){.fault-kinds{grid-template-columns:1fr 1fr;align-items:start}}
+  .fault-top{display:flex;flex-direction:column} .fault-top>.fault-head{display:contents} .fault-head>*{order:1} .fault-head>.stats,.fault-head>.fault-who{order:3} .fault-picture{order:2;max-width:33rem;margin:14px 0 8px} .fault-picture h2{margin:0 0 4px;font-size:1.15rem;font-weight:600} .fault-picture h3{margin:0 0 4px;font-size:1rem;font-weight:600} .fault-picture p{margin:0 0 8px;font-size:.95rem;line-height:1.5}
+  .fault-triangle svg{display:block;width:100%;max-width:330px;height:auto;margin:0 auto;cursor:pointer;touch-action:manipulation} .fault-triangle circle{transition:opacity .2s} .fault-ring{fill:none;stroke:var(--ink);stroke-width:2.5px}
+  .fault-picture button{min-height:36px;margin:0;padding:5px 10px;background:none;font-weight:500;font-size:.9rem;line-height:1.3;text-align:left} .fault-picture button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+  .fault-levels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0} .fault-levels button{align-self:start;border:0;border-top:2px solid var(--ink);border-radius:0;padding:4px 4px 6px} .fault-levels b{display:block;font-size:1.5rem;line-height:1.15;font-weight:600}
+  .fault-types{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0} .fault-types button{border-radius:99px;padding-left:8px} .fault-types button::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--dot);margin-right:6px}
+  .fault-says{border-top:1px solid var(--line);margin-top:14px;padding-top:12px;overflow-wrap:anywhere} .fault-next{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center} .fault-picture .fault-back{border:0;padding:5px 0;color:var(--link);text-decoration:underline}
+  .fault-harms{display:grid;gap:3px;margin:0 0 8px} .fault-harms button{min-height:32px;display:grid;grid-template-columns:2.2rem minmax(0,1fr);gap:8px;align-items:center;border:0;padding:0} .fault-harms b{text-align:right;font-weight:600} .fault-harms span{position:relative;padding:6px 8px;isolation:isolate} .fault-harms span::before{content:"";position:absolute;z-index:-1;inset:0 auto 0 0;width:var(--part);background:var(--error);opacity:.24}
+  @media (min-width:30rem){.fault-triangle{display:grid;grid-template-columns:minmax(0,300px) minmax(7rem,1fr);gap:12px}.fault-levels{display:block;position:relative;margin:0}.fault-levels button{position:absolute;top:var(--top);left:0;right:0}}
+  @media (min-width:70rem){.fault-top{display:grid;grid-template-columns:minmax(0,1fr) 31rem;gap:0 1.5rem;align-items:start}.fault-top>.fault-head{display:block}.fault-picture{margin:0;border-left:1px solid var(--line);padding-left:1.4rem}.fault-head>.stats{grid-template-columns:1fr 1fr}.fault-says{min-height:16rem}}
+  @media (prefers-reduced-motion:reduce){.fault-triangle circle{transition:none}} @media (forced-colors:active){.fault-types button::before{border:5px solid CanvasText}}
   @media (max-width:47.99rem){.fault-card{padding-left:0}.fault-bar select,.fault-bar input[type=search]{width:100%}}
 
   /* The drawing on "Slik er det bygget": the parts in order, two stages in use and one, with a broken frame, that is not. */

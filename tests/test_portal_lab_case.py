@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from ogl_publish.api import Api
-from ogl_publish.build import SHORT_QUOTES, Input, sha256_of
+from ogl_publish.build import OPEN_DOCUMENTS, SHORT_QUOTES, Input, sha256_of
 from ogl_publish.export import export
 from ogl_publish.steps import labcases, modeltext
 from ogl_publish.store import load
@@ -23,7 +23,7 @@ DRAFTS = [json.loads(line) for line in (ROOT / "core/publish/drafts/model_drafts
 CASES, SECTIONS = ([d for d in DRAFTS if d["kind"] == kind] for kind in (labcases.KIND, labcases.SECTION_KIND))
 PUBLISHED = {s["id"]: s for s in json.loads(labcases.FILE.read_text("utf-8"))["sources"]}
 MARKS = {"written_on": "2026-12-27", "generated_by": {"model": "Prøvemodell", "version": "1"}, "review_status": "unreviewed"}
-REPORT = {"id": "rapport", "publisher": "Et direktorat", "title": "En rapport", "language": "nb", "url": "https://example.org/rapport", "read_on": "2026-12-27", "until": None, "words": "Det var 42 søknader."}
+REPORT = {"id": "rapport", "publisher": "Et direktorat", "title": "En rapport", "language": "nb", "url": "https://example.org/rapport", "read_on": "2026-12-27", "until": None, "words": "Det var 42 søknader.", "reuse_basis": SHORT_QUOTES}
 
 
 def claim(text: str, sections=(S1,), sources=()) -> dict:
@@ -78,7 +78,7 @@ def test_a_section_it_does_not_change_goes_alone_and_takes_the_claims_that_rest_
 @pytest.mark.parametrize("case, section, report", [
     ({"review_status": "reviewed"}, {}, {}), ({"generated_by": None}, {}, {}), ({"summary": [claim("Uten grunnlag.", (), ())]}, {}, {}), ({"summary": [claim("Ukjent.", ("section:x",))]}, {}, {}),
     ({"notice": [claim("Ukjent.", (), ("y",))]}, {}, {}), ({"ways": CASE["ways"][:1]}, {}, {}), ({"notice": [claim("Mange søkte: 43.", (), ("rapport",))]}, {}, {}),
-    ({}, {"con": None}, {}), ({}, {"change": None}, {}), ({}, {"group": "z"}, {}), ({}, {"case": "y"}, {}), ({}, {"effect": "Det gjelder 977 hus."}, {}), ({}, {}, {"url": "http://example.org"}), ({}, {}, {"words": ""})])
+    ({}, {"con": None}, {}), ({}, {"change": None}, {}), ({}, {"group": "z"}, {}), ({}, {"case": "y"}, {}), ({}, {"effect": "Det gjelder 977 hus."}, {}), ({}, {}, {"url": "http://example.org"}), ({}, {}, {"words": ""}), ({}, {}, {"reuse_basis": OPEN_DOCUMENTS}), ({}, {}, {"reuse_basis": None})])
 def test_what_is_not_marked_or_rests_on_nothing_stops_the_build(tmp_path: Path, case: dict, section: dict, report: dict):
     assert any(c["check"].startswith("lab cases") and not c["passed"] for c in built(tmp_path, case, section, report).checks)
 
@@ -87,6 +87,10 @@ def test_the_quotes_rest_on_the_right_to_quote_and_not_on_the_rule_for_norwegian
     main = (ROOT / "core/publish/ogl_publish/__main__.py").read_text("utf-8")
     (line,) = [row for row in main.splitlines() if "labcases.SOURCES" in row]
     assert "reuse_basis=SHORT_QUOTES" in line and "licence_verified=False" in line
+    open_ones = {s["publisher"] for s in PUBLISHED.values() if s["reuse_basis"] != SHORT_QUOTES}
+    assert open_ones == labcases.NORWEGIAN_PUBLIC_BODIES == {s["publisher"] for s in PUBLISHED.values() if s["reuse_basis"] == OPEN_DOCUMENTS}
+    assert all(s["url"].split("/")[2] in ("www.dibk.no", "www.regjeringen.no") and "Menon" not in s["publisher"] for s in PUBLISHED.values() if s["publisher"] in open_ones)
+    assert "groundsOf(c)" in JS and "REUSE_GROUNDS[basis]" in JS
 
 
 def test_every_case_in_the_drafts_is_well_made():

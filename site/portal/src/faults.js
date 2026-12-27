@@ -55,7 +55,8 @@ function faultCard(r) {
     say("kilde", el("p", {}, el("strong", {}, r.source_kind === "other" ? r.title + ", " + r.place : r.place + " i " + r.title), " ", faultLinks(r)), el("blockquote", {}, faultQuote(r)),
       r.against.length ? [el("p", {}, "Det passer ikke med:"), r.against.map(a => el("div", {}, el("p", {}, el("strong", {}, a.place ? a.place + " i " + a.title : a.title), " ", faultLinks(a)),
         a.quote ? el("blockquote", {}, "«" + a.quote + "»") : null, a.quote && !a.stands ? el("p", { class: "soft" }, "Disse ordene er endret siden feilen ble funnet.") : null))] : null),
-    say("analyse", el("p", {}, r.wrong_nb), r.against_note_nb ? el("p", {}, faultNote(r.against_note_nb)) : null, el("p", {}, r.why_nb)),
+    say("analyse", el("p", {}, r.wrong_nb), r.against_note_nb ? el("p", {}, faultNote(r.against_note_nb)) : null, el("p", {}, r.why_nb),
+      r.harm ? el("p", { class: "soft" }, "Hva kan gå galt, sortert av KI (" + aiWrote([{ generated_by: r.harm.generated_by, drafted: r.harm.sorted_on }]) + "): " + FAULT_HARMS[r.harm.kind][0] + ".") : null),
     say("forslag", el("p", {}, r.fix_nb), r.amendment_nb ? [el("p", { class: "soft" }, "Forslag til endringstekst:"), el("blockquote", { class: "fault-amend" }, r.amendment_nb), el("p", { class: "not-in-note" }, copyButton("Kopier endringsteksten", () => faultAmend(r), faultPlace(r)))]
       : el("p", { class: "soft" }, "Her må den ansvarlige ta et valg først, så vi har ikke skrevet noen endringstekst.")),
     r.coming_nb ? el("p", { class: "note" }, r.coming_nb) : null,
@@ -96,7 +97,7 @@ function faultList(rows, own) {
   const bodies = [...new Set(rows.flatMap(r => r.responsible))].sort((a, b) => a.localeCompare(b, "nb"));
   const choices = [choice("feil-type", "Type", "Alle typer", Object.entries(FAULT_TYPES).map(([k, v]) => [k, v[0]]), "type"), own ? null : choice("feil-hvem", "Hvem kan rette", "Alle", bodies.map(b => [b, b]), "responsible"),
     choice("feil-kilde", "Hvor det står", "Alle kilder", [["law", "Lover"], ["forskrift", "Forskrifter"], ["other", "Rundskriv, registre og sjekklister"]], "source_kind"), choice("feil-vekt", "Hvor viktig", "Alt", Object.entries(FAULT_WEIGHTS), "weight"),
-    choice("feil-grunnlag", "Hvor sikkert", "Alt", Object.entries(FAULT_BASES), "basis"), choice("feil-status", "Status", "Alle", Object.entries(FAULT_STATES), "state")].filter(Boolean);
+    choice("feil-folge", "Hva kan gå galt", "Alt", Object.entries(FAULT_HARMS).map(([k, v]) => [k, v[0]]), "harm_kind"), choice("feil-grunnlag", "Hvor sikkert", "Alt", Object.entries(FAULT_BASES), "basis"), choice("feil-status", "Status", "Alle", Object.entries(FAULT_STATES), "state")].filter(Boolean);
   const order = el("select", { id: "feil-rekkefolge" }, Object.entries(FAULT_ORDER).map(([value, words]) => el("option", { value }, words))), kommune = el("input", { type: "checkbox", id: "feil-kommune" });
   const words = el("input", { type: "search", id: "feil-ord", autocomplete: "off", placeholder: "f.eks. barnevern" }), count = el("p", { class: "soft count", role: "status" }), list = el("div", { class: "faults" }), further = el("p", { class: "pager not-in-note" });
   const hay = new Map(rows.map(r => [r, [r.title, r.place, r.quote, r.wrong_nb, r.fix_nb, r.responsible.join(" ")].join(" ").toLowerCase()]));
@@ -132,17 +133,18 @@ const faultMarks = () => el("p", {}, el("span", { class: "tag draft merke-utkast
 const faultsWhoAmends = () => el("p", { class: "soft" }, "En lov må endres av Stortinget, og departementet lager forslaget. En forskrift kan departementet eller etaten rette selv. Et rundskriv retter den som har gitt det ut.");
 const FAULT_CHECKED = "Et program slår opp ordene i Lovdatas tekst hver gang siden bygges. Er de borte, står det «Teksten er endret» til noen har lest den nye teksten. Først da kan det stå «Rettet».";
 async function faultsView(first, ...rest) {
-  const body = await everyRow("/rule-faults"), rows = body.data, open = rows.filter(r => r.state === "open");
+  const body = await everyRow("/rule-faults"), rows = body.data.map(r => ({ ...r, harm_kind: faultHarm(r) })), open = rows.filter(r => r.state === "open");
   if (first === "hos") return faultsOf(rest.join("/"), body, rows);
   if (first) return faultAlone(first, body, rows);
   const top = open.filter(r => r.weight === 1), said = open.filter(r => r.basis === "source_says").length, seen = open.filter(r => r.basis === "text_shows").length, closed = rows.filter(r => r.state === "fixed").length, changed = rows.filter(r => r.state === "text_changed").length;
   const list = faultList(rows), others = el("div", {}, top.slice(FAULTS_FIRST).map(r => faultLine(r)));
   visit("Feil i lovverket");
-  show(trailBar(), faultMarks(), el("p", { class: "overline" }, "Feiljakt i lover, forskrifter og rundskriv"), el("h1", { class: "small" }, "Feil i lovverket"), faultsPossible(), faultSources(rows),
+  show(trailBar(), el("div", { class: "fault-top" }, el("div", { class: "fault-head" }, faultMarks(), el("p", { class: "overline" }, "Feiljakt i lover, forskrifter og rundskriv"), el("h1", { class: "small" }, "Feil i lovverket"), faultsPossible(), faultSources(rows),
     el("p", { class: "lead" }, "KI har funnet " + number(open.length) + " steder der teksten i norske regler ser ut til å være feil eller ikke passer med en annen regel. " + number(top.length) + " av dem kan gi feil svar til den som følger teksten. Hver feil har lenke til stedet og et forslag til retting."),
     el("ul", { class: "stats", "aria-label": "Tall for listen" }, figureTile("Kilden sier det selv", number(said), "fotnote hos Lovdata, eller den ansvarlige har sagt fra"), figureTile("Teksten viser det", number(seen), "du ser det ved å lese de to tekstene"),
       figureTile("KI mener det", number(open.length - said - seen), "to KI-modeller er enige"), figureTile("Rettet", number(closed), changed ? number(changed) + " til er endret og må leses på nytt" : "siden listen ble laget")),
-    el("p", {}, "Ingen jurist og ingen av de ansvarlige har kontrollert listen. Det er de som avgjør om noe er feil, og hvordan det skal rettes."),
+      el("p", { class: "fault-who" }, "Ingen jurist og ingen av de ansvarlige har kontrollert listen. Det er de som avgjør om noe er feil, og hvordan det skal rettes.")),
+      open.length ? faultPicture(open, (key, value) => list.pick(key, value)) : null),
     el("section", { class: "group" }, el("h2", { class: "small" }, "Begynn med disse"), el("p", {}, "Dette er de " + number(top.length) + " som KI mener kan føre til feil svar, feil sted å klage eller en regel som ikke lenger gjelder. De kilden selv sier fra om, står først."),
       el("div", { class: "faults" }, top.slice(0, FAULTS_FIRST).map(r => faultLine(r))), top.length > FAULTS_FIRST ? el("details", { class: "more" }, el("summary", {}, "Vis de " + number(top.length - FAULTS_FIRST) + " andre"), others) : null),
     el("section", { class: "group" }, el("h2", { class: "small" }, "Hvem kan rette dem"), el("p", {}, "Hver har sin egen liste, med endringstekst som kan kopieres eller lastes ned."), faultBodies(open), faultsWhoAmends()),
