@@ -15,6 +15,9 @@ limit. A zero where a zero cannot be is treated as a figure that was not given.
 
 **What this project works out itself** is marked ``own_arithmetic``: net operating expenditure per resident on the topic's KOSTRA functions, and
 the counts SSB does not divide by residents, and the shares of one figure in another (``share_of``). SSB's own key figures are written down as they are.
+
+**The years before a kommune got a new number** are SSB's figures under the old one, where only the number changed: ``numbers_then`` names it. A
+kommune that came of a split has none for those years (issue #891).
 """
 
 from __future__ import annotations
@@ -80,6 +83,7 @@ TOPIC_FIGURE_KOMMUNE = Table(
         Column("place", description="lowest, low, middle, high or highest among kommuner of its size; no judgement"),
         Column("place_before", description="the same for the year before"),
         Column("years", "json", nullable=False, description="year to figure, as SSB has them"),
+        Column("numbers_then", "json", nullable=False, description="year to the kommune's old number, for the years SSB has the figure under that; empty when all are under today's number"),
     ))
 TABLES = (TOPIC, TOPIC_FIGURE, TOPIC_FIGURE_SIZE, TOPIC_FIGURE_KOMMUNE)
 
@@ -126,7 +130,7 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
             spent[r["region_code"]][r["function"]] = r
     figures, sizes, rows, without = [], [], [], []
 
-    def add(figure: dict[str, Any], values: dict[str, dict[str, float]], possible, country: Mapping[str, float]) -> None:
+    def add(figure: dict[str, Any], values: dict[str, dict[str, float]], possible, country: Mapping[str, float], cell: str | None = None) -> None:
         by_year: dict[str, dict[str, float]] = defaultdict(dict)
         for code, years in values.items():
             for year, value in years.items():
@@ -147,9 +151,11 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
             return place_of(value, found) if value is not None and found and possible(value) else None
         figures.append({**figure, "ordinal": len(figures), "year": year, "country": country.get(year), "country_years": dict(sorted(country.items())), "kommuner": sum(possible(v) for v in by_year[year].values())})
         for code, kommune in sorted(kommuner.items()):
-            value = by_year[year].get(code)
+            value, own = by_year[year].get(code), dict(sorted(values.get(code, {}).items()))
+            under = ((kommune.get("topics") or {}).get("read_under") or {}).get(cell) or {}
             rows.append({"figure_id": figure["id"], "topic_id": figure["topic_id"], "region_code": code, "region_name": kommune["region_name"], "value": value,
-                         "doubtful": value is not None and not possible(value), "place": place(code, year), "place_before": place(code, str(int(year) - 1)), "years": dict(sorted(values.get(code, {}).items()))})
+                         "doubtful": value is not None and not possible(value), "place": place(code, year), "place_before": place(code, str(int(year) - 1)), "years": own,
+                         "numbers_then": {y: under[y] for y in own if y in under}})
 
     for f in load_figures():
         values, country = {}, dict(first["country"].get(f.cell) or {})
@@ -166,7 +172,7 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
             values = {code: {last: round(v[last] / residents[code] * f.per_residents, f.decimals)} for code, v in values.items() if last in v and residents.get(code)}
             country = {last: round(country[last] / everyone * f.per_residents, f.decimals)} if last in country and everyone else {}
         add({"id": f.id, "topic_id": f.topic, "label": f.label, "unit": f.unit, "decimals": f.decimals, "table_number": f.table, "contents_code": ",".join(f.contents), "choice": [f"{name}={','.join(values)}" for name, values in f.choices.items()],
-             "own_arithmetic": bool(f.per_residents or f.share_of), "divided_by": "residents" if f.per_residents else "whole" if f.share_of else None, "table_updated": first["tables_updated"].get(f.table)}, values, f.possible, country)
+             "own_arithmetic": bool(f.per_residents or f.share_of), "divided_by": "residents" if f.per_residents else "whole" if f.share_of else None, "table_updated": first["tables_updated"].get(f.table)}, values, f.possible, country, f.cell)
     for t in topics:
         if not t.functions or t.id in FEES or not spent:
             continue
@@ -182,6 +188,9 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
 
     known = {t.id for t in topics}
     build.check_none("topics: every figure is on a topic of the list", sorted({f["topic_id"] for f in figures} - known))
+    same = {(n["region_code"], n["old_code"]): n["changed_on"][:4] for n in build.rows("kommune_earlier_number") if n["how"] == "new_number"} if "kommune_earlier_number" in build.tables else {}
+    build.check_none("topics: a figure from an old number is from before the change, and the kommune only changed its number",
+                     [f"{r['figure_id']} {r['region_code']} {y}" for r in rows for y, number in r["numbers_then"].items() if y >= same.get((r["region_code"], number), "")])
     build.check_none("topics: a figure that cannot be right has no place", [f"{r['figure_id']} {r['region_code']}" for r in rows if r["doubtful"] and r["place"]])
     build.check_none("topics: no more than one in twenty of a figure's kommuner has one that cannot be right",
                      [f["id"] for f in figures if sum(r["doubtful"] for r in rows if r["figure_id"] == f["id"]) * 20 > len(kommuner)] if len(kommuner) >= 20 else [])

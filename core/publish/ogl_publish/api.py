@@ -719,7 +719,8 @@ HEARINGS_ARE = ("Titles, deadlines and short texts are the sources' own: Stortin
 HEARINGS_READING = ("Whether a hearing may concern kommuner is this project's own search for words in the title and the short text: words that name kommuner, words for a "
                     "service in the project's draft list, and names of laws where its readers marked at least ten sections that may put a duty on a kommune. Nobody has "
                     "reviewed it and how often it is right is not measured. A title is short: a hearing without a sign can still concern kommuner. "
-                    "The ministries' consultations from a saved list have no short text, so for them only the title was searched.")
+                    "The ministries' consultations from a saved list have no short text, so for them only the title was searched. "
+                    "A consultation is also marked when a language model's summary of a kommune takes it up as a change or a decision there; ``cited_by`` names those summaries, and nobody has reviewed them.")
 HEARINGS_STATEMENTS = {"link_class": "candidate", "review_status": "unreviewed"}
 HEARING_SIGNS = ("kommune_words", "service_words", "laws")
 HEARING_JSON = ("cases", *HEARING_SIGNS)
@@ -730,14 +731,42 @@ def _hearing(row: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def hearing_tables(db: sqlite3.Connection) -> tuple[str, ...]:
-    return tuple(t for t in ("storting_hearing", "ministry_consultation") if _has_table(db, t))
+    return tuple(t for t in ("storting_hearing", "ministry_consultation", "kommune_brief") if _has_table(db, t))
+
+
+_NOU = re.compile(r"\bNOU\s*((?:19|20)\d\d)\s*:\s*(\d+)\b")
+
+
+def _cited_consultations(db: sqlite3.Connection) -> Callable[[Mapping[str, Any]], list[dict[str, Any]]]:
+    """For a consultation, the summaries of kommuner that take it up (issue #775): a change or a decision in the summary rests on a fact whose source is the consultation's own
+    page, or an official report (NOU) with the number in the consultation's title. A title of a report says little, and a language model has read the report itself."""
+    pages: dict[tuple[str, ...], dict[str, dict[str, Any]]] = {}
+    for row in db.execute('SELECT region_code, written_on, generated_by, changes, decisions, facts FROM "kommune_brief" ORDER BY region_code') if _has_table(db, "kommune_brief") else ():
+        used = {name for c in json.loads(row["changes"]) for part in (c["fact"], c["here"]) for name in part["facts"]}
+        used |= {name for d in json.loads(row["decisions"]) for part in (d["why"], *d["options"]) for name in part["facts"]}
+        by = {"region_code": row["region_code"], "written_on": row["written_on"], "generated_by": json.loads(row["generated_by"])}
+        for fact in json.loads(row["facts"]):
+            if fact["id"] in used and fact["from"] == "source":
+                for key in ((fact["url"],), *_NOU.findall(fact["title"])):
+                    pages.setdefault(key, {})[row["region_code"]] = by
+    names = {r["region_code"]: r["region_name"] for r in db.execute('SELECT DISTINCT region_code, region_name FROM "kommune_population"')} if pages and _has_table(db, "kommune_population") else {}
+
+    def of(row: Mapping[str, Any]) -> list[dict[str, Any]]:
+        found = {code: by for key in ((row["url"],), *_NOU.findall(row["title"])) for code, by in pages.get(key, {}).items()}
+        return [{**by, "kommune": names.get(code)} for code, by in sorted(found.items())]
+    return of
 
 
 def hearings_of(db: sqlite3.Connection) -> dict[str, Any]:
     """Both lists whole. ``ministry_consultations`` is null when the feed was not read for this build, which is not the same as none."""
     rows = [_hearing(r) for r in db.execute('SELECT * FROM "storting_hearing" ORDER BY COALESCE(input_deadline, start, \'\'), id')]
+    cited = _cited_consultations(db)
+
+    def consultation(row: Mapping[str, Any]) -> dict[str, Any]:
+        found, by = _hearing(row), cited(row)
+        return {**found, "may_concern_kommuner": found["may_concern_kommuner"] or bool(by), "cited_by": by}
     return {"sessions_read": sorted({r["session"] for r in rows}), "storting_hearings": rows,
-            "ministry_consultations": [_hearing(r) for r in db.execute('SELECT * FROM "ministry_consultation" ORDER BY published DESC, id DESC')]
+            "ministry_consultations": [consultation(r) for r in db.execute('SELECT * FROM "ministry_consultation" ORDER BY published DESC, id DESC')]
             if _has_table(db, "ministry_consultation") else None}
 
 
@@ -2812,7 +2841,8 @@ TOPIC_SIDES, TOPIC_WAYS, TOPIC_WAY_PARTS = ("high", "low"), ("anew", "together",
 TOPICS_ARE = ("The topics are this project's own division of KOSTRA functions and laws. The figures are SSB's, most of them key figures the kommuner report themselves (KOSTRA); where own_arithmetic is true, this project divided "
               "the figure by the residents, or by another of SSB's figures for a share (divided_by). A kommune is compared with the kommuner in the same of five groups of size, which are this project's and not SSB's. That a figure is lower or higher than in nine of ten of them is no "
               "judgement and no ranking: need, distances, age and how accounts are kept count too, and in a small kommune a few people move a figure much from one year to the next. A figure that cannot be right, "
-              "such as a share above 100 per cent, is shown as SSB has it, is marked doubtful and is compared with nothing. Without a figure means that SSB has none, not that it is zero.")
+              "such as a share above 100 per cent, is shown as SSB has it, is marked doubtful and is compared with nothing. Without a figure means that SSB has none, not that it is zero. SSB keeps the years before a kommune got a new number under the old one: they are read there, and numbers_then names the old number. "
+              "Where the kommune came of a split the old number is another area, and those years are left out; earlier_numbers says which it is.")
 TOPIC_TEXTS_ARE = ("What kommunestyret decides, the questions beside a figure, and the ways to go with what speaks for and against, are written by a language model before the build, on the sections they cite, and are not "
                    "reviewed by anyone. They are written for every kommune and not for one: the model has not read the kommune's own papers. A question is shown where the figure is among the highest or lowest for kommuner of the size. "
                    "No way is ranked or called the best. People decide.")
@@ -2852,7 +2882,7 @@ def scenario_laws(request: Request) -> Answer:
 
 
 TOPIC_STATEMENTS = {"link_class": "asserted", "review_status": None, "meaning": "figures from SSB's KOSTRA tables on topics this project has defined; the texts are a language model's, carry their own mark and are unreviewed"}
-TOPIC_TABLES = ("topic", "topic_figure", "topic_figure_size", "topic_figure_kommune", "kommune_population", "model_text", "section", "document")
+TOPIC_TABLES = ("topic", "topic_figure", "topic_figure_size", "topic_figure_kommune", "kommune_earlier_number", "kommune_population", "model_text", "section", "document")
 
 
 def has_topics(db: sqlite3.Connection) -> bool:
@@ -2931,8 +2961,12 @@ def kommune_topics_of(db: sqlite3.Connection, code: str | None = None) -> dict[s
     for r in db.execute(f'SELECT * FROM "topic_figure_kommune" {where} ORDER BY region_code, figure_id', args):
         if r["region_code"] in people:
             residents = people[r["region_code"]][1]
-            row = found.setdefault(r["region_code"], {"region_code": r["region_code"], "region_name": r["region_name"], "residents": residents, "size": country.size_of(residents), "figures": {}})
-            row["figures"][r["figure_id"]] = {"value": r["value"], "place": r["place"], "place_before": r["place_before"], "doubtful": bool(r["doubtful"]), "years": json.loads(r["years"])}
+            row = found.setdefault(r["region_code"], {"region_code": r["region_code"], "region_name": r["region_name"], "residents": residents, "size": country.size_of(residents), "earlier_numbers": [], "figures": {}})
+            row["figures"][r["figure_id"]] = {"value": r["value"], "place": r["place"], "place_before": r["place_before"], "doubtful": bool(r["doubtful"]), "years": json.loads(r["years"]), "numbers_then": json.loads(r["numbers_then"])}
+    if _has_table(db, "kommune_earlier_number"):
+        for r in db.execute(f'SELECT * FROM "kommune_earlier_number" {where} ORDER BY region_code, changed_on DESC, old_code', args):
+            if r["region_code"] in found:
+                found[r["region_code"]]["earlier_numbers"].append({f: r[f] for f in ("old_code", "old_name", "changed_on", "how")})
     return found
 
 
@@ -4095,7 +4129,7 @@ NORWEGIAN: dict[str, str] = {
                            "Et sted som ikke er i dataene, er ikke dermed opphevet."),
     CHECKLIST_READINGS_ARE: ("Hvilket sted i loven hvert punkt nevner, har KI lest ut fra ordene i sjekklisten og slått opp i dataene. Ingen har kontrollert det. At stedet finnes, sier ikke at det er riktig hjemmel. "
                              "Vi sier bare at et ledd ikke finnes der leddene i paragrafen er talt. Lovdatas noter om endringer er lest for lover, ikke for forskrifter."),
-    CHECKLIST_DOUBTS_ARE: ("Der KI stiller spørsmål ved en hjemmel, er det KI sin analyse: Stedet ser ut til å handle om noe annet enn det punktet spør om. En annen KI ble spurt for seg og kom til det samme. "
+    CHECKLIST_DOUBTS_ARE: ("Der KI stiller spørsmål ved en hjemmel, er det KIs analyse: Stedet ser ut til å handle om noe annet enn det punktet spør om. En annen KI ble spurt for seg og kom til det samme. "
                            "Ingen av dem er jurist, og ingen person har validert det. Hvert spørsmål bygger på et sitat fra paragrafen slik den står i dataene. Finnes ikke sitatet der lenger, er spørsmålet tatt ut."),
     PROTOTYPES_ARE: ("En demo er bygd av KI fra byggegrunnlaget for en tjeneste, eller fra lov og veiledere, for å vise hva de er nok til. Sakene i den er oppdiktet, ingen fagperson har kontrollert reglene, "
                      "og ingen kan bruke den som en tjeneste. At den består testtilfellene, sier bare at den gir svarene som er skrevet ned for dem. De fleste av svarene har også KI skrevet."),
@@ -4126,7 +4160,8 @@ NORWEGIAN: dict[str, str] = {
     TOPICS_ARE: ("Temaene er prosjektets egen inndeling av KOSTRA-funksjoner og lover. Tallene er SSBs. De fleste er nøkkeltall kommunene selv rapporterer (KOSTRA). Der det står at vi har regnet, har vi delt tallet på antall innbyggere eller på et annet av SSBs tall. "
                  "Kommunen er sammenlignet med kommunene i samme av fem størrelsesgrupper. Gruppene er prosjektets, ikke SSBs. At et tall er lavere eller høyere enn i ni av ti av dem, er ingen dom og ingen rangering: "
                  "Behov, avstander, alder og måten regnskapet føres på betyr også noe, og i en liten kommune kan noen få personer flytte tallet mye fra år til år. Et tall som ikke kan stemme, for eksempel over 100 prosent, "
-                 "vises slik SSB har det, er merket, og er ikke sammenlignet med noe. At et tall mangler, betyr at SSB ikke har det, ikke at det er null."),
+                 "vises slik SSB har det, er merket, og er ikke sammenlignet med noe. At et tall mangler, betyr at SSB ikke har det, ikke at det er null. "
+                 "SSB har årene før en kommune fikk nytt nummer, under det gamle nummeret. Der har vi hentet dem, og siden viser hvilket nummer det var. Der kommunen kom av en deling, gjelder det gamle nummeret et annet område, og vi viser ikke de årene."),
     TOPIC_TEXTS_ARE: ("Hva kommunestyret bestemmer, spørsmålene ved siden av et tall og veiene videre med hva som taler for og mot, er skrevet av KI før siden ble bygd, ut fra paragrafene det vises til. Ingen har validert det. "
                       "Teksten er skrevet for alle kommuner og ikke for én: KI har ikke lest kommunens egne saker. Et spørsmål vises der tallet er blant de høyeste eller laveste for kommuner på samme størrelse. "
                       "Rekkefølgen er ikke en rangering, og ingen vei er pekt ut som best. Det er mennesker som bestemmer."),
@@ -4379,7 +4414,8 @@ NORWEGIAN: dict[str, str] = {
     HEARINGS_READING: ("Om en høring kan angå kommuner, er prosjektets egen leting etter ord i tittelen og omtalen: ord som nevner kommuner, ord for en tjeneste i prosjektets utkast "
                        "til liste, og navn på lover der prosjektets lesere har merket minst ti paragrafer som kan gi kommuner en plikt. Ingen har gått gjennom det, og det er ikke "
                        "målt hvor ofte det stemmer. Titler er korte: en høring uten treff kan likevel angå kommuner. "
-                       "Departementenes høringer fra en lagret liste har ingen omtale, så der er bare tittelen lest."),
+                       "Departementenes høringer fra en lagret liste har ingen omtale, så der er bare tittelen lest. "
+                       "En høring er også merket når KI har tatt den med i oppsummeringen av en kommune, som en endring eller et valg der. Da står det hvilke kommuner. Heller ikke det er validert."),
     EU_CHANGES_ARE: ("En rettsakt her er vedtatt i EU de siste tre årene, EUs egne data merker den som relevant for EØS, og ingen lov eller sentral forskrift i dataene våre lenker til den. Den står her fordi den er "
                      "vedtatt av Europaparlamentet og Rådet, eller fordi den endrer eller opphever en EU-rettsakt som en norsk lov eller forskrift sier at den gjennomfører. EU-kommisjonens detaljregler som ikke gjør noen av delene, er ikke med."),
     EU_CHANGES_STATE: ("Vi sier ikke om en rettsakt er en del av EØS-avtalen. EØS-komiteens beslutninger blir publisert måneder etter at de er tatt, så en rettsakt uten beslutning kan ha fått en, og en beslutning som "
@@ -4627,7 +4663,7 @@ NORWEGIAN_SHORT: dict[str, str] = {
     SCREENING_LIMITS: "Tellingene ser blant annet ikke rundskriv, rettsavgjørelser, lokale forskrifter eller hva pliktene koster.",
     ORIGIN_IS: "Opphavet er Lovdatas opplysning; at den mangler før 2001, betyr ikke at loven manglet vedtak.",
     HEARINGS_ARE: "Høringene er fra Stortinget og, når nettstedet tillater det, regjeringen.no; departementenes frister krever en liste lagret for hånd.",
-    HEARINGS_READING: "Merket «kan angå kommuner» er prosjektets egen leting etter ord, ikke validert, og en høring uten merket kan også gjelde.",
+    HEARINGS_READING: "Merket «kan angå kommuner» bygger på leting etter ord eller KI-oppsummeringer, ikke validert, og høringer uten merket kan også gjelde.",
     LAW_CASES_ARE: "Bare sesjonene som er lest, er med; voteringer er bare tall, uten hvem som stemte hva.",
     EU_CHANGES_ARE: "EU har selv merket EU-reglene som relevante for EØS, og ingen norsk lov eller forskrift lenker til dem.",
     EU_CHANGES_STATE: "Vi sier ikke om en EU-regel er tatt inn i EØS-avtalen; beslutningene om det blir publisert måneder etterpå.",
