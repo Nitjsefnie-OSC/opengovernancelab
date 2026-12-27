@@ -52,10 +52,10 @@ const MEASURED_APART = [
   { route: "regelide-kommune", what: "listen over kommunetjenester fra Regel-IDE", day: "2026-12-26", build: "ba379d48fd1206e92", faults: 0, open: 11, left: 4 },
   { route: "simnorge", what: "spillet SIM Norge", day: "2026-12-26", build: "bba8d9f4ae2ea02d2", faults: 0, open: 65, left: 0 },
   { route: "slik-er-det-bygget", what: "siden om hvordan portalen er bygget", day: "2026-12-26", build: "b39f7a21ff02a8988", faults: 0, open: 11, left: 4 },
-  { route: "utforsk-budsjett", what: "statsbudsjettet i Tvillingen", day: "2026-12-26", build: "b33f8b3ac0318eaab", faults: 0, open: 376, left: 0 },
-  { route: "utforsk-helse", what: "helsen og tryggheten vår i Tvillingen", day: "2026-12-26", build: "b33f8b3ac0318eaab", faults: 0, open: 122, left: 0 },
-  { route: "utforsk-ressurser", what: "ressursene våre i Tvillingen", day: "2026-12-26", build: "b33f8b3ac0318eaab", faults: 0, open: 120, left: 0 },
-  { route: "utforsk-verdier", what: "evnen vår til å skape verdier i Tvillingen", day: "2026-12-26", build: "b33f8b3ac0318eaab", faults: 0, open: 114, left: 0 },
+  { route: "utforsk-budsjett", what: "statsbudsjettet i Tvillingen", day: "2026-12-27", build: "b8bda842aed85e712", faults: 0, open: 92, left: 0 },
+  { route: "utforsk-helse", what: "helsen og tryggheten vår i Tvillingen", day: "2026-12-27", build: "b8bda842aed85e712", faults: 0, open: 108, left: 0 },
+  { route: "utforsk-ressurser", what: "ressursene våre i Tvillingen", day: "2026-12-27", build: "b8bda842aed85e712", faults: 0, open: 112, left: 0 },
+  { route: "utforsk-verdier", what: "evnen vår til å skape verdier i Tvillingen", day: "2026-12-27", build: "b8bda842aed85e712", faults: 0, open: 80, left: 0 },
 ];
 function measured(run, apart) {
   const more = key => apart.reduce((n, a) => n + a[key], 0);

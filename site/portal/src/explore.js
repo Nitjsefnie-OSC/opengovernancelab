@@ -215,18 +215,20 @@ const exploreView = (() => {
     $("hear").addEventListener("click", () => { location.hash = "lovendringer"; });
   }
 
-  // Three columns where there is room for the pyramid between two sides of names and bands; else one under the other.
-  const measure = () => { const stage = $("stage"), small = stage.clientWidth < 1000 ? "1" : "0"; if (stage.dataset.small !== small) stage.dataset.small = small; root.classList.toggle("small", small === "1"); };
+  // Three columns where there is room for the pyramid between the two sides of the budget; else one under the other.
+  const measure = () => { const stage = $("stage"), small = matchMedia("(max-width: 1140px)").matches ? "1" : "0";   // the same width as in explore.css
+    if (stage.dataset.small !== small) stage.dataset.small = small; root.classList.toggle("small", small === "1"); };
   async function start() {
+    let lost = false;
     // A build with no service types has no /explore: the strip is then empty, and the pyramid stands without it.
     const more = strip === "read" ? null : api("/explore").then(read).catch(error => { strip = error && error.failed ? "failed" : "none"; }).then(drawStrip);
-    const money = Promise.all([api("/state-budget"), api("/budget-ties")].map(p => p.then(answer => answer.data).catch(() => null)));   // without them the picture stands, and the card says that the ties were not fetched
+    const money = Promise.all([api("/state-budget"), api("/budget-ties")].map(p => p.then(answer => answer.data).catch(error => { if (error && error.failed) lost = true; return null; })));   // without them the picture stands; what was lost on the way is never told as a tie that is not there
     measure();
     if (!await pyramidView.open($("pbody"), more)) { $("table").replaceChildren(el("p", { class: "error xfail", role: "alert" }, "Det gikk ikke å hente tabellen. ", el("a", { href: "#" }, "Tilbake til forsiden"))); return false; }
     budgetRiver.open($("stage"), (next, button) => { if (next === undefined) { pyramidView.light(lights, left, ends()); return; } choose(next); if (button.dataset.rwho) $("rname").focus({ preventScroll: true }); });
     pyramidView.onChoice(next => choose(next, "pyramid"));
     table();
-    const [budget, pairs] = await money; twinLinks.read(pyramidView.model(), budgetRiver.rows, budget, pairs);
+    const [budget, pairs] = await money; twinLinks.read(pyramidView.model(), budgetRiver.rows, budget, pairs, lost);
     let was = ""; new ResizeObserver(() => { const now = $("stage").clientWidth + "x" + $("stage").clientHeight; if (now === was || !$("stage").clientWidth) return; was = now; measure(); budgetRiver.paint(); pyramidView.light(lights, left, ends()); }).observe($("stage"));
     return true;
   }

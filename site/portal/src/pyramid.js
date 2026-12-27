@@ -101,10 +101,10 @@ const pyramidView = (() => {
   }
   function lens() {
     const ct = Math.cos(cam.tilt), st = Math.sin(cam.tilt), ca = Math.cos(cam.turn), sa = Math.sin(cam.turn);
-    const over = 0, room = H - $("ptools").offsetHeight - 22 - over, rimmed = money ? 1 : 0, unit = Math.min(W / 2.75, room / (2.5 + 0.35 * rimmed)) * cam.zoom * (view < 0 ? 1 : W < 600 ? 0.62 : 0.88);  // the rim needs its own room above the buttons
+    const room = H - $("ptools").offsetHeight - 22, rimmed = money ? 1 : 0, unit = Math.min(W / 2.75, room / (2.5 + 0.35 * rimmed)) * cam.zoom * (view < 0 ? 1 : W < 600 ? 0.62 : 0.88);  // the rim needs its own room above the buttons
     return p => {
       const x = p.x * ca - p.z * sa, z = p.x * sa + p.z * ca, near = 4 / (4 - (p.y * st + z * ct)) * unit;
-      return [W / 2 + x * near, over + room * (0.5 - 0.035 * rimmed) + 4 + (z * st - p.y * ct - 0.17 * ct * ct) * near];
+      return [W / 2 + x * near, room * (0.5 - 0.035 * rimmed) + 4 + (z * st - p.y * ct - 0.17 * ct * ct) * near];
     };
   }
   const shown = j => j === chosen || !hidden.has(nodes[j].layer);
@@ -145,14 +145,14 @@ const pyramidView = (() => {
       }
     }
     g.globalAlpha = 1; names = [];
-    const key = [0, 0, 0, 0], taken = [key], floor = $("ptools").offsetTop;
-    const around = view >= 0 ? drawThemes(g, faces, key, floor, isFront) : drawGroups(g, faces, key, floor); taken.push(...around.map(b => b.box));
+    const taken = [], floor = $("ptools").offsetTop;
+    const around = view >= 0 ? drawThemes(g, faces, floor, isFront) : drawGroups(g, faces, floor); taken.push(...around.map(b => b.box));
     function label(text, x, y, o = {}) {  // o: size, bold, middle (it stands under a side, and is moved in from the edge), colour, always
       const size = o.size || 13; g.font = (o.bold ? "600 " : "") + size + "px Inter, system-ui, sans-serif";
       const more = o.under ? size - 1 : 0, w = Math.max(g.measureText(text).width, o.under ? g.measureText(o.under).width : 0), at = o.middle ? x - w / 2 : x, b = [at - 3, y - size, at + w + 3, y + 5 + (more && more + 3)];
       if (o.always || o.middle) { const shift = b[0] < 2 ? 2 - b[0] : b[2] > W - 2 ? W - 2 - b[2] : 0; b[0] += shift; b[2] += shift; }
       if (o.always) {
-        if (b[0] < key[2] && b[2] > key[0] && b[1] < key[3] && b[3] > key[1]) { const by = key[3] + 2 - b[1]; y += by; b[1] += by; b[3] += by; }
+        for (let k = 0; k < 8 && b[1] > 14 && around.some(({ box: t }) => b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1]); k++) { y -= 12; b[1] -= 12; b[3] -= 12; }   // up, clear of the groups beside the pyramid
       }
       else if (b[0] < 2 || b[2] > W - 2 || b[1] < 2 || b[3] > floor - 2 || taken.some(t => b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1])) return null;
       taken.push(b); g.globalAlpha = 0.86; g.fillStyle = colour.ground; g.fillRect(b[0], b[1], b[2] - b[0], b[3] - b[1]);
@@ -212,19 +212,19 @@ const pyramidView = (() => {
     g.setLineDash([]); g.globalAlpha = 1;
   }
   // The bubbles stand in the free room beside the pyramid, so they are there only while it is whole and seen from the side.
-  function drawGroups(g, faces, key, floor) {
+  function drawGroups(g, faces, floor) {
     if (!bubbles || !pyramidGroups.there || chosen < 0 && group < 0 && (lit || only) || cam.zoom > 1.1 || cam.tilt > 0.75) return [];
-    const small = W < 600, outline = faces.flatMap(f => f.q.map(q => [...q, q[0]])), from = small ? key[3] + 4 : key[3] + 10, to = small ? floor - 34 : from + (floor - from) * 0.74;
+    const small = W < 600, outline = faces.flatMap(f => f.q.map(q => [...q, q[0]])), from = small ? 4 : 10, to = small ? floor - 34 : from + (floor - from) * 0.74;
     const meant = group >= 0 ? new Set([group]) : chosen >= 0 ? new Set(pyramidGroups.tiesOf(chosen).map(t => t.g)) : null;
     const boxes = pyramidGroups.draw(g, pyramidGroups.layout({ W, small, outline, from, to }), { W, small, colour, lit: meant && meant.size ? meant : chosen >= 0 ? new Set() : null, chosen: group });
     if (chosen >= 0) for (const t of pyramidGroups.tiesOf(chosen)) { const b = boxes.find(o => o.i === t.g); if (b) line(g, b, chosen, t.role, 0.8); }
     return boxes;
   }
   // The themes of the perspective that is on, in the same free room. They stay when the pyramid is turned, and go when it is seen from above or close up.
-  function drawThemes(g, faces, key, floor, front) {
+  function drawThemes(g, faces, floor, front) {
     if (cam.zoom > 1.1 || cam.tilt > 0.75 || chosen >= 0) return [];
     const small = W < 600, outline = faces.flatMap(f => f.q.map(q => [...q, q[0]]));
-    return pyramidPerspectives.draw(g, pyramidPerspectives.layout({ W, small, outline, from: key[3] + 6, to: Math.min(floor - 4, Math.max(...outline.flat().map(p => p[1])) + (small ? 26 : 10)), view }), { W, small, colour, theme, drawn, front });
+    return pyramidPerspectives.draw(g, pyramidPerspectives.layout({ W, small, outline, from: 6, to: Math.min(floor - 4, Math.max(...outline.flat().map(p => p[1])) + (small ? 26 : 10)), view }), { W, small, colour, theme, drawn, front });
   }
   function line(g, bubble, j, role, strength) { g.globalAlpha = strength; g.strokeStyle = role ? colour.gives : colour.duty; g.lineWidth = 1; g.setLineDash(role ? [4, 3] : []); g.beginPath(); g.moveTo(bubble.x, bubble.y); g.lineTo(drawn[j][0], drawn[j][1]); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; }
   function litByGroup(g, related, around, isFront) {

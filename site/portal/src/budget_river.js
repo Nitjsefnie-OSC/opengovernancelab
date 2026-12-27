@@ -47,7 +47,7 @@ const budgetRiver = (() => {
   // The places in a wide picture. `k`: height for each krone, as large as the names leave room for. A row has room for its band or its name, the one that is larger.
   // The pyramid stands between the two gates, `mid` is its left edge and its width.
   function wide(W, H) {
-    const total = Math.max(all("now"), sum(rows.from, "now")), within = (low, n, high) => Math.max(low, Math.min(high, n)), left = within(148, W * 0.135, 220), right = within(196, W * 0.17, 300), band = within(40, W * 0.09, 200), head = 30;
+    const total = Math.max(all("now"), sum(rows.from, "now")), within = (low, n, high) => Math.max(low, Math.min(high, n)), left = within(148, W * 0.135, 220), right = within(214, W * 0.17, 300), band = within(40, W * 0.09, 200), head = 30;
     const need = (list, k, least) => list.reduce((n, r) => n + Math.max(r.now * k, least), 0) + 3 * (list.length - 1), room = H - head - 6;
     let k = room / total; while (k > 0 && (need(rows.to, k, 34) > room || need(rows.from, k, 52) > room)) k *= 0.98;
     const deep = total * k, gates = [left + band, W - right - band - GATE], top = head + (room - deep) / 2;
@@ -79,7 +79,7 @@ const budgetRiver = (() => {
     return el("button", { type: "button", class: `rname ${r.side}${lit(r) ? lights ? " lit" : "" : " dim"}`, "data-rr": keyOf(r), "aria-pressed": String(chosen === r), style }, el("b", {}, r.title), el("span", {}, some || `${amounts(r)} (${change(r.now, r.before)})`),
       small ? el("i", { class: "rmeter", "aria-hidden": "true" }, el("i", { style: `width:${r.now / Math.max(...rows[r.side].map(o => o.now)) * 100}%` }, el("i", { class: light(r) && light(r).weak ? "weak" : "", style: `width:${(lights ? share(r) : 1) * 100}%` }))) : null);
   }
-  // Wide: names, bands and the two gates. Narrow: the two sides as lists beside each other, each row with a bar on one scale.
+  // Wide: names, a band for each and the two gates. Narrow: the two sides as lists beside each other, each row with a bar on one scale.
   function paint() {
     const stage = $("rstage"); if (!stage || !paid) return;
     const W = box.clientWidth, small = box.dataset.small === "1", H = box.clientHeight; if (!W) return;
@@ -103,7 +103,7 @@ const budgetRiver = (() => {
     if (held) { const again = [...stage.querySelectorAll("button")].find(b => b.dataset.rr === held); if (again) again.focus({ preventScroll: true }); }
     for (const b of $("rtop").querySelectorAll(".pchip")) b.setAttribute("aria-pressed", String(on[b.dataset.rside]));
   }
-  // Where a row's band meets the pyramid, from the top of the picture; null on a narrow screen, where there are no bands.
+  // Where a row's band meets the pyramid, from the top of the picture; null on a narrow screen, where there is no band.
   const meets = key => { if (!shape) return null; const [side, id] = key.split(":"), p = on[side] && shape[side].find(o => o.r.id === id); return p ? { side, y: p.at + Math.max(1.5, p.h * share(p.r)) / 2 } : null; };
 
   // ---- in words --------------------------------------------------------------------------------------------------------------

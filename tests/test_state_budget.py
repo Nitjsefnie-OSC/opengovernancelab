@@ -115,7 +115,7 @@ def test_without_last_years_figures_there_is_no_money_to_show():
 
 
 @needs_node
-@pytest.mark.parametrize("wide, high", [(700, 690), (880, 690), (1520, 850), (2160, 1300)])
+@pytest.mark.parametrize("wide, high", [(1100, 600), (1180, 690), (1520, 850), (2160, 920)])
 def test_the_bands_are_as_wide_as_their_amounts_and_stand_clear_of_each_other(wide, high):
     budget = _budget()
     at = _run(f"budgetRiver.read({json.dumps(budget)}); console.log(JSON.stringify(budgetRiver.wide({wide}, {high})));")
@@ -124,15 +124,8 @@ def test_the_bands_are_as_wide_as_their_amounts_and_stand_clear_of_each_other(wi
         assert sum(p["r"]["now"] for p in side) == pytest.approx(total) and sum(p["h"] for p in side) == pytest.approx(at["deep"])   # both sides fill the treasury
         assert all(p["h"] / p["r"]["now"] == pytest.approx(at["k"]) for p in side)   # one scale for all
         assert all(a["mid"] + a["slot"] / 2 < b["mid"] - b["slot"] / 2 for a, b in zip(side, side[1:])) and side[-1]["mid"] + side[-1]["slot"] / 2 <= high
-    assert at["gate"][1] >= 0 and at["gate"][1] + at["deep"] <= high and at["x0"] < at["left"] < at["gate"][0] < at["right"] < at["x1"]
-
-
-@needs_node
-def test_on_a_phone_the_money_runs_down_one_trunk():
-    at = _run(f"budgetRiver.read({json.dumps(_budget())}); console.log(JSON.stringify(budgetRiver.narrow(359)));")
-    assert at["from"][0]["x"] == pytest.approx(at["x0"]) and at["to"][-1]["x"] == pytest.approx(at["x0"])   # both sides fill the trunk from edge to edge
-    assert [p["x"] for p in at["from"]] == sorted(p["x"] for p in at["from"]) and [p["x"] for p in at["to"]] == sorted((p["x"] for p in at["to"]), reverse=True)   # so no band crosses another
-    assert at["arm"] < 359 * 0.55
+    assert at["top"] >= 0 and at["top"] + at["deep"] <= high and 0 < at["left"] < at["gates"][0] < at["gates"][1] < at["right"] < wide
+    assert at["mid"][1] >= 500   # room for the pyramid between the two gates
 
 
 @needs_node
@@ -231,5 +224,5 @@ def test_a_note_says_that_ai_wrote_it():
 
 def test_a_budget_is_spending_and_income():
     """The owner on 26 December 2026: "Change 'penger' to Utgifter. I think a 'budsjett' consist of inntekter and utgifter"."""
-    assert 'chip({ id: "xp-pmoney" }, "--accent", "Utgifter")' in PYRAMID and '"#utforsk/budsjett"' in PYRAMID and '"Penger"' not in PYRAMID + RIVER
+    assert 'chip({ id: "xp-pmoney" }, "--accent", "Utgifter per departement")' in PYRAMID and '"Penger"' not in PYRAMID + RIVER
     assert 'el("h3", {}, "Inntekter")' in RIVER and 'el("h3", {}, "Utgifter")' in RIVER

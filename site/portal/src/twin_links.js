@@ -6,17 +6,16 @@
 //   above     the law an item rests on is tied, and not the item itself.
 // Between income and spending there is no link at all: the budget does not say which income pays for what.
 const twinLinks = (() => {
-  let nodes = [], up = [], down = [], ministries = [], rows = { from: [], to: [] }, lines = [], ties = [], ready = false, whole = 0;
+  let nodes = [], up = [], down = [], ministries = [], rows = { from: [], to: [] }, lines = [], ties = [], ready = false;
   const count = n => n.toLocaleString("nb-NO"), NAMES = { from: "income_group", to: "receiver" };
   const add = (map, key, n) => map.set(key, (map.get(key) || 0) + n), rowOf = (side, group) => rows[side].find(r => r.of.includes(group));
 
   // `model` is the pyramid's (points and ties), `river` the rows of the budget, `budget` and `pairs` the build's answers. Without the last two only the laws hang together.
-  function read(model, river, budget, pairs) {
-    ({ nodes, up, down } = model); ministries = model.sides.map(s => s.whole); rows = river; ready = !!(budget && rows.to.length);
+  function read(model, river, budget, pairs, lost) {
+    ({ nodes, up, down } = model); ministries = model.sides.map(s => s.whole); rows = river; ready = !lost && !!budget && rows.to.length > 0;
     lines = !ready ? [] : [["from", budget.income_lines], ["to", budget.spending_lines]].flatMap(([side, own]) => own.map(l => ({ ...l, side, row: rowOf(side, l[NAMES[side]]) })).filter(l => l.row && (l.now || l.before)));
     const at = new Map(nodes.map(n => [n.id, n.i]));
     ties = !ready ? [] : (pairs || []).filter(t => at.has(t.document_id)).map(t => { const side = t.side === "income" ? "from" : "to"; return { ...t, node: at.get(t.document_id), side, lines: lines.filter(l => l.side === side && l.chapter === t.budget_chapter && (!t.posts || t.posts.some(p => p.post === l.post))) }; }).filter(t => t.lines.length);
-    whole = rows.to.reduce((n, r) => n + r.now, 0);
   }
   // Amount per row of the picture, from lines that are each counted once.
   const perRow = some => { const out = new Map(); for (const l of new Set(some)) { const key = l.side + ":" + l.row.id, o = out.get(key) || { row: l.row, now: 0, lines: [] }; o.now += l.now; o.lines.push(l); out.set(key, o); } return out; };
@@ -117,11 +116,12 @@ const twinLinks = (() => {
   }
   // One line for the strip over the picture: what is lit where.
   function said(sel, d) {
+    if (!ready && ["punkt", "departement", "inntekt", "utgift"].includes(sel.kind)) return "Vi fikk ikke hentet koblingene til budsjettet nå. Det betyr ikke at de mangler.";
     const side = s => [...d.money.values()].filter(o => o.row.side === s && !o.self), from = side("from").length, to = side("to").length, weak = [...d.money.values()].some(o => o.weak);
     if (sel.kind === "begge") return "Det som kommer inn og går ut, lyser på begge sider.";
     if (sel.kind === "inntekt" || sel.kind === "utgift") return (d.nodes.size ? `${many(d.nodes.size, "lov", "lover")} er koblet til pengene av KI (ikke validert)` : "Ingen kjent kobling til en lov") + `, og ${many(d.sides.size, "departement", "departementer")} har ${sel.kind === "inntekt" ? "inntekten" : "utgiften"} på sitt budsjett.`;
     if (sel.kind === "punkt" || sel.kind === "departement") return (from || to ? `${weak ? "Lyser svakt" : "Lyser"}: ${listed([from ? many(from, "inntekt", "inntekter") : "", to ? many(to, "utgift", "utgifter") : ""].filter(Boolean))}` + (d.basis === "tied" ? ", koblet av KI (ikke validert)." : d.basis === "above" ? ", gjennom loven det bygger på." : sel.kind === "punkt" ? ", fordi departementet er det samme. Ingen direkte kobling er kjent." : ", fra departementets budsjett.") : "Ingen kjent kobling til budsjettet.");
     return `${many(d.nodes.size, "lov eller tjeneste", "lover og tjenester")} lyser, valgt av KI (ikke validert). Ingen kjent kobling til budsjettet.`;
   }
-  return { read, of, search, card, said, layersOf, get there() { return ready; }, get total() { return whole; }, tiesOf };
+  return { read, of, search, card, said, layersOf, get there() { return ready; }, };
 })();
