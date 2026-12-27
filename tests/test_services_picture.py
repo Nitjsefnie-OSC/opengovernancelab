@@ -67,6 +67,7 @@ def test_a_build_with_few_services_or_none_from_the_state_is_drawn_too():
 def test_the_page_says_that_the_list_is_not_complete_and_what_the_number_does_not_say():
     page = (ROOT / "site/portal/src/services.js").read_text("utf-8")
     assert all(w in page for w in ("Den er ikke fullstendig, ", "og staten har mange flere tjenester enn disse, ", "så antallet sier ikke hvem som gjør mest."))
+    assert all(w in page for w in ("er sortert i ", " er fra staten, og er ikke sortert i områder ennå. ", 'api("/state-services")'))   # the rest is counted, and never drawn as a class of its own
     assert "Vi har ikke funnet en paragraf for den ennå." in (ROOT / "site/portal/src/services_picture.js").read_text("utf-8")
 
 

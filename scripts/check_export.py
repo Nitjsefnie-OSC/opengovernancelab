@@ -219,6 +219,8 @@ def main(argv: list[str]) -> int:
         whole += [("/building-checklists", {})] + [(f"/sections/{on}/checklist-points", {}) for on in ([named[0]] if named else []) + [section]]
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'service_prototype'").fetchone():
         whole.append(("/service-prototypes", {}))
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'state_service_more'").fetchone():
+        whole.append(("/state-services", {}))
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'form_preview'").fetchone():
         one = db.execute('SELECT id FROM "form_preview" ORDER BY id LIMIT 1').fetchone()
         whole += [("/form-previews", {})] + ([(f"/form-previews/{one[0]}", {})] if one else [])
