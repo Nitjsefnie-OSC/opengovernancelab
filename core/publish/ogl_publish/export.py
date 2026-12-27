@@ -305,7 +305,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                                            api.brief_decree(decrees, d["id"]), json.loads(d["ministries"]) if d["ministries"] else None] for d in documents])
     # Each ministry with its counts, and the duty candidates by document; the reader joins the titles from documents.json.
     # What stands on a ministry's own page beside its laws is in a file for each (issue #634).
-    pages = {m: page for m, page in api.ministry_pages(db).items() if any(page[part] is not None for part in api.MINISTRY_PARTS)}
+    pages = {m: page for m, page in api.ministry_pages(db).items() if any(page[part] is not None for part in (*api.MINISTRY_PARTS, "services"))}
     files = {m: "ministry/" + re.sub(r"[^a-z]+", "-", m.lower().translate(str.maketrans({"æ": "ae", "ø": "o", "å": "a"}))) + ".json" for m in pages}
     for m, page in pages.items():
         writer.write(f"data/{files[m]}", page)

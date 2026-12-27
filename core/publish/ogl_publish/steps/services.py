@@ -23,7 +23,8 @@ registered after the project read the catalogue is ``not_read``, and nothing is 
 
 **One list, several sources** (issue #866). When the build is given Regel-IDE's list of kommune services, its entries are on this same list:
 each is the same service as one of these, a part of one, or a service these did not have. ``steps/servicesources.py`` does it, and
-``service_type_source`` names every source of every service. What follows here is about this project's own entries.
+``service_type_source`` names every source of every service. The services of state bodies are on it too, with the level ``stat``; ``steps/stateservices.py``
+reads them. What follows here is about this project's own entries for kommuner and fylkeskommuner.
 
 **What each service type is** (``service_type_description``, issue #450). Sentences of the law or a central regulation, word for
 word, each with its section; or, where the law no more than names the service, the id of a text a language model wrote. That text
@@ -62,7 +63,7 @@ from ..build import Build, BuildFailed
 from ..modeltext import REVIEW_STATUS, Sources, marking_faults
 from ..quoting import may_be_quoted
 from ..tables import Column, Table
-from . import servicesources
+from . import servicesources, stateservices
 from .modeltext import INPUT as DRAFTS, MARKS_HELD_BY, drafts_of
 from .servicesources import NAMED, OWN
 
@@ -82,10 +83,10 @@ ROLES = ("right", "duty", "responsibility", "procedure", "may", "purpose")
 
 SERVICE_TYPE = Table(
     name="service_type", sources=(TYPES, DRAFTS),
-    description="A kind of service a kommune or fylkeskommune provides, once, whichever sources it comes from (service_type_source names them). Written down by AI. A draft; not reviewed by anyone.",
+    description="A kind of service a kommune, fylkeskommune or state body provides, once, whichever sources it comes from (service_type_source names them). Written down by AI. A draft; not reviewed by anyone.",
     key=("id",), indexes=(("level", "id"),),
     columns=(
-        Column("id", nullable=False), Column("label", nullable=False), Column("level", nullable=False, description="kommune, fylkeskommune, or both"),
+        Column("id", nullable=False), Column("label", nullable=False), Column("level", nullable=False, description="kommune, fylkeskommune, or both; stat for a service of a state body"),
         Column("field", description="the field a reader looks for the service in, chosen by a language model; it only orders the list. Empty when the drafts have none"),
         Column("part_of", description="the broader service on this list that this one is a part of; the reading of a language model"),
         Column("recipients", description="who receives the service, in the project's words, or the source's where only another source has the service"),
@@ -112,7 +113,7 @@ SERVICE_TYPE_BASIS = Table(
         Column("ref", nullable=False, description="the provision as the project wrote it"),
         Column("section_id", description="the section in this build; empty when the build has no section under that number"),
         Column("document_id", description="the law named"), Column("in_build", "boolean", nullable=False),
-        Column("source", nullable=False, description="who ties the section to the service: own (this project) or regelide_kommune. A section both name stands once, as this project's"),
+        Column("source", nullable=False, description="who ties the section to the service: own (this project), regelide_kommune, or state (this project, for a service of a state body). A section both name stands once, as this project's"),
     ))
 
 SERVICE_TYPE_DESCRIPTION = Table(
@@ -412,11 +413,14 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
             "link_class": record["link_class"], "review_status": record["review_status"],
         })
     own_types, own_bases = list(type_rows), list(basis_rows)
-    servicesources.merge(build, type_rows, basis_rows)
+    sources = Sources.of(build.rows("document"), build.rows("section"))
+    state = stateservices.read(build, {r["id"] for r in type_rows}, ROLES, sources)
+    servicesources.merge(build, type_rows, basis_rows, state.sources)
+    type_rows += state.types
+    basis_rows += state.bases
     more = (servicesources.REGELIDE,) if servicesources.given(build) else ()
     build.add(replace(SERVICE_TYPE, sources=SERVICE_TYPE.sources + more), type_rows)
     build.add(replace(SERVICE_TYPE_BASIS, sources=SERVICE_TYPE_BASIS.sources + more), basis_rows)
-    sources = Sources.of(build.rows("document"), build.rows("section"))
     quotes = drafts_of(build, SERVICE_TYPE_DESCRIPTION.name)
     said, pages = {name: (entry, line) for name, entry, line in map(described, quotes)}, pages_of(build)
     descriptions = [{**row, **_made(said[row["service_type_id"]][1])} for row in
@@ -463,7 +467,7 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     build.check_none(MARKS_HELD_BY[SERVICE_TYPE_CATALOGUE.name], badly_marked(links, linked))
     build.check_none("services: every service type is curated and unreviewed", [r["id"] for r in type_rows if (r["link_class"], r["review_status"]) != ("curated", "unreviewed")])
     build.check_none("services: every service type has a legal basis", sorted({r["id"] for r in own_types} - {b["service_type_id"] for b in basis_rows if b["source"] == OWN}))
-    build.check_none("services: every legal basis has a role the page knows", [f"{b['service_type_id']} {b['ref']}" for b in basis_rows if b["role"] not in (ROLES if b["source"] == OWN else (NAMED,))])
+    build.check_none("services: every legal basis has a role the page knows", [f"{b['service_type_id']} {b['ref']}" for b in basis_rows if b["role"] not in ((NAMED,) if b["source"] == servicesources.REGELIDE else ROLES)])
     build.check_none("services: a legal basis that is in the build stands in the law it names",
                      [f"{b['service_type_id']} {b['ref']}" for b in basis_rows if b["in_build"] and sections[b["section_id"]] != b["document_id"]])
     # Issue #225: the lab and the kommune page must agree on which sections a service area rests on. A service area's linked
