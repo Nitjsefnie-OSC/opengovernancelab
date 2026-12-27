@@ -412,3 +412,6 @@ Dokument 3 PDFs on stortinget.no carry the ministers' reply letters as an append
 ## 26 Dec 2026: the machine restarts at about :18, the time of the hourly round
 On 26 Dec the QA machine restarted at 15:18, 18:18, 20:18 and 21:18 UTC, each time when the hourly trigger fired. A queue was killed each time. **Check:** start a merge queue just after a round, so that the full chain (about 35–40 min) ends before the next :18. In each round, read `uptime` first. If it's under 5 min, prune the worktrees and start any queue that was killed again.
 Addendum: at 23:42 UTC the machine also restarted away from :18. So a restart can come at any time. Check `uptime` whenever a queue's watcher reports "gone".
+
+## 27 Dec 2026: a flaky test on main (test_portal_short_note)
+`test_a_nought_keeps_the_sentence_that_says_what_it_means` failed once in 3 local runs on main d965163, and in CI. The Lovlab note ("Hvilke kommuner kan bli påvirket?") is sometimes missing from the short note, probably a timing or ordering issue in the page render. **Check:** when main's CI goes red on a test that the merged PR didn't touch, run that test 3 times on main before blaming the PR. Then re-run the failed job once, and report the flake to a builder.
