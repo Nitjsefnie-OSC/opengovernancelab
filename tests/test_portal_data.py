@@ -198,3 +198,15 @@ def test_the_workflow_makes_the_data_without_the_page_files():
     runs = [s.get("run", "") for s in FLOW["jobs"]["make"]["steps"]]
     assert next(i for i, r in enumerate(runs) if "page-side | xargs -0 rm -f" in r) < next(i for i, r in enumerate(runs) if "OGL_KEEP_DATA=out bash scripts/netlify_build.sh" in r)
     assert '"3.12"' in (ROOT / "netlify.toml").read_text("utf-8") and FLOW["jobs"]["make"]["steps"][1]["with"]["python-version"] == "3.12"
+
+
+def test_the_workflow_keeps_the_days_answers_outside_the_repository_and_asks_again_at_night():
+    """Issue #951. A file in the repository would change the key of the data, and an answer of yesterday is refused by scripts/same_day.py."""
+    steps = FLOW["jobs"]["make"]["steps"]
+    at = {word: next(i for i, s in enumerate(steps) if word in s.get("uses", "") + s.get("run", "")) for word in ("cache/restore@", "store/today", "netlify_build.sh", "cache/save@")}
+    assert list(at.values()) == sorted(at.values())
+    restore, night, make, save = (steps[i] for i in at.values())
+    assert restore["with"]["path"] == save["with"]["path"] and restore["with"]["key"] == save["with"]["key"] and restore["with"]["key"].startswith(restore["with"]["restore-keys"])
+    assert all(line.startswith("${{ runner.temp }}/store/") for line in save["with"]["path"].split("\n") if line)
+    assert night["if"] == "github.event_name == 'schedule'" and 'OGL_STORE_DIR="$RUNNER_TEMP/store"' in make["run"]
+    assert save["continue-on-error"] is True

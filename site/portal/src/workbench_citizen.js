@@ -92,7 +92,7 @@ const citizenLetter = (() => {
 const CITIZEN_ELSEWHERE = ["service_type:klage-paa-vedtak", "service_type:klage-paa-karakter", "service_type:partsinnsyn", "service_type:innsyn-i-egne-personopplysninger", "service_type:valg-av-og-fritak-for-meddommere", "service_type:forhaandskonferanse-i-byggesak", "service_type:vitnemaal-og-foering-av-fravaer", "service_type:trygt-og-godt-skolemiljoe"];
 const citizenRight = t => t.legal_basis.filter(b => b.role === "right" && b.in_build);
 async function citizenHome(says) {
-  const at = "arbeidsbenk/innbygger/", body = await everyRow("/service-types"), rows = body.data.filter(t => citizenRight(t).length && !CITIZEN_ELSEWHERE.includes(t.id)).sort((a, b) => a.label.localeCompare(b.label, "nb")), away = body.data.filter(t => CITIZEN_ELSEWHERE.includes(t.id)).sort((a, b) => a.label.localeCompare(b.label, "nb"));
+  const at = "arbeidsbenk/innbygger/", body = await everyRow("/service-types"), rows = body.data.filter(t => !ofState(t) && citizenRight(t).length && !CITIZEN_ELSEWHERE.includes(t.id)).sort((a, b) => a.label.localeCompare(b.label, "nb")), away = body.data.filter(t => CITIZEN_ELSEWHERE.includes(t.id)).sort((a, b) => a.label.localeCompare(b.label, "nb"));
   const input = el("input", { type: "search", id: "wb-tjeneste", class: "wb-field", autocomplete: "off" }), count = el("p", { role: "status", class: "soft" }), list = el("ul", { class: "list" });
   const item = t => { const b = citizenRight(t)[0]; return el("li", {}, link(at + enc(t.id), t.label), el("div", { class: "soft" }, "For: " + lowerFirst(t.recipients) + " · " + docName(b.document_title, b.document_short_title) + " " + sectionHead(b.section_number))); };
   const draw = () => { const q = input.value.trim().toLowerCase(), met = rows.filter(t => !q || (t.label + " " + t.recipients).toLowerCase().includes(q)); list.replaceChildren(...met.map(item)); count.textContent = met.length ? sectionReport.count(met.length, "tjeneste", "tjenester") + "." : "Ingen treff. Prøv et annet ord, eller velg «Et annet vedtak»."; };
@@ -101,14 +101,14 @@ async function citizenHome(says) {
   show(el("p", {}, link("for/innbygger", "Rettigheter og tjenester")), el("p", { class: "overline" }, "Arbeidsbenk · Rettigheter og tjenester"), el("h1", { class: "small" }, "Hvilken tjeneste gjelder det?"), says ? el("p", { class: "note" }, says) : null,
     el("p", { class: "lead" }, "Velg tjenesten. Du får se hva loven sier, og et utkast til et spørsmål eller en klage som du kan sende selv."), draftList(workbench.drafts("innbygger"), at),
     el("p", {}, link(at + "annet", "Et annet vedtak, eller en tjeneste som ikke står her")),
-    el("section", { class: "group" }, el("h2", { class: "small" }, "Tjenester der loven gir noen en rett"), el("p", { class: "soft" }, "KI har koblet tjenestene til paragrafene. Ikke validert, og listen er ikke fullstendig. Om retten gjelder deg, avhenger av vilkårene i paragrafen."), el("p", { class: "wb-p" }, el("label", { for: "wb-tjeneste" }, "Finn tjenesten"), input), count, list),
+    el("section", { class: "group" }, el("h2", { class: "small" }, "Tjenester der loven gir noen en rett"), body.data.some(ofState) ? el("p", {}, "Her er kommunens og fylkeskommunens tjenester. Staten har egne frister og regler for klage på flere områder. ", link("service-types/stat", "Se statens tjenester"), ".") : null, el("p", { class: "soft" }, "KI har koblet tjenestene til paragrafene. Ikke validert, og listen er ikke fullstendig. Om retten gjelder deg, avhenger av vilkårene i paragrafen."), el("p", { class: "wb-p" }, el("label", { for: "wb-tjeneste" }, "Finn tjenesten"), input), count, list),
     away.length ? el("details", { class: "more" }, el("summary", {}, "Saker som følger andre regler"), el("p", { class: "soft" }, "Disse har egne regler for klage, eller er selv et steg i en sak. Les paragrafene på siden for hver av dem."), el("ul", { class: "list" }, away.map(t => el("li", {}, link("service-type/" + enc(t.id), t.label))))) : null);
   foot(body);
 }
 
 async function citizenBench(id) {
   if (!id) return citizenHome();
-  const [body, written] = await Promise.all([everyRow("/service-types"), api("/area-texts").catch(notThere)]), service = id === "annet" ? null : body.data.find(t => t.id === id && citizenRight(t).length && !CITIZEN_ELSEWHERE.includes(id));
+  const [body, written] = await Promise.all([everyRow("/service-types"), api("/area-texts").catch(notThere)]), service = id === "annet" ? null : body.data.find(t => t.id === id && !ofState(t) && citizenRight(t).length && !CITIZEN_ELSEWHERE.includes(id));
   if (id !== "annet" && !service) return citizenHome("Vi fant ikke tjenesten i adressen, eller den følger andre regler. Velg en annen, eller «Et annet vedtak».");
   const L = citizenLetter, dated = lawDated(body.build), rights = service ? citizenRight(service) : [], keys = Object.keys(L.RULES), sections = await Promise.all(rights.map(b => api("/sections/" + enc(b.section_id)).catch(notThere)));
   const quoted = await Promise.all(keys.map(k => Promise.all(L.RULES[k].map(r => quotedRule(r, dated)))));

@@ -140,7 +140,7 @@ def of(db: sqlite3.Connection, decrees: Mapping[str, Any]) -> dict[str, Any]:
     for key, g in sorted(_guidance(db).items()):
         under(key, g["names"], g.get("ministries"), **g["node"])
     if _has(db, "service_type"):
-        for st in api.service_types_of(db):
+        for st in api.service_types_of(db, "WHERE level <> 'stat'"):   # the state's own services are not drawn yet
             under(st["id"], Counter(b["document_id"] for b in st["legal_basis"] if b["in_build"] and b["document_id"]), t="service", name=st["label"],
                   unreviewed=st["review_status"] == "unreviewed", generated_by=st["generated_by"], drafted=st["drafted"])
     if _has(db, "form"):

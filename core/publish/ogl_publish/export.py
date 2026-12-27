@@ -69,6 +69,7 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/kommune_spending.json  what each kommune spent on each KOSTRA function a service names (SSB), and its residents
     data/service_areas.json    service areas linked to sections (unreviewed), with users and cost per area and per kommune
     data/hearings.json         the hearings of Stortinget's committees and the ministries' newest consultations
+    data/past_year_changes.json  what changed in the last twelve months, rule by rule, and where each change came from
     data/eu_changes.json       EU acts on their way to Norway, with the Norwegian laws and regulations they touch (unreviewed ties)
     data/pending_bills.json    the bills Stortinget has not finished, and those it has passed that no announced act names yet
     data/law_decisions.json    the law decisions of the sessions read from Stortinget, each with its acts, cases, events and votes
@@ -319,7 +320,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                                            api.brief_decree(decrees, d["id"]), json.loads(d["ministries"]) if d["ministries"] else None] for d in documents])
     # Each ministry with its counts, and the duty candidates by document; the reader joins the titles from documents.json.
     # What stands on a ministry's own page beside its laws is in a file for each (issue #634).
-    pages = {m: page for m, page in api.ministry_pages(db).items() if any(page[part] is not None for part in api.MINISTRY_PARTS)}
+    pages = {m: page for m, page in api.ministry_pages(db).items() if any(page[part] is not None for part in (*api.MINISTRY_PARTS, "services"))}
     files = {m: "ministry/" + re.sub(r"[^a-z]+", "-", m.lower().translate(str.maketrans({"æ": "ae", "ø": "o", "å": "a"}))) + ".json" for m in pages}
     for m, page in pages.items():
         writer.write(f"data/{files[m]}", page)
@@ -502,6 +503,9 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
     has_pending = api._has_table(db, "pending_bill")
     if has_pending:
         writer.write("data/pending_bills.json", api.pending_bills_of(db))
+    has_past_year = api._has_table(db, "past_year_change")
+    if has_past_year:
+        writer.write("data/past_year_changes.json", api.past_year_of(db))
     has_eu_changes = api._has_table(db, "eu_change")
     if has_eu_changes:
         writer.write("data/eu_changes.json", api.eu_changes_of(db))
@@ -800,6 +804,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         **({name: list(api.coming_caveats(db)) for name in ("coming_changes", "document_coming_changes")} if has_coming else {}),
         "law_decisions": [api.LAW_CASES_ARE, api.ORIGIN_IS], "law_decision": [api.LAW_CASES_ARE, api.ORIGIN_IS],
         "hearings": ([api.HEARINGS_ARE, api.HEARINGS_READING] if has_hearings else []),
+        **({"past_year_changes": [api.PAST_YEAR_IS, api.PAST_YEAR_FROM]} if has_past_year else {}),
         **({"eu_changes": [api.EU_CHANGES_ARE, api.EU_CHANGES_STATE, api.EU_CHANGES_TIE]} if has_eu_changes else {}),
         **({"pending_bills": [api.PENDING_BILLS_ARE, api.PENDING_BILLS_READING]} if has_pending else {}),
         "service_types": [api.SERVICE_TYPES_ARE, api.CURRENT_LAW_ONLY], "service_type": [api.SERVICE_TYPES_ARE], "section_services": list(api.section_services_caveats(db)),
@@ -914,6 +919,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                        "ministries": provenance(*api.ministry_tables(db)),
                        "country": provenance(*api.country_tables(db)),
                        **({"hearings": provenance(*api.hearing_tables(db))} if has_hearings else {}),
+                       **({"past_year_changes": provenance("past_year_change")} if has_past_year else {}),
                        **({"eu_changes": provenance("eu_change")} if has_eu_changes else {}),
                        **({"pending_bills": provenance(*api.PENDING_BILL_TABLES)} if has_pending else {}),
                        **{"duties" + mark: provenance("duty_candidate", "document") for _, mark in duty_marks},
@@ -961,6 +967,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         "has_hearings": has_hearings,
         "has_pending_bills": has_pending,
         "has_eu_changes": has_eu_changes,
+        "has_past_year_changes": has_past_year,
         "has_service_areas": has_service_areas,
         "has_services": has_services,
         "service_sources": api.service_sources_of(db) if has_services else None,  # how many entries each source of the one list has (issue #866)
@@ -1087,6 +1094,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
             "topics": api.TOPIC_STATEMENTS,
             **({"pending_bills": api.HEARINGS_STATEMENTS} if has_pending else {}),
             **({"eu_changes": api.EU_CHANGES_STATEMENTS} if has_eu_changes else {}),
+            **({"past_year_changes": api.PAST_YEAR_STATEMENTS} if has_past_year else {}),
             **{name + mark: api.DUTIES_BY_KIND[kind][0] for name in ("duties", "document_duties") for kind, mark in duty_marks},
         },
         "notes": manifest["notes"],

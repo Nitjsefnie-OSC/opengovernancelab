@@ -190,6 +190,8 @@ def test_the_page_and_the_ordinary_pages_use_the_same_words():
     picture = (ROOT / "site/portal/src/faults_picture.js").read_text("utf-8")
     harms = dict(re.findall(r'(\w+): \["([^"]+)"', re.search(r"const FAULT_HARMS = \{(.*?)\};", picture, re.DOTALL)[1]))
     assert harms == plainpages.FAULT_HARM and tuple(harms) == rulefaults.HARMS
+    # What a kind of harm means is said for every source, not only for a circular, and a dot says which rule it is when the mouse rests on it.
+    assert "rundskriv" not in picture and "bli værende for lenge" in picture and 'svg("title", {}, faultPlace(d.row))' in picture
 
 
 # ---- the picture at the top of the page (issue #941) ----

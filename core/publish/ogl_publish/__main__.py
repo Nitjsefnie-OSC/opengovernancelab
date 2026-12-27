@@ -70,6 +70,7 @@ def _build(args: argparse.Namespace) -> int:
         moreduties,
         origin,
         outdatedreferences,
+        pastyear,
         pendingbills,
         perspectives,
         publishedguidance,
@@ -89,6 +90,7 @@ def _build(args: argparse.Namespace) -> int:
         serviceuse,
         simulator,
         stategrants,
+        stateservices,
         supervision,
         topics,
     )
@@ -211,6 +213,8 @@ def _build(args: argparse.Namespace) -> int:
         # CC0; the contract does not mark it verified. The owner decided on 20 December 2026 that the source is used and named.
         inputs.append(Input(name=services.TYPES, path=str(args.service_types), source="ogl_ontology.services, on lovdata", licence="NLOD-2.0", licence_verified=True,
                             attribution=LOVDATA))
+        inputs.append(Input(name=stateservices.BODIES, path=str(stateservices.BODIES_FILE), source="brreg-enhetsregisteret", licence=None, licence_verified=False, reuse_basis=OPEN_DOCUMENTS,
+                            attribution=stateservices.BODIES_ATTRIBUTION, retrieved_at=max(r["read_on"] for r in publishedguidance.rows_of(stateservices.BODIES_FILE))))
         inputs.append(Input(name=services.CATALOGUE, path=str(args.catalogue_services), source="fdk", licence="CC0-1.0 (as the dataset's page states it; not marked verified in the contract)",
                             licence_verified=False, attribution=FDK, content_sha256=services.records_sha256(args.catalogue_services), sha256_covers=services.COVERS))
         if args.service_guides:
@@ -441,6 +445,7 @@ def _build(args: argparse.Namespace) -> int:
     if args.model_drafts:
         steps.append(changetexts.run)  # after the changes it writes about
     steps.append(rulepower.run)  # who the basis of each regulation lets make it
+    steps.append(pastyear.run)  # what changed in the last twelve months, and where each change came from
     steps.append(changedsections.run)  # after forms, services and duties: it counts what rests on a changed section
     steps.append(screening.run)  # last: it counts what the steps before it made
     steps.append(modeltext.guard)  # reads the tables of every step: no model text goes past the gate
