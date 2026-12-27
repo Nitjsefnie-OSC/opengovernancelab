@@ -457,3 +457,6 @@ For #960 (a change to the citation reader), the tester ran the reader steps over
 
 ## 27 Dec 2026: the feedback form had never posted a report
 No issue had ever carried the `feedback` label. QA's hourly round looked for new feedback and took "none" for quiet readers. In fact the live function refused every report (503 or 502, issue #969), and the page offered GitHub's own form instead. The unit tests passed against a stand-in for GitHub. **Check:** after each publish, probe `/api/feedback` with broken JSON (expect 400 "kunne ikke leses"). Once a week, and after any change to the function or its settings, send one real report and close it. When a count stays at 0 for days, ask whether the pipe works before reading it as "nothing happened".
+
+## 27 Dec 2026: a head moved while its batch was in the chain
+#964's builder pushed a new commit (3924234) while batch Y29u tested 2c7f133. merge_batch.sh would have stopped at the head check, after a 35-minute chain, with nothing merged. QA stopped the batch, re-ran the others without #964, and sent the new commit to a tester. **Check:** when a PR enters the chain, tell its builder not to push until QA reports the merge. Put a PR whose head may still move last in a batch, or leave it out.
