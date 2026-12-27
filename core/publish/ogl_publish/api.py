@@ -2765,6 +2765,30 @@ def service_prototypes(request: Request) -> Answer:
     return Answer(service_prototypes_of(request.db), PROTOTYPE_TABLES, statements=PROTOTYPE_STATEMENTS, caveats=(PROTOTYPES_ARE,))
 
 
+FORM_PREVIEW_TABLES = ("form_preview",)
+FORM_PREVIEWS_ARE = ("A preview is drawn from the definition the form's owner publishes in Altinn, as it was on the day it was fetched. It is not the form and cannot be sent. A field that shows only after certain answers "
+                     "is marked, but the rule for it is not given, and a list the form fetches for the one who is signed in is not there.")
+
+
+def form_previews_of(db: sqlite3.Connection, key: str | None = None) -> list[dict[str, Any]]:
+    """The forms with a preview, without the pages; or one whole, when it is asked for by id."""
+    columns = "*" if key else "id, title, web_address, definition_address, services, forms, page_count, field_count, retrieved_at"
+    where, args = ("WHERE id = ?", (key,)) if key else ("", ())
+    return [{k: json.loads(v) if k in ("services", "forms", "pages") else v for k, v in dict(r).items()} for r in db.execute(f'SELECT {columns} FROM "form_preview" {where} ORDER BY id', args)]
+
+
+def form_previews(request: Request) -> Answer:
+    """The forms the build has a preview of, each with the service and the register's form it is."""
+    _needs(request.db, "form_preview", "previews of forms")
+    return Answer(form_previews_of(request.db), FORM_PREVIEW_TABLES, statements=ASSERTED, caveats=(FORM_PREVIEWS_ARE,))
+
+
+def form_preview(request: Request) -> Answer:
+    """One form as pages with fields."""
+    _needs(request.db, "form_preview", "previews of forms")
+    return Answer(form_previews_of(request.db, request.one("form_preview", request.path_args["id"])["id"])[0], FORM_PREVIEW_TABLES, statements=ASSERTED, caveats=(FORM_PREVIEWS_ARE,))
+
+
 # What an adviser at Stortinget can do about a section, and what they can ask the minister (issue #163). Drafts of kind proposal in model_text, as above:
 # background-way-<kind>-<for|against> and background-question-<kind>.
 BACKGROUND_WAY_ID, BACKGROUND_QUESTION_ID = "background-way-", "background-question-"
@@ -4165,6 +4189,8 @@ NORWEGIAN: dict[str, str] = {
                              "Vi sier bare at et ledd ikke finnes der leddene i paragrafen er talt. Lovdatas noter om endringer er lest for lover, ikke for forskrifter."),
     CHECKLIST_DOUBTS_ARE: ("Der KI stiller spørsmål ved en hjemmel, er det KIs analyse: Stedet ser ut til å handle om noe annet enn det punktet spør om. En annen KI ble spurt for seg og kom til det samme. "
                            "Ingen av dem er jurist, og ingen person har validert det. Hvert spørsmål bygger på et sitat fra paragrafen slik den står i dataene. Finnes ikke sitatet der lenger, er spørsmålet tatt ut."),
+    FORM_PREVIEWS_ARE: ("En forhåndsvisning er tegnet ut fra definisjonen eieren av skjemaet har publisert i Altinn, slik den var den dagen den ble hentet. Den er ikke skjemaet og kan ikke sendes. Et felt som bare vises etter "
+                        "visse svar, er merket, men regelen står ikke her. Lister skjemaet henter for den som er logget inn, er ikke med."),
     PROTOTYPES_ARE: ("En demo er bygd av KI fra byggegrunnlaget for en tjeneste, eller fra lov og veiledere, for å vise hva de er nok til. Sakene i den er oppdiktet, ingen fagperson har kontrollert reglene, "
                      "og ingen kan bruke den som en tjeneste. At den består testtilfellene, sier bare at den gir svarene som er skrevet ned for dem. De fleste av svarene har også KI skrevet."),
     WHO_CAN_CHANGE_IS: ("For en lov er svaret Stortinget, med Grunnlovens egne ord. For en forskrift er svaret det paragrafene den bygger på, selv sier: Et program finner setningene som lar noen gi forskrift, og gjengir dem ord for ord. "
@@ -4742,6 +4768,7 @@ NORWEGIAN_SHORT: dict[str, str] = {
     CHECKLIST_POINTS_ARE: "Punktene er DiBKs egne ord, og en skrivefeil i kilden vises og rettes ikke.",
     CHECKLIST_READINGS_ARE: "KI har lest hvilket sted i loven hvert punkt nevner, og ingen har kontrollert det.",
     CHECKLIST_DOUBTS_ARE: "Der KI stiller spørsmål ved en hjemmel, er det en analyse fra KI som ingen har validert.",
+    FORM_PREVIEWS_ARE: "Forhåndsvisningen er tegnet ut fra eierens egen definisjon i Altinn, og er ikke selve skjemaet.",
     PROTOTYPES_ARE: "Demoene er bygd av KI, sakene er oppdiktet, og ingen fagperson har kontrollert reglene.",
     WHO_CAN_CHANGE_IS: "Setningene er lovens egne, funnet av et program og ikke validert, og makten kan være gitt videre til andre.",
     ROLE_BRIEFS_ARE: "Oppsummeringen er skrevet av KI og ikke validert, og ingen i rollen er intervjuet.",
@@ -4904,6 +4931,8 @@ ROUTES: tuple[Route, ...] = (
           service_prototypes, (), PROTOTYPE_TABLES),
     Route("/v1/sections/{id}/change-alternatives", "What a language model says an alternative could be for this section, and what speaks for and against it, unreviewed, each claim with the sections it cites (issue #202)",
           section_ways, (), CHANGE_ALTERNATIVE_TABLES),
+    Route("/v1/form-previews", "Forms in Altinn the build has a preview of, with the service in Felles datakatalog and the form in Oppgaveregisteret each is", form_previews, (), FORM_PREVIEW_TABLES),
+    Route("/v1/form-previews/{id}", "One form as pages with fields, from the definition its owner publishes", form_preview, (), FORM_PREVIEW_TABLES),
     Route("/v1/change-alternatives", "What a language model says for and against each kind of alternative to a change in a law or regulation, unreviewed, each claim with the sections it "
           "cites (issues #161, #202)", change_alternatives, (), CHANGE_ALTERNATIVE_TABLES),
     Route("/v1/background-texts", "What a language model says for and against each thing Stortinget can do about a section, and questions to the minister, unreviewed, each with the "

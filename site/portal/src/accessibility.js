@@ -43,6 +43,7 @@ const MEASURED_APART = [
   { route: "kostra-function", what: "siden om hva én tjeneste i regnskapet består av", day: "2026-12-26", build: "b7409e6b37171c6f5", faults: 0, open: 17, left: 2 },
   { route: "lab-scenario", what: "siden der leseren velger en endring og ser hvilke regler KI mener berøres", day: "2026-12-26", build: "ba0cb7dfd03d32b3d", faults: 0, open: 5, left: 0 },
   { route: "lesertall", what: "siden om hva som leses mest", day: "2026-12-26", build: "b39f7a21ff02a8988", faults: 0, open: 11, left: 4 },
+  { route: "losninger", what: "løsninger for hver tjeneste", day: "2026-12-27", build: "b6847bf6407278815", faults: 0, open: 17, left: 0 },
   { route: "lovendringer", what: "alle lovendringer på vei", day: "2026-12-26", build: "b89705c49e0945076", faults: 0, open: 11, left: 2 },
   { route: "lovendringer-kommune", what: "lovendringene på vei for én kommune", day: "2026-12-26", build: "b89705c49e0945076", faults: 0, open: 11, left: 2 },
   { route: "mulige-feil", what: "siden om mulige feil i regelverket", day: "2026-12-25", build: "bcfbcab7c0cfa587d", faults: 0, open: 11, left: 0 },
