@@ -1088,7 +1088,7 @@ CHANGED_SECTIONS_ARE = ("A changed section is a section of a law or a central re
                         "names an act because it changed the section, added it, or set when a change applies. What the change said is not here, "
                         "nor any change before the last, nor local regulations.")
 CHANGED_SECTIONS_DAY = ("The day is the one Lovdata's note under the section gives for the act, since parts of one act often apply from different days. Where the note gives "
-                        "no day, it is the day in the document's header, and the row says so. Where the note says the day is not decided, there is none.")
+                        "no day, it is the day in the document's header, and the row says so. Where the note says the day is not decided, or the header names several acts and does not say which its day is for, there is none.")
 CHANGED_SECTIONS_REST = ("What rests on a changed section is counted from links in the build: the reporting forms that state the section as legal "
                          "basis, and, where the build has them, this project's own draft service types and candidates for duties on kommuner, which "
                          "no person has validated. A count says that something is tied to the section. It does not say that the change matters "
@@ -3422,7 +3422,7 @@ SCREENING_OVERLAP = ("A regulation that states a provision as its legal basis is
                      "inside referring_documents, and the two cannot be added.")
 SCREENING_LIMITS = ("What the counts do not see: circulars, court decisions and preparatory works; services and forms for citizens and in the "
                     "kommuner; local regulations; references that could not be placed on a document; how long or how hard a text is; what the "
-                    "duties in it cost. Acts in notes are counted for laws only, since the notes of regulations are not read, and a law's note "
+                    "duties in it cost. Acts in notes are counted for laws only: of the notes under regulations only what they say of the last change is read, and a law's note "
                     "names acts back to different years for different sections. A count cannot be compared across laws of different age and size "
                     "without knowing that.")
 MINISTRY_STATEMENTS = {"link_class": "asserted", "review_status": None,
@@ -3492,7 +3492,7 @@ COMMENTS_ARE = ("A comment is a directorate's own reading of a section, in its o
 GUIDANCE_IS = ("A row with no comment is a page of a public body's rundskriv or veileder, or one of its letters of interpretation, that names the section. link_basis says how that is known: "
                "publisher_link is the publisher's own link to the section, cited_in_text is a citation in the page's text that a program found and no "
                "person has reviewed. Only citations that name their law are read, so a document may deal with the section and not be here. A page last "
-               "changed before the law took effect, or before the section got its number, is not tied to it; notes under regulations are not read, so "
+               "changed before the law took effect, or before the section got its number, is not tied to it; the older changes in the notes under regulations are not read, so "
                "for a regulation a changed number is not seen. In a drawn sample of Udir's documents two AI readers found 40 of 40 ties right; in the sample before, of an earlier version of the program, 38 of 40. What kind of document it is does not say whether it is binding. "
                "quote is a passage of the page that names the section, in the body's own words and whole sentences; an empty quote means that none could be shown so, not that the page says nothing.")
 COMMENTS_AND_GUIDANCE = {"link_class": "mixed", "review_status": "unreviewed", "method": f"{citedin.METHOD}, version {citedin.METHOD_VERSION}",
@@ -4416,7 +4416,7 @@ NORWEGIAN: dict[str, str] = {
     GUIDANCE_IS: ("En rad uten kommentar er en side i et rundskriv eller en veileder, eller en tolkningsuttalelse, som nevner paragrafen. Vi vet det enten fra "
                   "utgiverens egen lenke til paragrafen, eller fra en henvisning i teksten som et program har funnet og ingen har kontrollert. Bare "
                   "henvisninger som nevner loven ved navn, er lest, så et dokument kan handle om paragrafen uten å stå her. En side som sist ble endret før loven "
-                  "trådte i kraft, eller før paragrafen fikk nummeret sitt, er ikke koblet til den. Noter under forskrifter er ikke lest, så for en forskrift er et "
+                  "trådte i kraft, eller før paragrafen fikk nummeret sitt, er ikke koblet til den. Av notene under forskrifter er bare den siste endringen lest, og den er ikke brukt her, så for en forskrift er et "
                   "endret nummer ikke fanget opp. I en trukket prøve fra Udirs dokumenter fant to KI-lesere 40 av 40 koblinger riktige. I prøven før, av en eldre utgave av programmet, var det 38 av 40. Hva slags dokument det er, sier ikke om det er bindende. "
                   "Sitatet er et avsnitt på siden som nevner paragrafen, med organets egne ord og i hele setninger. Er det ikke noe sitat, kunne ingen setning vises slik; det betyr ikke at siden ikke sier noe."),
     EXPLORE_IS: ("Tvillingen viser et utsnitt av bygget som ett bilde: prosjektets utkast til tjenestetyper, paragrafene hver av dem bygger på, lovene "
@@ -4590,7 +4590,7 @@ NORWEGIAN: dict[str, str] = {
                         "hjemmel er derfor en del av tallet for dokumenter som viser hit, og de to kan ikke legges sammen."),
     SCREENING_LIMITS: ("Dette ser tellingene ikke: rundskriv, rettsavgjørelser og forarbeider; tjenester og skjemaer for innbyggere og i kommunene; "
                        "lokale forskrifter; henvisninger som ikke kunne plasseres på et dokument; hvor lang eller vanskelig en tekst er; hva pliktene "
-                       "i den koster. Endringslover i noter telles bare for lover, fordi notene i forskrifter ikke er lest, og notene går ulikt langt "
+                       "i den koster. Endringslover i noter telles bare for lover, fordi bare den siste endringen er lest av notene i forskrifter, og notene går ulikt langt "
                        "tilbake for ulike paragrafer. Tallene kan ikke sammenlignes mellom lover av ulik alder og størrelse uten å vite det."),
     ORIGIN_IS: ("Hvor en lov kom fra, er linjen Lovdata skriver i lovens hode i Norsk Lovtidend: forslaget, komiteens innstilling og Stortingets "
                 "lovvedtak. Det er Lovdatas opplysning. Stortinget er ikke spurt, og teksten i dokumentene som nevnes, er ikke her. De åpne filene "
@@ -4773,7 +4773,7 @@ NORWEGIAN: dict[str, str] = {
                            "en endring fordi den endret paragrafen, tilføyde den eller fastsatte når noe gjelder fra. Hva endringen gikk ut på, "
                            "står ikke her. Endringer før den siste og lokale forskrifter er heller ikke med."),
     CHANGED_SECTIONS_DAY: ("Datoen er den Lovdatas note under paragrafen oppgir, for deler av samme endring gjelder ofte fra ulike dager. Oppgir noten ingen dato, står datoen fra "
-                           "hodet i loven eller forskriften, og det står ved paragrafen. Sier noten at datoen ikke er bestemt, står det ingen dato."),
+                           "hodet i loven eller forskriften, og det står ved paragrafen. Sier noten at datoen ikke er bestemt, eller nevner hodet flere endringer uten å si hvilken datoen gjelder, står det ingen dato."),
     CHANGED_SECTIONS_REST: ("Det som hviler på en endret paragraf, er talt fra lenker i bygget: rapporteringsskjemaene som oppgir paragrafen som "
                             "lovhjemmel, og, der bygget har dem, prosjektets egne utkast til tjenestetyper og mulige kommuneplikter, som ingen person "
                             "har validert. Et tall sier at noe er knyttet til paragrafen. Det sier ikke at endringen betyr noe for det: den som "

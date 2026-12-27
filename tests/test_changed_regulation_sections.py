@@ -102,6 +102,14 @@ def test_a_note_on_one_section_gives_that_section_its_own_day_and_no_other_secti
     assert (rows[R1]["forms"], rows[R2]["forms"]) == (1, 0)
 
 
+def test_a_day_in_the_header_is_not_given_to_an_act_when_the_header_may_mean_another(tmp_path, monkeypatch):
+    """QA on PR 983: the header named two acts, with the day after the other one."""
+    two = FILES[REG].replace('<dd class="lastChangedBy">', '<dd class="lastChangedBy"><a href="forskrift/2026-05-05-900">forskrift/2026-05-05-900</a> fra 2026-06-26, ')
+    monkeypatch.setitem(FILES, REG, two)
+    rows = of(made(tmp_path), REG)
+    assert (rows[R2]["applies_from"], rows[R2]["day_from"], rows[R2]["in_force"]) == (None, None, "2026-06-26") and rows[R1]["applies_from"] == "2027-07-01"
+
+
 def test_a_note_on_a_chapter_is_read_and_gives_no_section_a_row(build):
     (note,) = [r for r in build.rows("regulation_change_note") if r["document_id"] == CHAPTER]
     assert (note["stands_under"], note["anchor"], note["section_id"], note["act_id"]) == ("chapter", "kapittel-1", None, ACT)

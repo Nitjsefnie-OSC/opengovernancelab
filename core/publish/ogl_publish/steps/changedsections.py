@@ -18,7 +18,8 @@ It says what Lovdata's notes say about the act the header names. So:
 
 **The day** (``applies_from``) is the section's own: parts of one act often take effect on other days than the rest. It is
 read from what the note says right after the act, "(i kraft 1 jan 2027)", by the reader of coming changes. When the note
-gives the act no day there, the day in the document's header stands, and ``day_from`` says so. When the note says that the
+gives the act no day there, the day in the document's header stands, and ``day_from`` says so. A header can name several
+acts with one day; it is then the act's only when the header writes it after that act. When the note says that the
 day is not decided, or only that the section will be changed, there is no day. A note can give the act several days: the
 latest that had come on the day of the pack is shown, else the first to come, and ``other_days`` has the rest.
 
@@ -28,7 +29,7 @@ nothing here says that it does. The service types and duty candidates are this p
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import replace
 from typing import Any
@@ -118,9 +119,11 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
         for candidate in build.rows("duty_candidate"):
             duties[candidate["section_id"]] += 1
 
+    acts_in_header = Counter(document for document, _act in last)
+
     def day(document: str, act: str, section: str) -> dict[str, Any]:
         header = last[(document, act)]
-        own, read_from, others = day_of(notes[(document, act, section)], act, header["from_date"] or header["in_force"], documents[document]["in_force_as_of"])
+        own, read_from, others = day_of(notes[(document, act, section)], act, header["from_date"] or (header["in_force"] if acts_in_header[document] == 1 else None), documents[document]["in_force_as_of"])
         return {"applies_from": own, "day_from": read_from, "other_days": others}
 
     rows = [{"document_id": document, "kind": documents[document]["kind"], "act_id": act, "section_id": section, "in_force": last[(document, act)]["in_force"],
