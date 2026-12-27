@@ -1,0 +1,105 @@
+// ---- the workbench for one of the issues on a ministry's list (issue #913): from the issue to a note to the leadership, or a task for an agency ----
+// #arbeidsbenk/departement/<name>/sak-<issue>. The issue, why it matters and the ways to solve it are AI's (ogl_publish.ministryissue); what a source says stands as the
+// source's own words or figure. AI has tied the sources to the issue, and the page and the text say so. The figure behind a way shows what the issue rests on, never that
+// the way works. An issue with an audit behind it leads on to that report's own task (workbench_ministry.js). Nothing is chosen beforehand.
+const issueTask = (() => {
+  const { LABEL, slug } = workbench, { filled, joined, count } = sectionReport, { matterOf } = ministryIssues, AI = " (forslag fra KI)";
+  const fact = (text, refs) => ({ label: LABEL.fact, text, refs }), sum = (text, refs) => ({ label: LABEL.sum, text, refs }), quote = text => "«" + text + "»";
+  const isIssue = matter => matter.startsWith(matterOf({ issue: "" })), wayId = w => "w-" + slug(w.what);
+  const BUILT = "Hentet da nettsiden ble bygget";
+  const lawUrl = id => "https://lovdata.no/" + (id.startsWith("law:") ? "lov/" : "forskrift/") + id.split(":")[1];
+
+  // What the sources say of the issue, one piece at a time, so that the reader can take a piece out.
+  function factsOf(name, row, m) {
+    const at = Object.fromEntries((m.lines || []).map(l => [l.id, l])), paid = m.budget ? m.budget.chapters.filter(c => row.chapters.includes(c.chapter)) : [];
+    const paper = (p, who) => ({ publisher: who, title: p.title + ", side " + p.page + " i PDF-en", url: p.url, date: "Lest i Kudos (DFØ)" });
+    const audits = (m.audits || []).filter(a => row.audits.includes(a.id) && a.conclusions.length).map(a => ({ id: "a-" + a.id.split(":").pop(), audit: a, says: [fact("Riksrevisjonen fant: " + quote(a.conclusions[row.findings[a.id] || 0]),
+      [{ publisher: "Stortinget", title: "Innstillingen om " + ministry.auditName(a) + ", «" + a.title + "»", url: a.recommendation_url || a.case_url || a.document_url, date: BUILT }])] }));
+    const asked = row.requests.map(r => ({ id: "r-" + slug(r.id), says: [fact("Stortinget har bedt om dette: " + quote(r.text), [{ publisher: "Stortinget", title: "Vedtak " + r.number + " (" + r.session.replace("-", "–") + ")", url: r.url, date: "Vedtatt " + day(r.decided) }]),
+      r.unfinished ? fact(r.unfinished.ministry + " skriver i budsjettforslaget at arbeidet ikke er ferdig.", [paper(r.unfinished, r.unfinished.ministry)]) : null].filter(Boolean) }));
+    const own = row.priority ? [{ id: "p", says: [fact("Departementet skriver selv: " + quote(row.priority.quote), [paper(row.priority, name)])] }] : [];
+    const refs = paid.map(c => ({ publisher: "Statsbudsjettet", title: "Kapittel " + Number(c.chapter) + " " + c.chapter_title, url: c.url, date: "Vedtatt budsjett for " + m.budget.year }));
+    const money = paid.length ? [{ id: "k", says: [...paid.map((c, i) => fact("Kapittel " + Number(c.chapter) + " " + c.chapter_title + " er på " + kroner(c.now / 1000) + " i " + m.budget.year + ".", [refs[i]])),
+      sum((paid.length > 1 ? "Kapitlene er til sammen " : "Kapittelet er ") + pct(row.share) + " av departementets utgifter. " + (paid.length > 1 ? "De" : "Det") + " betaler også for annet enn denne saken.", refs)] }] : [];
+    const moved = row.lines.filter(x => at[x.id]).map(x => { const [now, ahead] = ministryTask.figureOf(at[x.id]).facts; return { id: "l-" + slug(x.id), says: [now, sum(at[x.id].title + ": endringen fra " + x.from_year + " til " + x.year + " er " + signed(x.since, n => pct(n)) + ".", now.refs), ahead].filter(Boolean) }; });
+    return [...audits, ...asked, ...own, ...money, ...moved];
+  }
+  function issueOf(name, row, d) {
+    const facts = factsOf(name, row, d), laws = row.laws.map(l => ({ publisher: "Lovdata", title: l.title, url: lawUrl(l.document_id), date: d.stands })), all = [...facts.flatMap(f => f.says.flatMap(x => x.refs)), ...laws];
+    return { name, row, title: row.title, facts, laws, refs: all.filter((r, i) => all.findIndex(o => o.url === r.url && o.title === r.title) === i), ways: row.ways.map(w => ({ ...w, id: wayId(w) })), rule: d.rule || null,
+      lacks: ministryIssues.SIGNS.filter(([key]) => !row.signs.includes(key)).map(s => s[1]) };
+  }
+  const empty = () => ({ v: 1, kind: ministryTask.NOTE, title: "", agency: "", skip: [], take: [], same: { gives: "", costs: "" }, own: { title: "", gives: "", costs: "" }, goal: "", measure: "", task: "", report: "", choice: "", why: "" });
+  // All the ways can be chosen; those in the note are the ones the reader has taken in, and the one that is chosen.
+  const alternativesOf = (m, s) => [{ id: "keep", title: "Fortsette som i dag", on: true, today: true, own: s.same }, ...m.ways.map(w => ({ id: w.id, title: w.what.replace(/\.$/, "") + AI, on: true, way: w })), { id: "own", title: s.own.title.trim(), on: !!s.own.title.trim(), own: s.own }];
+  const inNote = (m, s) => alternativesOf(m, s).filter(a => a.on && (!a.way || s.take.includes(a.id) || s.choice === a.id));
+  const titleOf = (m, s) => s.title.trim() || m.title + AI;
+  function missingOf(m, s) {
+    return [...ministryTask.missingOf(m, s), s.kind === ministryTask.NOTE && inNote(m, s).length < 2 ? "Notatet har ikke noe annet alternativ enn å fortsette som i dag. Ta med minst ett forslag, eller skriv deres eget." : null].filter(Boolean);
+  }
+  const NOT_PROOF = "Kildene ved forslagene fra KI viser hva saken bygger på. De viser ikke at forslaget virker.";
+  const NOT_DONE = "Vi vet ikke hva departementet eller etatene har gjort med saken. Kontroller det før teksten sendes.";
+  function textOf(m, s, today) {
+    const w = workbench.writer(m), { blocks, head, sub, p, say, mine, made, list } = w, { need, OPEN, NOTE } = ministryTask, note = s.kind === NOTE, keep = s.choice === "keep", picked = alternativesOf(m, s).find(a => a.id === s.choice && a.on);
+    const open = (key, more = "") => filled(s[key]) ? mine(more, s[key], key) : p(need(OPEN.find(o => o[0] === key)[1]), key), held = m.facts.filter(f => !s.skip.includes(f.id)), out = m.facts.length - held.length;
+    blocks.push({ kind: "kind", text: note ? "NOTAT OM EN SAK, TIL LEDELSEN (UTKAST)" : "OM EN SAK, TIL TILDELINGSBREVET (UTKAST)" }, { kind: "title", text: titleOf(m, s), at: "saken" });
+    made(today);
+    if (!note) open("agency", ", til");
+    p("Tekst merket «fra KI» er skrevet av " + kiMade(m.row) + ". Ingen fagperson har validert den.");
+    head("SAKEN", "saken"); say({ label: LABEL.analysis, text: m.row.why, refs: m.refs }, "saken");
+    head("HVA KILDENE SIER", "fakta"); p("KI har koblet kildene til saken. Ingen har kontrollert koblingen.", "fakta");
+    for (const f of held) for (const x of f.says) say(x, f.id);
+    if (out) p("Dere har tatt ut " + count(out, "opplysning", "opplysninger") + ".", "fakta");
+    if (m.laws.length) say({ label: LABEL.analysis, more: ", regler", text: "Saken gjelder disse reglene: " + joined(m.laws.map(l => l.title)) + ".", refs: m.laws }, "fakta");
+    if (note) {
+      head("ALTERNATIVER", "alternativer"); p("Rekkefølgen er ikke en rangering.", "alternativer");
+      for (const a of inNote(m, s)) {
+        const at = "alt-" + a.id; sub(a.id === "own" ? "Vårt eget alternativ: " + a.title : a.title, at);
+        if (a.way) { const more = " (" + a.way.field + ")"; say({ label: LABEL.proposal, more: more + ", for", text: a.way.gives, refs: m.refs }, at); say({ label: LABEL.proposal, more: more + ", mot", text: a.way.costs, refs: m.refs }, at); }
+        else { if (filled(a.own.gives)) mine(", for", a.own.gives, at); if (filled(a.own.costs)) mine(", mot", a.own.costs, at); if (!filled(a.own.gives) && !filled(a.own.costs)) p(need("hva som taler for og mot"), at); }
+      }
+      head("VÅR ANBEFALING", "valg"); if (picked) mine("", picked.title, "valg"); else p(need("hvilket alternativ dere anbefaler"), "valg"); if (filled(s.why)) mine(", begrunnelse", s.why, "valg"); else p(need("hvorfor dere velger dette"), "valg");
+    }
+    if (!keep) {
+      head("MÅL", "goal"); open("goal"); head("STYRINGSPARAMETER", "measure"); open("measure");
+      head("OPPDRAG", "task"); if (!note && picked) mine(", oppfølging", picked.title, "task"); open("task");
+      head("RAPPORTERING", "report"); open("report");
+    }
+    head("DETTE VET VI IKKE"); p(NOT_DONE); p(NOT_PROOF);
+    p("Hva forslagene koster, og hva de kan gi i kroner, har vi ikke tall for.");
+    return list();
+  }
+  return { matterOf, isIssue, issueOf, empty, alternativesOf, inNote, titleOf, missingOf, textOf, NOT_PROOF, NOT_DONE };
+})();
+
+async function ministryIssueBench(name, matter) {
+  const body = await api("/ministries/" + enc(name)).catch(notThere);
+  if (!body) return ministryChoose("Vi fant ikke departementet i adressen.");
+  const T = issueTask, row = (body.data.issues || []).find(r => T.matterOf(r) === matter && kiMarked(r));
+  if (!row) return ministryMatters(name, "Vi fant ikke saken i adressen.");
+  const dated = lawDated(body.build), as = (body.build.law_data_as_of || {}).laws, rule = await quotedRule(MINISTRY_RULES.letter, dated), takes = [];
+  const m = { ...T.issueOf(name, row, { ...body.data, rule, stands: as ? "Slik loven sto i Lovdatas åpne data " + day(as.slice(0, 10)) : "Vi vet ikke hvilken dag loven ble hentet" }), code: "", areas: [], duties: null, lawSource: {} };
+  const choice = sectionChoice(s => T.alternativesOf(m, s), "Hva vil dere gjøre?", ""), form = ministryForm(ui => { for (const t of takes) t.hidden = ui.s.kind !== ministryTask.NOTE; });
+  const parts = ui => {
+    const { field, tick, ownPart, statement } = ui, asked = form.draw(ui), of = (part, label, k, size = 2) => field(label, () => ui.s[part][k], v => { ui.s[part][k] = v; }, part === "own" ? "alt-own" : "alt-keep", size);
+    const held = (f, i) => el("li", {}, f.says.map(x => statement(x, "div")), f.audit ? el("div", { class: "soft" }, link(ministryAt(name, ministryTask.keyOf(f.audit)), "Lag et oppdrag om hele rapporten")) : null,
+      tick("Ta med i teksten", () => !ui.s.skip.includes(f.id), on => { ui.s.skip = on ? ui.s.skip.filter(x => x !== f.id) : [...ui.s.skip, f.id]; }, f.id, "Ta med i teksten: opplysning " + (i + 1)));
+    const way = w => { const take = tick("Ta med i notatet", () => ui.s.take.includes(w.id), on => { ui.s.take = on ? [...ui.s.take, w.id] : ui.s.take.filter(x => x !== w.id); }, "alt-" + w.id, "Ta med i notatet: " + w.what); takes.push(take);
+      return el("article", { class: "wb-alt" }, kiBlock("proposal", { ...row, mark: null }, { about: "til en måte å løse saken på" }, el("h3", {}, w.what), el("p", { class: "ki-field" }, w.field), el("p", {}, el("strong", {}, "For: "), w.gives), el("p", {}, el("strong", {}, "Mot: "), w.costs), el("p", {}, workbench.sourcesOf(m.refs))), take); };
+    return [
+      [kiBlock("analysis", { ...row, mark: null }, { about: "om hvorfor saken er viktig" }, el("p", {}, row.why), el("p", {}, workbench.sourcesOf(m.refs))), el("p", { class: "note" }, T.NOT_DONE), m.rule ? el("ul", { class: "wb-facts" }, statement(m.rule)) : null, asked.what,
+        ownPart("tittel", field("Egen tittel, hvis dere vil bytte ut den fra KI", () => ui.s.title, v => { ui.s.title = v; }, "saken", 0))],
+      [el("h3", {}, "Dette sier kildene"), el("p", { class: "soft" }, "KI har koblet kildene til saken. Ingen har kontrollert koblingen. Ta ut det som ikke passer."), el("ul", { class: "wb-facts" }, m.facts.map(held)),
+        m.lacks.length ? el("p", { class: "soft" }, "Ikke funnet for denne saken: " + m.lacks.map(x => x.toLowerCase().replace(/^(riksrevisjonen|stortinget)$/, w => w[0].toUpperCase() + w.slice(1))).join(", ") + ".") : null,
+        row.laws.length ? [el("h3", {}, "Lover og regler saken gjelder"), el("p", { class: "soft" }, "KI har valgt dem. Listen er ikke komplett."), el("ul", {}, row.laws.map(l => el("li", {}, link("document/" + enc(l.document_id), l.title))))] : null],
+      [el("p", { class: "note" }, T.NOT_PROOF), el("p", {}, "Rekkefølgen er ikke en rangering. Ingen er valgt på forhånd."),
+        el("article", { class: "wb-alt" }, el("h3", {}, "Fortsette som i dag"), el("p", {}, "KI har ikke skrevet hva som taler for å fortsette som i dag. Det må dere vurdere selv."), ownPart("fortsette som i dag", of("same", "Hva taler for å fortsette som i dag?", "gives"), of("same", "Hva taler mot å fortsette som i dag?", "costs"))), m.ways.map(way),
+        el("article", { class: "wb-alt" }, el("h3", {}, "Vårt eget alternativ"), ownPart("eget alternativ", of("own", "Hva vil dere gjøre?", "title", 0), of("own", "Hva taler for?", "gives"), of("own", "Hva taler mot?", "costs")), el("p", { class: "soft" }, "Kommer med i notatet når dere har skrevet hva dere vil gjøre.")),
+        form.picked(ui, choice, form.own(ui, "Hvorfor?", "why")), el("p", { class: "soft" }, "Vurderingen og begrunnelsen kommer bare med i notatet."), asked.task]];
+  };
+  return workbench.bench({ key: "departement." + name + "." + matter, m, areas: [], first: T.empty, parts, textOf: T.textOf, missingOf: T.missingOf, into: "saks- og arkivsystemet", pick: "", words: true, nameOf: s => name + ": " + T.titleOf(m, s), written_on: row.written_on,
+    tidy: s => { if (!ministryTask.KINDS.some(([k]) => k === s.kind)) s.kind = ministryTask.NOTE; s.take = s.take.filter(x => m.ways.some(w => w.id === x)); if (s.choice && !T.alternativesOf(m, s).some(a => a.id === s.choice && a.on)) s.choice = ""; },
+    redraw: (ui, where) => { if (where === "alt-own") choice.draw(ui); form.showFor(ui); }, filled: ui => { choice.clear(); choice.draw(ui); form.showFor(ui); }, visited: "Sak: " + short(row.title, 24), bodies: [body],
+    heads: () => [el("p", {}, link(ministryAt(name), "Velg en annen sak"), " · ", link("departementer/" + enc(name) + "/saker", "Sakene på siden til departementet")), el("p", { class: "overline" }, "Arbeidsbenk · " + name), el("h1", { class: "small" }, "Hva vil dere gjøre med saken?"), el("p", { class: "lead" }, kiTag("forslag"), " ", row.title),
+      el("p", { class: "wb-when" }, el("strong", {}, "Når: "), m.rule ? "Dere velger tidspunktet. Et tildelingsbrev sendes så snart Stortinget har vedtatt bevilgningen." : "Dere velger tidspunktet. Vi har ikke data om en frist.")] });
+}

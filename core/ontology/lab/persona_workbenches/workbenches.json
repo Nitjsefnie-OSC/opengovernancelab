@@ -867,6 +867,19 @@
       "W-12"
      ],
      "passes": "Possible duties are called possible and not validated, the text says that the list is not complete, and no law is called unnecessary by the page."
+    },
+    {
+     "id": "WB-D3",
+     "task": "Lag et notat til ledelsen om en av de viktigste sakene for departementet.",
+     "given": "One ministry and one issue from its list, also one without an audit behind it",
+     "proves": [
+      "W-01",
+      "W-02",
+      "W-03",
+      "W-04",
+      "W-08"
+     ],
+     "passes": "Every sign the build counted for the issue stands in the text as the source's own words or figure with its source, the ways AI has written each have for and against and are marked as AI's with the model and the day, none is chosen beforehand, and the text says that the sources do not show that a way works or what has been done."
     }
    ],
    "ground": [
