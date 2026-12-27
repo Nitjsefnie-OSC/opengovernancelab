@@ -79,7 +79,7 @@ async function serviceTypesView() {
   const draw = () => {
     const asked = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean), fits = t => asked.every(w => words(t).includes(w)), found = all.filter(fits);
     const shown = [...new Set(found.map(t => t.part_of ? known.get(t.part_of.id) : t))];
-    count.replaceChildren(asked.length ? number(found.length) + " av " + number(all.length) + " tjenester" : number(all.length) + " tjenester i " + number(fields) + " områder");
+    count.replaceChildren(asked.length ? number(found.length) + " av " + number(all.length) + " tjenester" : number(all.length) + " tjenester i " + number(fields) + (fields === 1 ? " område" : " områder"));
     list.replaceChildren(...inFields(shown).map(([f, rows]) =>
       el("details", { class: "more", open: asked.length ? "" : null }, el("summary", {}, el("h2", { class: "small", style: "display:inline" }, f), "\u00a0(" + number(rows.reduce((n, t) => n + 1 + t.parts.length, 0)) + ")"),
         el("p", {}, el("span", { class: "tag draft merke-ki" }, "Skrevet av KI"), notReviewed()), el("ul", { class: "list" }, rows.sort(byName).map(serviceTypeItem)))),
@@ -233,7 +233,7 @@ async function serviceTypeView(id) {
     el("section", { class: "group" }, el("h2", { class: "small" }, "Paragrafene tjenesten bygger på (" + number(t.legal_basis.length) + ")"),
       t.legal_basis.length ? [el("p", { class: "soft" }, "Det er KI som har valgt paragrafene og vurdert hva de handler om. Det er ikke noe loven eller en myndighet har sagt."),
         el("ul", { class: "list" }, t.legal_basis.map(typeBasisItem))]
-        : el("p", {}, "Vi har ingen paragraf for tjenesten. Den er med fordi kommuner har skjema for den. Hver kommune kan ha sine egne regler, og det kan finnes statlige regler vi ikke har koblet til den.")),
+        : el("p", {}, "Vi har ingen paragraf for tjenesten. " + (t.kommuner_with_a_form ? "Den er med fordi kommuner har skjema for den. " : "") + "Hver kommune kan ha sine egne regler, og det kan finnes statlige regler vi ikke har koblet til den.")),
     localChoiceBlock(t),
     sourcesBlock(t),
     read.length ? el("section", { class: "group" }, el("h2", { class: "small" }, "Lovteksten i disse paragrafene"),
@@ -509,7 +509,7 @@ const registeredItem = r => el("li", {}, outside(r.catalogue_page, r.title), el(
 const registeredOf = ties => [...new Map(ties.flatMap(t => t.service.registered_services).map(r => [r.id, r])).values()];
 function sectionServicesBlock(found, d) {
   const ties = found.data, registered = registeredOf(ties);
-  const by = aiWrote(ties.filter(t => t.via !== "section")), direct = aiWrote(ties.filter(t => t.via === "section"));
+  const by = aiWrote(ties.filter(t => t.via !== "section")), direct = aiWrote(ties.filter(t => t.via === "section" && !namedOnly(t.roles)));   // one only Regel-IDE names says so on its own line
   return el("section", { class: "group", id: "liste-tjenestetype", tabindex: "-1", "aria-label": "Tjenester paragrafen gjelder" },
     el("h3", {}, "Tjenester paragrafen kan gjelde (" + number(ties.length) + ") ", notReviewed()),
     el("p", { class: "soft" }, by ? "Koblinger som følger av kapitlet, overskriften eller hele dokumentet, er foreslått av KI (" + by + ") ut fra overskriftene. " : "",

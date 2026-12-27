@@ -1101,12 +1101,16 @@ def _service_types(pages: _Pages, areas: list[dict[str, Any]]) -> None:
     groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for t in types:
         groups[t["field"] or "Andre tjenester"].append(t)
-    theirs = ai_wrote([t for t in types if t["sources"][0]["source"] != "own"])   # who made those no text of law was read for
-    others = sum(any(s["source"] != "own" for s in t["sources"]) for t in types)
+    # Each figure says what it counts: only this project's own services are written from the text of the law.
+    own = [t for t in types if any(s["source"] == "own" for s in t["sources"])]
+    theirs, both = [t for t in types if t not in own], sum(any(s["source"] != "own" for s in t["sources"]) for t in own)
     link = lambda here, t: pages.to(here, f"tjeneste/{slug(t['id'])}.html", t["label"])  # noqa: E731
-    made = f"KI ({ai_wrote([t for t in types if t['sources'][0]['source'] == 'own'])}) har skrevet tjenestene ut fra lovteksten"
-    body = [p(f"{number(len(types))} tjenester som kommuner og fylkeskommuner yter. {made}" + (f", og {number(others)} av dem står i Regel-IDEs liste, som også er laget av KI{f' ({theirs})' if theirs else ''}. KI har vurdert hvilke som er samme tjeneste" if others else "")
-              + f". Kildene står på siden til hver tjeneste. Oversikten er et utkast {DRAFT} og er ikke fullstendig.")]
+    made = [f"KI ({ai_wrote(own)}) har skrevet {number(len(own))} av dem ut fra lovteksten."] if own else []
+    if theirs:
+        made.append(f"{number(len(theirs))} kommer bare fra Regel-IDEs liste, som også er laget av KI ({ai_wrote(theirs)}).")
+    if both:
+        made.append(f"{number(both)} av dem som er skrevet ut fra lovteksten, står også i Regel-IDEs liste. KI har vurdert hvilke som er samme tjeneste.")
+    body = [p(f"{number(len(types))} tjenester som kommuner og fylkeskommuner yter. {' '.join(made)} Kildene står på siden til hver tjeneste. Oversikten er et utkast {DRAFT} og er ikke fullstendig.")]
     for label in sorted(groups, key=lambda g: (g == "Andre tjenester", g)):
         body += [f"<h2>{escape(label)}</h2>", ul(link(listing, t) + f" (ytes av {LEVEL.get(t['level'], escape(t['level']))})" + (f", en del av {escape(t['part_of']['label'])}" if t["part_of"] else "") for t in groups[label])]
     pages.write(listing, "Tjenester med lovhjemler", body, ["service_types"], "service-types", ["service_types.json"])
@@ -1120,7 +1124,7 @@ def _service_types(pages: _Pages, areas: list[dict[str, Any]]) -> None:
         body += [p("Deler av tjenesten: ", ", ".join(link(here, x) for x in t["parts"]), ".")] if t["parts"] else []
         if t["service_area_id"] in area_label:
             body.append(p("Kostnad og brukere: ", pages.to(here, f"tjenesteomrade/{slug(t['service_area_id'])}.html", area_label[t["service_area_id"]]), "."))
-        body.append("<h2>Paragrafene tjenesten bygger på, med lovens egen tekst</h2>" if t["legal_basis"] else p("Vi har ingen paragraf for tjenesten. Den er med fordi kommuner har skjema for den."))
+        body.append("<h2>Paragrafene tjenesten bygger på, med lovens egen tekst</h2>" if t["legal_basis"] else p("Vi har ingen paragraf for tjenesten." + (" Den er med fordi kommuner har skjema for den." if t["kommuner_with_a_form"] else "")))
         for b in t["legal_basis"]:
             body.append(f"<h3>{pages.section(here, b['section_id'], _basis_name(b)) if b['in_build'] else escape(b['ref']) + ' (finnes ikke i dataene våre)'}</h3>")
             body.append(p(f"Regel-IDE oppgir paragrafen som hjemmel. {DRAFT}") if b["source"] != "own" else p(f"KI mener at paragrafen sier noe om dette: {escape(ROLE.get(b['role'], b['role']))}. {DRAFT}"))

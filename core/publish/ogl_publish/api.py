@@ -1555,7 +1555,7 @@ def service_production_kommune(request: Request) -> Answer:
 
 
 COUNTED_FROM_SSB = {"link_class": "asserted", "review_status": None, "meaning": "figures from SSB's KOSTRA tables, put on the lines of cost the project has defined from KOSTRA functions"}
-SERVICE_TYPES_ARE = ("A service type is a kind of service a kommune or fylkeskommune provides, written down by a language model from the text of the law: "
+SERVICE_TYPES_ARE = ("A service type is a kind of service a kommune or fylkeskommune provides, written down by a language model, from the text of the law or in another source: "
                      "who receives it, and the sections it is read from, each with a role (the right, the duty, who is responsible). The list is one, made from several "
                      "sources, and each service names its own: this project's reading of the laws, and Regel-IDE's list of kommune services. AI made both. An entry of this project names the model and the day; "
                      "Regel-IDE does not name its model. A language model has read which entries are the same service. No person who knows the field has gone through it, and no lawyer has judged an entry: it is a draft "
@@ -4388,7 +4388,7 @@ NORWEGIAN: dict[str, str] = {
                      "at den ikke er skrevet; det sier ingenting om loven. Tallet for en KOSTRA-funksjon gjelder hele funksjonen, ikke tjenesten."),
     SOLUTIONS_ARE: ("Løsningene og katalogene er en liste en KI-økt har laget fra utgivernes egne sider den dagen som står der. Den er ikke fullstendig, og den sier ikke at en "
                     "løsning er god, sikker eller følger norske regler. Lisens står bare der en lisens er lest."),
-    SERVICE_TYPES_ARE: ("En tjenestetype er en type tjeneste en kommune eller fylkeskommune yter, skrevet ned av en språkmodell ut fra lovteksten: "
+    SERVICE_TYPES_ARE: ("En tjenestetype er en type tjeneste en kommune eller fylkeskommune yter, skrevet ned av en språkmodell, ut fra lovteksten eller i en annen kilde: "
                         "hvem som får den, og paragrafene den bygger på, hver med en rolle (rettigheten, plikten, hvem som har ansvaret). Oversikten er "
                         "én, laget av flere kilder, og hver tjeneste sier hvilke: det KI har funnet for oss i lovene, og Regel-IDEs liste over kommunetjenester, som også er laget av KI. Våre oppføringer sier hvilken modell og hvilken dag. "
                         "Regel-IDE oppgir ikke modellen. KI har vurdert hvilke oppføringer som er samme tjeneste. Ingen som kjenner fagfeltet, har gått gjennom den, og ingen jurist har vurdert en oppføring: den "

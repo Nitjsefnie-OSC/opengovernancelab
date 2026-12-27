@@ -129,5 +129,17 @@ def test_the_plain_pages_have_one_list_with_the_source_on_each_service(served):
     folder = served[1] / "les"
     listing, page = (folder / "tjenester.html").read_text("utf-8"), (folder / "tjeneste" / "legat.html").read_text("utf-8")
     assert "Legat" in listing and "Prøving for barn" in listing and "Kildene står på siden til hver tjeneste" in listing
+    # each figure counts what it says: the one only Regel-IDE has is not told as written from the text of the law
+    assert "3 tjenester som" in listing and "har skrevet 2 av dem ut fra lovteksten. 1 kommer bare fra Regel-IDEs liste" in listing and "1 av dem som er skrevet ut fra lovteksten, står også i Regel-IDEs liste" in listing
+    legat = next(t for t in get(served[0], "/v1/service-types")["data"] if t["id"] == LEGAT)
+    assert not legat["kommuner_with_a_form"] and "Vi har ingen paragraf for tjenesten" in page and "har skjema for den" not in page   # no form was found, so none is given as the reason
     assert "Vi har ingen paragraf for tjenesten" in page and "Regel-IDE" in page and "[Ikke validert]" in page
     assert not re.search(r"FinnurO|Finnur\b", re.sub(r'href="[^"]*"', "", page))
+
+
+@needs_node
+def test_a_section_only_another_source_names_is_not_told_as_read_from_the_law_by_us():
+    from test_section_services import TIE
+    tie = {**TIE, "via": "section", "roles": ["named"], "generated_by": REGELIDE_MADE_BY}
+    said = text(render('(a => sectionServicesBlock(a, { kind: "law" }))', {"data": [tie], "caveats": []}))
+    assert "Regel-IDE oppgir paragrafen som hjemmel for tjenesten" in said and "ut fra lovteksten" not in said
