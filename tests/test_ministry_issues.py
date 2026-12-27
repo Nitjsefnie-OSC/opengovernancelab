@@ -196,6 +196,7 @@ def test_a_line_without_its_mark_stops_the_build(tmp_path: Path):
 def test_the_plain_page_has_the_sources_own_words_and_a_mark_on_every_line_ai_wrote(served):
     page = (served[0] / "les" / plainpages.ministry_file(HOD)).read_text("utf-8")
     own = page[page.index('<h2 id="saker">'):page.index("KI-oppsummeringen er ikke med")] if "KI-oppsummeringen er ikke med" in page else page[page.index('<h2 id="saker">'):page.index('<h2 id="ki">')]
+    assert "viktigst" not in own.lower() and "Saker å se på først" in own   # the count says who has pointed at an issue, not how much it matters
     assert "Prøvemodell 1, 27.12.2026" in own and "[Ikke validert]" in own and "1. Sak om koe" in own and "bare-en" not in own
     assert "«Ventetiden er for lang.»" in own and "«Køene skal ned.»" in own and "Stortinget ber om noe (2025-2026)." in own and "skriver at arbeidet ikke er ferdig" in own and "3 av 5 tegn" in own
     assert own.count("[Forslag fra KI]") == 2 and own.count("[Analyse fra KI]") == 1 and ki_lines_without_a_source(own) == []
@@ -206,6 +207,7 @@ def test_the_box_says_what_ai_chose_what_was_counted_and_what_each_source_says(s
     data = answer(served[1], HOD)["data"]
     box = render("ministryIssues.draw", {"__args": [HOD, data]})
     words = text(box)
+    assert "viktigst" not in words.lower() and "Saken å se på først" in words
     assert "Prøvemodell" in words and "Ikke validert" in words and "KI har valgt sakene, koblet kildene til dem" in words and "Rekkefølgen er en telling" in words
     assert "3 av 5 tegn: Riksrevisjonen, Stortinget, Eget mål" in words and "«Ventetiden er for lang.»" in words and "side 14 i PDF-en" in words and "Listen har færre enn ti saker" in words
     assert "Sak om bare-en (1 av 5 tegn)" in words and len(find(box, "input")) == len(SIGNS)
