@@ -38,7 +38,7 @@ function rulesPart(r) {
   const both = m => m.duty_sections_law + m.duty_sections_regulation, most = Math.max(...r.ministries.map(both), 1);
   const years = (r.changes || []).slice(-10), latest = years.length ? Math.max(...years.map(y => y.sections)) : 0;
   return el("section", {}, heading("regler", "Hva krever staten av kommunene?"),
-    el("p", {}, number(both(t)) + " paragrafer kan legge en plikt på kommunen eller fylkeskommunen. De står i " + number(r.laws_with_duties) + " av " + number(t.laws) + " lover og " + number(r.regulations_with_duties) + " av " + number(t.regulations) + " sentrale forskrifter. ", notReviewed()),
+    el("p", {}, number(both(t)) + " paragrafer kan legge en plikt på kommunen eller fylkeskommunen. De står i " + number(r.laws_with_duties) + " av " + number(t.laws) + " lover og " + number(r.regulations_with_duties) + " av " + number(t.regulations) + " dokumenter i Lovdatas fil for sentrale forskrifter. ", notReviewed()),
     el("p", {}, "Et antall sier ikke hvor tungt et krav er, og ingen har regnet ut hva hvert krav koster."),
     el("h3", {}, "Paragrafer etter departement"), legend([["solid", "I lov"], ["pale", "I forskrift"]]),
     bars(r.ministries.map(m => ({ name: link("departementer/" + enc(m.ministry), m.ministry), said: number(both(m)), parts: [{ n: m.duty_sections_law, look: "solid", words: "I lov" }, { n: m.duty_sections_regulation, look: "pale", words: "I forskrift" }] })), most, "Paragrafer som kan legge en plikt på kommunen eller fylkeskommunen, etter departement"),

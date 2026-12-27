@@ -8,4 +8,5 @@ const all = code => { const t = labScenario.touched(labScenario.read(code), choi
 console.log(JSON.stringify({ none: ["", "x1:oil=1", "n2:oil=1", "section:1"].map(labScenario.read), read: labScenario.read("k1:0301:sfo4"), terms: all("n1:pension=0_1_1.5_1"), both: all("n1:oil=2_0"), today: all("n1:oil=1,pension=0"),
   bad: all("n1:pension=9,oil=x,sfo4,oil=0,oil=2"), held: all("n1:power=2.4"), course: all("n1:power=2.4_2.4_1.2"), kommune: all("k1:0301:sfo4"),
   words: [{ unit: "% i året", shown: null, today: 2, value: 4, values: [4] }, { unit: "% av rådet", shown: "percent", today: 1.05, value: 1.5, values: [1.5] }, { unit: "år", shown: "from_today", today: 0, value: 2, values: [0, 2] }, { unit: null, today: 0, value: 1, values: [1] }].map(labScenario.valueWords),
+  playable: ["n1:pension=4", "n1:oil=1_1_1_2_2_2_2_2,pension=1", "n1:pension=0_1_2", "n1:tull=1", "k1:0301:sfo4"].map(code => { const read = labScenario.read(code); return labScenario.playable(read, labScenario.touched(read, choices).unknown); }),
   may: labScenario.summary([{ laws: [law("s1", "up", "may_change")] }]) }));

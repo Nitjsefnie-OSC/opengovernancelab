@@ -17,13 +17,13 @@ The reading of the title is this project's own and ``unreviewed`` on every row.
 
 from __future__ import annotations
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 from collections.abc import Mapping
 from typing import Any
 
 from ..build import Build
 from ..tables import Column, Table
-from .hearings import READING, Reader
+from .hearings import READING, Reader, kommune_duty_sections
 
 STATES = ("in_storting", "not_announced")
 PENDING_BILL = Table(
@@ -40,8 +40,7 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     acts: dict[str, list[str | None]] = defaultdict(list)
     for row in build.rows("storting_case_decision"):
         acts[row["case_id"]].append(row["act_id"])
-    duties = Counter(r["document_id"] for r in build.rows("duty_candidate")) if "duty_candidate" in build.tables else None
-    reader = Reader(build.rows("document"), build.rows("service_type") if "service_type" in build.tables else (), duties)
+    reader = Reader(build.rows("document"), build.rows("service_type") if "service_type" in build.tables else (), kommune_duty_sections(build))
     newest = max(c["session"] for c in cases)
 
     def state(case: Mapping[str, Any]) -> str | None:

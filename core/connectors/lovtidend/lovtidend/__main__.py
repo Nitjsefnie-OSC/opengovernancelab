@@ -324,8 +324,9 @@ def main(argv: list[str] | None = None) -> int:
     whole.add_argument("--out", type=Path, required=True)
     whole.add_argument("--retrieved-at")
     args = parser.parse_args(argv)
+    command = {"origin": run, "changes": run_changes, "in-force": run_in_force, "repeals": run_repeals, "local": run_local}[args.command]
     try:
-        manifest = {"origin": run, "changes": run_changes, "in-force": run_in_force, "local": run_local, "repeals": run_repeals}[args.command](args.out, args.pack, args.retrieved_at)
+        manifest = command(args.out, args.pack, args.retrieved_at)
     except (records.PackError, OSError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2

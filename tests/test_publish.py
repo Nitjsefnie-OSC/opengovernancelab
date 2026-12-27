@@ -6,6 +6,7 @@ import io
 import json
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tarfile
@@ -17,10 +18,10 @@ import pytest
 from ogl_ontology.groups.production import lines as production_lines
 from ogl_ontology.services.build_basis import basis_lines, solution_lines
 from ogl_publish.__main__ import DRAFTS_LICENCE
-from ogl_publish.api import MINISTRIES_ARE, MINISTRY_DUTIES_ARE, ROUTES, Api, openapi
+from ogl_publish.api import MINISTRIES_ARE, MINISTRY_DUTIES_ARE, ROUTES, Api, _laws_of_areas, openapi
 from ogl_publish.build import NOT_PROTECTED, OPEN_DOCUMENTS, PUBLIC_STATEMENTS, Build, BuildFailed, Input, licence_stated, publish
 from ogl_publish.portal import page as portal_page
-from ogl_publish.steps import buildbasis, changedsections, changes, comingchanges, duties, euacts, forms, hearings, kommunesources, kor, lawcases, lawgraph, localregulations, moreduties, origin, pendingbills, regelide, reporting, rulepower, rundskrivcomments, screening, servicecosts, serviceproduction, services, supervision, topics
+from ogl_publish.steps import buildbasis, changedsections, changes, comingchanges, duties, euacts, forms, hearings, kommunesources, kor, lawcases, lawgraph, localregulations, moreduties, origin, pendingbills, regelide, regelidekommune, reporting, rulepower, rundskrivcomments, screening, servicecosts, serviceproduction, services, supervision, topics
 from ogl_publish.store import load, open_readonly
 from ogl_publish.tables import Column, Table, TableError, write_table
 
@@ -411,6 +412,7 @@ ORIGINS.append(origin_record(SECOND_ACT, ORIGINS[0]["origin_text"], [(c["kind"],
 LOVTIDEND = dict(source="lovdata-lovtidend", licence="NLOD-2.0 (not stated for these files by the publisher)", licence_verified=False, reuse_basis=NOT_PROTECTED, attribution="Kilde: Lovdata, Norsk Lovtidend")
 
 
+
 # One local regulation as the connector reads it from the header of lf-20260211-0216 in Lovdata's pack lovtidend-avd2-2026
 # (issue #276). Its legal basis names a law that is not in the small graph here.
 LOCAL_REGULATION = {
@@ -426,6 +428,11 @@ LOCAL_REGULATION = {
 }
 
 
+# Two regulations made up for the small law here, so that a section and a kommune of the build have some: one new, one that changes it.
+LOCAL_HERE = [{**LOCAL_REGULATION, "id": f"forskrift:{day}-{n}", "legacy_id": f"FOR-{day}-{n}", "dokid": f"LTII/forskrift/{day}-{n}", "date": day, "title": title, "applies_to": "Alstahaug kommune, Nordland",
+               "issued_by": "Alstahaug kommunestyre", "kommune_name": "Alstahaug", "kommune_county": "Nordland", "changes_documents": changes,
+               "legal_basis": [{"href": "lov/2001-01-01-1/§1", "read": True, "document": LAW, "section_number": "1"}]}
+              for day, n, title, changes in (("2024-03-01", 301, "Forskrift om gebyr for prøving", []), ("2025-03-01", 302, "Forskrift om endring i forskrift om gebyr for prøving", ["forskrift/2024-03-01-301"]))]
 GUIDE_PAGES: list[dict] = []   # Helsedirektoratet's guide pages on what a service is; tests/test_service_guides.py has some
 REGELIDE_COMMIT = "1837e82729f4bf8b62116a049c8453366ac08971"
 NLOD = {"@id": "http://publications.europa.eu/resource/authority/licence/NLOD_2_0"}
@@ -478,6 +485,42 @@ def write_regelide(folder: Path, catalogue: dict | None = None) -> Path:
     return folder / "regelide_services.manifest.json"
 
 
+# Regel-IDE's list of kommune services (issue #866), cut down to the shape of the published files, on the small law here.
+REGELIDE_KOMMUNE_COMMIT = "2f13f259a3f79addb7e60433ba91f0f9202ed41d"
+REGELIDE_KOMMUNE_LIST = {
+    "lisens": "NLOD 2.0 (https://data.norge.no/nlod/no/2.0)",
+    "maling": {"mastere": {"hjemmel": {"riktige": 58, "n": 60, "dato": "2026-12-24"}, "niva": {"riktige": 57, "n": 60, "dato": "2026-12-25"}, "formal_resultat": {"riktige": 56, "n": 60, "dato": "2026-12-25"}},
+               "skjema": {"riktige": 115, "n": 120}},
+    "mastere": [{"id": "prove-plass", "tittel": "Plass til prøving", "omrade": "Prøving", "pliktart": "plikt", "formal": "Sikre at alle får prøve.", "resultat": "Vedtak om plass.", "malgruppe": ["Alle"],
+                 "hjemmel": "prøvl. § 1, § 9", "hjemler": [{"etikett": "§ 1", "eli": "https://lovdata.no/eli/lov/2001/01/01/1/nor/§1"}, {"etikett": "§ 9", "eli": "https://lovdata.no/eli/lov/2001/01/01/1/nor/§9"}],
+                 "niva": "lokal_forskrift_mulig", "hjemmel_lokal_forskrift": "prøvl. § 1", "lokalt_skjonn": "Kommunen setter fristen.", "hjemmel_usikker": None}],
+    "tilleggstyper": [{"id": "tl-legat", "tittel": "Legat"}]}
+REGELIDE_KOMMUNE_FORMS = {
+    "1820": {"prove-plass": [{"navn": "Søknad om plass Lenke til et annet nettsted.", "url": "https://skjema.no/a/1"}, {"navn": "Samme skjema", "url": "https://skjema.no/a/1"}, {"navn": "Bytte plass", "url": "https://skjema.no/a/2"}],
+             "tl-legat": [{"navn": "Legat", "url": "javascript:alert(1)"}]}, "0301": {}}
+
+
+def regelide_kommune_archive(listed: dict | None = None, forms: dict | None = None) -> bytes:
+    """The repository's archive as GitHub packs it, with the two kinds of file the connector reads and one it must pass over."""
+    folder, out = "regel-ide-2f13f259/nettside/data/kommunetjenester", io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w:gz") as archive:
+        for path, data in ((f"{folder}/oversikt.json", listed or REGELIDE_KOMMUNE_LIST), (f"{folder}/../../kode.json", {"ikke": "les"}),
+                           *((f"{folder}/kommuner/{code}.json", {"kommunenummer": code, "skjema": own}) for code, own in (REGELIDE_KOMMUNE_FORMS if forms is None else forms).items())):
+            body = json.dumps(data, ensure_ascii=False).encode()
+            member = tarfile.TarInfo(path)
+            member.size = len(body)
+            archive.addfile(member, io.BytesIO(body))
+    return out.getvalue()
+
+
+def write_regelide_kommune(folder: Path, **changed) -> Path:
+    from public_services.sources import regelide_kommune as source
+
+    source.FEWEST_SERVICES = source.FEWEST_KOMMUNER = source.FEWEST_FORMS = 1   # the bounds are for the list whole
+    source.run(REGELIDE_KOMMUNE_COMMIT, folder, retrieved_at="2026-12-26T12:00:00Z", archive=regelide_kommune_archive(**changed))
+    return folder / "regelide_kommune.manifest.json"
+
+
 def make_build(tmp_path: Path, graph: dict | None = None, drafts: list[dict] | None = None, **stated) -> Build:
     tmp_path.mkdir(parents=True, exist_ok=True)
     path = tmp_path / "graph.json"
@@ -494,9 +537,10 @@ def make_build(tmp_path: Path, graph: dict | None = None, drafts: list[dict] | N
     (tmp_path / "kommune_costs.jsonl").write_text("".join(json.dumps(c) + "\n" for c in KOMMUNE_COSTS), "utf-8")
     write_types(tmp_path, SERVICE_TYPES, (*basis_lines(BUILD_BASIS), *solution_lines(BUILD_SOLUTIONS), *(TIES if drafts is None else drafts)))
     (tmp_path / "comments.jsonl").write_text("".join(json.dumps(c) + "\n" for c in COMMENTS), "utf-8")
-    (tmp_path / "local_regulations.jsonl").write_text(json.dumps(LOCAL_REGULATION) + "\n", "utf-8")
+    (tmp_path / "local_regulations.jsonl").write_text("".join(json.dumps(r) + "\n" for r in (LOCAL_REGULATION, *LOCAL_HERE)), "utf-8")
     (tmp_path / "catalogue.jsonl").write_text("".join(json.dumps(c) + "\n" for c in CATALOGUE), "utf-8")
     regelide_manifest = write_regelide(tmp_path / "regelide")
+    kommune_manifest = write_regelide_kommune(tmp_path / "regelide-kommune")
     for name, rows in (("kor_duties", KOR_DUTIES), ("kor_links", KOR_LINKS)):
         (tmp_path / f"{name}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), "utf-8")
     guides = tmp_path / "guides.jsonl"
@@ -526,10 +570,12 @@ def make_build(tmp_path: Path, graph: dict | None = None, drafts: list[dict] | N
                          sha256_covers=services.COVERS),
                    Input(name="helsedirektoratet_commentaries", path=str(tmp_path / "comments.jsonl"), **HELSEDIR,
                          content_sha256=rundskrivcomments.records_sha256(tmp_path / "comments.jsonl"), sha256_covers=rundskrivcomments.COVERS),
-                   Input(name="local_regulations", path=str(tmp_path / "local_regulations.jsonl"), **LOVTIDEND,
-                         content_sha256=localregulations.records_sha256(tmp_path / "local_regulations.jsonl"), sha256_covers=localregulations.COVERS),
                    Input(name=regelide.INPUT, path=str(regelide_manifest), source=regelide.SOURCE, licence=regelide.LICENCE, licence_verified=True,
-                         attribution=regelide.ATTRIBUTION, content_sha256=regelide.records_sha256(regelide_manifest), sha256_covers=regelide.COVERS)]
+                         attribution=regelide.ATTRIBUTION, content_sha256=regelide.records_sha256(regelide_manifest), sha256_covers=regelide.COVERS),
+                   Input(name=regelidekommune.INPUT, path=str(kommune_manifest), source=regelidekommune.SOURCE, licence=regelidekommune.LICENCE, licence_verified=True,
+                         attribution=regelidekommune.ATTRIBUTION, content_sha256=regelidekommune.records_sha256(kommune_manifest), sha256_covers=regelidekommune.COVERS),
+                   Input(name="local_regulations", path=str(tmp_path / "local_regulations.jsonl"), **LOVTIDEND,
+                         content_sha256=localregulations.records_sha256(tmp_path / "local_regulations.jsonl"), sha256_covers=localregulations.COVERS)]
                   + ([Input(name=services.GUIDES, path=str(guides), **HELSEDIR, content_sha256=services.records_sha256(guides), sha256_covers=services.COVERS)] if GUIDE_PAGES else []))
     lawgraph.run(build, {})
     euacts.run(build, {})
@@ -543,6 +589,7 @@ def make_build(tmp_path: Path, graph: dict | None = None, drafts: list[dict] | N
     services.run(build, {})
     serviceproduction.run(build, {})
     regelide.run(build, {})
+    regelidekommune.run(build, {})
     duties.run(build, {})
     moreduties.run(build, {})
     reporting.run(build, {})
@@ -551,10 +598,10 @@ def make_build(tmp_path: Path, graph: dict | None = None, drafts: list[dict] | N
     hearings.run(build, {})
     pendingbills.run(build, {})
     rundskrivcomments.run(build, {"fewest_rundskriv_comments": 1})
-    localregulations.run(build, {"fewest_local_regulations": 1})  # the bound is for the packs of avd. II whole
     buildbasis.run(build, {})
     comingchanges.run(build, {})
     rulepower.run(build, {})
+    localregulations.run(build, {"fewest_local_regulations": 1})
     changedsections.run(build, {})
     screening.run(build, {})
     return build
@@ -747,9 +794,11 @@ def test_every_route_answers_with_the_envelope(api: Api):
                 elif entry["input"] == "regelide":   # Regel-IDE states NLOD 2.0 in the catalogue's own data
                     assert entry["source"] == regelide.SOURCE and entry["licence"] == "NLOD-2.0" and entry["licence_verified"] is True
                     assert entry["attribution"] == "Kilde: Regel-IDE, åpen tjenestekatalog"
+                elif entry["input"] == "regelide_kommune":   # its list of kommune services states NLOD 2.0 too
+                    assert entry["source"] == regelidekommune.SOURCE and entry["licence"] == "NLOD-2.0" and entry["licence_verified"] is True
                 elif entry["input"] == "helsedirektoratet_commentaries":   # the directorate states NLOD for its open data APIs, not for these pages
                     assert entry["source"] == "helsedirektoratet" and entry["licence_verified"] is False and "not marked verified" in entry["licence"]
-                elif entry["input"] == "law_origin":   # Lovtidend: Lovdata's list names no licence for the files, and every answer built on them says so
+                elif entry["input"] in ("law_origin", "local_regulations"):   # Lovtidend: Lovdata's list names no licence for the files, and every answer built on them says so
                     assert entry["source"] == "lovdata-lovtidend" and entry["licence_verified"] is False and "not stated" in entry["licence"]
                 elif entry["input"] == "model_drafts":   # what a model wrote is named as that, and no publisher states a licence for it
                     assert "language model" in entry["source"] and entry["licence_verified"] is False and entry["reuse_basis"] == PUBLIC_STATEMENTS
@@ -924,7 +973,7 @@ def test_the_build_id_covers_what_the_build_says_about_its_inputs(tmp_path: Path
     not_verified = make_build(tmp_path / "b", licence_verified=False).write(root)
     other_date = make_build(tmp_path / "c", retrieved_at="2026-12-19").write(root)
     assert len({verified, not_verified, other_date}) == 3
-    assert all(i["licence_verified"] is False for i in json.loads((not_verified / "build.json").read_text())["inputs"] if i["source"] not in ("stortinget", "ssb-kostra", "fdk", "brreg-kor", regelide.SOURCE))   # the tests state Stortinget's and KOR's licences apart
+    assert all(i["licence_verified"] is False for i in json.loads((not_verified / "build.json").read_text())["inputs"] if i["source"] not in ("stortinget", "ssb-kostra", "fdk", "brreg-kor", regelidekommune.SOURCE, regelide.SOURCE))   # the tests state Stortinget's and KOR's licences apart
     assert json.loads((other_date / "build.json").read_text())["inputs"][0]["retrieved_at"] == "2026-12-19"
 
 
@@ -2618,6 +2667,28 @@ def test_hearings_come_by_deadline_and_a_feed_that_was_not_read_is_not_an_empty_
     hearings.run(build, {})
     without = Api(load(build.write(tmp_path / "two" / "builds"), tmp_path / "two" / "served"))
     assert get(without, "/v1/hearings")["data"]["ministry_consultations"] is None
+
+
+@pytest.mark.parametrize("kommune, both, fylkeskommune, counted, concerns", [(5, 5, 7, 10, True), (5, 4, 7, 9, False), (0, 0, 12, 0, False)])
+def test_a_section_for_the_fylkeskommune_alone_is_no_duty_of_a_kommune_beside_a_hearing_or_a_bill(tmp_path: Path, kommune: int, both: int, fylkeskommune: int, counted: int, concerns: bool):
+    """Issue #776: opplæringslova has all three kinds. The count beside it is the one in the table of service areas, and it decides the sign."""
+    build = make_build(tmp_path)
+    (row,) = (r for r in build.rows("duty_candidate") if r["document_id"] == LAW)
+    levels = ["kommune"] * kommune + ["fylkeskommune+kommune"] * both + ["fylkeskommune"] * fylkeskommune
+    build._rows["duty_candidate"] = [{**row, "id": f"duty:{n}", "section_id": f"{LAW}/paragraf-{n}", "levels": level} for n, level in enumerate(levels)]
+    for name in ("storting_hearing", "ministry_consultation", "pending_bill"):
+        del build.tables[name], build._rows[name]
+    hearings.run(build, {})
+    pendingbills.run(build, {})
+    named = [r for name in ("ministry_consultation", "pending_bill") for r in build.rows(name) if [law["document_id"] for law in r["laws"]] == [LAW]]
+    assert len(named) == 2 and {law["duty_sections"] for r in named for law in r["laws"]} == {counted}
+    consultation = next(r for r in named if "id" in r)
+    assert not consultation["kommune_words"] and not consultation["service_words"] and consultation["may_concern_kommuner"] is concerns
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE duty_candidate (document_id, section_id, levels)")
+    db.executemany("INSERT INTO duty_candidate VALUES (?, ?, ?)", [(r["document_id"], r["section_id"], r["levels"]) for r in build.rows("duty_candidate")])
+    (law,) = _laws_of_areas(db, {"area": [{"document_id": LAW, "document_title": "", "document_short_title": ""}]})["area"]
+    assert law["duties"] == counted
 
 
 @pytest.mark.parametrize("change, check", [

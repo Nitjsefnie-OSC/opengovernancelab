@@ -207,10 +207,11 @@ function aheadOf(whole, name, areas, own) {
     people ? el("p", { class: "soft" }, "Barn under ett år er bare med i «Alle».") : null, money, money ? ssbTables("07459", "14746", "12367") : ssbTables("07459", "14746"));
 }
 // Where the kommune itself publishes its meetings, as a link and no more: case papers can name private persons, so nothing is copied here (issue #605).
-function ownSources(name, sources) {
+function ownSources(name, sources, code) {
   const meetings = (sources || []).find(s => s.kind === "meetings"), form = () => document.getElementById("feedback-form");
   const tip = el("a", { href: "#feedback", onclick: () => { const r = form().querySelector('input[value="kilde"]'); r.checked = true; r.dispatchEvent(new Event("change", { bubbles: true })); } }, "Tips oss om en kilde fra kommunen");
-  return el("section", { class: "group", id: "k-kilder", tabindex: "-1" }, el("h2", { class: "small" }, "Fra kommunens egne nettsider"),
+  return el("section", { class: "group", id: "k-kilder", tabindex: "-1" }, el("h2", { class: "small" }, "Fra kommunen selv"),
+    el("p", {}, link("kommune-lokalt/" + enc(code), "Skjemaer og lokale forskrifter i " + name)),
     meetings ? [el("p", {}, outside(meetings.url, "Politiske møter og sakspapirer i " + name)),
         el("p", { class: "soft" }, "Et program fant lenken på ", outside(meetings.found_on, "kommunens nettsted"), " " + day(meetings.read_on) + ". ", notReviewed(), " Sakspapirene viser vi ikke, fordi de kan navngi privatpersoner.")]
       : el("p", {}, "Vi har ikke funnet hvor " + name + " legger ut møteplan og sakspapirer. Det betyr ikke at de mangler."),

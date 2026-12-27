@@ -62,6 +62,12 @@ def test_the_simulators_own_numbers_are_never_said_to_be_measured(told):
     assert "I dag: " not in JS and all(c["today"] == 0 for c in CHOICES if c["shown"] == "from_today")
 
 
+def test_only_a_plan_the_simulator_can_play_gets_a_link_to_it(told):
+    assert told["playable"] == [True, True, False, False, False]
+    terms = re.search(r"const TERMS = (\d+)", JS)
+    assert terms and {len(c["course"]) for c in CHOICES if c["course"]} == {int(terms[1])} and 'link("simnorge/" + enc(code)' in JS
+
+
 def test_every_heading_says_whose_reading_it_is(told):
     headings = re.findall(r'\["(\w+)", "([^"]+)", "[^"]+"\]', JS.split("const GROUPS")[1].split("\n")[0])
     assert [g for g, _ in headings] == ["change", "may_change", "treaty", "yearly", "today"] and set(scenariolaws.GROUPS) == {g for g, _ in headings} and all("slik KI leser" in words for _, words in headings)

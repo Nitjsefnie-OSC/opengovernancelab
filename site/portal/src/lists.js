@@ -289,9 +289,19 @@ const kindWords = k => DUTY_KINDS[k.kind] + (k.chain_level === "unknown" ? "" : 
 const dutyKindWords = r => { const all = sentencesOf(r.statements).flatMap(st => st.kinds.filter(k => k.kind)), known = all.filter(k => k.kind !== "unknown");
   return [...new Set((known.length ? known : all).map(kindWords))].join("; "); };
 const dutyRemarks = r => [r.also_states_a_right ? "har også ord om en rettighet" : null, r.every_statement_followed_by_not ? "«ikke» rett etter verbet i hver setning" : null].filter(Boolean).join("; ");
+// How many of a law's rows can lie on the kommune, the figure every link to the page has, and how many the words put on the fylkeskommune
+// alone (issue #894). A section for both counts for the kommune, as in kommune_duty_sections (steps/hearings.py).
+const onlyCounty = rows => rows.filter(r => r.levels === "fylkeskommune").length;
+const dutyWhom = rows => onlyCounty(rows) ? "kommunen eller fylkeskommunen" : "kommunen";
+function dutyLead(rows, sections) {
+  const county = onlyCounty(rows), own = rows.length - county;
+  // What the program found, not what the law says: it misses some, and a second list can stand under this one.
+  return (own ? "Et program har funnet " + number(own) + " av " + number(sections) + " paragrafer som kan legge en plikt på kommunen. " : "Programmet har ikke funnet noen paragraf som kan legge en plikt på kommunen. ")
+    + (county ? number(county) + (own ? " til" : " av " + number(sections) + " paragrafer") + " ser ut til å gjelde bare fylkeskommunen. " : "") + (rows.length ? "Setningen programmet reagerte på, står i hver rad. " : "");
+}
 function dutyTable(rows, name) {
   const kinds = rows.some(r => r.statements.some(st => st.kind));   // a build from before the kinds has no such column
-  return dataTable(name + ": paragrafer der et program har funnet ord som kan legge en plikt på kommunen. Ingen rad er validert av en person. Velg en overskrift for å sortere.", [
+  return dataTable(name + ": paragrafer der et program har funnet ord som kan legge en plikt på " + dutyWhom(rows) + ". Ingen rad er validert av en person. Velg en overskrift for å sortere.", [
     { head: "Paragraf", value: r => sectionLabel(r.section_number, r.section_title), cell: r => link("section/" + enc(r.section_id), sectionLabel(r.section_number, r.section_title)) },
     { head: "Kapittel", value: r => r.chapter_title },
     { head: "Gjelder", value: r => LEVELS[r.levels] || r.levels },
@@ -428,8 +438,8 @@ async function dutiesDocument(id) {
   const d = doc.data, further = others && others.data.length ? others : null, meets = await dutyServicesOf(id);
   visit(short(docName(d.title, d.short_title), 24) + " · pliktkandidater");
   show(trailBar(), el("p", {}, el("span", { class: "tag draft merke-utkast" }, "Første utkast"), notReviewed(), " ", inForceTag(d.in_force_state, d.in_force_next, d.kind, d.in_force_decree || d.in_force_decrees)),
-    el("p", { class: "overline" }, "Paragrafer som kan legge en plikt på kommunen"), el("h1", { class: "small" }, docName(d.title, d.short_title)),
-    el("p", { class: "lead" }, number(body.data.length) + " av " + number(d.sections) + " paragrafer er kandidater. Setningen programmet reagerte på, står i hver rad. " + (further ? moreFound(further.data) : "") + "Ingen er validert av en person."),
+    el("p", { class: "overline" }, "Paragrafer som kan legge en plikt på " + dutyWhom(body.data)), el("h1", { class: "small" }, docName(d.title, d.short_title)),
+    el("p", { class: "lead" }, dutyLead(body.data, d.sections) + (further ? moreFound(further.data) : "") + "Ingen er validert av en person."),
     el("p", {}, link("document/" + enc(id), d.kind === "law" ? "Åpne loven" : "Åpne forskriften"), " · ", link(DUTY_KIND[kindOfId(id)].address, DUTY_KIND[kindOfId(id)].back)), atLovdata(d),
     dutyNote(id), el("p", {}, link("arbeidsbenk/jurist/" + enc(id), "Gå gjennom listen, og merk det som er plikter for dere")), dutyServiceLine(meets, id),
     caveats(body),
@@ -466,6 +476,7 @@ async function ministriesView() {
     pages ? el("h2", { class: "small" }, "Hvilke departementer kommer kommunens plikter fra?") : null,
     ministryFinding(body.data, page), caveats(body), duties ? el("p", {}, link("duties", "Se paragrafene, lov for lov")) : null,
     others && others.page.found ? el("p", {}, others.page.found_by_a_model ? el("span", { class: "tag draft merke-ki" }, "Funnet av KI") : null, link(moreAddress("law"), "Se " + number(others.page.found) + " paragrafer i lov til"), " som er funnet senere" + (others.page.found_by_a_model ? ", de fleste av KI" : "") + ". De er ikke validert, og de er ikke med i tallene her.") : null,
+    el("p", { class: "soft" }, REGULATIONS_HOLD),
     dataTable("Departementene Lovdata oppgir for lover og sentrale forskrifter. «Kan gi plikt» er dokumenter med minst én paragraf der et program har funnet ord som kan legge en plikt på kommunen eller fylkeskommunen. Ingen av dem er validert av en person.", [
       { head: "Departement", value: r => r.ministry, cell: r => link("departementer/" + enc(r.ministry), r.ministry) },
       { head: "Lover", number: true, value: r => r.laws },
@@ -488,7 +499,7 @@ function ministryLaws(m, name) {
         duties ? { head: "Kan gi plikt", number: true, value: d => d.duty_candidates, cell: d => d.duty_candidates ? link("duties-doc/" + enc(d.id), number(d.duty_candidates) + (d.duty_candidates === 1 ? " paragraf" : " paragrafer")) : "ingen funnet" } : null,
         rows.some(d => d.ministries.length > 1) ? { head: "Også under", value: d => d.ministries.filter(x => x !== name).join(", ") } : null,
       ].filter(Boolean), rows, { id, label: "Avgrens på navn", hint: "et ord i navnet", empty: "Ingen passer med det du har skrevet." })) : null; };
-  return [el("p", {}, number(m.laws) + (m.laws === 1 ? " lov" : " lover") + " og " + number(m.regulations) + (m.regulations === 1 ? " sentral forskrift" : " sentrale forskrifter") + ".",
+  return [el("p", {}, number(m.laws) + (m.laws === 1 ? " lov" : " lover") + " og " + number(m.regulations) + (m.regulations === 1 ? " sentral forskrift" : " sentrale forskrifter") + ". " + REGULATIONS_HOLD,
     duties ? [" " + number(m.laws_with_duty_candidates) + " av lovene og " + number(m.regulations_with_duty_candidates) + " av forskriftene har paragrafer som kan legge en plikt på kommunen eller fylkeskommunen. ", notReviewed()] : null),
     table("law", "Lov", "lover"), table("forskrift", "Forskrift", "forskrifter")];
 }

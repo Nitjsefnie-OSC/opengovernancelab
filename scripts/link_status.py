@@ -43,6 +43,9 @@ not have its addresses. regjeringen.no is not asked either: rule 2 leaves it to 
     refused     401, 403 or 429, robots.txt, or a certificate this program cannot verify: a person must look
     skipped     never asked, see above
 
+A page of skjema.no is the same for every form, also for one that is not there, so for those the site is asked one thing more:
+what its own script asks first.
+
 A verdict says what one request saw on one day. It does not say that a page or a form is withdrawn.
 
 Exit codes: 0 the check was made, however many links are dead. 1 the checker itself failed: no links in the list, or
@@ -308,9 +311,12 @@ def _target(url: str, reply: Reply) -> str | None:
 _MISSING = re.compile(r"page (?:you are looking for )?(?:does not|doesn.t) exist|page not found|siden (?:finnes|eksisterer) ikke|fant ikke siden|"
                       r"finner ikke siden|(?:beklager,? )(?:vi )?fant ikke|404 ?[-–|:] |\b404\b.{0,40}(?:ikke funnet|not found)|"
                       r"siden du (?:leter etter|ser etter|prøvde å nå) (?:finnes|eksisterer) ikke|kan ikke finne siden|denne siden f(?:ant|inner) vi ikke|"
-                      r"\bside(?:n)? ikke funnet", re.IGNORECASE)
+                      r"\bside(?:n)? ikke funnet|skjemaet finnes ikke|kan ikke finne skjemaet", re.IGNORECASE)
 # Some sites answer 200 after sending the reader to a page that is there for this alone: ".../ugyldigskjema.aspx".
 _MISSING_PLACE = re.compile(r"/(?:404|not-?found|page-?not-?found|ikke-?funnet|ugyldig-?skjema)(?:\.\w+)?/?$", re.IGNORECASE)
+# skjema.no answers 200 with the same empty page whatever form is asked for, and a script fills it in. The address that script asks
+# first, for the languages of the form, answers 200 for a form that is there and 400 for one that is not (tried on 26 Dec 2026).
+_ON_SKJEMA_NO = re.compile(r"https?://skjema\.no/([\w-]+)/([\w-]+)/?", re.IGNORECASE)
 _TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
 # Scripts are left out: a site keeps the words of its error page in the scripts of every page.
 _UNSEEN = re.compile(r"<(script|style|noscript|template)\b.*?(?:</\1\s*>|\Z)|<!--.*?-->", re.IGNORECASE | re.DOTALL)
@@ -358,6 +364,25 @@ def _kept_address(asked: str, final: str) -> str | None:
     query = parts.query if parts.query == urllib.parse.urlsplit(asked).query else ""
     usual = {"http": ":80", "https": ":443"}.get(parts.scheme, "")
     return urllib.parse.urlunsplit((parts.scheme, parts.netloc.removesuffix(usual), parts.path, query, ""))
+
+
+def _empty_page_says(url: str, asker: Asker) -> tuple[str, str] | None:
+    """For a page a script fills in: the verdict and why, where the site does not say that the form is there. None where it does, and for every other page."""
+    if not _ON_SKJEMA_NO.match(url):
+        return None
+    form = _ON_SKJEMA_NO.fullmatch(url)
+    if form is None:
+        return "unclear", "the page is filled in by a script, and the address does not name one form"
+    api = f"https://api.skjema.no/{form[1]}/cultures/{form[2]}"
+    rules = asker.rules_of(api)
+    if isinstance(rules, str) or not rules.allows(api):
+        return "refused", "the page is filled in by a script, and this program may not ask what it asks"
+    status = asker.ask("GET", api, http.cookiejar.CookieJar()).status
+    if status in REFUSED:
+        return "refused", "the page is filled in by a script, and the site does not let this program ask what it asks"
+    if status >= 500:
+        return "error", f"the page is filled in by a script, and what the script asks answered {status}"
+    return None if status == 200 else ("unclear", f"the page is filled in by a script, and the site does not know the form ({status})")
 
 
 def check(link: Link, asker: Asker) -> dict[str, Any]:
@@ -426,6 +451,12 @@ def check(link: Link, asker: Asker) -> dict[str, Any]:
         return found("unclear", "leads to a page the site has for addresses it cannot show", reply.status, title)
     if _is_front(url) and not _is_front(asked):
         return found("moved_home", "leads to the front page of a site", reply.status, title)
+    try:
+        doubt = _empty_page_says(url, asker)
+    except NoAnswer as error:
+        doubt = "error", f"no answer: {error}"
+    if doubt:
+        return found(*doubt, reply.status, title)
     return found("ok", None, reply.status, title, text)
 
 
