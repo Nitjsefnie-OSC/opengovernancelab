@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -141,6 +142,13 @@ def test_the_committed_lines_hold_and_each_body_is_under_a_ministry_or_said_to_b
     assert len(state) >= 349 and stateservices.line_faults(state, own, ROLES) == []
     bodies = {r["body"]: r for r in map(json.loads, stateservices.BODIES_FILE.read_text("utf-8").splitlines())}
     assert {x["body"] for x in state} - set(bodies) == {"Domstolene"} and {r["ministry"] for r in bodies.values()} <= set(MINISTRIES)
+
+
+def test_an_address_at_tilskudd_no_has_the_form_its_pages_have():
+    # The site answers 200 to any number and shows "Siden finnes ikke", so the link check does not see the wrong form.
+    lines = (ROOT / "core/publish/drafts/service_types.jsonl").read_text("utf-8")
+    found = re.findall(r"tilskudd\.lottstift\.no/ordning/([^\"]*)", lines)
+    assert found and not [x for x in found if not re.fullmatch(r"DT-\d{4}", x)]
 
 
 def test_the_figures_in_the_note_the_page_links_to_are_those_of_the_committed_lines():
