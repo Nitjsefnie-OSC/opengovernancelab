@@ -796,6 +796,27 @@ PENDING_BILLS_READING = ("Whether a bill may concern kommuner is this project's 
                          "names of laws where its readers marked at least ten sections that may put a duty on a kommune. The bill itself is not read, and nobody has reviewed the marks. A bill without a mark can "
                          "still concern kommuner.")
 PENDING_BILL_TABLES = ("pending_bill", "storting_case")
+PAST_YEAR_IS = ("A row is a law or a central regulation that began to apply, or was changed, in the twelve months up to the day of the pack. The day is the one in the header, or the one in the bracket right after the act's "
+                "name in a note under a section. An act whose note gives no day is left out. Of a regulation only the last change is known, so earlier changes in the same year are missing.")
+PAST_YEAR_FROM = ("came_from says who made the change: storting for an act of Stortinget, ministry for the government or a body under it. eu is said only of a new regulation whose header names the EU acts it carries out. "
+                  "Whether a change in an older law or regulation came from the EU is not known here.")
+PAST_YEAR_STATEMENTS = {"link_class": "derived", "review_status": None, "statement_status": "asserted", "derivation": "stated_by_the_source", "meaning": "the act and the day are Lovdata's own; the program reads the day out of the note, and says who made the change from the kind of act"}
+
+
+def past_year_of(db: sqlite3.Connection) -> dict[str, Any]:
+    """What changed in the last twelve months, the oldest first, with the two days the months lie between."""
+    note = manifest_of(db)["notes"]["past_year"]
+    rows = [dict(r, is_new=bool(r["is_new"])) for r in db.execute('SELECT * FROM "past_year_change" ORDER BY date, document_id, act_id')]
+    return {"from": note["from"], "to": note["to"], "rows": rows}
+
+
+def past_year_changes(request: Request) -> Answer:
+    """The laws and central regulations that changed or were new in the last twelve months, and where each change came from (issue #945)."""
+    if not _has_table(request.db, "past_year_change"):
+        raise ApiError(404, "this build has no list of the last twelve months' changes")
+    return Answer(past_year_of(request.db), ("past_year_change",), statements=PAST_YEAR_STATEMENTS, caveats=(PAST_YEAR_IS, PAST_YEAR_FROM))
+
+
 EU_CHANGES_ARE = ("An act here was adopted by the EU in the last three years, the EU's own data mark it as relevant for the EEA, and no law or central regulation in this build names it. It is here because "
                   "it was adopted by the European Parliament and the Council, or because it amends or repeals an EU act that a Norwegian document says it carries out. The Commission's detailed rules that do neither are left out.")
 EU_CHANGES_STATE = ("Whether an act is part of the EEA Agreement is not said. The EEA Joint Committee's decisions are published months after they are made, so an act without a decision can have one, and a decision that "
@@ -4505,6 +4526,10 @@ NORWEGIAN: dict[str, str] = {
                      "vedtatt av Europaparlamentet og Rådet, eller fordi den endrer eller opphever en EU-rettsakt som en norsk lov eller forskrift sier at den gjennomfører. EU-kommisjonens detaljregler som ikke gjør noen av delene, er ikke med."),
     EU_CHANGES_STATE: ("Vi sier ikke om en rettsakt er en del av EØS-avtalen. EØS-komiteens beslutninger blir publisert måneder etter at de er tatt, så en rettsakt uten beslutning kan ha fått en, og en beslutning som "
                        "nevner en rettsakt, tar den ikke alltid inn. En norsk lov eller forskrift kan også gjennomføre en rettsakt uten å lenke til den."),
+    PAST_YEAR_IS: ("En rad er en lov eller sentral forskrift som begynte å gjelde eller ble endret de siste tolv månedene. Datoen står i dokumentets topptekst eller i parentesen rett etter endringslovens navn i en note. "
+                   "Endringer der noten ikke har noen dato, er ikke med. For forskrifter kjenner vi bare den siste endringen, så tidligere endringer i samme år mangler."),
+    PAST_YEAR_FROM: ("Lover og lovendringer er vedtatt av Stortinget. Forskrifter er laget av regjeringen eller et organ under den. EU er bare nevnt for nye forskrifter der toppteksten sier hvilke EU-regler de gjennomfører. "
+                     "Vi vet ikke om en endring i en eldre lov eller forskrift kom fra EU."),
     EU_CHANGES_TIE: ("At en norsk lov eller forskrift er berørt, er vår egen kobling: EU sier hvilken rettsakt som endres, og det norske dokumentet sier at det gjennomfører den. Ingen har validert koblingen, "
                      "og den sier ikke at det norske dokumentet må endres."),
     PENDING_BILLS_ARE: ("Et lovforslag her er en sak Stortinget kaller en lovsak og ikke har merket som ferdig, i den nyeste sesjonen som er lest, eller en det har gjort ferdig med et lovvedtak som "
@@ -4753,6 +4778,8 @@ NORWEGIAN_SHORT: dict[str, str] = {
     LAW_CASES_ARE: "Bare sesjonene som er lest, er med; voteringer er bare tall, uten hvem som stemte hva.",
     EU_CHANGES_ARE: "EU har selv merket EU-reglene som relevante for EØS, og ingen norsk lov eller forskrift lenker til dem.",
     EU_CHANGES_STATE: "Vi sier ikke om en EU-regel er tatt inn i EØS-avtalen; beslutningene om det blir publisert måneder etterpå.",
+    PAST_YEAR_IS: "For forskrifter kjenner vi bare den siste endringen, og endringer uten dato i noten er ikke med.",
+    PAST_YEAR_FROM: "At en endring kom fra EU, vet vi bare for nye forskrifter.",
     EU_CHANGES_TIE: "Hvilken norsk lov eller forskrift en EU-regel berører, er vår egen kobling, ikke validert.",
     PENDING_BILLS_ARE: "Lovforslagene er Stortingets lovsaker som ikke er ferdige; at et forslag står her, sier ikke at det blir vedtatt.",
     PENDING_BILLS_READING: "Merket «kan angå kommuner» er vår egen leting etter ord i tittelen, ikke validert.",
@@ -5023,6 +5050,8 @@ ROUTES: tuple[Route, ...] = (
           ("storting_case_decision", "storting_case", "storting_vote", "storting_hearing")),
     Route("/v1/hearings", "Hearings of Stortinget's committees by deadline and the ministries' newest consultations, with what may concern kommuner (value case 8, issue #162)", hearings, (),
           ("storting_hearing", "ministry_consultation")),
+    Route("/v1/past-year-changes", "The laws and central regulations that changed or were new in the last twelve months, with the day and where each change came from", past_year_changes, (),
+          ("past_year_change",)),
     Route("/v1/documents/{id}/later-law", "A later law with the same name that is made and not in force, or null (issue #202)", later_law, (), ("document",)),
     Route("/v1/eu-changes", "EU acts of the last three years on their way to Norway: marked as relevant for the EEA and not named by a Norwegian document yet, with the laws and regulations they touch", eu_changes, (),
           ("eu_change",)),

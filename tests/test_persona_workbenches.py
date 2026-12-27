@@ -855,7 +855,7 @@ def test_the_money_and_the_counts_behind_an_issue_are_the_builds_and_what_we_wor
       const i = issueTask.issueOf({json.dumps(HOD)}, {json.dumps(row)}, {{ ...{json.dumps(data)}, dated: () => "I dag" }}); return {{ facts: i.facts.flatMap(f => f.says.map(x => x.label + ": " + x.text)), lacks: i.lacks, law: i.rules[0].url, bench: "laws" in i }}; }})()""")
     assert said["facts"][:3] == ["Fakta: Kapittel 732 Sykehus er på 1000 kroner i 2027.", "Fakta: Kapittel 733 Annet er på 500 kroner i 2027.", "Regnestykke fra Forvaltningstvilling Norge: Kapitlene er til sammen 61.5 % av departementets utgifter. De betaler også for annet enn denne saken."]
     assert said["facts"][3:] == ["Fakta: Opphold: 200 opphold, 2025.", "Regnestykke fra Forvaltningstvilling Norge: Opphold: endringen fra 2015 til 2025 er +12 %."]
-    assert said["lacks"] == ["Riksrevisjonen", "Stortinget", "Eget mål"] and said["law"] == "https://lovdata.no/lov/2001-01-01-1"
+    assert said["lacks"] == ["et funn fra Riksrevisjonen", "et åpent vedtak fra Stortinget", "et mål i departementets budsjettforslag"] and said["law"] == "https://lovdata.no/lov/2001-01-01-1"
     assert said["bench"] is False   # the bench looks for possible duties of the kommune in a matter's own `laws`; a ministry's issue has none for it to look in
 
 
