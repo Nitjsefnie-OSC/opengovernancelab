@@ -160,7 +160,7 @@ class Mention:
     """A law, or a section of one, named in running text. ``documents`` is empty when no document of the build has the name."""
 
     start: int
-    end: int                   # where the reading stopped; ``text`` goes on past it for a letter after a space ("§ 14 a")
+    end: int                   # where the reading stopped, past a letter after a space ("§ 14 a")
     text: str
     documents: tuple[str, ...]
     law: str = ""              # the name as written, without the section
@@ -263,6 +263,8 @@ class Sources:
             if number and listed:
                 numbers += [n for n in section_numbers(listed["places"])[1:] if n not in numbers]
             end = sign.end() + (len(re.match(r"\s*[\w-]*", text[sign.end():]).group()))  # type: ignore[union-attr]
+            if read:  # "§ 14 a og § 15": what stands after the letter is read, and not from the space before it (issue #681)
+                end = max(end, read[1])
             if listed:
                 end = max(end, listed["end"])
             whole = sign.group() == "§" or (len(numbers) > 1 and not _LIST_GOES_ON.match(text[end:])  # "§§ 2-1 til" names more than was read
@@ -276,17 +278,15 @@ class Sources:
             else:
                 last = re.search(r"\S*$", before).group().strip(_EDGE).lower()  # type: ignore[union-attr]
                 sentence_end = before[-1:] in ".:;–—" and not re.search(r"\wl\.$", before)  # "xyzl. § 7" is an abbreviation nobody knows
-                readable = law is not None or last in _BEFORE_SIGN or sentence_end or bool(re.fullmatch(r"\d+(?:-\d+)*\s?\w?", last))
+                joined = bool(out) and out[-1].end == len(before)  # "§ 100 a, § 130 a": the word before is the letter of a section
+                readable = law is not None or last in _BEFORE_SIGN or sentence_end or joined or bool(re.fullmatch(r"\d+(?:-\d+)*\s?\w?", last))
             named = law is not None
             if law is None and out and readable:  # "barnehageloven § 8 og § 9": the law is the one named last
                 law = (sign.start(), end, out[-1].documents) if out[-1].documents else None
             if named:
                 taken.add((law[0], law[1]))
             start, reach = min(law[0], sign.start()) if named else sign.start(), max(end, law[1] if named else end)
-            # "§ 14 a": the words go on to where the number ends, past a letter that stands alone (issue #384). ``end`` stays
-            # where it was, since readers go on from it, and what they find there decides what they tie.
-            words = max(reach, read[1]) if read else reach
-            out.append(Mention(start, reach, _spaces(text[start:words]).strip(_EDGE), law[2] if law else (),
+            out.append(Mention(start, reach, _spaces(text[start:reach]).strip(_EDGE), law[2] if law else (),
                                _spaces(text[law[0]:law[1]]).strip(_EDGE) if named else "", tuple(numbers), named, readable and whole and bool(numbers)))
         out += [Mention(a, b, _spaces(text[a:b]).strip(_EDGE), d, _spaces(text[a:b]).strip(_EDGE)) for a, b, d in dict.fromkeys(laws) if (a, b) not in taken]
         return sorted(out, key=lambda m: (m.start, m.end))

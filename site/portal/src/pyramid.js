@@ -20,6 +20,7 @@ const pyramidView = (() => {
   let cam = { turn: 0, tilt: SIDE, zoom: 1 }, goal = null, frame = 0, chosen = -1, side = -1, crossing = false;
   let lit = null, only = null, ends = [], told = null, quiet = false;  // what is chosen outside the pyramid, what the filters leave, and who is told of a choice made here
   let view = -1, theme = -1;  // the perspective that is on, and the theme of it that is meant
+  let moment = null;   // what the time line draws over the pyramid (twin_time.js), and whether it wants the rim of the money
   let hidden = new Set(), money = false;  // what the reader has taken out of the picture, and whether the spending is in it
   let W = 0, H = 0, colour = {}, drawn = [], facing = new Set(), names = [];
 
@@ -101,12 +102,13 @@ const pyramidView = (() => {
   }
   function lens() {
     const ct = Math.cos(cam.tilt), st = Math.sin(cam.tilt), ca = Math.cos(cam.turn), sa = Math.sin(cam.turn);
-    const room = H - $("ptools").offsetHeight - 22, rimmed = money ? 1 : 0, unit = Math.min(W / 2.75, room / (2.5 + 0.35 * rimmed)) * cam.zoom * (view < 0 ? 1 : W < 600 ? 0.62 : 0.88);  // the rim needs its own room above the buttons
+    const room = H - $("ptools").offsetHeight - 22, rimmed = rimOn() ? 1 : 0, unit = Math.min(W / 2.75, room / (2.5 + 0.35 * rimmed)) * cam.zoom * (view < 0 ? 1 : W < 600 ? 0.62 : 0.88);  // the rim needs its own room above the buttons
     return p => {
       const x = p.x * ca - p.z * sa, z = p.x * sa + p.z * ca, near = 4 / (4 - (p.y * st + z * ct)) * unit;
       return [W / 2 + x * near, room * (0.5 - 0.035 * rimmed) + 4 + (z * st - p.y * ct - 0.17 * ct * ct) * near];
     };
   }
+  const rimOn = () => money || !!moment && moment.money;
   const shown = j => j === chosen || !hidden.has(nodes[j].layer);
   const turned = q => q.reduce((sum, a, i) => { const b = q[(i + 1) % q.length]; return sum + a[0] * b[1] - b[0] * a[1]; }, 0) < 0;
   const radius = n => Math.min(6.5, 1.1 + Math.sqrt(down[n.i].length) * 0.38 + (n.layer === 0 ? 0.9 : 0)) * Math.min(2.2, Math.sqrt(cam.zoom)) * (W < 500 ? 0.62 : 1);
@@ -132,7 +134,7 @@ const pyramidView = (() => {
         g.globalAlpha = front ? (side < 0 || side === f.s.i ? 0.88 : 0.6) : 0.35; g.fillStyle = litSide(f.s.i) ? colour.lit : colour.face; g.fill();
         g.globalAlpha = front ? 1 : 0.4; g.strokeStyle = colour.line; g.lineWidth = 1; g.stroke();
       }
-      if (money && front) for (const f of faces) if (f.front) { const r = pyramidMoney.rim(f.s.i, f.s.amount), line = d => [corner(f.parts[0], d, f.parts[0].from), ...f.parts.map(p => corner(p, d, p.to))].map(see); if (r) { g.globalAlpha = side < 0 || side === f.s.i ? 1 : 0.35; pyramidMoney.drawRim(g, [...line(1.13 + r.deep), ...line(1.13).reverse()], r.less, colour); } }
+      if (rimOn() && front) for (const f of faces) if (f.front) { const r = pyramidMoney.rim(f.s.i, f.s.amount, f.s.whole), line = d => [corner(f.parts[0], d, f.parts[0].from), ...f.parts.map(p => corner(p, d, p.to))].map(see); if (r) { g.globalAlpha = side < 0 || side === f.s.i ? 1 : 0.35; pyramidMoney.drawRim(g, [...line(1.13 + r.deep), ...line(1.13).reverse()], r.less, colour); } }
       for (let layer = LAYERS.length - 1; layer >= 0; layer--) for (const red of [false, true]) for (const faded of [false, true]) {
         g.fillStyle = red ? colour.cross : colour[layer]; g.beginPath();
         for (const n of nodes) {
@@ -141,7 +143,7 @@ const pyramidView = (() => {
           if (!seen(p)) continue;
           if (r < 1.6) g.rect(p[0] - r, p[1] - r, 2 * r, 2 * r); else { g.moveTo(p[0] + r, p[1]); g.arc(p[0], p[1], r, 0, TURN); }
         }
-        g.globalAlpha = (front ? 0.95 : 0.13) * (faded ? 0.17 : 1) * (outer ? faded ? 1 : 0.8 : related ? 0.28 : crossing && !red ? 0.3 : money && side < 0 ? 0.4 : 1); g.fill();
+        g.globalAlpha = (front ? 0.95 : 0.13) * (faded ? 0.17 : 1) * (outer ? faded ? 1 : 0.8 : related ? 0.28 : crossing && !red ? 0.3 : (rimOn() || moment) && side < 0 ? 0.4 : 1); g.fill();
       }
     }
     g.globalAlpha = 1; names = [];
@@ -159,6 +161,7 @@ const pyramidView = (() => {
       g.globalAlpha = 1; g.fillStyle = o.colour || colour.ink; const put = (words, line) => g.fillText(words, o.under ? (b[0] + b[2] - g.measureText(words).width) / 2 : b[0] + 3, line); put(text, y); if (o.under) { g.font = more + "px Inter, system-ui, sans-serif"; put(o.under, y + more + 3); } return b;
     }
     if (view >= 0 && chosen < 0) for (const j of related) if (shown(j)) { g.globalAlpha = isFront(nodes[j]) ? 1 : 0.35; g.fillStyle = colour.accent; g.beginPath(); g.arc(drawn[j][0], drawn[j][1], Math.max(3.4, radius(nodes[j])), 0, TURN); g.fill(); g.strokeStyle = colour.ground; g.lineWidth = 1.2; g.stroke(); }
+    if (moment) moment.paint(g, { W, H, at: drawn, colour, radius, shown, front: isFront, themes: view >= 0, dim: n => dim(n) || !!related && !related.has(n.i), foot: n => see(corner(folds[n.fold] || folds[0], 1.2, n.angle)) });
     if (outer) litFromOutside(g, related, isFront);
     drawMoneyTies(g, related, isFront);
     g.globalAlpha = 1;
@@ -175,12 +178,12 @@ const pyramidView = (() => {
         if (j === chosen) { g.strokeStyle = colour.ink; g.lineWidth = 2.5; g.stroke(); } }
       label(cut(nodes[chosen].name, 44) + (nodes[chosen].unreviewed ? " · ikke validert" : ""), from[0] + 12, from[1] - 10, { bold: true, size: 15, always: true });
     }
-    const feet = faces.filter(f => f.front).map(f => { const part = f.parts[f.parts.length >> 1], middle = (f.parts[0].from + f.parts.at(-1).to) / 2; return [f, see(corner(part, 1.14 + (money ? (pyramidMoney.rim(f.s.i, f.s.amount) || { deep: 0 }).deep : 0), middle))]; }).sort((a, b) => (b[0].s.i === side) - (a[0].s.i === side) || litSide(b[0].s.i) - litSide(a[0].s.i) || a[0].s.widened - b[0].s.widened || b[1][1] - a[1][1]);  // the chosen side gets its name first, then the nearest, and the narrowest sides last
+    const feet = faces.filter(f => f.front).map(f => { const part = f.parts[f.parts.length >> 1], middle = (f.parts[0].from + f.parts.at(-1).to) / 2; return [f, see(corner(part, 1.14 + (rimOn() ? (pyramidMoney.rim(f.s.i, f.s.amount, f.s.whole) || { deep: 0 }).deep : 0), middle))]; }).sort((a, b) => (b[0].s.i === side) - (a[0].s.i === side) || litSide(b[0].s.i) - litSide(a[0].s.i) || a[0].s.widened - b[0].s.widened || b[1][1] - a[1][1]);  // the chosen side gets its name first, then the nearest, and the narrowest sides last
     for (const [f, p] of view >= 0 && chosen < 0 ? [] : feet) {   // the themes need the room, and a law that is chosen under one has the names back
       const low = f.q[3], end = low[f.parts.length], size = W < 500 ? 12 : 14;
       if (!litSide(f.s.i) && Math.hypot(low[0][0] - end[0], low[0][1] - end[1]) < (f.s.widened ? 9 : 26)) continue;
       let b = null;  // narrow sides stand close, so a name with no room goes a line or two down, or up
-      for (const line of [0, 1, 2, -1, -2]) if (!b) b = label(f.s.name, p[0], p[1] + 4 + line * (size + 7), { middle: true, bold: litSide(f.s.i), size, colour: litSide(f.s.i) ? colour.accent : colour.ink, under: lit && lit.sides.get(f.s.i) ? lit.sides.get(f.s.i) : money ? pyramidMoney.under(f.s.i, f.s.amount, W < 500) : null });
+      for (const line of [0, 1, 2, -1, -2]) if (!b) b = label(f.s.name, p[0], p[1] + 4 + line * (size + 7), { middle: true, bold: litSide(f.s.i), size, colour: litSide(f.s.i) ? colour.accent : colour.ink, under: lit && lit.sides.get(f.s.i) ? lit.sides.get(f.s.i) : rimOn() ? pyramidMoney.under(f.s.i, f.s.amount, W < 500, f.s.whole) : null });
       if (b) names.push([b, f.s.i]);
     }
     if (outer) { for (const n of [...related].map(j => nodes[j]).filter(n => shown(n.i) && (isFront(n) || related.size < 20)).sort((a, b) => a.layer - b.layer || byUse(a, b)).slice(0, 8)) label(cut(n.name, 28), drawn[n.i][0] + 8, drawn[n.i][1] + 4, { size: 12 }); return; }
@@ -507,5 +510,7 @@ const pyramidView = (() => {
     return { id: n.id, name: n.name, type: KIND[n.t], ministry: n.m.map(m => sides[m].whole), up: up[n.i].length, down: down[n.i].length, changed: n.changed || null, crosses: n.crosses, marks: () => [marks(n), n.unreviewed ? el("span", { class: "kind" }, " " + madeBy(n)) : null, listed(n) ? el("span", { class: "kind" }, " " + listed(n)) : null], remarks: remarks(n), source, outside: source[1] !== "Portalen" };
   });
   const sources = () => openableSources(body.provenance || []);
-  return { open, select, light, heading, items, sources, load, model, onChoice: tell => { told = tell; }, details: () => { if (chosen >= 0) details(chosen); } };
+  // The time line's own drawing on top, or null; `spin` turns the pyramid a little for each picture while it plays.
+  function through(m, spin) { moment = m; if (spin && !goal && chosen < 0 && side < 0 && !lit) cam.turn += spin; ask(); }
+  return { open, through, select, light, heading, items, sources, load, model, onChoice: tell => { told = tell; }, details: () => { if (chosen >= 0) details(chosen); } };
 })();
