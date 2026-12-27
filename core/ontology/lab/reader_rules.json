@@ -66,7 +66,13 @@
     },
     {
      "method_version": 3,
-     "rules": "e9cdbe4958fef56d501e71152a7f490f6e15e54e1620886d448a6d4f2c3c063f"
+     "rules": "e9cdbe4958fef56d501e71152a7f490f6e15e54e1620886d448a6d4f2c3c063f",
+     "same_answers": [
+      {
+       "rules": "cc3e1afa7a89bd60c6502da0a3eab90a82500a516069aa5bbd9a6f39f17f6b7e",
+       "checked": "#970 reads a section number in a link without the full stop after it. All 1,786 HJEMMEL_IN_TEXT links and the nodes they go to are equal before and after, on the law graph from the packs of 27 Dec 2026 (e5a05ff4 23db1c71)."
+      }
+     ]
     }
    ]
   },
