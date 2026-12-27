@@ -73,9 +73,10 @@ On a cloud machine with four cores, from an empty store, before pull requests 90
 | | Seconds |
 | --- | --- |
 | The data part | 769 |
+| Both parts in one build, while other tests ran on the machine | 866 |
 | The page part, with the data taken from a server on the same machine | 136, of which 118 for the kept wordings and the export |
 
-The kept data is 163 MB to fetch and 693 MB as a database. The two ways gave the same site: COMPARED. Not measured: a build on Netlify, and the workflow on GitHub.
+The kept data is 163 MB to fetch and 693 MB as a database. The two ways gave the same site: 18,774 files, the same byte for byte but for `data/portal_data.json` and `data/store.json`, which are about the build. The data was made with the page files deleted, and the other build from the whole repository. Not measured: a build on Netlify, and the workflow on GitHub.
 
 ## Next
 
