@@ -777,11 +777,13 @@ NO_SUCH_TABLE = (
     "/v1/role-briefs",
     "/v1/rule-faults",
     "/v1/scenario-laws",
+    "/v1/sections/{id}/change-alternatives",
     "/v1/sections/{id}/checklist-points",
     "/v1/sections/{id}/duty-service",
     "/v1/sections/{id}/kostra-indicators",
     "/v1/service-ideas",
     "/v1/service-prototypes",
+    "/v1/service-use",
     "/v1/simulator",
     "/v1/state-budget",
 )
