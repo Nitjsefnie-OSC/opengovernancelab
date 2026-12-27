@@ -51,8 +51,8 @@ const twinLinks = (() => {
       out.sides = new Map([...pays].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]));
       out.keep = out.nodes.size ? new Set([...out.nodes, ...out.near]) : new Set(nodes.filter(n => n.m.some(m => out.sides.has(m))).map(n => n.i));
       if (!out.nodes.size) out.near = out.keep;
-    } else if (sel.kind === "gruppe" || sel.kind === "tema" || sel.kind === "syn") {
-      const found = sel.kind === "gruppe" ? pyramidGroups.nodesOf(pyramidGroups.at(sel.id)) : pyramidPerspectives.nodesAt(sel); out.nodes = found; out.keep = found;
+    } else if (sel.kind === "tema" || sel.kind === "syn") {
+      const found = pyramidPerspectives.nodesAt(sel); out.nodes = found; out.keep = found;
     } else if (sel.kind === "begge") for (const side of ["from", "to"]) for (const row of rows[side]) if (row.who === sel.id) out.money.set(side + ":" + row.id, { row, now: row.now, lines: [], weak: false, self: true });
     return out;
   }
@@ -96,7 +96,7 @@ const twinLinks = (() => {
   // The card: income, law and spending in the order of the picture over it.
   function card(sel, d, words) {
     const { kr } = words, part = (title, ...own) => el("section", {}, el("h3", {}, title), own);
-    if (!ready && sel.kind !== "gruppe" && sel.kind !== "tema" && sel.kind !== "syn") return [el("p", { class: "xnote" }, "Vi fikk ikke hentet koblingene til statsbudsjettet. Det betyr ikke at de mangler.")];
+    if (!ready && sel.kind !== "tema" && sel.kind !== "syn") return [el("p", { class: "xnote" }, "Vi fikk ikke hentet koblingene til statsbudsjettet. Det betyr ikke at de mangler.")];
     if (sel.kind === "punkt" || sel.kind === "departement") {
       const intro = sel.kind === "punkt" && d.basis && INTRO[d.basis] ? el("p", { class: "tintro" }, INTRO[d.basis](d)) : null, around = new Set(d.keep); if (sel.kind === "punkt") for (const i of d.nodes) around.delete(i);
       return [intro, el("div", { class: "tparts" }, part("Kommer inn", moneyPart("from", d, words), sel.kind === "departement" && [...d.money.values()].some(o => o.row.side === "from") ? el("p", { class: "xnote" }, "Inntektene er de som står på departementets del av budsjettet. De går inn i den felles statskassen.") : null),

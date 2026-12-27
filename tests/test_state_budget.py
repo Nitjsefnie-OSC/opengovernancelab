@@ -151,7 +151,7 @@ def test_the_sorting_is_marked_as_ais_where_it_stands():
 
 
 def test_every_part_of_the_picture_can_be_hidden():
-    for part in ('"data-pl": layer', "xp-pcross", "xp-pgroups", "xp-pmoney"):
+    for part in ('"data-pl": layer', "xp-pcross", "xp-pmoney"):
         assert part in PYRAMID
     assert re.search(r'role: "group", "aria-label": "Vis eller skjul deler av bildet"', PYRAMID) and "hidden.delete(n.layer)" in PYRAMID   # what the reader chooses in a list is shown again
     assert 'chip("from", "Inntekter")' in RIVER and 'chip("to", "Utgifter")' in RIVER

@@ -14,7 +14,7 @@ const exploreView = (() => {
   // The view has one address. The three parts had one each before they stood on one page, and those lead to the part itself.
   // What is chosen and searched for stands behind #utforsk/valg, one part each: #utforsk/valg/utgift=pension/ord=barnehage.
   const PARTS = [["utforsk", "Pyramide", "stage"], ["utforsk/budsjett", "Inntekter og utgifter", "rstage"], ["utforsk/tabell", "Tabell", "table"]];
-  const KINDS = ["punkt", "departement", "inntekt", "utgift", "gruppe", "tema", "begge"], FILTERS = ["ord", "type", "niva", "krysser"];
+  const KINDS = ["punkt", "departement", "inntekt", "utgift", "tema", "begge"], FILTERS = ["ord", "type", "niva", "krysser"];
   let sel = null, narrow = {}, meant = {}, lights = null, found = null, left = null, made = null, all = [], typing = 0;
   let root = null, ready = null, pageTitle = "", opener = null, modalFor = null;
   let N = {}, edges = [], news = [], strip = "waiting", asOf = "Lovdatas filer";
@@ -126,7 +126,7 @@ const exploreView = (() => {
     if (sel.kind === "punkt") { const i = all.findIndex(r => r.id === sel.id); return [...meant.money].flatMap(([key, o]) => at(i, key, o.weak)); }
     return sel.kind === "inntekt" || sel.kind === "utgift" ? [...meant.nodes].flatMap(i => at(i, (sel.kind === "inntekt" ? "from:" : "to:") + sel.id, false)) : [];
   }
-  const nameOf = s => s.kind === "punkt" ? (all.find(r => r.id === s.id) || {}).name : s.kind === "departement" ? s.id : s.kind === "gruppe" ? pyramidGroups.name(pyramidGroups.at(s.id)) : s.kind === "tema" ? pyramidPerspectives.themeName(pyramidPerspectives.themeAt(s.id)) : s.kind === "syn" ? pyramidPerspectives.list[pyramidPerspectives.at(s.id)].name : budgetRiver.nameOf(s);
+  const nameOf = s => s.kind === "punkt" ? (all.find(r => r.id === s.id) || {}).name : s.kind === "departement" ? s.id : s.kind === "tema" ? pyramidPerspectives.themeName(pyramidPerspectives.themeAt(s.id)) : s.kind === "syn" ? pyramidPerspectives.list[pyramidPerspectives.at(s.id)].name : budgetRiver.nameOf(s);
   function refresh() {
     narrowTo();
     budgetRiver.light(sel ? meant.money : found ? found.money : null);
@@ -177,7 +177,7 @@ const exploreView = (() => {
           el("div", { id: "xp-parts" }, el("div", { id: "xp-rtop" }), el("div", { id: "xp-prow" })), el("div", { id: "xp-stage" }, el("div", { id: "xp-pbody" }), el("div", { id: "xp-rstage" })),
           el("div", { id: "xp-table" }, el("p", { class: "xnote", role: "status" }, "Henter …")),
           el("section", { id: "xp-card", "aria-label": "Hva det henger sammen med" }, el("div", { id: "xp-links" }), el("div", { class: "tabout" },
-            el("details", { id: "xp-pabout" }, el("summary", {}, "Om pyramiden, departementene og gruppene"), el("div", { id: "xp-ppanel" })), el("details", { id: "xp-rabout" }, el("summary", {}, "Om budsjettet, med tabeller"), el("div", { id: "xp-rpanel" })))))),
+            el("details", { id: "xp-pabout" }, el("summary", {}, "Om pyramiden og departementene"), el("div", { id: "xp-ppanel" })), el("details", { id: "xp-rabout" }, el("summary", {}, "Om budsjettet, med tabeller"), el("div", { id: "xp-rpanel" })))))),
       el("div", { id: "xp-modal" }, el("div", { class: "dlg", role: "dialog", "aria-modal": "true", "aria-labelledby": "xp-mtitle" },
         el("div", { class: "dhead" }, el("h3", { id: "xp-mtitle" }), button("mshow", "Vis i pyramiden", "btn pri"), button("mclose", "Lukk", "btn")), el("div", { id: "xp-mbody" }))));
   }
