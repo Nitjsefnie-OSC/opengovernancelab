@@ -51,7 +51,7 @@ async function serviceTypesView() {
   const written = aiWrote(body.data);
   const levels = ["kommune", "kommune og fylkeskommune", "fylkeskommune"];
   show(trailBar(), el("p", {}, el("span", { class: "tag draft merke-utkast" }, "Første utkast"), notReviewed()),
-    el("p", { class: "overline" }, "Tjenester og lovhjemler"), el("h1", { class: "small" }, "Tjenester kommunene yter, og paragrafene de er lest ut av"),
+    el("p", { class: "overline" }, "Tjenester og lovhjemler"), el("h1", { class: "small" }, "Tjenester kommunene yter, og paragrafene de er lest ut av"), servicesOrSolutions("service-types"),
     el("p", { class: "lead" }, number(body.data.length) + " tjenestetyper, hver med paragrafene den er lest ut av og rollen prosjektet har lest hver paragraf som. Listen er skrevet av KI (" + written + ") ut fra teksten i lover og noen sentrale forskrifter. Ingen som kjenner fagfeltet, har validert den, og den er ikke fullstendig."),
     el("p", {}, link("build-basis", "Se hvilke tjenester som kan bygges fra det vi har, og hva som mangler for resten")),
     el("p", {}, link("catalogue", "Se også tjenestene offentlige organer selv har registrert i Felles datakatalog"),
@@ -164,7 +164,7 @@ async function serviceTypeView(id) {
     t.recipients ? el("p", {}, "For: " + t.recipients) : null,
     reviewIt(),
     el("p", {}, link("service-types", "Alle tjenestetypene"), t.service_area_id ? [" · ", link("service-area/" + enc(t.service_area_id), "Brukere og kostnad for tjenesteområdet")] : null, build ? [" · ", link("build-basis", "Hva vi har for hver tjeneste")] : null),
-    heard,
+    heard, await solutionsBlock(t),
     build && build.node, build && build.body && build.body.data.basis ? null : await demoBlock(t.id, "h2"), lists && lists.node,
     el("section", { class: "group" }, el("h2", { class: "small" }, "Paragrafer prosjektet har funnet for tjenesten (" + number(t.legal_basis.length) + ")"),
       el("p", { class: "soft" }, "Det er prosjektet som har vurdert hva hver paragraf handler om. Det er ikke noe loven eller en myndighet har sagt."),
