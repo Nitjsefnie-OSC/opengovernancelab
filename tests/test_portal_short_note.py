@@ -31,16 +31,14 @@ PAGES = {"care": "service-area-kommune/service_area:proving/0301", "kommune": "k
          "duties": "duties-doc/law:2001-01-01-1", "forms": "forms", "changes": "changes", "kinds": "duties", "decisions": "law-decisions", "form": "form/service:brreg:101", "role": "for/utreder"}
 
 
-@pytest.fixture(scope="module")
-def notes(tmp_path_factory) -> dict:
-    tmp = tmp_path_factory.mktemp("notes")
-    export(load(make_build(tmp).write(tmp / "builds"), tmp / "served"), tmp / "dist", ROOT / "site" / "portal")
-    shutil.copy(ROOT / "tests" / "portal_short_note_run.html", tmp / "dist" / "run.html")
-    server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(tmp / "dist")))
+def copied(dist: Path, pages: dict[str, str], tmp: Path) -> dict:
+    """What the two copy buttons give on each page of an export, read in Chrome."""
+    shutil.copy(ROOT / "tests" / "portal_short_note_run.html", dist / "run.html")
+    server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(dist)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         done = subprocess.run([CHROME, "--headless", "--no-sandbox", "--disable-gpu", "--no-proxy-server", f"--user-data-dir={tmp / 'profile'}", "--virtual-time-budget=90000",
-                               "--dump-dom", f"http://127.0.0.1:{server.server_port}/run.html#{quote(json.dumps(PAGES))}"], capture_output=True, text=True, timeout=120)
+                               "--dump-dom", f"http://127.0.0.1:{server.server_port}/run.html#{quote(json.dumps(pages))}"], capture_output=True, text=True, timeout=120)
     finally:
         server.shutdown()
         server.server_close()
@@ -49,6 +47,13 @@ def notes(tmp_path_factory) -> dict:
     out = json.loads(html.unescape(found.group(1)))
     assert "error" not in out, out["error"]
     return out
+
+
+@pytest.fixture(scope="module")
+def notes(tmp_path_factory) -> dict:
+    tmp = tmp_path_factory.mktemp("notes")
+    export(load(make_build(tmp).write(tmp / "builds"), tmp / "served"), tmp / "dist", ROOT / "site" / "portal")
+    return copied(tmp / "dist", PAGES, tmp)
 
 
 @needs_chrome

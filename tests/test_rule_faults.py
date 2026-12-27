@@ -14,7 +14,9 @@ from ogl_publish.export import export
 from ogl_publish.steps import modeltext
 from ogl_publish.steps import rulefaults as step
 from ogl_publish.store import load
+from test_portal_kommune import needs_chrome
 from test_portal_reader import NODE, ROOT, run_reader
+from test_portal_short_note import copied as copied_in_chrome
 from test_publish import LAW, S1, TIES, get, make_build, pack
 from test_rundskriv_comments_portal import find, needs_node, render, text
 
@@ -158,9 +160,60 @@ def test_every_text_a_button_copies_says_that_ai_wrote_it_and_that_nobody_has_va
     whole = copied("faultAmends", [row, row], "Prøvedepartementet")
     assert whole.count(mark) == 2 and whole.startswith("Forslag fra KI til endringstekster, Prøvedepartementet. Ikke validert")
     listed = copied("faultsText", [row, row], "")
-    assert listed.count("Analyse fra KI: ") == listed.count("Forslag fra KI: ") == listed.count("Skrevet av Prøvemodell 1 og kontrollert av Annenleser 2, 25.12.2026. Ikke validert.") == 2 and row["url"] in listed
+    assert listed.count(f"{MARK} {row['wrong_nb']}") == listed.count(MARK.replace("Analyse", "Forslag") + " ") == listed.count("Skrevet av Prøvemodell 1 og kontrollert av Annenleser 2, 25.12.2026. Ikke validert.") == 2 and row["url"] in listed
     script = (ROOT / "site/portal/src/faults.js").read_text("utf-8")
     assert re.findall(r'copyButton\("[^"]*"(?: \+ [^,]*)?, \(\) => (\w+)\(', script) == ["faultAmend", "faultsText", "faultAmends"] and script.count("copyButton(") == 4   # the three buttons and the function itself
+
+
+# ---- the mark beside AI's words, on the page and in every copy (issue #975) ----
+
+MARK = "Analyse fra KI (Prøvemodell 1, 25.12.2026). Ikke validert."
+
+
+@needs_node
+def test_each_analysis_has_the_model_the_day_and_not_validated_beside_it(served):
+    rows = json.loads((served[1] / "data/rule_faults.json").read_text("utf-8"))
+    serious, lesser = (next(r for r in rows if r["weight"] == w and r["state"] == "open") for w in (1, 2))
+    line = lambda r: " ".join(text(find(render("faultLine", {"__args": [r]}), "summary")[0]).split())  # noqa: E731
+    assert f"{MARK} Kan gi feil svar {serious['wrong_nb']}" in line(serious) and line(serious).count("Kan gi feil svar") == 1   # the weight is AI's too, so it stands after the mark
+    assert f"{MARK} {lesser['wrong_nb']}" in line(lesser)
+    parts = {text(find(d, "p")[0]) for d in find(render("faultCard", {"__args": [{**serious, "coming_nb": "Endres snart."}]}), "div") if d["attrs"].get("class") in ("fault-part fault-analyse", "fault-part fault-forslag")}
+    assert parts == {f"{kind} fra KI Prøvemodell 1, 25.12.2026. Ikke validert." for kind in ("Analyse", "Forslag")}
+    assert "Gjengitt av KI (Prøvemodell 1, 25.12.2026). Ikke validert. Endres snart." in text(render("faultCard", {"__args": [{**serious, "coming_nb": "Endres snart."}]}))
+
+
+@needs_node
+def test_a_mark_for_many_findings_names_every_model_with_its_first_and_last_day():
+    said = lambda rows: text(render("(rows => el('p', {}, faultMarkAll(rows)))", {"__args": [rows]}))  # noqa: E731
+    one, other = {"generated_by": AI["generated_by"]}, {"generated_by": AI["checked_by"]}
+    assert said([{**one, "written_on": "2026-12-27"}, {**one, "written_on": "2026-12-25"}, {**other, "written_on": "2026-12-26"}]) == " Analyse fra KI (Prøvemodell 1, 25.12.2026 til 27.12.2026; Annenleser 2, 26.12.2026). Ikke validert."
+    assert said([]) == ""
+
+
+def test_the_analysis_is_put_on_the_page_only_together_with_its_mark():
+    """Every place in the page's code that takes the analysis out of a row. A new one has to carry the mark, and is then added here."""
+    src = ROOT / "site/portal/src"
+    script = (src / "faults.js").read_text("utf-8")
+    marked = ("FAULT_WEIGHTS[r.weight]), \" \"] : null, r.wrong_nb];", 'faultMark(r) + " " + r.wrong_nb', 'say("analyse", el("p", {}, r.wrong_nb)')   # faultSaid, which begins with the mark, the list as text, and the card's part, which has the mark at its head
+    unshown = ("r.quote, r.wrong_nb, r.why_nb", "r.quote, r.wrong_nb, r.fix_nb")   # the spreadsheet, which has a column for who wrote it, and the words the search looks in
+    assert all(script.count(place) == 1 for place in marked + unshown) and script.count("wrong_nb") == 5
+    picture = (src / "faults_picture.js").read_text("utf-8")
+    assert "wrong_nb" not in picture and "faultSaid(one)" in picture
+
+
+@needs_chrome
+def test_the_short_and_the_full_copy_of_the_page_keep_the_marks(served, tmp_path):
+    rows = json.loads((served[1] / "data/rule_faults.json").read_text("utf-8"))
+    alone = next(r for r in rows if r["weight"] == 1 and r["state"] == "open")
+    copies = copied_in_chrome(served[1], {"list": "mulige-feil", "body": "mulige-feil/hos/Prøvedepartementet", "alone": "mulige-feil/" + alone["id"].removeprefix("rule-fault-")}, tmp_path)
+    for page, copy in copies.items():
+        for way, words in copy.items():
+            assert MARK in words, (page, way)
+        for way in ("all", "allHtml"):
+            words = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", copy[way]))
+            # Each analysis has its own mark right before it, with no more than the weight between.
+            bare = re.sub(rf"(?:{re.escape(MARK)}|\[?Analyse fra KI\]? {re.escape(MARK.split('(')[1].replace(')', ''))}) (?:\[?(?:Kan gi feil svar|Sender leseren feil|Bør ryddes)\]? )?Teksten viser til feil sted\.", "", words)
+            assert bare != words and "Teksten viser til feil sted." not in bare, (page, way)
 
 
 @needs_node
