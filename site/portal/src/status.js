@@ -2,7 +2,7 @@
 // Three things, in this order: where the kommune stands now, what the reader should look into, and what the kommune can do. The first two are facts and are
 // picked by a rule that stands on the page. The questions and the ways to go are a language model's, in the KI block. Nothing is weighed or added up to a mark.
 const kommuneStatus = (() => {
-  const { say, plain, lower, listed, several, cell, groupOf, standing, lawRefs, claimList, questions, ideasOf, PLACE, WAY, OUT, at } = topicPages.parts;
+  const { say, plain, lower, listed, several, cell, groupOf, standing, lawRefs, claimList, questions, ideasOf, PLACE, WAY, OUT, at, thenNumber } = topicPages.parts;
   const MOST = 5, TOPICS_SHOWN = 3, READY_TOPIC = "brann-og-beredskap", CHANCES_ELSE = ["naering", "okonomi", "arbeidsgiver"];
   const percent = (now, then) => Math.round((then / now - 1) * 100);
   const figureOf = (whole, id) => { for (const t of whole.topics) { const f = t.figures.find(x => x.id === id); if (f) return f; } return null; };
@@ -13,15 +13,15 @@ const kommuneStatus = (() => {
   function rowsOf(whole, k, page, code) {
     const mine = k.figures, given = id => { const f = figureOf(whole, id); return has(f, mine) ? f : null; }, value = f => say(mine[f.id].value, f);
     const middle = f => { const m = groupOf(f, k.size).median; return m === null || m === undefined ? "" : " (midten " + plain(m, f) + ")"; };
-    const before = f => { const y = String(Number(f.year) - 1), v = mine[f.id].years[y]; return v === undefined ? "" : ", mot " + plain(v, f) + " i " + y; };
+    const before = f => { const y = String(Number(f.year) - 1), v = mine[f.id].years[y]; return v === undefined ? "" : ", mot " + plain(v, f) + " i " + y + thenNumber(mine[f.id], y); };
     const rows = [], result = given("driftsresultat"), saved = given("sparepenger"), debt = given("gjeld"), robek = page && page.robek && page.robek.listed ? page.robek : null;   // only a kommune that is in the register is told of it (the owner, 26 Dec 2026)
     if (result || robek) {
       const n = result ? mine[result.id].value : null;
       rows.push(["Økonomien", result ? (n < 0 ? "Underskudd" : "Overskudd") + " på driften: " + plain(Math.abs(n), result) + " prosent av inntektene i " + result.year + "." : null,
-        [result && mine[result.id].years[String(Number(result.year) - 1)] !== undefined ? "Året før var netto driftsresultat " + say(mine[result.id].years[String(Number(result.year) - 1)], result) + ". " : "",
+        [result && mine[result.id].years[String(Number(result.year) - 1)] !== undefined ? "Året før" + thenNumber(mine[result.id], String(Number(result.year) - 1)) + " var netto driftsresultat " + say(mine[result.id].years[String(Number(result.year) - 1)], result) + ". " : "",
           saved ? "Sparepengene er " + value(saved) + " av inntektene" + middle(saved) + (debt ? ", og gjelden er " + value(debt) + middle(debt) : "") + ". " : "",
           robek ? "Kommunen sto i ROBEK, statens register over kommuner med økonomi i ubalanse, " + day(robek.as_of) + ". " : ""],
-        [result ? cell(result, code) : null, robek ? outside(robek.register_url, "Se registeret") : null, link(at(code, "okonomi"), "Mer om økonomien")]]);
+        [result ? cell(result, code, mine[result.id]) : null, robek ? outside(robek.register_url, "Se registeret") : null, link(at(code, "okonomi"), "Mer om økonomien")]]);
     }
     const people = (...which) => peopleOf(page, ...which);
     const now = people("all", "registered"), then = people("all", "MMMM", "2040"), old = people("80+", "registered"), older = people("80+", "MMMM", "2040"), young = people("6-15", "registered"), younger = people("6-15", "MMMM", "2040");
@@ -34,7 +34,7 @@ const kommuneStatus = (() => {
     const jobs = given("arbeidsplasser"), work = given("sysselsatte"), fresh = given("nye-foretak");
     if (jobs || work) rows.push(["Arbeid og næring", jobs ? "For hver 100 innbyggere i arbeid er det " + plain(mine[jobs.id].value, jobs) + " arbeidsplasser i kommunen." : value(work) + " av innbyggerne 15 til 74 år er i arbeid.",
       [jobs && work ? value(work) + " av innbyggerne 15 til 74 år er i arbeid" + before(work) + ". " : "", fresh ? "I " + fresh.year + " kom det " + plain(mine[fresh.id].value, fresh) + " nye foretak per 1 000 innbyggere" + middle(fresh) + "." : ""],
-      [cell(jobs || work, code), link(at(code, "naering"), "Mer om næring og arbeid")]]);
+      [cell(jobs || work, code, mine[(jobs || work).id]), link(at(code, "naering"), "Mer om næring og arbeid")]]);
     const asked = (page ? page.outlook || [] : []).filter(m => m.topic === "preparedness"), answered = asked.filter(m => givenOf(m).text !== null), look = asked.filter(speaksTo);
     if (asked.length) rows.push(["Beredskapen", !answered.length ? "Kommunen svarte ikke på DSBs undersøkelse om beredskap i " + givenOf(asked[0]).period + "." : look.length ? several(look.length, "svar", "svar") + " av " + number(asked.length) + " bør dere se nærmere på." : "Ingen av svarene til DSB peker på noe som mangler.",
       [look.length ? "Det gjelder: " + listed(look.map(m => "«" + m.label + "»")) + ". " : "", "Svarene er kommunens egne, fra " + givenOf(asked[0]).period + ". De sier ikke hvor godt dere ville klart en krise. ", answered.length ? ["KI har koblet svarene til paragrafene og rådene, og det avgjør hvilke vi peker på. ", notReviewed()] : ""],
@@ -71,13 +71,13 @@ const kommuneStatus = (() => {
     const best = pickedOf(whole, k), coming = comingOf(whole, page), ahead = coming.map(c => ({ t: c.t, f: (best.find(r => r.t === c.t) || {}).f || null }));
     coming.forEach((c, i) => { const p = percent(c.now.residents, c.then.residents), f = ahead[i].f;
       items.push(el("li", {}, el("h3", {}, link(at(code, c.t.id), c.t.label), ": " + c.title), el("p", {}, "SSB regner med ", el("strong", {}, number(Math.abs(p)) + " prosent " + (p < 0 ? "færre" : "flere")), " " + c.who + " i 2040: fra " + number(c.now.residents) + " i " + c.now.year + " til " + number(c.then.residents) + ". ", outside("https://www.ssb.no/statbank/table/14746", "Se framskrivingen"), "."),
-        f ? el("p", {}, "Se det sammen med dette: " + lower(f.label) + ", ", el("strong", {}, say(mine[f.id].value, f)), " i " + f.year + ". Det er " + PLACE[mine[f.id].place] + " kommuner på samme størrelse. I den midterste er det " + plain(groupOf(f, k.size).median, f) + ". ", cell(f, code), ".") : null)); });
+        f ? el("p", {}, "Se det sammen med dette: " + lower(f.label) + ", ", el("strong", {}, say(mine[f.id].value, f)), " i " + f.year + ". Det er " + PLACE[mine[f.id].place] + " kommuner på samme størrelse. I den midterste er det " + plain(groupOf(f, k.size).median, f) + ". ", cell(f, code, mine[f.id]), ".") : null)); });
     const picked = best.filter(r => !coming.some(c => c.t === r.t)).slice(0, MOST - items.length);
     for (const { t, f } of picked) {
       const own = mine[f.id], group = groupOf(f, k.size), new_ = own.place_before && own.place_before !== own.place, people = k.residents;
       items.push(el("li", {}, el("h3", {}, link(at(code, t.id), t.label), ": " + lower(f.label)), el("p", {}, el("strong", {}, say(own.value, f)), " i " + f.year + ". Det er " + PLACE[own.place] + " kommuner på samme størrelse. I den midterste er det " + plain(group.median, f) + "."),
-        el("p", {}, new_ ? "Dette er nytt: Året før var det " + PLACE[own.place_before] + ". " : own.place_before ? "Slik var det også året før. " : "",
-          /^brukt-/.test(f.id) && people ? "Forskjellen til den midterste er om lag " + millions(Math.abs(own.value - group.median) * people / 1000) + " millioner kroner i året. Det har vi regnet ut. Det sier ikke hva dere kan kutte. " : "", cell(f, code), ".")));
+        el("p", {}, new_ ? "Dette er nytt: Året før" + thenNumber(own, String(Number(f.year) - 1)) + " var det " + PLACE[own.place_before] + ". " : own.place_before ? "Slik var det også året før" + thenNumber(own, String(Number(f.year) - 1)) + ". " : "",
+          /^brukt-/.test(f.id) && people ? "Forskjellen til den midterste er om lag " + millions(Math.abs(own.value - group.median) * people / 1000) + " millioner kroner i året. Det har vi regnet ut. Det sier ikke hva dere kan kutte. " : "", cell(f, code, own), ".")));
     }
     const rule = el("details", { class: "more" }, el("summary", {}, "Slik er de valgt"), el("p", {}, "Et program velger etter en fast regel, og høyst " + number(MOST) + ": først om kommunen står i ROBEK, så svar om beredskap der loven ber om noe mer, så om SSB regner med minst 25 prosent flere over 80 år eller minst 10 prosent færre barn i 2040, så tall som er høyere eller lavere enn i ni av ti kommuner på samme størrelse. Tall som er nye der siden året før, kommer først, og så temaene med flest slike tall. Vi tar ett tall fra hvert tema. Har temaet flere, tar vi et tall KI har skrevet et spørsmål til, når det finnes. Et tall uten spørsmål kommer også med. Regelen vet ikke hva som er viktigst hos dere."), el("p", {}, compared));
     const all = [...ahead, ...picked];

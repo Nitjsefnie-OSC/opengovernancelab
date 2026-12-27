@@ -57,7 +57,7 @@ PAGE_FILES = {
     # scripts that run after the data is made, or in no build at all
     "scripts/accessibility_check.mjs", "scripts/audit_reports.py", "scripts/check_against_live.py", "scripts/check_export.py", "scripts/docs_lint.py",
     "scripts/learning_check.py", "scripts/nightly_build.py", "scripts/on_the_way.py", "scripts/owner_queue.py", "scripts/page_look.mjs",
-    "scripts/persona_tasks.mjs", "scripts/source_links.mjs", "scripts/source_passages.mjs", "scripts/test_docs_lint.py", "scripts/test_packs.sh",
+    "scripts/persona_tasks.mjs", "scripts/source_links.mjs", "scripts/source_passages.mjs", "scripts/test_docs_lint.py", "scripts/test_packs.sh", "scripts/test_parts.py",
     "scripts/triage_reports.py", "scripts/workbench_tasks.mjs",
 }
 
