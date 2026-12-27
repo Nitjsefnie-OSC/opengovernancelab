@@ -431,3 +431,8 @@ Also: one desk run on the live site saw "api is not defined" twice at 1920 px; a
 
 ## 27 Dec 2026: a quote missing from a build's section text can still be in the law
 For #924, the quote from ekteskapsloven § 7 (letter e, fourth paragraph) was not in the 22 Dec build's `section.text`, but it is in Lovdata's consolidated text. **Check:** when a quote is missing from the build, read the section at the source before calling it invented. If the build drops the text after a lettered list, that is a reader fault for its own issue.
+
+## 27 Dec 2026: the first publish that took the data from portal-data
+Deploy of 20aa437 was ready in 141 s, against 13 min for the morning retry. `/data/portal_data.json` said `taken: true`. Two lessons:
+- **A data-side change also changes the data key.** #915 changed `scripts/portal_data.py`, which is not on the page side, so its merge needed a new portal-data run before the publish. **Check:** before a publishing merge, confirm that the newest portal-data run is green on the main the publish builds from. A run that isn't there means a full build, which is slower but still safe.
+- **A pop-up that sets `location.href` right after a close that calls `history.back()` races.** #911's demo link landed on the wrong page in 14 of 16 tries. **Check:** in any pop-up that navigates away, follow the link 10 times in a browser and assert the final hash.
