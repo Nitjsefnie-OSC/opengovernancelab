@@ -45,7 +45,10 @@ for item in "$@"; do
   title="Merge pull request #$n from $label"
   if [ $i -lt $last ] || [ "${DEPLOY:-1}" = 0 ]; then title="$title [skip netlify]"; fi
   # Merge first, then say "merged": a review must never claim a merge that GitHub refused.
-  gh api -X PUT $R/pulls/$n/merge -f sha=$full -f merge_method=merge -f commit_title="$title" --jq '.sha[0:7]+" "+.message' || { echo "GitHub refused to merge #$n; stopped, no review posted for it"; exit 1; }
+  # The body is the PR's title. A merge that is meant to build must not carry "[skip netlify]" from that title either.
+  body=$(gh api $R/pulls/$n --jq .title)
+  case "$title" in *"[skip netlify]"*) ;; *) body=$(printf '%s' "$body" | sed 's/ *\[skip netlify\]//g');; esac
+  gh api -X PUT $R/pulls/$n/merge -f sha=$full -f merge_method=merge -f commit_title="$title" -f commit_message="$body" --jq '.sha[0:7]+" "+.message' || { echo "GitHub refused to merge #$n; stopped, no review posted for it"; exit 1; }
   gh api -X POST $R/pulls/$n/reviews -f commit_id=$full -f event=COMMENT -F body=@$review --jq .html_url
 done
 git -C $REPO fetch -q origin main
