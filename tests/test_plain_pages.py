@@ -402,6 +402,7 @@ def test_the_changes_on_their_way_stand_in_steps_on_one_plain_page(folder):
     assert order == sorted(order)
     waiting = [b for b in data(folder, "pending_bills.json")["bills"] if b["state"] == "in_storting"]
     assert waiting and all(order[2] < whole.index(html.escape(b["url"])) < order[3] for b in waiting)
+    assert order[3] < whole.index("Høringene i Stortinget er lest 22.12.2026.") < whole.index('<h2 id="fra-eu">')   # issue #881
     acts = data(folder, "eu_changes.json")["acts"]
     assert acts and order[3] < whole.index('<h2 id="fra-eu">')
     from_the_eu = whole[whole.index('<h2 id="fra-eu">'):]

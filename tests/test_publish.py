@@ -581,7 +581,8 @@ def make_build(tmp_path: Path, graph: dict | None = None, drafts: list[dict] | N
                          sha256_covers=origin.COVERS),
                    Input(name="storting_law_cases", path=str(tmp_path / "law_cases.jsonl"), **STORTINGET, content_sha256=lawcases.records_sha256(tmp_path / "law_cases.jsonl"),
                          sha256_covers=lawcases.COVERS),
-                   *(Input(name=name, path=str(tmp_path / f"{name}.jsonl"), **terms, content_sha256=hearings.records_sha256(tmp_path / f"{name}.jsonl"), sha256_covers=hearings.COVERS)
+                   *(Input(name=name, path=str(tmp_path / f"{name}.jsonl"), **terms, content_sha256=hearings.records_sha256(tmp_path / f"{name}.jsonl"), sha256_covers=hearings.COVERS,
+                           retrieved_at=hearings.read_on(tmp_path / f"{name}.jsonl") if name == hearings.HEARINGS else None)
                      for name, terms in ((hearings.HEARINGS, STORTINGET), (hearings.CONSULTATIONS, REGJERINGEN))),
                    Input(name=euchanges.INPUT, path=str(tmp_path / "eu_new_acts.jsonl"), source="eurlex", licence="CC0-1.0", licence_verified=True, attribution="Den europeiske unions publikasjonskontor",
                          content_sha256=legalsources.records_sha256(tmp_path / "eu_new_acts.jsonl"), sha256_covers=euchanges.COVERS),
@@ -769,10 +770,13 @@ NO_SUCH_TABLE = (
     "/v1/change-alternatives",
     "/v1/decision-sheets",
     "/v1/duty-services",
+    "/v1/form-previews",
+    "/v1/form-previews/{id}",
     "/v1/hazard-texts",
     "/v1/kommune-spending",
     "/v1/kostra-functions",
     "/v1/kostra-functions/{code}",
+    "/v1/lab-cases",
     "/v1/link-status",
     "/v1/meeting-steps",
     "/v1/ministry-texts",
@@ -2683,6 +2687,12 @@ def test_a_decision_no_act_names_is_not_announced_and_nothing_more_is_said(tmp_p
     pendingbills.run(build, {})
     assert [(r["case_id"], r["state"]) for r in build.rows("pending_bill")] == [("storting:case:904", "not_announced")]
     assert build.notes["pending_bills"]["not_announced"] == 1 and build.notes["pending_bills"]["in_storting"] == 0
+
+
+def test_the_answers_with_hearings_say_the_day_stortingets_lists_were_read(api: Api):
+    """Issue #881: the pages say it, so an older list never looks like today's."""
+    for path in ("/v1/hearings", f"/v1/law-decisions/{DECISION}"):
+        assert {p["input"]: p["retrieved_at"] for p in get(api, path)["provenance"]}[hearings.HEARINGS] == "2026-12-22", path
 
 
 def test_hearings_come_by_deadline_and_a_feed_that_was_not_read_is_not_an_empty_one(api: Api, tmp_path: Path):

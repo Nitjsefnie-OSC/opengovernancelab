@@ -112,9 +112,9 @@ def test_a_members_bill_is_named_by_its_matter(title, shown):
 AREA = {"id": "service_area:prøving", "label": "Prøving", "laws": [{"document_id": "law:2001-01-01-1"}], "cost_lines": []}
 
 
-def drawn(scope: str = "alle", area: str | None = None, bills=(), sent=(), eu=None) -> str:
+def drawn(scope: str = "alle", area: str | None = None, bills=(), sent=(), eu=None, provenance=()) -> str:
     """The words of the whole page, as the reader gets them after a choice."""
-    body = {"data": {}, "caveats": [], "page": {}, "provenance": []}
+    body = {"data": {}, "caveats": [], "page": {}, "provenance": list(provenance)}
     given = {"coming": [], "bills": list(bills), "hearings": {"storting_hearings": [], "ministry_consultations": list(sent)}, "areas": [AREA], "types": [], "eu": None if eu is None else {"acts": list(eu), "documents": NAMES}}
     code = """(a => { let page; show = (...nodes) => { page = el("div", {}, nodes); }; visit = () => {}; foot = () => {}; lawChanges.draw(a); return page; })"""
     return " ".join(text(render(code, {"given": given, "bodies": [body, body, body, body, body if eu is not None else None], "scope": scope, "area": area, "chosen": None, "kommuner": [], "own": {}, "now": NOW, "unknown": None})).split())
@@ -129,6 +129,10 @@ def test_the_counts_say_what_they_cover_when_the_reader_has_chosen():
     assert "med åpen frist knyttet til området Prøving." in area
     assert "Tallene gjelder bare det som er knyttet til området Prøving og kan angå kommuner." in both and "med åpen frist knyttet til området Prøving, som kan angå kommuner." in both
     assert "Tallene gjelder bare det som kan angå kommuner." in kommune and "med åpen frist som kan angå kommuner." in kommune
+
+
+def test_the_step_of_the_hearings_says_the_day_stortingets_lists_were_read():
+    assert "Høringene i Stortinget er lest" not in drawn() and "Høringene i Stortinget er lest 20.12.2026. Nye høringer" in drawn(provenance=[{"input": "storting_hearings", "retrieved_at": "2026-12-20"}])
 
 
 def test_nothing_found_for_an_area_is_not_told_of_as_nothing_open_at_all():

@@ -88,7 +88,7 @@ async function serviceTypesView() {
   search.addEventListener("input", draw); draw();
   const several = all.some(t => fromRegelide(t).length), withLaw = all.filter(t => t.legal_basis.length).length;
   show(trailBar(), el("p", {}, el("span", { class: "tag draft merke-ki" }, "Skrevet av KI"), notReviewed()),
-    el("p", { class: "overline" }, "Tjenester og lovhjemler"), el("h1", { class: "small" }, "Tjenester kommunene yter"),
+    el("p", { class: "overline" }, "Tjenester og lovhjemler"), el("h1", { class: "small" }, "Tjenester kommunene yter"), servicesOrSolutions("service-types"),
     el("p", { class: "lead" }, "Her er " + number(all.length) + " tjenester i kommuner og fylkeskommuner. " + (withLaw === all.length ? "Hver av dem viser paragrafene den bygger på." : number(withLaw) + " av dem viser paragrafene de bygger på. De andre er noe kommuner tilbyr, og som vi ikke har noen paragraf for.")),
     el("p", {}, "KI har laget oversikten " + (several ? "av flere kilder" : "ut fra lovteksten (" + aiWrote(all) + ")") + ". Kildene står ved hver tjeneste. Ingen som kjenner fagfeltet, har validert den, og den er ikke fullstendig."),
     el("div", { class: "tablebar" }, el("label", { for: "tjeneste-filter" }, "Søk i tjenestene", search), count), list,
@@ -228,7 +228,7 @@ async function serviceTypeView(id) {
     t.parts.length ? el("p", {}, "Deler av tjenesten: ", servicesNamed(t.parts), ".") : null,
     reviewIt(),
     el("p", {}, link("service-types", "Alle tjenestene"), t.service_area_id ? [" · ", link("service-area/" + enc(t.service_area_id), "Brukere og kostnad for tjenesteområdet")] : null, build ? [" · ", link("build-basis", "Hva vi har for hver tjeneste")] : null),
-    heard,
+    heard, await solutionsBlock(t),
     build && build.node, build && build.body && build.body.data.basis ? null : await demoBlock(t.id, "h2"), lists && lists.node,
     el("section", { class: "group" }, el("h2", { class: "small" }, "Paragrafene tjenesten bygger på (" + number(t.legal_basis.length) + ")"),
       t.legal_basis.length ? [el("p", { class: "soft" }, "Det er KI som har valgt paragrafene og vurdert hva de handler om. Det er ikke noe loven eller en myndighet har sagt."),

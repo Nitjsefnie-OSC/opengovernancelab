@@ -95,7 +95,7 @@ async function formView(id) {
     el("h1", { class: "small" }, f.title),
     el("p", { class: "soft" }, f.owner_name || "", f.units_stated ? " · gjelder " + number(f.units_stated) + " enheter ifølge registeret" : ""),
     f.purpose ? el("p", {}, f.purpose) : null,
-    formPage(f), el("p", {}, link("arbeidsbenk/skjema/" + enc(f.id), "Lag en melding om hjemmelen")), formFigures(f),
+    formPage(f), await previewButtonOf(f), el("p", {}, link("arbeidsbenk/skjema/" + enc(f.id), "Lag en melding om hjemmelen")), formFigures(f),
     el("h2", { class: "small" }, "Hva skjemaet krever"), formFacts(f),
     inside.length ? [el("p", { class: "overline" }, "Utforsker"), el("h2", { class: "small" }, "Skjemaet og lovhjemlene det oppgir"), picture] : null,
     el("h3", { id: "liste-skjemahjemmel", tabindex: "-1" }, "Lovhjemler skjemaet oppgir (" + number(f.legal_bases) + ")"),

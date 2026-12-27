@@ -171,7 +171,8 @@ HDDIR="${OGL_HELSEDIR_DIR:-$WORK/helsedirektoratet}"
 HEARDIR="${OGL_HEARINGS_DIR:-$WORK/hearings}"
 RIDIR="${OGL_REGELIDE_DIR:-$WORK/regelide}"
 MINDIR="${OGL_MINISTRY_DIR:-$WORK/ministry}"
-mkdir -p "$CASES" "$FORMS" "$KORDIR" "$FDKDIR" "$SSBDIR" "$HDDIR" "$HEARDIR" "$RIDIR" "$MINDIR"
+FORMDEFDIR="${OGL_FORM_DEFINITIONS_DIR:-$WORK/form-definitions}"
+mkdir -p "$CASES" "$FORMS" "$KORDIR" "$FDKDIR" "$SSBDIR" "$HDDIR" "$HEARDIR" "$RIDIR" "$MINDIR" "$FORMDEFDIR"
 
 # What the ministries' pages show (issue #634) comes from four files: the state budget from DFØ's open file, the newest budget as Stortinget
 # adopted it, Riksrevisjonen's findings from Stortinget's open data, and SSB's figures on the state's services. Each is asked for in the
@@ -187,7 +188,7 @@ once_a_day() {  # once_a_day WHAT FILE FOLDER SESSION COMMAND...: SESSION is emp
   fi
   if ! "$@"; then
     rm -f "$folder/$file"
-    echo "[ministries] $what could not be read: the ministries' pages say that this part was not fetched"
+    if [ -n "${ABSENT:-}" ]; then echo "$ABSENT"; else echo "[ministries] $what could not be read: the ministries' pages say that this part was not fetched"; fi
     return 0
   fi
   if [ -n "$STORE" ]; then "$PYTHON" scripts/same_day.py keep --what "$what" --store "$STORE/today" --out "$folder" ${session:+"$session"}; fi
@@ -203,7 +204,7 @@ beside dfo ask_dfo
 # When a case still cannot be read after some minutes of trying, the build stops. Only a deploy preview or a build on someone's own machine goes
 # on, with the newest answers it has kept, and says which day they are from; the script refuses it to every other build (issue #832).
 # The lists of committee hearings for the same sessions, with cases and deadlines, are asked for first, one request each and in
-# every build (issues #121 and #162).
+# every build (issues #121 and #162). They are kept too, only for when Stortinget cannot be read: then the same rule holds as for the cases (issue #881).
 # Set OGL_STORTINGET_DIR to a folder that already holds stortinget_law_cases_{session}.jsonl files, and OGL_HEARINGS_DIR to
 # one that holds stortinget_hearing_list_{session}.jsonl and consultation_feed.jsonl, to build without asking.
 ask_stortinget() {
@@ -222,12 +223,22 @@ ask_stortinget() {
   # shellcheck disable=SC2086
   if [ -n "$STORE" ]; then "$PYTHON" scripts/same_day.py keep --store "$STORE/today" --out "$CASES" $sessions; fi
 }
-ask_stortinget_all() {
+ask_hearing_lists() {
   local sessions session
-  if ! ls "$HEARDIR"/stortinget_hearing_list_*.jsonl > /dev/null 2>&1; then
-    sessions=$("$PYTHON" -c "import datetime; d = datetime.date.today(); y = d.year if d.month >= 10 else d.year - 1; print(f'{y - 1}-{y} {y}-{y + 1}')") || return 1
-    for session in $sessions; do from_source "Stortinget" "$PYTHON" -m stortinget hearings "$session" --list-only --out "$HEARDIR" || return 1; done
-  fi
+  sessions=$("$PYTHON" -c "import datetime; d = datetime.date.today(); y = d.year if d.month >= 10 else d.year - 1; print(f'{y - 1}-{y} {y}-{y + 1}')") || return 1
+  for session in $sessions; do
+    if "$PYTHON" -m stortinget hearings "$session" --list-only --out "$HEARDIR"; then continue; fi
+    rm -f "$HEARDIR"/stortinget_hearing_list_*  # there were none before: the list of one session alone must not be taken for both the next time
+    # shellcheck disable=SC2086  # the sessions are two words
+    if [ -n "$STORE" ] && "$PYTHON" scripts/same_day.py older --what hearing-lists --store "$STORE/today" --out "$HEARDIR" $sessions; then return 0; fi
+    from_source "Stortinget" false || return 1
+  done
+  # shellcheck disable=SC2086
+  if [ -n "$STORE" ]; then "$PYTHON" scripts/same_day.py keep --what hearing-lists --store "$STORE/today" --out "$HEARDIR" $sessions; fi
+}
+ask_stortinget_all() {
+  local session
+  if ! ls "$HEARDIR"/stortinget_hearing_list_*.jsonl > /dev/null 2>&1; then ask_hearing_lists || return 1; fi
   if ! ls "$CASES"/stortinget_law_cases_*.jsonl > /dev/null 2>&1; then ask_stortinget || return 1; fi
   session=$("$PYTHON" -c "import datetime; d = datetime.date.today(); y = d.year if d.month >= 10 else d.year - 1; print(f'{y - 1}-{y} {y}-{y + 1}')") || return 1
   session="${session##* }"
@@ -419,6 +430,17 @@ make_links() {
 }
 beside links make_links
 
+# What the forms ask (issue #910): the open definitions of the apps in Altinn that Felles datakatalog and Oppgaveregisteret name, for the previews in
+# the catalogue of solutions. Some 140 apps, eight at a time, 67 seconds on that day; it starts when both lists are there and is waited for before the
+# build. The owner said yes to these lines on 27 December 2026, for about two minutes at most. It never stops the build and is ended after two minutes: the page then says that the
+# previews were not fetched. A build by day takes what an earlier build got the same day. Set OGL_FORM_DEFINITIONS_DIR to a folder that holds altinn_forms.jsonl to build without asking.
+ask_form_definitions() {
+  local ABSENT="[previews] the forms' definitions could not be read: the catalogue of solutions says that the previews were not fetched"
+  once_a_day form-definitions altinn_forms.jsonl "$FORMDEFDIR" "" timeout 120 "$PYTHON" -m altinn_resources forms \
+    --services "$FDKDIR/fdk_services.jsonl" --register "$FORMS/oppgaveregisteret_forms.jsonl" --out "$FORMDEFDIR"
+}
+beside form_definitions ask_form_definitions
+
 # The suites run on two pinned packs. These are the packs of tonight, so the checks that must hold for any packs are
 # run on the graph here, before anything is made from it (stops here if one fails).
 step "is the graph sound"
@@ -598,6 +620,10 @@ step "build (stops here if a hard check fails)"
 wait_for outlook "What a kommune should see coming"
 if [ -f "$WORK/outlook.log" ]; then grep '^\[outlook\]' "$WORK/outlook.log" || true; fi
 outlook=()
+wait_for form_definitions "The forms' definitions"
+if [ -f "$WORK/form_definitions.log" ]; then grep '^\[previews\]' "$WORK/form_definitions.log" || true; fi
+previews=()
+[ ! -s "$FORMDEFDIR/altinn_forms.jsonl" ] || previews+=(--form-definitions "$FORMDEFDIR/altinn_forms.jsonl")
 for file in "$OUTLOOKDIR"/outlook_*.json; do [ ! -s "$file" ] || outlook+=(--kommune-outlook "$file"); done
 rm -rf "$WORK/builds" "$WORK/served" dist
 "$PYTHON" -m ogl_publish build --corpus-graph "$WORK/corpus_graph.json" \
@@ -612,7 +638,7 @@ rm -rf "$WORK/builds" "$WORK/served" dist
   --repeals "$WORK/repeals/repeals.jsonl" --reference-checks core/publish/checks/outdated_references.jsonl \
   --service-area-links "$WORK/service-areas/group_links.jsonl" --kommune-costs "$WORK/service-areas/kommune_service_costs.jsonl" \
   --service-types "$WORK/service-types/service_types.jsonl" --catalogue-services "$FDKDIR/fdk_services.jsonl" \
-  ${guides[@]+"${guides[@]}"} ${ministries[@]+"${ministries[@]}"} \
+  ${guides[@]+"${guides[@]}"} ${ministries[@]+"${ministries[@]}"} ${previews[@]+"${previews[@]}"} \
   --kostra-functions "$SSBDIR/ssb_kostra_function_totals.jsonl" --kostra-indicators "$SSBDIR/ssb_duty_indicators.jsonl" \
   --rundskriv-comments "$HDDIR/helsedirektoratet_commentaries.jsonl" \
   --regelide "$RIDIR/regelide_services.manifest.json" --regelide-kommune "$RIDIR/regelide_kommune.manifest.json" \
