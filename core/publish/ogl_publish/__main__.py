@@ -43,6 +43,7 @@ def _build(args: argparse.Namespace) -> int:
         duties,
         dutyservices,
         euacts,
+        euchanges,
         forms,
         groups,
         hearings,
@@ -330,6 +331,14 @@ def _build(args: argparse.Namespace) -> int:
                             attribution="Kilde: regjeringens lovproposisjoner, lest i Kudos (DFØ).", retrieved_at=legalsources.fetched_on(args.bill_remarks),
                             content_sha256=legalsources.records_sha256(args.bill_remarks), sha256_covers=billremarks.COVERS))
         steps.append(billremarks.run)
+    if args.eu_new_acts:
+        from .steps import legalsources
+
+        # "Cellar data and metadata is dedicated to the public domain in accordance with the Creative Commons CC0 1.0 Universal Public Domain Dedication deed": https://op.europa.eu/en/web/cellar/legal-notice
+        inputs.append(Input(name=euchanges.INPUT, path=str(args.eu_new_acts), source="eurlex", licence="CC0-1.0", licence_verified=True,
+                            attribution="Kilde: Den europeiske unions publikasjonskontor (Cellar, dataene bak EUR-Lex).", retrieved_at=legalsources.fetched_on(args.eu_new_acts),
+                            content_sha256=legalsources.records_sha256(args.eu_new_acts), sha256_covers=euchanges.COVERS))
+        steps.append(euchanges.run)  # after the EU acts the packs link, and after the duties
     if args.rundskriv_comments or args.udir_guidance or args.nav_guides or args.nav_statements or args.bufdir_documents or args.bufdir_statements:
         steps.append(rundskrivcomments.run)  # one table for all of them
     if args.storting_hearings:
@@ -527,6 +536,7 @@ def main(argv: list[str] | None = None) -> int:
     build.add_argument("--kor-links", type=Path, help="service_law_links_asserted.jsonl: the legal bases KOR states, looked up in the packs")
     build.add_argument("--law-origin", type=Path, help="law_origin.jsonl from python -m lovtidend origin, run on Lovdata's packs of Norsk Lovtidend avd. I")
     build.add_argument("--court-decisions", type=Path, help="court_decisions.jsonl from python -m domstol decisions")
+    build.add_argument("--eu-new-acts", type=Path, help="eu_new_acts.jsonl from python -m eurlex new-acts")
     build.add_argument("--bill-remarks", type=Path, help="bill_remarks.jsonl from python -m kudos bills")
     build.add_argument("--recommendations", type=Path, help="storting_recommendations.jsonl from python -m stortinget recommendations")
     build.add_argument("--law-changes", type=Path, help="law_changes.jsonl from python -m lovtidend changes, run on the same packs; its manifest is read from beside it")
