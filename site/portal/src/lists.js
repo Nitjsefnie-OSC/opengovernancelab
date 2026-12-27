@@ -91,11 +91,12 @@ async function formView(id) {
   const picture = focusGraph({ label: f.number || f.title, sub: "Skjema" }, [
     { key: "skjemahjemmel", nodes: inside.map(l => ({ label: l.to_kind === "section" ? sectionHead(l.section_number) : docName(l.to_document_title, l.to_document_short_title),
       sub: l.to_kind === "section" ? docName(l.to_document_title, l.to_document_short_title) : (KIND[l.to_kind] || ""), hash: l.to_kind === "section" ? "section/" + enc(l.to_id) : "document/" + enc(l.to_id) })), max: 8 }]);
-  show(trailBar(), el("p", {}, el("span", { class: "tag strong" }, "Skjema"), f.number ? el("span", { class: "tag" }, f.number) : null),
+  const small = await smallFormOf(f);
+  show(trailBar(), el("div", { class: "formtop" }, el("div", {}, el("p", {}, el("span", { class: "tag strong" }, "Skjema"), f.number ? el("span", { class: "tag" }, f.number) : null),
     el("h1", { class: "small" }, f.title),
     el("p", { class: "soft" }, f.owner_name || "", f.units_stated ? " · gjelder " + number(f.units_stated) + " enheter ifølge registeret" : ""),
     f.purpose ? el("p", {}, f.purpose) : null,
-    formPage(f), await previewButtonOf(f), el("p", {}, link("arbeidsbenk/skjema/" + enc(f.id), "Lag en melding om hjemmelen")), formFigures(f),
+    formPage(f), el("p", {}, link("arbeidsbenk/skjema/" + enc(f.id), "Lag en melding om hjemmelen"))), small), formFigures(f),
     el("h2", { class: "small" }, "Hva skjemaet krever"), formFacts(f),
     inside.length ? [el("p", { class: "overline" }, "Utforsker"), el("h2", { class: "small" }, "Skjemaet og lovhjemlene det oppgir"), picture] : null,
     el("h3", { id: "liste-skjemahjemmel", tabindex: "-1" }, "Lovhjemler skjemaet oppgir (" + number(f.legal_bases) + ")"),

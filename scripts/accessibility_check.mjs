@@ -104,7 +104,8 @@ export const ROUTES = [
   { name: "arbeidsbenk-plikter", from: "arbeidsbenk-jurist", address: "arbeidsbenk", kind: "arbeidsbenk/jurist" },
   { name: "arbeidsbenk-departement", at: "arbeidsbenk/departement" },
   { name: "arbeidsbenk-saker", at: "arbeidsbenk/departement/" + encodeURIComponent("Helse- og omsorgsdepartementet") },
-  { name: "arbeidsbenk-oppdrag", from: "arbeidsbenk-saker", address: "arbeidsbenk", kind: "arbeidsbenk/departement" },
+  { name: "arbeidsbenk-oppdrag", from: "arbeidsbenk-saker", address: "arbeidsbenk", kind: "arbeidsbenk/departement", has: "/dok3-" },   // the first link there may be to an issue, which is the next route
+  { name: "arbeidsbenk-departementssak", from: "arbeidsbenk-saker", address: "arbeidsbenk", kind: "arbeidsbenk/departement", has: "/sak-" },
   { name: "arbeidsbenk-bedrift", at: "arbeidsbenk/bedrift" },
   { name: "arbeidsbenk-innbygger", at: "arbeidsbenk/innbygger" },
   { name: "arbeidsbenk-brev", from: "arbeidsbenk-innbygger", address: "arbeidsbenk", kind: "arbeidsbenk/innbygger" },
@@ -293,7 +294,7 @@ async function addresses(context, address, wanted) {
     const from = await of(route.from);
     if (from === undefined) return undefined;
     const page = await open(context, address, from);
-    const href = await page.evaluate(kind => { const a = document.querySelector(`main a[href^="#${kind}/"]`); return a && a.getAttribute("href").slice(1); }, route.kind || route.name);
+    const href = await page.evaluate(([kind, has]) => { const a = document.querySelector(`main a[href^="#${kind}/"][href*="${has}"]`); return a && a.getAttribute("href").slice(1); }, [route.kind || route.name, route.has || "/"]);
     await page.close();
     return href ? (route.address || route.name) + href.slice(href.indexOf("/")) : undefined;
   };

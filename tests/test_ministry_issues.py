@@ -212,7 +212,7 @@ def test_the_box_says_what_ai_chose_what_was_counted_and_what_each_source_says(s
     assert "3 av 5 tegn: Riksrevisjonen, Stortinget, Eget mål" in words and "«Ventetiden er for lang.»" in words and "side 14 i PDF-en" in words and "Listen har færre enn ti saker" in words
     assert "Sak om bare-en (1 av 5 tegn)" in words and len(find(box, "input")) == len(SIGNS)
     links = [a["attrs"]["href"] for a in find(box, "a")]
-    assert f"#arbeidsbenk/departement/{'Helse-%20og%20omsorgsdepartementet'}/7" in links and step.KUDOS + "prove" in links and step.STORTINGET + OLD in links
+    assert f"#arbeidsbenk/departement/{'Helse-%20og%20omsorgsdepartementet'}/sak-koe" in links and step.KUDOS + "prove" in links and step.STORTINGET + OLD in links
 
 
 @needs_node

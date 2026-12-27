@@ -2820,7 +2820,7 @@ def form_previews_of(db: sqlite3.Connection, key: str | None = None) -> list[dic
     """The forms with a preview, without the pages; or one whole, when it is asked for by id."""
     columns = "*" if key else "id, title, web_address, definition_address, services, forms, page_count, field_count, retrieved_at"
     where, args = ("WHERE id = ?", (key,)) if key else ("", ())
-    return [{k: json.loads(v) if k in ("services", "forms", "pages") else v for k, v in dict(r).items()} for r in db.execute(f'SELECT {columns} FROM "form_preview" {where} ORDER BY id', args)]
+    return [{k: json.loads(v) if k in ("services", "forms", "forms_tied_by", "pages") else v for k, v in dict(r).items()} for r in db.execute(f'SELECT {columns} FROM "form_preview" {where} ORDER BY id', args)]
 
 
 def form_previews(request: Request) -> Answer:
