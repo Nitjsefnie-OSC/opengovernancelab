@@ -114,16 +114,16 @@ async function serviceTypesView(asked, ministryAsked) {
   const picture = servicePicture.draw(all, () => draw());
   search.addEventListener("input", draw); pick.addEventListener("change", () => { ministry = pick.value; go(); });
   // What the list shows by itself: how many classes a reader meets both the kommune and the state in, and who gives most of the state's on it.
-  const both = classes.filter(([id]) => ["kommune", "stat"].every(key => all.some(t => serviceClass(t) === id && SERVICE_GIVERS.find(g => g[0] === key)[3](t)))).length, most = bodies.map(b => [b, state.filter(t => providedBy(t) === b).length]).sort((x, y) => y[1] - x[1]).slice(0, 3);
+  const held = classes.filter(([id]) => all.some(t => serviceClass(t) === id)).length, both = classes.filter(([id]) => ["kommune", "stat"].every(key => all.some(t => serviceClass(t) === id && SERVICE_GIVERS.find(g => g[0] === key)[3](t)))).length, most = bodies.map(b => [b, state.filter(t => providedBy(t) === b).length]).sort((x, y) => y[1] - x[1]).slice(0, 3);
   const loan = all.find(t => !ofState(t) && /^startlån/i.test(t.label)), aid = state.find(t => /^bostøtte/i.test(t.label)), none = all.filter(t => !t.legal_basis.length).length;
   draw();
   show(trailBar(), el("div", { class: "sv-top" }, el("div", { class: "sv-head" },
       el("p", {}, el("span", { class: "tag draft merke-ki" }, "Skrevet av KI"), notReviewed()), el("h1", { class: "small" }, "Hvilke tjenester finnes, og hvem gir deg dem?"), servicesOrSolutions("service-types"),
-      el("p", { class: "lead" }, number(all.length) + " tjenester i " + number(classes.length) + " områder." + (both ? " I " + number(both) + " av dem får du tjenester fra både kommunen og staten." : "")),
+      el("p", { class: "lead" }, number(all.length) + " tjenester i " + number(held) + (held === 1 ? " område." : " områder.") + (both ? " I " + number(both) + " av dem får du tjenester fra både kommunen og staten." : "")),
       el("div", { class: "sv-who", role: "group", "aria-label": "Vis bare tjenester fra" }, who.map(w => w[1])),
       el("div", { class: "sv-see" }, most.length > 2 ? el("p", {}, el("strong", {}, listedOf(most.map(m => m[0]))), " står for " + number(most.reduce((n, m) => n + m[1], 0)) + " av de " + number(state.length) + " statlige tjenestene på listen.") : null,
         loan && aid ? el("p", {}, "Hjelp til det samme kan komme fra flere: kommunen gir ", link("service-type/" + enc(loan.id), "startlån"), ", og staten gir ", link("service-type/" + enc(aid.id), "bostøtte"), ".") : null,
-        el("p", { class: "soft" }, "KI har laget listen. Den er ikke fullstendig, og staten har mange flere tjenester enn disse, så antallet sier ikke hvem som gjør mest." + (none ? " For " + number(none) + " av dem har vi ingen paragraf." : "")), el("details", { class: "more" }, el("summary", {}, "Hvilken KI, og når"), el("p", { class: "soft" }, aiWrote(all) + ".")))), picture.node),
+        el("p", { class: "soft" }, "KI har laget listen. Den er ikke fullstendig, " + (state.length ? "og staten har mange flere tjenester enn disse, " : "") + "så antallet sier ikke hvem som gjør mest." + (none ? " For " + number(none) + " av dem har vi ingen paragraf." : "")), el("details", { class: "more" }, el("summary", {}, "Hvilken KI, og når"), el("p", { class: "soft" }, aiWrote(all) + ".")))), picture.node),
     el("h2", { class: "small", id: "tjeneste-liste" }, "Tjenestene, område for område"),
     el("div", { class: "tablebar" }, el("label", { for: "tjeneste-filter" }, "Finn en tjeneste", search), pickBox, count), cards, beside,
     el("h2", { class: "small" }, "Mer om oversikten"), listSources(body),
