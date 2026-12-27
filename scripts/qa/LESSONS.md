@@ -442,3 +442,6 @@ Deploy of 20aa437 was ready in 141 s, against 13 min for the morning retry. `/da
 
 ## 27 Dec 2026: a waiting queue job hit the two-hour background limit
 A queue job that waited for the jobs before it, and then ran its own chain, was stopped at the session's two-hour limit for a background command, in the middle of #931's chain. Nothing was merged, and the job after it waited for a "queue done" that never came. **Check:** start a queue job only when the one before it has ended, with no long wait inside it. Better still, put everything that is ready into one batch.
+
+## 27 Dec 2026: a background test ended a turn with no one waiting for it
+Twice today (11:50–12:17 and 17:41–18:08), QA left the last test before a merge running in the background and ended its turn, and nothing woke QA when the test ended. The publish waited 27 minutes. **Check:** run the last test before a publish in the foreground. When something must run in the background, set a send_later reminder for when it should be done.
