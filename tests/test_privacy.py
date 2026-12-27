@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+import test_publish
 from ogl_publish import privacy
 from ogl_publish.build import BuildFailed
 from ogl_publish.export import ExportError, export
@@ -17,6 +18,7 @@ from ogl_publish.store import load
 from ogl_publish.tables import Column, Table
 
 from test_checklists_portal import READINGS, with_points
+from test_kommune_old_number import FYRESDAL
 from test_kostra_indicators import number_of, records, tie, with_indicators
 from test_publish import S1, make_build
 from test_robek import with_register
@@ -149,11 +151,12 @@ def test_a_split_with_a_hidden_cell_gives_no_total_to_work_it_out_from():
 def database(tmp_path_factory) -> Path:
     folder = tmp_path_factory.mktemp("privacy")
     fewest, kostraindicators.FEWEST_KOMMUNER = kostraindicators.FEWEST_KOMMUNER, 1   # the bound is for the country whole
+    costs, test_publish.KOMMUNE_COSTS = test_publish.KOMMUNE_COSTS, [*test_publish.KOMMUNE_COSTS, FYRESDAL]   # a kommune with an old number, whose name is in the list
     try:
         build = with_register(with_indicators(folder, [tie("kostra_indicator:a", number_of(S1, folder), "X")], records()), folder)
         with_grants(build, folder)
     finally:
-        kostraindicators.FEWEST_KOMMUNER = fewest
+        kostraindicators.FEWEST_KOMMUNER, test_publish.KOMMUNE_COSTS = fewest, costs
     with (folder / "drafts.jsonl").open("a", encoding="utf-8") as drafts:
         drafts.writelines(json.dumps(line) + "\n" for line in READINGS)
     with_points(build, folder)   # the checklists, whose points and owners are in the list of names
