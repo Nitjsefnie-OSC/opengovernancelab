@@ -5,7 +5,7 @@
 const PRIVACY = { written: "2026-12-26", model: "Claude Opus 5.6" };
 const KEPT = [   // [the names in the browser's storage, without "lovgraf." in front; what the reader is told]
   [["tema"], "om du har valgt dag- eller nattvisning"],
-  [["rolle"], "rollen du har valgt under «Rolle»"],
+  [["rolle"], "området du har valgt under «Område»"],
   [["kommune", "kommune-navn", "lagret", "fant"], "kommunen du har valgt"],
   [["folger"], "tjenesteområdene du følger"],
   [["sist"], "de åtte siste sidene du så på, til listen «Sist sett»"],

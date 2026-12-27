@@ -31,12 +31,14 @@ class FakeSsb:
         parsed = urlparse(url)
         if "/klass/" in url and "codesAt" in url:
             return {"codes": [{"code": k["code"], "name": k["name"]} for k in KOMMUNER]}
+        if "/klass/" in url and "changes.json" in url:
+            return {"codeChanges": []}
         if "/klass/" in url:
             return {"codes": [{"code": k["code"], "name": k["name"], "validFromInRequestedRange": k["valid_from"],
                                "validToInRequestedRange": "2026-01-02"} for k in KOMMUNER]}
         table = parsed.path.split("/tables/")[1].split("/")[0]
         query = {k[len("valueCodes["):-1]: v[0] for k, v in parse_qs(parsed.query).items() if k.startswith("valueCodes[")}
-        five = table in ("12143", "12051", "11906", *topics.TABLES)
+        five = table in ("12143", "12051", "11906", "12905", *topics.TABLES)
         assert query["Tid"] in (("top(5)",) if five and table not in {*users.TABLES, *production.COUNTS} else ("top(5)", "top(1)") if five else ("top(1)",)) and "*" in (query.get(users.REGION), query.get("Region"))
         region = users.REGION if users.REGION in query else "Region"   # what the tables outside KOSTRA call it
         other_names = [n for n in query if n not in (region, "ContentsCode", "Tid")]

@@ -170,7 +170,8 @@ def test_a_kommunes_page_has_its_key_figures_and_residents(folder):
     # Issue #701: each SSB table named is a link to that table.
     table = lambda n: f'(<a href="https://www.ssb.no/statbank/table/{n}" target="_blank" rel="noopener">SSB, tabell {n}</a>'
     assert table("12143") + ")</caption>" in economy and table("14746") + ")</caption>" in residents
-    assert table("12051") + ")</caption>" in text and table("11906") + ")." in text
+    caption = next(c for c in re.findall("<caption>.*?</caption>", text, re.S) if "Vedlikehold og areal" in c)
+    assert all(f"/table/{n}" in caption for n in ("12051", "11906", "12905")) and table("11906") + ")." in text
     assert ssb_tables_without_a_link(text) == []
     assert ssb_tables_without_a_link(text.replace(table("12143"), "(SSB, tabell 12143", 1)) == ["tabell 12143"]   # the check fails on the caption as it stood before
     for figure in whole["key_figures"]:

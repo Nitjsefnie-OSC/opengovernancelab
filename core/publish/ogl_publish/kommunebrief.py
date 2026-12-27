@@ -176,8 +176,9 @@ class Figures:
         if kind in ("key", "land"):
             row = self.key[(code, parts[1], parts[2])]
             value = row["value"] if kind == "key" else row["country"]
+            region = (row.get("number_then") or code) if kind == "key" else ssbexact.COUNTRY_OF_KOMMUNER   # SSB keeps the years before a new number under the old one
             return Figure(value, number(value, 1), f"{KEY[parts[1]]} i {parts[2]}{'' if kind == 'key' else ', landet'}: {number(value, 1)} prosent av brutto driftsinntekter.", "12143", "Nøkkeltall for kommunens økonomi",
-                          tuple(p for p in [ssbexact.key_figure(code if kind == "key" else ssbexact.COUNTRY_OF_KOMMUNER, parts[1], parts[2], value)] if p))
+                          tuple(p for p in [ssbexact.key_figure(region, parts[1], parts[2], value)] if p))
         if kind in LINES and parts[1] == "add":
             label, lines = LINES[kind]
             net, change = sum(self.net[(code, line)] for line in lines), sum(self.change[(code, line, parts[2])] for line in lines)

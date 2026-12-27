@@ -103,7 +103,7 @@ const backgroundReport = (() => {
 async function backgroundHome(says) {
   const at = "arbeidsbenk/stortinget/", recent = await api("/changed-sections", { limit: 10 }).catch(notThere), saved = workbench.drafts("stortinget");
   visit("Arbeidsbenk: Stortinget");
-  show(el("p", { class: "overline" }, "Arbeidsbenk · Stortinget"), el("h1", { class: "small" }, "Hvilken paragraf trenger du bakgrunn om?"), says ? el("p", { class: "note" }, says) : null,
+  show(el("p", { class: "overline" }, "Arbeidsbenk · Stortingspolitikk"), el("h1", { class: "small" }, "Hvilken paragraf trenger du bakgrunn om?"), says ? el("p", { class: "note" }, says) : null,
     el("p", { class: "lead" }, "Velg en paragraf. Du får lovene som har endret den, hva som bygger på den, forslag til spørsmål til statsråden, og et kort notat du kan lime inn i ditt eget system."), sectionFinder("Hvilken paragraf gjelder det?", at), draftList(saved, at),
     recent && recent.data.length ? el("section", { class: "group" }, el("h2", { class: "small" }, "Paragrafer med de nyeste endringene i dataene"),
       el("ul", { class: "list" }, recent.data.map(r => el("li", {}, link(at + enc(r.section_id), docName(r.title, r.short_title) + " " + sectionLabel(r.number, r.section_title)), el("div", { class: "soft" }, "Endret ved " + actWords(r.act_href), r.in_force ? ". Lovens siste endring gjelder fra " + day(r.in_force) : ""))))) : null,
@@ -142,5 +142,5 @@ async function backgroundBench(id) {
   return workbench.bench({ key: "stortinget." + id, m, areas: [], first: R.empty, parts, textOf: R.textOf, missingOf: R.missingOf, into: "tekstbehandleren eller skjemaet for spørsmål", pick: "", words: true, nameOf: () => m.title,
     tidy: s => { s.out = s.out.filter(x => ways.includes(x)); s.take = s.take.filter(x => R.LAYERS.includes(x)); if (s.choice && !R.alternativesOf(s).some(a => a.id === s.choice && a.on)) s.choice = ""; },
     redraw: (ui, where) => { if (["alt-own", "alternativer"].includes(where)) choice.draw(ui); }, filled: ui => { choice.clear(); choice.draw(ui); }, visited: "Bakgrunn: " + short(m.name, 24), bodies: [...found.bodies, history, ...(decisions.length ? decisions : [list])].filter(Boolean),
-    heads: () => [el("p", {}, link("arbeidsbenk/stortinget", "Velg en annen paragraf"), " · ", link("section/" + enc(id), "Paragrafen i Forvaltningstvilling Norge")), el("p", { class: "overline" }, "Arbeidsbenk · Stortinget"), el("h1", { class: "small" }, "Hva vil dere spørre om, foreslå eller støtte?"), el("p", { class: "lead" }, m.name + (m.own ? ": " + m.own : ""))] });
+    heads: () => [el("p", {}, link("arbeidsbenk/stortinget", "Velg en annen paragraf"), " · ", link("section/" + enc(id), "Paragrafen i Forvaltningstvilling Norge")), el("p", { class: "overline" }, "Arbeidsbenk · Stortingspolitikk"), el("h1", { class: "small" }, "Hva vil dere spørre om, foreslå eller støtte?"), el("p", { class: "lead" }, m.name + (m.own ? ": " + m.own : ""))] });
 }

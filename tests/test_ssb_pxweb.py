@@ -289,6 +289,7 @@ def test_a_400_on_one_table_is_asked_once_more_and_then_the_last_good_file_is_us
     from ssb_pxweb import __main__ as entry
     records, manifest = entry.KEPT[command]
     monkeypatch.setattr(entry.klass, "kommuner_at", lambda on, get: {"0301": "Oslo"})
+    monkeypatch.setattr(entry.klass, "earlier_numbers", lambda on, since, get: {})
     monkeypatch.setattr(pxweb, "check", lambda dataset, number: None)
     monkeypatch.setattr(entry.accounts, "function_totals", lambda dataset, url, at, number, country: [{"id": f"{number}:{n}", "year": "2025"} for n in range(entry.FEWEST_FUNCTIONS)])
 
@@ -301,7 +302,7 @@ def test_a_400_on_one_table_is_asked_once_more_and_then_the_last_good_file_is_us
     monkeypatch.setattr(entry.counts, "read", read)
     monkeypatch.setattr(entry.breakdown, "read", lambda retrieved_at, get: [{"id": f"parts:{n}", "read": "use"} for n in range(entry.FEWEST_FUNCTIONS)])
 
-    def build(kommuner, tables, get, retrieved_at):
+    def build(kommuner, tables, get, retrieved_at, earlier=None):
         for number in tables:
             get(pxweb.data_url(number, {}))
         return [{"id": "a"}], {"tables": {}}

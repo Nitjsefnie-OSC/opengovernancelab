@@ -115,7 +115,7 @@ async function formOwnerList(orgnr) {
   const own = chosen ? rows.filter(r => r.owner_organisation_number === chosen[0]).sort((a, b) => a.title.localeCompare(b.title, "nb")) : [], lacks = own.filter(r => r.missing || r.unsure), rest = own.filter(r => !r.missing && !r.unsure);
   const item = r => el("li", {}, link("arbeidsbenk/skjema/" + enc(r.id), r.title), r.number ? el("span", { class: "soft" }, " " + r.number) : null, r.missing ? el("div", { class: "soft" }, "Oppgitt hjemmel finnes ikke i dataene: " + r.missing) : null, r.unsure ? el("div", { class: "soft" }, "Vi vet ikke om oppgitt hjemmel finnes i dataene: " + r.unsure) : null);
   visit("Arbeidsbenk: skjemaer");
-  show(el("p", {}, link("forms", "Alle skjemaer")), el("p", { class: "overline" }, "Arbeidsbenk · skjemaer"), el("h1", { class: "small" }, "Hvilket skjema skal dere se på?"),
+  show(el("p", {}, link("forms", "Alle skjemaer")), el("p", { class: "overline" }, "Arbeidsbenk · Skjemaforvaltning"), el("h1", { class: "small" }, "Hvilket skjema skal dere se på?"),
     el("p", { class: "lead" }, "Velg etat og skjema. Du får det registeret oppgir, det vi fant i lovdataene, og en melding du kan lime inn i saksbehandlingssystemet eller sende til Oppgaveregisteret."),
     el("p", { class: "wb-p" }, el("label", { for: "wb-etat" }, "Hvilken etat gjelder det?"), pick),
     orgnr && !chosen ? el("p", { class: "note" }, "Etaten i adressen har ingen skjemaer i dataene.") : null,
