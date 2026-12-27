@@ -723,6 +723,23 @@ def _health(outlook: list[dict[str, Any]], name: str) -> list[str]:
                      p("Et tall sier ikke hvorfor det er slik, og ikke om tjenestene er gode eller dårlige. I små kommuner kan tallene svinge mye. Kommunen skal ha en skriftlig oversikt over folkehelsen (folkehelseloven § 5).")]
 
 
+AREA_JUMP = 0.25  # as in site/portal/src/outlook.js
+
+
+def _number_words(whole: dict[str, Any], rows: list[dict[str, Any]]) -> str:
+    """Which years SSB has under the kommune's old number, or why the years before today's number are not shown (issue #777)."""
+    under: dict[str, set[str]] = {}
+    for r in rows:
+        if r["number_then"]:
+            under.setdefault(r["number_then"], set()).add(r["year"])
+    said = [f"Tallene for {' og '.join(filter(None, [', '.join(sorted(years)[:-1]), max(years)]))} har SSB under kommunens gamle nummer, {escape(number)}." for number, years in sorted(under.items())]
+    if other := [n for n in whole.get("earlier_numbers", ()) if n["how"] != "new_number"]:
+        split = other[0]["how"] == "split"
+        said.append(f"Kommunen fikk nytt nummer i {other[0]['changed_on'][:4]}, da {' og '.join(escape(n['old_name']) + ' (nummer ' + escape(n['old_code']) + ')' for n in other)} "
+                    f"ble {'delt' if split else 'slått sammen'}. SSBs tall fra før det gjelder {'hele den gamle kommunen' if split else 'de gamle kommunene hver for seg'}. Derfor viser vi dem ikke her.")
+    return " ".join(said)
+
+
 def _economy_and_residents(pages: _Pages, whole: dict[str, Any], name: str) -> list[str]:
     """SSB's key figures of the kommune's economy, and all its residents today and projected."""
     body, figures = [], {(f["figure"], f["year"]): f for f in whole["key_figures"]}
@@ -732,14 +749,21 @@ def _economy_and_residents(pages: _Pages, whole: dict[str, Any], name: str) -> l
                 for key, (words, _) in ECONOMY.items() for field, who in (("value", name), ("country", "landet"))]
         body += ['<h2 id="okonomi">Økonomien</h2>', table("Prosent av brutto driftsinntekter", ["Nøkkeltall", *years], rows, ssb_table(pages, "12143")),
                  ul(f"{words}: {means}" for words, means in ECONOMY.values()),
+                 p(words) if (words := _number_words(whole, whole["key_figures"])) else "",
                  p("Dette er regnskap, ikke en prognose. Vi har ikke kommunens budsjetter for årene framover. Tallene sier ikke om økonomien er god eller dårlig.")]
     houses = [h for h in whole.get("buildings", ()) if h["maintenance_per_m2"] is not None]
     if houses:
         owned = [h for h in houses if h["owned_m2"]]
+        jumps = [(a, b) for a, b in zip(owned, owned[1:]) if int(b["year"]) - int(a["year"]) == 1 and abs(b["owned_m2"] / a["owned_m2"] - 1) > AREA_JUMP]
         body += ['<h2 id="bygg">Byggene kommunen eier</h2>',
-                 table("Vedlikehold, kroner per kvadratmeter", ["", *(h["year"] for h in houses)], source=ssb_table(pages, "12051"), rows=
-                       [[escape(who), *("ikke oppgitt" if h[field] is None else number(h[field]) for h in houses)] for who, field in ((name, "maintenance_per_m2"), ("Landet uten Oslo", "maintenance_per_m2_without_oslo"))]),
-                 p(f"Kommunen eide {number(owned[-1]['owned_m2'])} kvadratmeter i {owned[-1]['year']} (", ssb_table(pages, "11906"), ").") if owned else "",
+                 table("Vedlikehold og areal", ["", *(h["year"] for h in houses)], source=", ".join(ssb_table(pages, n) for n in ("12051", "11906", "12905")), rows=
+                       [[escape(who), *("ikke oppgitt" if h[field] is None else number(h[field]) for h in houses)] for who, field in ((f"Kroner per kvadratmeter, {name}", "maintenance_per_m2"), ("Kroner per kvadratmeter, landet uten Oslo", "maintenance_per_m2_without_oslo"),
+                                                                                                                                                 ("Areal, kvadratmeter", "owned_m2"), ("Brukt i alt, 1000 kroner", "maintenance_1000_kr"))]),
+                 p(words) if (words := _number_words(whole, whole["buildings"])) else "",
+                 p("Arealet kommunen har rapportert til SSB, endret seg med mer enn 25 prosent på ett år: "
+                   + ", og ".join(f"fra {number(a['owned_m2'])} kvadratmeter i {a['year']} til {number(b['owned_m2'])} i {b['year']}" for a, b in jumps)
+                   + ". Da kan kroner per kvadratmeter gå opp eller ned uten at kommunen bruker mer eller mindre. Vi vet ikke om et av arealene er feil.") if jumps else "",
+                 p(f"Kommunen eide {number(owned[-1]['owned_m2'])} kvadratmeter i {owned[-1]['year']} (", ssb_table(pages, "11906"), "). Hva som er brukt i alt, er fra ", ssb_table(pages, "12905"), ".") if owned else "",
                  p("Tallet er fra driftsregnskapet, så oppussing som er ført som investering, er ikke med. Det sier ikke hvordan det står til med byggene.")]
     if robek := whole.get("robek"):
         used = max(((y, -f["value"]) for (key, y), f in figures.items() if key == "uncovered_overspending" and f["value"] is not None), default=None)

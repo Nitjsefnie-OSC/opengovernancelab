@@ -415,6 +415,22 @@ A member of a kommunestyre has two ways (#753). Where the kommune has a finished
 
 **Open:** which agency a finding is about and what has been done after it (neither is in the data), the agency's own budget in the text, and for and against written for the report or the law at hand (#647).
 
+### 5.12 Areas of work instead of people in posts (26 Dec 2026)
+
+The owner asked for names after "the function of management per area", and for citizens and business management (#851). A page is now named after the work and not after one person's post, and the areas stand in four groups. The notes above keep the older words, since they tell what was built when.
+
+| Group | Area (key in the address) | Before |
+|---|---|---|
+| Kommune | Kommunalledelse (`kommuneleder`), Kommunalpolitikk (`folkevalgt`), Juss og internkontroll (`jurist`) | Kommuneleder, Folkevalgt, Kommunejurist |
+| Stat | Stortingspolitikk (`storting`), Statlig styring (`departement`), Regelutvikling (`utreder`), Skjemaforvaltning (`skjemaeier`) | Stortingsrådgiver, Departementsleder, Utreder, Skjemaeier |
+| Næringsliv | Bedriftsledelse (`bedrift`), Næringsrådgivning (`naering`) | new, Næringsrådgiver |
+| Innbyggere | Rettigheter og tjenester (`innbygger`), Demokrati og medbestemmelse (`horingsinstans`) | new, Høringsinstans |
+
+- **What it changes in the design.** The group is the first choice and the area the second, on the start page, in the menu and in `workbenches.json` (`area`). Each area has one icon, the same in the menu, on its card and at the head of its page. A page speaks of the work, so two people who share it can use the same one.
+- **What stays.** The keys, so that links, drafts in readers' browsers and the weekly check of the test cases go on working.
+- **Citizens have two areas.** "What do I have a right to, and what if the answer is wrong?" and "How can I influence a decision?" are different needs. The second was the høringsinstans' page and now also tells of a proposal from the inhabitants and of access to documents.
+- **Bedriftsledelse and Rettigheter og tjenester** have a page. Their workbenches are described by requirements and two test cases each in `workbenches.json`, and are not built yet. The one for citizens asks for nothing private, never says that the reader has the right or that the kommune is wrong, and marks a worked out deadline as a calculation.
+
 ## 6. Testing the design
 
 **A battery can check** (at 1440×900 and 375×812, day and night):

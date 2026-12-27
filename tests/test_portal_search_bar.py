@@ -1,4 +1,4 @@
-"""The one search bar with suggestions, and the menu "Rolle" beside it, used with the keyboard in a browser. No network."""
+"""The one search bar with suggestions, and the menu "Område" beside it, used with the keyboard in a browser. No network."""
 
 from __future__ import annotations
 
@@ -51,11 +51,11 @@ frame.addEventListener("load", async () => {
   w.down = true; await type("prøveforskrift"); out.lost = list(); w.down = false;
   await type("<img src=x onerror=alert(1)>"); out.markup = d.querySelectorAll("#search img").length;
   d.querySelector("#search .clear").click(); out.cleared = [q.value, d.activeElement.id];
-  // the menu "Rolle"
+  // the menu "Område"
   out.role = [role.textContent, role.getAttribute("aria-label")];
-  role.focus(); role.click(); out.roles = [...menu.children].map(b => b.textContent + (b.getAttribute("aria-checked") === "true" ? "*" : "") + (b.querySelector("svg path") ? "" : " no icon")); out.first = d.activeElement.textContent;
+  role.focus(); role.click(); out.roles = [...menu.querySelectorAll("button")].map(b => b.textContent + (b.getAttribute("aria-checked") === "true" ? "*" : "") + (b.querySelector("svg path") ? "" : " no icon")); out.first = d.activeElement.textContent;
   press("ArrowDown"); press("Escape"); out.closed = [menu.hidden, d.activeElement.id, role.value];
-  role.click(); press("f"); press("ArrowDown"); press("ArrowUp"); d.activeElement.click(); await wait(300);
+  role.click(); press("k"); press("k"); press("ArrowDown"); press("ArrowUp"); d.activeElement.click(); await wait(300);
   out.picked = { value: role.value, label: role.getAttribute("aria-label"), words: role.textContent, hidden: menu.hidden, hash: w.location.hash, kept: w.localStorage.getItem("lovgraf.rolle"), focus: d.activeElement.id };
   role.click(); menu.children[0].click(); await wait(300); out.all = [role.value, role.textContent, w.localStorage.getItem("lovgraf.rolle") || ""];
   document.getElementById("out").textContent = JSON.stringify(out);
@@ -114,11 +114,11 @@ def test_what_is_typed_is_text_and_the_cross_empties_the_field(used):
 
 
 def test_the_role_is_a_button_with_an_icon_that_opens_a_menu_of_all_roles(used):
-    assert used["role"] == ["Rolle", "Rolle: alle"]
-    assert used["roles"] == ["Alle*", "Kommuneleder", "Folkevalgt", "Departementsleder", "Utreder", "Høringsinstans", "Stortingsrådgiver", "Næringsrådgiver", "Kommunejurist", "Skjemaeier"]
+    assert used["role"] == ["Område", "Område: alle"]
+    assert used["roles"] == ["Alle*", "Kommunalledelse", "Kommunalpolitikk", "Juss og internkontroll", "Stortingspolitikk", "Statlig styring", "Regelutvikling", "Skjemaforvaltning", "Bedriftsledelse", "Næringsrådgivning", "Rettigheter og tjenester", "Demokrati og medbestemmelse"]
     assert used["first"] == "Alle" and used["closed"] == [True, "vis-som", ""]   # Escape chooses nothing
 
 
 def test_one_press_chooses_the_role_and_the_bar_shows_it_and_alle_takes_it_away(used):
-    assert used["picked"] == {"value": "folkevalgt", "label": "Rolle: Folkevalgt", "words": "Folkevalgt", "hidden": True, "hash": "", "kept": "folkevalgt", "focus": "vis-som"}
-    assert used["all"] == ["", "Rolle", ""]
+    assert used["picked"] == {"value": "folkevalgt", "label": "Område: Kommunalpolitikk", "words": "Kommunalpolitikk", "hidden": True, "hash": "", "kept": "folkevalgt", "focus": "vis-som"}
+    assert used["all"] == ["", "Område", ""]

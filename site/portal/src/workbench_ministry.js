@@ -138,7 +138,7 @@ const ministrySaved = saved => saved.length ? el("section", { class: "group" }, 
 async function ministryChoose(says) {
   const body = await api("/ministries"), rows = body.data.filter(r => r.own_page).sort((a, b) => a.ministry.localeCompare(b.ministry, "nb"));
   visit("Arbeidsbenk: departement");
-  show(el("p", { class: "overline" }, "Arbeidsbenk · departementsleder"), el("h1", { class: "small" }, "Hvilket departement gjelder det?"), says ? el("p", { class: "note" }, says) : null,
+  show(el("p", { class: "overline" }, "Arbeidsbenk · Statlig styring"), el("h1", { class: "small" }, "Hvilket departement gjelder det?"), says ? el("p", { class: "note" }, says) : null,
     el("p", { class: "lead" }, "Velg departementet. Du kan lage et oppdrag til en etat om et funn fra Riksrevisjonen, eller be om en gjennomgang av krav til kommunene."), ministrySaved(ministryDrafts()),
     el("ul", { class: "list" }, rows.map(r => el("li", {}, link(ministryAt(r.ministry), r.ministry), r.short && r.short.audits ? el("div", { class: "soft" }, sectionReport.count(r.short.audits.read, "rapport", "rapporter") + " fra Riksrevisjonen") : null))));
   foot(body);

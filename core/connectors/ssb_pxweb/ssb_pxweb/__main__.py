@@ -131,18 +131,22 @@ def run_accounts(out: Path, on: str, retrieved_at: str | None = None, get=pxweb.
         for table in not_read:
             print(f"[figures] SSB table {table} could not be read; the topics are without its figures", file=sys.stderr)
         return records
-    return _run_tables(out, on, accounts.TABLES, ACCOUNTS_FILE, ACCOUNTS_MANIFEST, retrieved_at, get, every_function, every_topic, with_production=True)
+    return _run_tables(out, on, accounts.TABLES, ACCOUNTS_FILE, ACCOUNTS_MANIFEST, retrieved_at, get, every_function, every_topic, with_production=True, with_earlier_numbers=True)
 
 
 def run_duty_indicators(out: Path, on: str, retrieved_at: str | None = None, get=pxweb.ask) -> dict:
     return _run_tables(out, on, indicators.TABLES, INDICATORS_FILE, INDICATORS_MANIFEST, retrieved_at, get)
 
 
-def _run_tables(out: Path, on: str, tables, records_file: str, manifest_file: str, retrieved_at, get, *more, with_production: bool = False) -> dict:
+EARLIER_YEARS = accounts.KEY_FIGURE_YEARS + 1  # how far back a change of number can matter: the tables' five years end the year before
+
+
+def _run_tables(out: Path, on: str, tables, records_file: str, manifest_file: str, retrieved_at, get, *more, with_production: bool = False, with_earlier_numbers: bool = False) -> dict:
     """Fetch the cells named in ``tables`` for the kommuner valid on ``on`` and write records and manifest. Each of ``more`` gives one further record per kommune."""
     retrieved_at = retrieved_at or datetime.now(timezone.utc).strftime(STAMP_FORMAT)
     kommuner = klass.kommuner_at(on, get)
-    records, facts = users.build(kommuner, tables, get=get, retrieved_at=retrieved_at)
+    earlier = klass.earlier_numbers(on, f"{int(on[:4]) - EARLIER_YEARS}-01-01", get) if with_earlier_numbers else None
+    records, facts = users.build(kommuner, tables, get=get, retrieved_at=retrieved_at, earlier=earlier)
     failures = []
     if with_production:   # one more record per kommune: what its services cost to run, and how much of them it delivers
         produced, facts["production_tables"] = production.build(kommuner, get, retrieved_at)

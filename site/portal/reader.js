@@ -867,6 +867,12 @@ async function staticApi(path, params) {
       const has = all.days.some(d => (d.changed[id] || []).includes(section.id));
       return envelope({ since: all.since, versions: has ? (await file("section_versions/" + fileName(id) + ".json")).sections[section.id] || [] : [] }, "law_graph");
     }
+    if (parts[2] === "earlier-law") {   // what it said before the keeping began, for the few laws that have it (issue #578); null when it has none
+      const id = doc.document.id, build = await file("build.json");
+      if (!build.earlier_law || !build.earlier_law.documents.includes(id)) return envelope(null, "law_graph");
+      const { sections, ...about } = await file("earlier_law/" + fileName(id) + ".json");
+      return envelope(sections[section.id] ? { ...about, ...sections[section.id] } : null, "law_graph");
+    }
     if (parts[2] === "comments") return envelope(commentsOf(doc)[section.id] || [], "section_comments");
     if (parts[2] === "circular-requirements") return legalSourcesOf(doc, section, "circular_requirements", "Dette bygget har ingen krav fra rundskriv");
     if (parts[2] === "court-decisions") return legalSourcesOf(doc, section, "court_decisions", "Dette bygget har ingen rettsavgjørelser");

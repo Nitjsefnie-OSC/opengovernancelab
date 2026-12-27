@@ -21,7 +21,7 @@ const KIND = { law: "Lov", forskrift: "Forskrift" };
     const set = open => { top.classList.toggle("open", open); button.setAttribute("aria-expanded", String(open)); };
     button.addEventListener("click", () => set(!top.classList.contains("open")));
     window.addEventListener("hashchange", () => set(false));
-    // A role chosen in the menu "Rolle" on the start page changes the page and not the address, and the page would lie under the open menu.
+    // A role chosen in the menu "Område" on the start page changes the page and not the address, and the page would lie under the open menu.
     document.getElementById("vis-som").addEventListener("change", () => { if (top.classList.contains("open")) { set(false); button.focus(); } });
     // Escape closes the menu from the button or from inside what it opened. In the search field Escape is the field's own.
     document.addEventListener("keydown", event => { const at = document.activeElement;
