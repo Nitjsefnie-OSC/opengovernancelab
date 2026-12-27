@@ -251,7 +251,9 @@ const pyramidView = (() => {
     return [ul, more];
   }
   function show(...parts) { $("ppanel").replaceChildren(...parts.flat(9).filter(Boolean)); $("ppanel").scrollTop = 0; }
-  const back = () => el("button", { type: "button", class: "btn", id: "xp-pback" }, "← Hele pyramiden");
+  // What the panel opens with: the name, what it is, and the ways on. What it hangs together with comes right after (explore.js).
+  const lead = (name, kind, ...rest) => el("div", { class: "plead" }, el("h3", { id: "xp-pname", tabindex: "-1" }, name), el("p", { class: "kind" }, kind), rest);
+  const more = words => el("p", {}, el("button", { type: "button", class: "btn pri", "data-pmore": "1" }, words));
   const PAGE_OF = n => n.t === "service" ? ["service-type/", "tjenestetypen"] : n.t === "form" ? ["form/", "skjemaet"] : ["document/", "dokumentet"];
   function sourceOf(n) {
     const page = PAGE_OF(n);
@@ -281,6 +283,14 @@ const pyramidView = (() => {
       el("h2", {}, "Kilder"), sourceOf(n), openableSources(sourcesOf(n)),
       el("p", { class: "xnote" }, "Det KI har skrevet eller funnet, er merket. Resten er opplysninger fra kildene, eller koblinger vi har laget av dem.")], n.id, true);
   }
+  // The window over what is chosen: a point, a ministry, a theme or a perspective.
+  function whole() {
+    if (chosen >= 0) { details(chosen); return; }
+    const own = nodes => nodes.flat(9).filter(n => n && n.id !== "xp-pname"), of = j => sides[nodes[j].side].name;   // the window has the name in its own heading
+    if (theme >= 0) exploreView.window(pyramidPerspectives.themeName(theme), [...own(pyramidPerspectives.themePanel(theme, j => down[j].length, of)), twinSources()], null, true);
+    else if (view >= 0) exploreView.window(pyramidPerspectives.list[view].name, [...own(pyramidPerspectives.panel(view)), twinSources()], null, true);
+    else if (side >= 0) exploreView.window(sides[side].whole, sideWhole(side), null, true);
+  }
   // The build's inputs behind one kind of point. A document we only know from a list names that list.
   const sourcesOf = n => { const from = { law: /^lovdata/, forskrift: /^lovdata/, form: /oppgaveregisteret/, service: /^lovdata/ }[n.t]; return from ? (body.provenance || []).filter(p => from.test(p.source || "")) : []; };
   const foundIn = n => (n.named_in || ["title"]).map(place => ({ title: "tittelen", description: "beskrivelsen i Kudos" })[place]).join(" og ");
@@ -291,8 +301,7 @@ const pyramidView = (() => {
     const n = nodes[i], under = down[i], places = new Set([n, ...under.map(j => nodes[j])].flatMap(o => o.m));
     chosen = i; hidden.delete(n.layer); if (side >= 0 && side !== n.side) side = -1;
     if (turnTo) move({ turn: sides[n.side].mid, zoom: 1 });
-    show(back(), el("h3", { id: "xp-pname", tabindex: "-1" }, n.name), el("p", { class: "kind" }, about(n), marks(n)), sourceOf(n),
-      el("p", {}, el("button", { type: "button", class: "btn pri", "data-pmore": "1" }, "Se detaljer, KI-analyse og kilder")), listedText(n),
+    show(lead(n.name, [about(n), marks(n)], more("Se detaljer, KI-analyse og kilder"), sourceOf(n)), listedText(n),
       n.t === "service" && n.unreviewed ? el("p", { class: "xnote" }, "Utkast til tjenestetype skrevet av KI (" + aiWrote([n]) + "). Ingen jurist har vurdert det.") : null,
       n.tied_by_ai ? el("p", { class: "xnote" }, "KI har lest dokumentet og funnet hvilke lover og forskrifter det handler om: " + readByModels([n]) + "Ingen jurist har kontrollert det.") : null,
       n.tied_by_program ? el("p", { class: "xnote" }, `Et program har funnet henvisningene til lover og forskrifter i ${n.listed_in ? foundIn(n) : "teksten"}. Ingen har kontrollert dem.${n.listed_in ? " Et eldre dokument kan mene en tidligere lov eller forskrift med samme navn." : ""}`) : null,
@@ -312,20 +321,26 @@ const pyramidView = (() => {
       from.map(([issuer, own]) => { const normals = own.filter(n => n.kind === "normal").length;
         return el("details", { class: "more" }, el("summary", {}, `${issuer} (${count(own.length)}${normals ? `, ${count(normals)} av dem er normaler` : ""})`), list(own.map(n => n.i), undefined, 6)); })];
   }
+  const sideMoney = s => s.amount === null ? null : el("p", {}, `${kroner(s.amount / 1000)} i statsbudsjettet for ${body.data.budget.year}, ${shareOf(s)} av utgiftene. `, pyramidMoney.wasWords(s.i, s.amount), s.widened ? "Siden er tegnet bredere enn det, så den kan ses." : "");
+  const sideLinks = s => body.data.ministries.includes(s.whole) ? el("div", { class: "xsrc" }, el("a", { href: "#departementer/" + enc(s.whole) }, "Åpne departementets side i portalen"), s.amount === null ? null : el("a", { href: "#departementer/" + enc(s.whole) + "/budsjett" }, "Se budsjettet")) : null;
+  const inSide = i => { const here = nodes.filter(n => n.side === i); return { here, laws: here.filter(n => n.layer === 0).sort(byUse), cross: here.filter(n => n.crosses).sort(byUse), guides: here.filter(n => n.layer === 2).sort((a, b) => (b.published || "").localeCompare(a.published || "") || a.i - b.i) }; };
   function face(i) {
-    const s = sides[i], here = nodes.filter(n => n.side === i), laws = here.filter(n => n.layer === 0).sort(byUse), cross = here.filter(n => n.crosses).sort(byUse),
-      guides = here.filter(n => n.layer === 2).sort((a, b) => (b.published || "").localeCompare(a.published || "") || a.i - b.i);
+    const s = sides[i], { laws } = inSide(i);
     side = i; chosen = view = theme = -1; move({ turn: s.mid, zoom: 1 });
-    show(back(), el("h3", { id: "xp-pname", tabindex: "-1" }, s.whole),
-      el("p", { class: "kind" }, `${count(s.n[0])} lover, ${count(s.n[1])} forskrifter, ${count(s.n[2])} veiledninger og ${count(s.n[3])} tjenester og skjemaer`),
-      s.n[1] ? el("p", { class: "xnote" }, REGULATIONS_HOLD) : null,
-      s.amount === null ? null : el("p", {}, `${kroner(s.amount / 1000)} i statsbudsjettet for ${body.data.budget.year}, ${shareOf(s)} av utgiftene. `, pyramidMoney.wasWords(s.i, s.amount), s.widened ? "Siden er tegnet bredere enn det, så den kan ses. " : "", el("a", { href: "#departementer/" + enc(s.whole) + "/budsjett" }, "Se budsjettet")),
+    show(lead(s.whole, body.data.ministries.includes(s.whole) ? "Departement" : "Lovdata oppgir ikke departement for det som ligger her", sideMoney(s), more("Se alle detaljer og kilder"), sideLinks(s)),
+      laws.length ? [el("h2", {}, "Lover, de med mest under seg først"), list(laws.map(n => n.i), undefined, 8)] : el("p", {}, "Ingen lover ligger her."));
+    ask(); tell();
+  }
+  // Everything about one side, for the window.
+  function sideWhole(i) {
+    const s = sides[i], { here, laws, cross, guides } = inSide(i);
+    return [sideMoney(s), sideLinks(s), s.n[1] ? el("p", { class: "xnote" }, REGULATIONS_HOLD) : null,
       s.n[2] ? null : el("p", {}, "Vi har ikke hentet veiledning på dette området ennå. Det betyr ikke at den ikke finnes."),
       here.some(n => n.listed_in) ? el("p", { class: "xnote" }, "Veiledningen her er ikke komplett. " + OLDER) : null,
       laws.length ? [el("h2", {}, "Lover, de med mest under seg først"), list(laws.map(n => n.i), undefined, 12)] : el("p", {}, "Ingen lover ligger her."),
       guides.length ? [el("h2", {}, `Veiledning, nyeste først (${count(guides.length)})`), byPublisher(guides)] : null,
-      cross.length ? [el("h2", {}, `Forskrifter som bare bygger på andres lover (${count(cross.length)})`), list(cross.map(n => n.i), undefined, 6)] : null);
-    ask(); tell();
+      cross.length ? [el("h2", {}, `Forskrifter som bare bygger på andres lover (${count(cross.length)})`), list(cross.map(n => n.i), undefined, 6)] : null,
+      el("h2", {}, "Kilder"), openableSources(body.provenance || [])];
   }
   // A perspective rests on SSB's figures and on the laws. The link at each figure and law leads to the place itself.
   const twinSources = () => openableSources((body.provenance || []).filter(p => /^(ssb|lovdata)/.test(p.source || "")));
@@ -333,11 +348,11 @@ const pyramidView = (() => {
   function look(i) {
     view = i; chosen = side = theme = -1; if (i >= 0) money = false;
     if (i < 0) { overview(); move({ zoom: 1 }); return; }
-    move({ zoom: 1, tilt: SIDE }); show(back(), pyramidPerspectives.panel(i), twinSources()); ask(); tell();
+    move({ zoom: 1, tilt: SIDE }); show(pyramidPerspectives.panel(i), more("Åpne i et større vindu"), twinSources()); ask(); tell();
   }
   function lookAt(i) {
     view = pyramidPerspectives.viewOf(i); theme = i; chosen = side = -1; money = false; move({ zoom: 1, tilt: SIDE });
-    show(back(), pyramidPerspectives.themePanel(i, j => down[j].length, j => sides[nodes[j].side].name), twinSources()); ask(); tell();
+    show(pyramidPerspectives.themePanel(i, j => down[j].length, j => sides[nodes[j].side].name), more("Åpne i et større vindu"), twinSources()); ask(); tell();
   }
   // The spending in the picture, or out of it. The themes stand where the amounts need room, so they are put away.
   function pay(on) { money = on; if (lit) { pressed(); ask(); return; } if (on && view >= 0) { view = theme = -1; overview(); } if (chosen < 0 && side < 0) overview(); pressed(); ask(); }
@@ -410,17 +425,16 @@ const pyramidView = (() => {
     let went = 0, apart = 0;
     const press = e => {
       const t = e.target.closest("button"); if (!t) return;
-      if (t.dataset.pmore) details(chosen);
+      if (t.dataset.pmore) whole();
       else if (t.dataset.pn) { choose(+t.dataset.pn, true); heading(); }
       else if (t.dataset.ps) { face(+t.dataset.ps); heading(); }
       else if (t.dataset.pv) { const i = +t.dataset.pv; look(view === i && theme < 0 && t.closest(".pviews") ? -1 : i); heading(); }
       else if (t.dataset.pt) { lookAt(+t.dataset.pt); heading(); }
       else if (t.dataset.pl) { const layer = +t.dataset.pl; if (hidden.has(layer)) hidden.delete(layer); else hidden.add(layer); pressed(); ask(); }
       else if (t.id === "xp-pmoney") pay(!money);
-      else if (t.id === "xp-pback") { all(); heading(); }
       else if (t.id === "xp-pcross" || t.dataset.pcross) { crossing = !crossing; pressed(); if (chosen < 0 && side < 0 && !lit) { overview(); if (t.dataset.pcross) heading(); } ask(); }
     };
-    $("pbody").addEventListener("click", press); $("ppanel").addEventListener("click", press); $("prow").addEventListener("click", press);
+    $("pbody").addEventListener("click", press); $("ppanel").addEventListener("click", press); $("prow").addEventListener("click", press); $("mbody").addEventListener("click", press);
     for (const [id, act] of [["pside", () => tilt(SIDE)], ["pabove", () => tilt(ABOVE)], ["pleft", () => turn(-0.35)], ["pright", () => turn(0.35)], ["pin", () => zoom(1.35)], ["pout", () => zoom(1 / 1.35)]]) $(id).addEventListener("click", act);
     canvas.addEventListener("pointerdown", e => { canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.offsetX, e.offsetY]); if (fingers.size === 1) went = 0; apart = 0; });
     canvas.addEventListener("pointermove", e => {

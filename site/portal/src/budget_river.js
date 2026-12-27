@@ -47,7 +47,7 @@ const budgetRiver = (() => {
   // The places in a wide picture. `k`: height for each krone, as large as the names leave room for. A row has room for its band or its name, the one that is larger.
   // The pyramid stands between the two gates, `mid` is its left edge and its width.
   function wide(W, H) {
-    const total = Math.max(all("now"), sum(rows.from, "now")), within = (low, n, high) => Math.max(low, Math.min(high, n)), left = within(162, W * 0.135, 220), right = within(226, W * 0.17, 300), band = within(40, W * 0.09, 200), head = 30;
+    const total = Math.max(all("now"), sum(rows.from, "now")), within = (low, n, high) => Math.max(low, Math.min(high, n)), left = within(162, W * 0.135, 220), right = within(226, W * 0.17, 300), band = within(36, Math.min(W * 0.09, (W - 700) * 0.2), 200), head = 30;
     const need = (list, k, least) => list.reduce((n, r) => n + Math.max(r.now * k, least), 0) + 3 * (list.length - 1), room = H - head - 6;
     let k = room / total; while (k > 0 && (need(rows.to, k, 34) > room || need(rows.from, k, 52) > room)) k *= 0.98;
     const deep = total * k, gates = [left + band, W - right - band - GATE], top = head + (room - deep) / 2;
@@ -145,22 +145,34 @@ const budgetRiver = (() => {
   // One row of the picture.
   function row(r) {
     chosen = r; who = null;
-    const from = r.side === "from", paysToo = { kommuner: "Kommunene", hospitals: "Sykehusene" }[r.id];
-    show(title(r.title), el("p", { class: "kind" }, from ? "Inntekt i statsbudsjettet" : "Utgift i statsbudsjettet"), r.own.map(g => el("p", {}, r.own.length > 1 ? el("b", {}, g.title + ": ") : null, g.what)),
-      el("p", {}, `${kr(r.now)} i ${paid.year}, mot ${kr(r.before)} i ${paid.year_before}. Endringen er ${change(r.now, r.before)}. Det er ${part(r.now, all("now"))} av ${from ? "alt som kommer inn" : "utgiftene"}.`), r.own.map(noted),
+    const from = r.side === "from";
+    show(el("div", { class: "plead" }, title(r.title), el("p", { class: "kind" }, from ? "Inntekt i statsbudsjettet" : "Utgift i statsbudsjettet"), saidOf(r),
+      el("p", {}, el("button", { type: "button", class: "btn pri", "data-rmore": "1" }, "Se alle detaljer og kilder"))),
+      r.who ? el("p", {}, el("button", { type: "button", class: "btn", "data-rwho": r.who }, `Se begge veier: ${WHO[r.who].title.toLowerCase()}`)) : null, from ? null : sorting());
+  }
+  const saidOf = r => el("p", {}, `${kr(r.now)} i ${paid.year}, mot ${kr(r.before)} i ${paid.year_before}. Endringen er ${change(r.now, r.before)}. Det er ${part(r.now, all("now"))} av ${r.side === "from" ? "alt som kommer inn" : "utgiftene"}.`);
+  // Everything about one row, for the window: what it is, what it is made of, what it hangs together with (`ties`, from twin_links.js), and the sources.
+  function whole(ties) {
+    if (who) { const shown = [...bothWays(who)].flat(Infinity).filter(n => n && n.id !== "xp-rname"); exploreView.window(WHO[who].title + ": inn og ut", shown, null, true); return; }
+    if (!chosen) return;
+    const r = chosen, paysToo = { kommuner: "Kommunene", hospitals: "Sykehusene" }[r.id];
+    exploreView.window(r.title, [saidOf(r), r.own.map(g => el("p", {}, r.own.length > 1 ? el("b", {}, g.title + ": ") : null, g.what)), r.own.map(noted),
       paysToo ? el("p", {}, `${paysToo} betaler også arbeidsgiveravgift til staten. Budsjettet sier ikke hvor mye.`) : null,
-      r.who ? el("p", {}, el("button", { type: "button", class: "btn", "data-rwho": r.who }, `Se begge veier: ${WHO[r.who].title.toLowerCase()}`)) : null,
-      el("h3", {}, "Hva det består av"), parts(r), el("p", { class: "xnote" }, "Lenken på hvert beløp går til Stortingets vedtak, eller til DFØs statsregnskap, der hele datasettet kan lastes ned. Tallene er det Stortinget vedtok, ikke det som faktisk ble betalt."), from ? null : sorting(), SOURCES());
+      el("h2", {}, "Hva det henger sammen med"), ties, el("h2", {}, "Hva det består av"), parts(r),
+      el("h2", {}, "Kilder"), el("p", { class: "xnote" }, "Lenken på hvert beløp går til Stortingets vedtak, eller til DFØs statsregnskap, der hele datasettet kan lastes ned. Tallene er det Stortinget vedtok, ikke det som faktisk ble betalt."), SOURCES(), r.side === "from" ? null : sorting()], null, true);
   }
   // One group both ways: what it pays in and what it gets, on one scale. The two are not subtracted: the budget does not say who bears a tax or uses a service.
   function both(id) {
     chosen = null; who = id;
+    show(bothWays(id), el("p", {}, el("button", { type: "button", class: "btn pri", "data-rmore": "1" }, "Åpne i et større vindu")));
+  }
+  function bothWays(id) {
     const w = WHO[id], pays = rows.from.filter(r => r.who === id), gets = rows.to.filter(r => r.who === id), pick = (list, ids) => ids.map(i => list.find(g => g.id === i)).filter(Boolean), shared = pick(paid.income, w.with), through = pick(paid.receivers, w.through);
     const own = pays.flatMap(r => r.own), got = gets.flatMap(r => r.own), most = Math.max(...[...own, ...shared, ...got, ...through].flatMap(g => [g.now, g.before]));
     const bars = (list, side, open) => el("ul", { class: "rbars " + side + (open ? " open" : "") }, list.map(g => el("li", {}, el("span", {}, g.title), el("span", { class: "num" }, amounts(g)), el("i", { "aria-hidden": "true" }, el("i", { style: `width:${g.now / most * 100}%` }), el("u", { style: `left:${g.before / most * 100}%` })))));
     const half = (words, side, list, more, moreWords) => [el("h3", {}, words), el("p", { class: "rtotal" }, el("b", {}, kr(sum(list, "now"))), ` i ${paid.year}, mot ${kr(sum(list, "before"))} i ${paid.year_before}`), bars(list, side), more.length ? [el("p", { class: "xnote" }, moreWords + ":"), bars(more, side, true)] : null];
-    show(title(w.title + ": inn og ut"), half(w.pays, "from", own, shared, w.withWords), half(w.gets, "to", got, through, w.throughWords),
-      el("p", { class: "xnote" }, `Milliarder kroner. Søylen er ${paid.year}, og streken er ${paid.year_before}. Alle søylene har samme målestokk. Stiplede søyler er ikke med i summen.`), el("p", {}, w.note), own.map(noted), sorting(), SOURCES());
+    return [title(w.title + ": inn og ut"), half(w.pays, "from", own, shared, w.withWords), half(w.gets, "to", got, through, w.throughWords),
+      el("p", { class: "xnote" }, `Milliarder kroner. Søylen er ${paid.year}, og streken er ${paid.year_before}. Alle søylene har samme målestokk. Stiplede søyler er ikke med i summen.`), el("p", {}, w.note), own.map(noted), sorting(), SOURCES()];
   }
 
   // ---- what the reader does, and what explore.js asks for --------------------------------------------------------------------
@@ -189,5 +201,5 @@ const budgetRiver = (() => {
     for (const part of [into, $("rtop"), $("rpanel")]) part.addEventListener("click", onPress);
     overview(); paint(); return true;
   }
-  return { open, read, wide, select, paint, meets, light(map) { lights = map; paint(); }, press: onPress, nameOf: s => s.kind === "begge" ? WHO[s.id].title : (rows[s.kind === "inntekt" ? "from" : "to"].find(r => r.id === s.id) || {}).title, get rows() { return rows; }, get on() { return on; } };
+  return { open, read, wide, select, paint, meets, whole, light(map) { lights = map; paint(); }, press: onPress, nameOf: s => s.kind === "begge" ? WHO[s.id].title : (rows[s.kind === "inntekt" ? "from" : "to"].find(r => r.id === s.id) || {}).title, get rows() { return rows; }, get on() { return on; } };
 })();
