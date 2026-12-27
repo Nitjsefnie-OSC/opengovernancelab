@@ -721,7 +721,8 @@ HEARINGS_READING = ("Whether a hearing may concern kommuner is this project's ow
                     "reviewed it and how often it is right is not measured. A title is short: a hearing without a sign can still concern kommuner. "
                     "The ministries' consultations from a saved list have no short text, so for them only the title was searched.")
 HEARINGS_STATEMENTS = {"link_class": "candidate", "review_status": "unreviewed"}
-HEARING_JSON = ("cases", "kommune_words", "service_words", "laws")
+HEARING_SIGNS = ("kommune_words", "service_words", "laws")
+HEARING_JSON = ("cases", *HEARING_SIGNS)
 
 
 def _hearing(row: Mapping[str, Any]) -> dict[str, Any]:
@@ -745,6 +746,32 @@ def hearings(request: Request) -> Answer:
     if not _has_table(request.db, "storting_hearing"):
         raise ApiError(404, "this build has no hearings")
     return Answer(hearings_of(request.db), hearing_tables(request.db), statements=HEARINGS_STATEMENTS, caveats=(HEARINGS_ARE, HEARINGS_READING))
+
+
+PENDING_BILLS_ARE = ("A bill here is a case Stortinget calls a law case and does not mark as finished, in the newest session read, or one it has finished with a law decision that "
+                     "no act in the files of Norsk Lovtidend names yet. The title, the documents and the dates are Stortinget's own; a date that has not come is one Stortinget has planned and can "
+                     "move. A proposal to amend the constitution, and a member's proposal that asks the government to come back with a bill, are not law cases at Stortinget and "
+                     "are not here. That a bill is here does not say that it will be passed.")
+PENDING_BILLS_READING = ("Whether a bill may concern kommuner is this project's own search for words in its title: words that name kommuner, words for a service in the project's draft list, and "
+                         "names of laws where its readers marked at least ten sections that may put a duty on a kommune. The bill itself is not read, and nobody has reviewed the marks. A bill without a mark can "
+                         "still concern kommuner.")
+PENDING_BILL_TABLES = ("pending_bill", "storting_case")
+
+
+def pending_bills_of(db: sqlite3.Connection) -> dict[str, Any]:
+    """The bills on their way through Stortinget, each with its documents and dated events, planned ones too. Which step a bill is at is for the reader's own clock."""
+    rows = []
+    for r in db.execute('SELECT b.*, c.title, c.reference, c.url, c.session, c.documents, c.events FROM "pending_bill" AS b JOIN "storting_case" AS c ON c.id = b.case_id ORDER BY b.case_id'):
+        rows.append({"case_id": r["case_id"], "state": r["state"], **{k: r[k] for k in ("title", "reference", "url", "session")}, **{k: json.loads(r[k]) for k in ("documents", "events", *HEARING_SIGNS)},
+                     "may_concern_kommuner": bool(r["may_concern_kommuner"]), "review_status": r["review_status"]})
+    return {"sessions_read": _sessions_read(db), "bills": rows}
+
+
+def pending_bills(request: Request) -> Answer:
+    """The bills Stortinget has not finished, and those it has passed that are not announced yet."""
+    if not _has_table(request.db, "pending_bill"):
+        raise ApiError(404, "this build has no bills on their way")
+    return Answer(pending_bills_of(request.db), PENDING_BILL_TABLES, statements=HEARINGS_STATEMENTS, caveats=(PENDING_BILLS_ARE, PENDING_BILLS_READING))
 
 
 def case_hearings(db: sqlite3.Connection, case_id: str) -> list[dict[str, Any]] | None:
@@ -4231,6 +4258,13 @@ NORWEGIAN: dict[str, str] = {
                        "til liste, og navn på lover der prosjektets lesere har merket minst ti paragrafer som kan gi kommuner en plikt. Ingen har gått gjennom det, og det er ikke "
                        "målt hvor ofte det stemmer. Titler er korte: en høring uten treff kan likevel angå kommuner. "
                        "Departementenes høringer fra en lagret liste har ingen omtale, så der er bare tittelen lest."),
+    PENDING_BILLS_ARE: ("Et lovforslag her er en sak Stortinget kaller en lovsak og ikke har merket som ferdig, i den nyeste sesjonen som er lest, eller en det har gjort ferdig med et lovvedtak som "
+                        "ingen lov i filene fra Norsk Lovtidend nevner ennå. Tittelen, dokumentene og datoene er Stortingets egne; en dato som ikke er kommet, er en Stortinget har planlagt, og den kan "
+                        "flyttes. Forslag om å endre Grunnloven, og forslag fra representanter som ber regjeringen komme med et lovforslag, er ikke lovsaker hos Stortinget og er "
+                        "ikke med. At et forslag står her, sier ikke at det blir vedtatt."),
+    PENDING_BILLS_READING: ("Om et lovforslag kan angå kommuner, er vår egen leting etter ord i tittelen: ord som nevner kommuner, ord for en tjeneste i vårt utkast til liste, og "
+                            "navn på lover der vi har merket minst ti paragrafer som kan gi kommuner en plikt. Selve forslaget er ikke lest, og ingen har gått gjennom merkene. Et forslag uten merke kan "
+                            "likevel angå kommuner."),
     SERVICE_AREAS_ARE: ("Et tjenesteområde er en gruppe tjenester kommunen yter, som barnehage eller barnevern. Koblingen fra en paragraf til et "
                         "tjenesteområde er skrevet av dette prosjektet: paragrafen som setter opp tjenesten, og aldersgruppen den er for. Ingen som "
                         "kjenner fagfeltet, har gått gjennom koblingene; hver av dem er et utkast en person må vurdere. Et tjenesteområde hviler på "
@@ -4354,7 +4388,7 @@ NORWEGIAN: dict[str, str] = {
                          "en lov eller forskrift fra en dag som ikke er kommet, og et hode som sier når en lov eller forskrift begynner eller slutter å gjelde. Notens "
                          "egne ord står der. «I kraft» og «med virkning» holdes fra hverandre, og en endring som noen ennå skal sette i kraft, har ingen dato. Et hode med flere datoer sier "
                          "ikke hvilken del hver dato gjelder."),
-    COMING_CHANGES_MISS: ("Ikke med: en endring Stortinget har vedtatt og Lovdata ikke har lagt inn note om ennå, et forslag som ikke er vedtatt, lokale forskrifter og "
+    COMING_CHANGES_MISS: ("Ikke med blant de vedtatte endringene: en endring Stortinget har vedtatt og Lovdata ikke har lagt inn note om ennå, et forslag som ikke er vedtatt, lokale forskrifter og "
                           "rundskriv. At en lov ikke står her, betyr altså ikke at den blir som den er."),
     COMING_CHANGES_DUTY: ("Det står at en endring berører en mulig plikt når den gjelder en paragraf, eller legger til ord, der et program eller en språkmodell har funnet ord som kan legge en plikt på en "
                           "kommune eller fylkeskommune. Ingen person har validert disse. Gjelder noten et kapittel eller hele dokumentet, står det at slike paragrafer finnes der. "
@@ -4467,6 +4501,8 @@ NORWEGIAN_SHORT: dict[str, str] = {
     HEARINGS_ARE: "Høringene er fra Stortinget og, når nettstedet tillater det, regjeringen.no; departementenes frister krever en liste lagret for hånd.",
     HEARINGS_READING: "Merket «kan angå kommuner» er prosjektets egen leting etter ord, ikke validert, og en høring uten merket kan også gjelde.",
     LAW_CASES_ARE: "Bare sesjonene som er lest, er med; voteringer er bare tall, uten hvem som stemte hva.",
+    PENDING_BILLS_ARE: "Lovforslagene er Stortingets lovsaker som ikke er ferdige; at et forslag står her, sier ikke at det blir vedtatt.",
+    PENDING_BILLS_READING: "Merket «kan angå kommuner» er vår egen leting etter ord i tittelen, ikke validert.",
     SERVICE_AREAS_ARE: "Koblingen fra paragraf til tjenesteområde er prosjektets utkast, som ingen fagkyndig har gått gjennom.",
     FORECAST_IS: "Framskrevet kostnad er prosjektets utregning, ikke en prognose; et lavere tall er ingen innsparing.",
     COST_ELEMENTS: "Delene summerer seg ikke alltid til SSBs bruttotall; resten vises som ikke fordelt.",
@@ -4725,6 +4761,8 @@ ROUTES: tuple[Route, ...] = (
           ("storting_case_decision", "storting_case", "storting_vote", "storting_hearing")),
     Route("/v1/hearings", "Hearings of Stortinget's committees by deadline and the ministries' newest consultations, with what may concern kommuner (value case 8, issue #162)", hearings, (),
           ("storting_hearing", "ministry_consultation")),
+    Route("/v1/pending-bills", "The bills Stortinget has not finished, with their documents and dates, and those it has passed that no announced act names yet, with what may concern kommuner", pending_bills, (),
+          PENDING_BILL_TABLES),
     Route("/v1/documents/{id}/who-can-change", "Which body can change a law or a regulation, with the sentences of its legal basis that say so, found by a program and unreviewed (issue #593)",
           who_can_change, (), WHO_CAN_CHANGE_TABLES),
     Route("/v1/documents/{id}/origin", "Where a law came from: the proposal, the recommendation and Stortinget's law decision, for laws announced from 2001 on (value case 4)", document_origin, (), ("act_origin", "document")),

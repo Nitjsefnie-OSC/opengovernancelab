@@ -56,6 +56,7 @@ const code = [
   "workbench_hearing.js",
   "brief.js",
   "coming.js",
+  "lawchanges.js",
   "consequence.js",
   "decision.js",
   "country.js",

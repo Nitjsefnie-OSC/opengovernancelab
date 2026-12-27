@@ -392,3 +392,37 @@ def test_every_page_names_an_icon_that_is_there(folder):
         assert icon and (path.parent / icon[1]).resolve() == (folder / "favicon.svg").resolve(), path
     assert (folder / "favicon.svg").read_text("utf-8").startswith("<svg ")
     assert '<link rel="icon" href="/favicon.svg"' in (folder / "404.html").read_text("utf-8")
+
+
+def test_the_changes_on_their_way_stand_in_four_steps_on_one_plain_page(folder):
+    """The bills and hearings of the data files are there, each with its own address, and a bill in Stortinget is not among the adopted."""
+    whole = (folder / "les" / "lovendringer.html").read_text("utf-8")
+    order = [whole.index(f'<h2 id="{step}">') for step in ("trer-i-kraft", "uten-dato", "i-stortinget", "pa-horing")]
+    assert order == sorted(order)
+    waiting = [b for b in data(folder, "pending_bills.json")["bills"] if b["state"] == "in_storting"]
+    assert waiting and all(order[2] < whole.index(html.escape(b["url"])) < order[3] for b in waiting)
+    assert not re.search(r"\bE[UØ]S?\b", whole[order[0]:order[3]])
+
+
+def test_an_adopted_change_stands_under_its_day_and_one_without_a_day_apart_from_it():
+    wrote = {}
+
+    class Pages:
+        build, document_page = {"build": {"law_data_as_of": {"laws": "2026-12-20"}}}, {"law:a": "a.html", "law:b": "b.html"}
+
+        def data(self, name, default=None):
+            row = {"title": "Lov", "short_title": None}
+            return {"rows": [{**row, "document_id": "law:a", "title": "Lov om prøving", "date": "2027-01-01"}, {**row, "document_id": "law:a", "title": "Lov om prøving", "date": "2027-01-01"},
+                             {**row, "document_id": "law:b", "title": "Lov om venting", "date": None}]} if name == "coming_changes.json" else default
+
+        def to(self, here, there, words):
+            return f"[{words}]({there})"
+
+        def write(self, here, title, body, says, see, files):
+            wrote.update(text="".join(body), says=says, files=files)
+    plainpages._law_changes(Pages())
+    adopted, undated = wrote["text"].split('<h2 id="uten-dato">')
+    assert "1. januar 2027" in adopted or "1.1.2027" in adopted
+    assert adopted.count("(a.html)") == 1 and "(b.html)" not in adopted and "(b.html)" in undated and "(a.html)" not in undated
+    assert "20.12.2026" in adopted or "20. desember 2026" in adopted
+    assert wrote["says"] == ["coming_changes"] and wrote["files"] == ["coming_changes.json"]   # what the build did not read is not named as a source

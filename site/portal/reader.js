@@ -811,6 +811,7 @@ async function staticApi(path, params) {
     return envelope(shown, "law_decisions", { ...page, sessions_read: all.sessions_read, law_decisions: all.decisions.length });
   }
   if (parts[0] === "hearings") return envelope(await file("hearings.json").catch(missing("Dette bygget har ingen høringer")), "hearings");
+  if (parts[0] === "pending-bills") return envelope(await file("pending_bills.json").catch(missing("Dette bygget har ingen liste over lovforslag i Stortinget")), "pending_bills");
   if (parts[0] === "coming-changes") {  // laws and regulations that are about to change, soonest first (issue #568)
     const all = await file("coming_changes.json").catch(missing("Dette bygget har ingen liste over kommende endringer"));
     if (params.on && !["kommune", "fylkeskommune"].includes(params.on)) throw new Error("on må være kommune eller fylkeskommune");

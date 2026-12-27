@@ -159,3 +159,9 @@ def test_tries_and_judgements_are_kept_in_the_browser(used):
 def test_an_ai_in_the_browser_goes_through_the_same_gate(used):
     assert "motstanderen" in used["pack"] and "[K1]" in used["pack"] and "FORSØKET MITT" in used["pack"]
     assert used["handed"].startswith("1 funn og 0 forslag") and "Oppdiktet." in used["handed"]
+
+
+def test_who_and_what_rests_on_the_section_goes_with_the_copy_and_the_package(used):
+    for text in (used["aiPaper"], used["aiPack"]):
+        line = next(x for x in text.split("\n") if x.startswith("- Hvor mange innbyggere kan bli berørt?"))
+        assert "ikke validert" in line and "Kilde: SSB" in line
