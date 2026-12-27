@@ -47,7 +47,7 @@ const budgetRiver = (() => {
   // The places in a wide picture. `k`: height for each krone, as large as the names leave room for. A row has room for its band or its name, the one that is larger.
   // The pyramid stands between the two gates, `mid` is its left edge and its width.
   function wide(W, H) {
-    const total = Math.max(all("now"), sum(rows.from, "now")), within = (low, n, high) => Math.max(low, Math.min(high, n)), left = within(148, W * 0.135, 220), right = within(214, W * 0.17, 300), band = within(40, W * 0.09, 200), head = 30;
+    const total = Math.max(all("now"), sum(rows.from, "now")), within = (low, n, high) => Math.max(low, Math.min(high, n)), left = within(162, W * 0.135, 220), right = within(226, W * 0.17, 300), band = within(40, W * 0.09, 200), head = 30;
     const need = (list, k, least) => list.reduce((n, r) => n + Math.max(r.now * k, least), 0) + 3 * (list.length - 1), room = H - head - 6;
     let k = room / total; while (k > 0 && (need(rows.to, k, 34) > room || need(rows.from, k, 52) > room)) k *= 0.98;
     const deep = total * k, gates = [left + band, W - right - band - GATE], top = head + (room - deep) / 2;

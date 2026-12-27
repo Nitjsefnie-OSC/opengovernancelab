@@ -184,7 +184,7 @@ const pyramidView = (() => {
       for (const line of [0, 1, 2, -1, -2]) if (!b) b = label(f.s.name, p[0], p[1] + 4 + line * (size + 7), { middle: true, bold: litSide(f.s.i), size, colour: litSide(f.s.i) ? colour.accent : colour.ink, under: lit && lit.sides.get(f.s.i) ? lit.sides.get(f.s.i) : money ? pyramidMoney.under(f.s.i, f.s.amount, W < 500) : null });
       if (b) names.push([b, f.s.i]);
     }
-    if (outer) { for (const n of [...related].map(j => nodes[j]).filter(n => shown(n.i) && isFront(n)).sort((a, b) => a.layer - b.layer || byUse(a, b)).slice(0, 8)) label(cut(n.name, 28), drawn[n.i][0] + 8, drawn[n.i][1] + 4, { size: 12 }); return; }
+    if (outer) { for (const n of [...related].map(j => nodes[j]).filter(n => shown(n.i) && (isFront(n) || related.size < 20)).sort((a, b) => a.layer - b.layer || byUse(a, b)).slice(0, 8)) label(cut(n.name, 28), drawn[n.i][0] + 8, drawn[n.i][1] + 4, { size: 12 }); return; }
     if (group >= 0) { for (const n of [...related].map(j => nodes[j]).filter(n => n.layer === 0 && shown(n.i) && isFront(n)).sort(byUse).slice(0, 7)) label(cut(n.name, 28), drawn[n.i][0] + 8, drawn[n.i][1] + 4, { size: 12 }); return; }
     if (view >= 0 && chosen < 0) { if (theme >= 0) for (const n of [...related].map(j => nodes[j]).filter(n => shown(n.i) && isFront(n)).sort(byUse)) label(cut(n.name, 28), drawn[n.i][0] + 8, drawn[n.i][1] + 4, { size: 12 }); return; }
     if (chosen >= 0) { for (const j of up[chosen].filter(shown).slice(0, 8)) label(cut(nodes[j].name, 30), drawn[j][0] + 8, drawn[j][1] + 4); return; }
@@ -195,7 +195,7 @@ const pyramidView = (() => {
   function litFromOutside(g, related, isFront) {
     const few = related.size < 400;
     for (let layer = LAYERS.length - 1; layer >= 0; layer--) for (const front of [false, true]) {
-      g.beginPath(); g.fillStyle = colour[layer]; g.globalAlpha = front ? 1 : 0.3;
+      g.beginPath(); g.fillStyle = colour[layer]; g.globalAlpha = front ? 1 : few ? 0.6 : 0.3;
       for (const j of related) { const n = nodes[j]; if (n.layer !== layer || !shown(j) || isFront(n) !== front) continue; const r = few ? Math.max(4, radius(n) + 1) : Math.max(1.8, radius(n)); g.moveTo(drawn[j][0] + r, drawn[j][1]); g.arc(drawn[j][0], drawn[j][1], r, 0, TURN); }
       g.fill(); if (few) { g.strokeStyle = colour.ink; g.lineWidth = 1.2; g.stroke(); }
     }

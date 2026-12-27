@@ -125,7 +125,7 @@ def test_the_bands_are_as_wide_as_their_amounts_and_stand_clear_of_each_other(wi
         assert all(p["h"] / p["r"]["now"] == pytest.approx(at["k"]) for p in side)   # one scale for all
         assert all(a["mid"] + a["slot"] / 2 < b["mid"] - b["slot"] / 2 for a, b in zip(side, side[1:])) and side[-1]["mid"] + side[-1]["slot"] / 2 <= high
     assert at["top"] >= 0 and at["top"] + at["deep"] <= high and 0 < at["left"] < at["gates"][0] < at["gates"][1] < at["right"] < wide
-    assert at["mid"][1] >= 500   # room for the pyramid between the two gates
+    assert at["mid"][1] >= 480   # room for the pyramid between the two gates
 
 
 @needs_node
