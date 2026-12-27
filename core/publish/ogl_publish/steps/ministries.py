@@ -45,6 +45,7 @@ STATE_BUDGET_YEAR = Table(
         Column("year", "integer", nullable=False), Column("kind", nullable=False, description="income, receiver or ministry"),
         Column("group", nullable=False, description="the group of income, who gets the money first (a model's sorting, unreviewed), or the ministry that has the chapter today"),
         Column("amount", "integer", nullable=False, description="kroner"),
+        Column("source", nullable=False, description="dfo or stortinget, one for each year, as in ministry_budget"),
     ))
 STATE_BUDGET_POST = Table(
     name=statebudget.TABLE, sources=(BUDGET, DECISIONS),

@@ -18,7 +18,9 @@ ANSWER = {
     "changes": [["2016-07-01", 0, 0, 0, 1], ["2020-03-03", 1, None, 2, 2], ["2026-05-05", 0, 1, 0, 3], ["2026-06-01", 2, 1, 0, 1]],   # the last is a document the pyramid does not have
     "budgets": {"years": [2014, 2015, 2026, 2027], "income": [{"id": "vat", "amounts": [100, 200, 300, 400]}, {"id": "tax_companies", "amounts": [0, 0, 50, 60]}],
                 "receivers": [{"id": "pension", "amounts": [100, 200, 350, 460]}], "ministries": [{"id": "Finansdepartementet", "amounts": [1, 2, 3, 4]}], "left_over": [-5, 0, 0, 0]}}
-COMING = [{"document_id": OTHER, "date": "2027-07-01", "kind": "law", "act_id": "law:2026-12-18-90"}, {"document_id": OTHER, "date": None, "kind": "law", "act_id": None}, {"document_id": LAW, "date": "2026-12-01", "kind": "law", "act_id": None}]
+COMING = [{"document_id": OTHER, "date": "2027-07-01", "kind": "law", "act_id": "law:2026-12-18-90", "parts": [{"change": "change", "stands_under": "section"}, {"change": "ends", "stands_under": "section"}]},
+          {"document_id": REG, "date": "2027-12-31", "kind": "forskrift", "act_id": REG, "parts": [{"change": "ends", "stands_under": "header"}]},   # its own last day: not a change, and never a start
+          {"document_id": OTHER, "date": None, "kind": "law", "act_id": None}, {"document_id": LAW, "date": "2026-12-01", "kind": "law", "act_id": None}]
 MODEL = {"nodes": [{"i": 0, "id": LAW, "t": "law", "layer": 0, "name": "Prøveloven"}, {"i": 1, "id": OTHER, "t": "law", "layer": 0, "name": "Annen lov"}, {"i": 2, "id": REG, "t": "forskrift", "layer": 1, "name": "Prøveforskriften"},
                    {"i": 3, "id": SERVICE, "t": "service", "layer": 3, "name": "Prøving"}], "up": [[], [], [0], [0, 1]]}
 
@@ -59,7 +61,15 @@ def test_the_periods_end_today_and_what_is_ahead_is_its_own():
 
 def test_a_change_with_no_known_day_says_that_it_stands_on_the_day_it_was_adopted():
     said = run("twinTime.events.map(twinTime.did)")
-    assert said == ["Endret ved lov 17.6.2016 nr. 5", "Ny", "Endret ved lov 5.5.2026 nr. 7. Vi kjenner bare dagen den ble vedtatt", "Vedtatt, gjelder fra denne dagen ved lov 18.12.2026 nr. 90"]
+    assert said == ["Endret ved lov 17.6.2016 nr. 5", "Ny", "Endret ved lov 5.5.2026 nr. 7. Vi kjenner bare dagen den ble vedtatt", "Endres fra denne dagen ved lov 18.12.2026 nr. 90"]
+
+
+def test_a_regulation_that_ends_is_left_out_and_one_that_starts_or_is_repealed_says_so():
+    """QA on PR 959: 108 regulations' own last day stood as the day they began to apply."""
+    whole = lambda change, act: {"document_id": OTHER, "date": "2027-03-01", "kind": "law", "act_id": act, "parts": [{"change": change, "stands_under": "header"}]}
+    of = lambda *rows: run(f"(twinTime.read(a, {json.dumps(rows)}, m), twinTime.events.filter(e => e.how.startsWith('coming')).map(twinTime.did))")
+    assert of(whole("ends", OTHER)) == [] and of(whole("starts", OTHER)) == ["Ny fra denne dagen"]
+    assert of(whole("repeal", "law:2026-12-18-90")) == ["Oppheves denne dagen ved lov 18.12.2026 nr. 90"]
 
 
 def test_the_page_says_what_older_years_lack_and_what_the_figures_are_not():

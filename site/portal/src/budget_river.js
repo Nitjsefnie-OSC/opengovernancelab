@@ -47,12 +47,15 @@ const budgetRiver = (() => {
     };
     rows = paid ? { from: made(FROM, paid.income.filter(g => g.counted), "from"), to: made(TO, paid.receivers, "to") } : { from: [], to: [] };
   }
+  // What a row is called in the budgets before 2023, which had neither support to Ukraine nor support for the price of electricity.
+  const THEN = { abroad: "Andre land", home: "Bostøtte" };
   // The budget of another year in the same picture, on one scale for all years, or null for the newest. `words`: whether what is written beside the picture follows too.
   function at(b, words) {
     if (!newest) return;
     const held = chosen && keyOf(chosen), own = (list, given) => list.filter(g => given.has(g.id)).map(g => { const [before, now, drawn] = given.get(g.id); return { ...g, before, now, drawn, note: b.year === newest.year ? g.note : null }; });
     if (!b && !timed) return;
     timed = b; paid = b ? { ...newest, year: b.year, year_before: b.before, income: own(newest.income, b.income), receivers: own(newest.receivers, b.receivers), balance: [] } : newest; sort();
+    if (b) for (const r of rows.to) if (THEN[r.id] && b.year < 2023) r.title = THEN[r.id];
     if (held) chosen = [...rows.from, ...rows.to].find(r => keyOf(r) === held) || null;
     if (words) { if (chosen) row(chosen); else if (who) both(who); else overview(); }
     const legend = $("rtop").querySelector(".rkey"); if (legend) legend.replaceWith(legendOf()); paint();

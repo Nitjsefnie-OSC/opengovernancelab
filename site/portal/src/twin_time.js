@@ -12,12 +12,14 @@ const twinTime = (() => {
   let events = [], days = [], rests = new Map(), nodes = [], money = null, today = 0, end = 0, on = false, playing = false, show = "alt", A = 0, B = 1, t = 0, frame = 0, last = 0, wordsAt = 0, paidFor = "", colour = {}, told = null, turned = null, inYear = null, bins = null, whole = null, shownRows = 10;
 
   // ---- the data -------------------------------------------------------------------------------------------------------------
-  // Each change as { t, n, from, act, how }: `how` is header, note, own_day (the rule is new), adopted, or coming. Those of one day are spread over it, so that they do not land in one flash.
+  // The last day of a regulation that was made for a time only is no change and no start, so it is left out here, as it is for the years that have been.
+  const ends = e => (e.parts || []).length > 0 && e.parts.every(p => p.change === "ends"), allOf = (e, change) => (e.parts || []).length > 0 && e.parts.every(p => p.change === change && ["header", "document"].includes(p.stands_under));
+  // Each change as { t, n, from, act, how }: `how` is header, note, own_day (the rule is new), adopted, coming, coming_new or coming_repeal. Those of one day are spread over it, so that they do not land in one flash.
   function read(answer, coming, model) {
     nodes = model.nodes; const at = new Map(nodes.map(n => [n.id, n.i])), found = [];
     for (const [date, doc, act, from, how] of answer.changes) found.push({ day: toDay(date), n: at.get(answer.documents[doc]), from: answer.came_from[from], act: act === null ? null : answer.acts[act], how: answer.read_from[how] });
     today = toDay(answer.to); end = firstOf(yearOf(today) + 3) - 1;
-    for (const e of coming || []) if (e.date && toDay(e.date) > today && toDay(e.date) <= end) found.push({ day: toDay(e.date), n: at.get(e.document_id), from: e.kind === "law" ? "storting" : "ministry", act: e.act_id || null, how: "coming" });
+    for (const e of coming || []) if (e.date && toDay(e.date) > today && toDay(e.date) <= end && !ends(e)) found.push({ day: toDay(e.date), n: at.get(e.document_id), from: e.kind === "law" ? "storting" : "ministry", act: e.act_id === e.document_id ? null : e.act_id || null, how: allOf(e, "starts") ? "coming_new" : allOf(e, "repeal") ? "coming_repeal" : "coming" });
     events = found.filter(e => e.n !== undefined).map((e, i) => ({ ...e, t: e.day + i * 7919 % 100 / 125 })).sort((a, b) => a.t - b.t); days = events.map(e => e.t);
     rests = new Map(nodes.filter(n => n.t === "service").map(n => [n.i, model.up[n.i].filter(j => nodes[j].layer < 2)]).filter(([, laws]) => laws.length));
     money = answer.budgets; A = yearBack(today, 1); B = today + 1; t = B; bins = whole = null;
@@ -29,7 +31,7 @@ const twinTime = (() => {
     if (!money) return null;
     const { years } = money, y = Math.min(yearOf(day), years.at(-1)), i = Math.max(0, years.indexOf(y)), part = still() || !i || yearOf(day) > y ? 1 : Math.min(1, Math.ceil(8 * Math.max(0, day - firstOf(y)) / Math.max(10, (B - A) * .02)) / 8);
     const pairs = list => new Map(list.map(g => { const was = i ? g.amounts[i - 1] : 0; return [g.id, [was, g.amounts[i], was && g.amounts[i] ? was + (g.amounts[i] - was) * part : g.amounts[i]]]; }));
-    return { year: years[i], before: i ? years[i - 1] : null, part, off: (money.left_over || [])[i] || 0, income: pairs(money.income), receivers: pairs(money.receivers), ministries: pairs(money.ministries), most: Math.max(...years.map((_, k) => money.receivers.reduce((n, g) => n + g.amounts[k], 0))) };
+    return { year: years[i], before: i ? years[i - 1] : null, part, source: (money.sources || [])[i], off: (money.left_over || [])[i] || 0, income: pairs(money.income), receivers: pairs(money.receivers), ministries: pairs(money.ministries), most: Math.max(...years.map((_, k) => money.receivers.reduce((n, g) => n + g.amounts[k], 0))) };
   }
   // The newest change of each rule from the start of the period up to the day.
   function changedUpTo(day) { const found = new Map(); for (let i = before(days, A), z = before(days, Math.min(day, B)); i < z; i++) found.set(events[i].n, events[i]); return found; }
@@ -91,11 +93,11 @@ const twinTime = (() => {
 
   // ---- in words --------------------------------------------------------------------------------------------------------------
   const actWords = act => { const m = /^(law|forskrift):(\d{4}-\d{2}-\d{2})-(\d+)$/.exec(act || ""); return m ? (m[1] === "law" ? "lov " : "forskrift ") + day(m[2]) + (m[3] === "0" ? "" : " nr. " + m[3]) : ""; };
-  const did = e => e.how === "own_day" ? "Ny" : (e.how === "coming" ? "Vedtatt, gjelder fra denne dagen" : "Endret") + (e.act ? " ved " + actWords(e.act) : "") + (e.how === "adopted" ? ". Vi kjenner bare dagen den ble vedtatt" : "");
+  const did = e => e.how === "own_day" ? "Ny" : ({ coming: "Endres fra denne dagen", coming_new: "Ny fra denne dagen", coming_repeal: "Oppheves denne dagen" }[e.how] || "Endret") + (e.act ? " ved " + actWords(e.act) : "") + (e.how === "adopted" ? ". Vi kjenner bare dagen den ble vedtatt" : "");
   const at = () => Math.min(t, B - .01), bn = n => pyramidMoney.words.bn(n), total = b => [...b.receivers.values()].reduce((n, g) => n + g[1], 0);
   function said() {
     const b = budgetOn(at()), n = before(days, t) - before(days, A);
-    return [el("b", {}, inWords(at())), " · " + number(n) + (n === 1 ? " endring" : " endringer") + " siden " + inWords(A), b ? " · statsbudsjettet for " + b.year + ": " + bn(total(b)) + " mrd. kr" : ""];
+    return [el("b", {}, inWords(at())), " · " + number(n) + (n === 1 ? " kjent endring" : " kjente endringer") + " siden " + inWords(A), b ? " · statsbudsjettet for " + b.year + ": " + bn(total(b)) + " mrd. kr" : ""];
   }
   const goTo = n => el("button", { type: "button", class: "lnk", "data-go": n.id }, n.name), dot = from => [el("span", { class: "xdot", style: "--dot:var(" + FROM[from][1] + ");background:var(--dot)" }), " " + FROM[from][0]];
   const sheet = (heads, rows, num = 9) => el("table", { class: num < 9 ? "few" : null }, el("thead", {}, el("tr", {}, heads.map((h, i) => el("th", { scope: "col", class: i >= num ? "num" : null }, h)))), el("tbody", {}, rows.map(r => el("tr", {}, r.map((v, i) => el("td", { class: i >= num ? "num" : null, "data-head": heads[i] }, v))))));
@@ -107,7 +109,7 @@ const twinTime = (() => {
       if (!b) { box.replaceChildren(el("p", {}, "Vi har ikke hentet budsjettene.")); return; }
       const rows = budgetRiver.rows, line = r => [r.title, budgetRiver.mixed(r) ? "ikke skilt ut" : pyramidMoney.words.kr(r.now), budgetRiver.unlike(r) ? "–" : pyramidMoney.words.change(r.now, r.before)];
       box.replaceChildren(...[el("h2", { class: "thead" }, "Pengene i " + b.year + (b.before ? ", og endringen fra " + b.before : "")), sheet(["Kommer inn", b.year + "", "Endring"], rows.from.map(line), 1), sheet(["Går ut", b.year + "", "Endring"], rows.to.map(line), 1),
-        note("Budsjettet er det Stortinget vedtok før året begynte. Beløpene er ikke justert for prisstigning, så noe av veksten er bare høyere priser. Hvem som får pengene, er sortert av KI. ", notReviewed()), b.year < 2019 ? note("Før 2019 skiller ikke budsjettet ut skatt fra selskaper, som da står under «Folk betaler direkte», og heller ikke bostøtten.") : null, b.off ? note("Tallene for " + b.year + " går ikke helt opp: " + pyramidMoney.words.kr(Math.abs(b.off)) + " skiller inntekter og utgifter i det vi har hentet.") : null, pyramidMoney.words.SOURCES()].filter(Boolean)); return;
+        note("Budsjettet er det Stortinget vedtok før året begynte. Beløpene er ikke justert for prisstigning, så noe av veksten er bare høyere priser. Hvem som får pengene, er sortert av KI. ", notReviewed()), b.year < 2019 ? note("Før 2019 skiller ikke budsjettet ut skatt fra selskaper, som da står under «Folk betaler direkte», og heller ikke bostøtten.") : null, b.off ? note("Tallene for " + b.year + " går ikke helt opp: " + pyramidMoney.words.kr(Math.abs(b.off)) + " skiller inntekter og utgifter i det vi har hentet.") : null, note("Tallene for " + b.year + " er fra " + (b.source === "stortinget" ? "Stortingets budsjettvedtak." : "DFØ, slik Stortinget vedtok budsjettet før året begynte.")), pyramidMoney.words.SOURCES()].filter(Boolean)); return;
     }
     const changed = changedUpTo(t);
     if (show === "tjenester") {
@@ -118,7 +120,7 @@ const twinTime = (() => {
     const first = before(days, A), some = events.slice(first, before(days, t));
     box.replaceChildren(el("h2", { class: "thead" }, number(some.length) + (some.length === 1 ? " endring fra " : " endringer fra ") + inWords(A) + " til " + inWords(at())),
       some.length ? sheet(["Dato", "Hva", "Hva skjedde", "Hvem"], some.slice(-shownRows).reverse().map(e => [day(toIso(e.day)), goTo(nodes[e.n]), did(e), dot(e.from)])) : "", more(shownRows, some.length) || "",
-      note("De nyeste står øverst. For forskrifter kjenner vi bare den siste endringen, og regler som er opphevet siden, er ikke med. Derfor ser eldre år roligere ut enn de var. At noe kom fra EU, vet vi bare for nye forskrifter. Kilde: Lovdatas åpne filer."));
+      note("De nyeste står øverst. For forskrifter kjenner vi bare den siste endringen, og regler som er opphevet siden, er ikke med. Derfor ser eldre år roligere ut enn de var. At noe kom fra EU, vet vi bare for nye forskrifter. Kilde: Lovdatas åpne filer per " + day(toIso(today)) + "."));
   }
 
   // ---- one day for the whole picture ------------------------------------------------------------------------------------------

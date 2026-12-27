@@ -117,7 +117,8 @@ _WHOLE_CHAPTERS = {chapter: key for key, chapters in {
     "pension": ("0611", "0612", "0613", "0614", "0616", "0666", "2670", "2680"), "sick": ("2650", "2651", "2655", "2661", "2686"), "families": ("0844", "0845", "2530", "2531", "2620"),
     "roads": ("1310", "1315", "1320", "1321", "1330", "1352", "1358"), "associations": ("0320", "0880", "0881")}.items() for chapter in chapters}
 _SCHOOLS = ("0228", "0231", "0240", "0241", "0253", "0260", "0270", "0271", "0272", "0273", "0274", "0275", "0276", "0285")
-_POSTS = {("0581", 70): "housing", ("0667", 70): "pension", ("0667", 71): "sick", **{("1820", post): "power" for post in (75, 77, 78, 79)}, **{("2410", post): "students" for post in (50, 70, 71, 72, 73, 74)}}
+# Military support to Ukraine was post 79 of the defence ministry's own chapter from 2023 to 2025, and has had a chapter of its own (1750) since 2026.
+_POSTS = {("1700", 79): "abroad", ("0581", 70): "housing", ("0667", 70): "pension", ("0667", 71): "sick", **{("1820", post): "power" for post in (75, 77, 78, 79)}, **{("2410", post): "students" for post in (50, 70, 71, 72, 73, 74)}}
 
 
 def receiver(chapter: str, post: int, post_group: str, name: str | None) -> str | None:
@@ -203,7 +204,9 @@ YEARS = "state_budget_year"
 def year_rows(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """The sums the Twin shows for each year: per group of income, per receiver and per ministry, by the same sorting as the newest budget."""
     held: dict[tuple[int, str, str], int] = {}
+    source: dict[int, str] = {}
     for r in rows:
+        source[r["year"]] = r["source"]
         keys = []
         if r["side"] == INCOME:
             keys.append(("income", r["income_group"]))
@@ -214,19 +217,20 @@ def year_rows(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
         for kind, key in keys:
             if key:
                 held[r["year"], kind, key] = held.get((r["year"], kind, key), 0) + r["amount"]
-    return [{"year": year, "kind": kind, "group": key, "amount": amount} for (year, kind, key), amount in sorted(held.items())]
+    return [{"year": year, "kind": kind, "group": key, "amount": amount, "source": source[year]} for (year, kind, key), amount in sorted(held.items())]
 
 
 def through_time(rows: Iterable[Mapping[str, Any]]) -> dict[str, Any] | None:
     """The rows of ``state_budget_year`` as one series for each group, in the order a page shows them. A year without the group has 0."""
-    held = {(r["kind"], r["group"], r["year"]): r["amount"] for r in rows}
+    rows = list(rows)
+    held, source = {(r["kind"], r["group"], r["year"]): r["amount"] for r in rows}, {r["year"]: r["source"] for r in rows}
     if not held:
         return None
     years = sorted({year for _, _, year in held})
     series = lambda kind, ids: [{"id": key, "amounts": [held.get((kind, key, year), 0) for year in years]} for key in ids]
     income = series("income", [key for key, _, _ in GROUPS if key != "petroleum"])
     receivers = series("receiver", [key for key, _, _ in RECEIVERS])
-    return {"years": years, "unit": "kroner", "income": income, "receivers": receivers, "ministries": series("ministry", sorted({key for kind, key, _ in held if kind == "ministry"})),
+    return {"years": years, "sources": [source[year] for year in years], "unit": "kroner", "income": income, "receivers": receivers, "ministries": series("ministry", sorted({key for kind, key, _ in held if kind == "ministry"})),
             "left_over": [sum(g["amounts"][i] for g in income) - sum(g["amounts"][i] for g in receivers) for i in range(len(years))], "receivers_by": RECEIVERS_BY}
 
 
