@@ -59,6 +59,7 @@ export const ROUTES = [
   { name: "service-types-stat", at: "service-types/stat" },
   { name: "service-type-stat", at: "service-type/service_type:stat-dagpenger" },
   { name: "build-basis", at: "build-basis" },
+  { name: "losninger", at: "losninger" },
   { name: "catalogue", at: "catalogue" },
   { name: "regelide", at: "regelide" },
   { name: "kostra-function", at: "kostra-functions/222" },

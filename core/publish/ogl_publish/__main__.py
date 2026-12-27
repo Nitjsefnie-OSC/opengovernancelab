@@ -9,7 +9,7 @@ from pathlib import Path
 
 from ogl_ontology.checklists import POINTS_FILE
 
-from .build import NOT_PROTECTED, OPEN_DOCUMENTS, PUBLIC_STATEMENTS, Build, BuildFailed, Input, publish
+from .build import NOT_PROTECTED, OPEN_DOCUMENTS, PUBLIC_STATEMENTS, SHORT_QUOTES, Build, BuildFailed, Input, publish
 from .store import load
 
 KOR = "Kilde: Brønnøysundregistrene, Kommunalt rapporteringsregister"
@@ -44,6 +44,7 @@ def _build(args: argparse.Namespace) -> int:
         dutyservices,
         euacts,
         euchanges,
+        formpreviews,
         forms,
         groups,
         hearings,
@@ -56,6 +57,7 @@ def _build(args: argparse.Namespace) -> int:
         kostrafunctions,
         kostraindicators,
         kostraparts,
+        labcases,
         lawcases,
         lawgraph,
         linkstatus,
@@ -63,6 +65,7 @@ def _build(args: argparse.Namespace) -> int:
         markings,
         ministries,
         ministrybrief,
+        ministryissue,
         modeltext,
         moreduties,
         origin,
@@ -242,6 +245,12 @@ def _build(args: argparse.Namespace) -> int:
     if args.storting_audits:   # a public body's own report, published by Stortinget: open content
         inputs.append(Input(name=ministries.REPORTS, path=str(ministries.REPORTS_FILE), source="stortinget-reports", licence=None, licence_verified=False, reuse_basis=OPEN_DOCUMENTS,
                             attribution="Kilde: Riksrevisjonen, rapportene slik Stortinget har publisert dem.", retrieved_at=max(r["read_on"] for r in publishedguidance.rows_of(ministries.REPORTS_FILE))))
+    if args.storting_audits and args.state_budget and args.state_services and args.model_drafts:   # what a ministry's issues rest on beside its figures (scripts/ministry_priorities.py)
+        for name, path, source, licence, attribution in (
+                (ministryissue.REQUESTS, ministryissue.REQUESTS_FILE, "stortinget", "NLOD", STORTINGET),
+                (ministryissue.PROPOSALS, ministryissue.PROPOSALS_FILE, "regjeringen-kudos", None, "Kilde: departementenes budsjettforslag (Prop. 1 S), lest i Kudos hos DFØ.")):
+            inputs.append(Input(name=name, path=str(path), source=source, licence=licence, licence_verified=bool(licence), reuse_basis=None if licence else OPEN_DOCUMENTS,
+                                attribution=attribution, retrieved_at=max(r["read_on"] for r in publishedguidance.rows_of(path))))
     if args.state_budget or args.state_services or args.storting_audits:
         steps.append(ministries.run)
     if args.state_services and not args.model_drafts:
@@ -252,6 +261,11 @@ def _build(args: argparse.Namespace) -> int:
         inputs.append(Input(name=regelide.INPUT, path=str(args.regelide), source=regelide.SOURCE, licence="NLOD-2.0",
                             licence_verified=True, attribution=regelide.ATTRIBUTION, content_sha256=regelide.records_sha256(args.regelide), sha256_covers=regelide.COVERS))
         steps.append(regelide.run)
+    if args.form_definitions:
+        # The definitions of forms in Altinn, as the public bodies that own the forms publish them. No licence is stated; the texts are their own (contract, section 6).
+        inputs.append(Input(name=formpreviews.INPUT, path=str(args.form_definitions), source=formpreviews.SOURCE, licence=None, licence_verified=False, reuse_basis=OPEN_DOCUMENTS, attribution=formpreviews.ATTRIBUTION,
+                            retrieved_at=formpreviews.read_on(args.form_definitions), content_sha256=formpreviews.records_sha256(args.form_definitions), sha256_covers=formpreviews.COVERS))
+        steps.append(formpreviews.run)
     if args.kostra_indicators:
         # Figures of SSB's beside the section each bears on (issue #233). SSB states CC BY 4.0; the contract does not mark it verified. The ties
         # are this project's own draft and travel with the code.
@@ -340,7 +354,7 @@ def _build(args: argparse.Namespace) -> int:
         steps.append(rundskrivcomments.run)  # one table for all of them
     if args.storting_hearings:
         inputs.append(Input(name=hearings.HEARINGS, path=str(args.storting_hearings), source="stortinget", licence="NLOD", licence_verified=True, attribution=STORTINGET,
-                            content_sha256=hearings.records_sha256(args.storting_hearings), sha256_covers=hearings.COVERS))
+                            retrieved_at=hearings.read_on(args.storting_hearings), content_sha256=hearings.records_sha256(args.storting_hearings), sha256_covers=hearings.COVERS))
         # An empty file is a night the feed did not answer: the build then has no such table, and the page says so.
         if args.ministry_consultations and args.ministry_consultations.stat().st_size:
             # regjeringen.no states no licence for text, so none is marked as verified (rule 6). The owner said yes to this feed on 22 December 2026.
@@ -378,6 +392,8 @@ def _build(args: argparse.Namespace) -> int:
         steps.append(perspectives.run)  # after the law graph; SSB's figures come from an input
         inputs.append(Input(name=scenariolaws.CHOICES, path=str(scenariolaws.FILE), source=scenariolaws.SOURCE, licence="Apache-2.0", licence_verified=False, attribution=scenariolaws.ATTRIBUTION))
         steps.append(scenariolaws.run)  # after the law graph, which its words are looked up in
+        inputs.append(Input(name=labcases.SOURCES, path=str(labcases.FILE), source=labcases.SOURCE, licence=None, licence_verified=False, reuse_basis=SHORT_QUOTES, attribution=labcases.ATTRIBUTION))
+        steps.append(labcases.run)  # after the law graph, which its words are looked up in
         steps.append(decisionsheet.run)  # after the steps with figures: a sheet takes its figures from their tables
         from .steps import circularrequirements
 
@@ -409,6 +425,7 @@ def _build(args: argparse.Namespace) -> int:
     if args.model_drafts:
         steps.append(countrybrief.run)  # after every step that finds a duty, a reporting duty or a circular's requirement: it adds them up
         steps.append(ministrybrief.run)
+        steps.append(ministryissue.run)  # after the ministries, whose figures and findings it ties each issue to
     if args.service_types:
         steps.append(buildbasis.run)  # after services, KOSTRA functions and rundskriv: it counts what each service has
     if args.graph_accuracy:
@@ -553,6 +570,7 @@ def main(argv: list[str] | None = None) -> int:
     build.add_argument("--state-services", type=Path, help="ssb_state_services.jsonl from python -m ssb_pxweb state-services: whom the state's services reach, its staff and the residents by age")
     build.add_argument("--storting-audits", type=Path, help="storting_audits.jsonl from python -m stortinget audits: what Riksrevisjonen found")
     build.add_argument("--regelide-kommune", type=Path, help="regelide_kommune.manifest.json from python -m public_services regelide-kommune, with its two .jsonl files beside it")
+    build.add_argument("--form-definitions", type=Path, help="altinn_forms.jsonl from python -m altinn_resources forms: the pages and fields of forms in Altinn")
     build.add_argument("--regelide", type=Path, help="regelide_services.manifest.json from python -m public_services regelide, with its two .jsonl files beside it")
     build.add_argument("--kostra-indicators", type=Path, help="ssb_duty_indicators.jsonl from python -m ssb_pxweb duty-indicators: KOSTRA figures per kommune, set beside the sections they bear on")
     build.add_argument("--duties", type=Path, help="kommune_duty_sections.jsonl from python -m ogl_ontology.duties, run on the same graph")

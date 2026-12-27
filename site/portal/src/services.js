@@ -111,7 +111,7 @@ async function serviceTypesView(asked, ministry) {
   const several = all.some(t => (t.sources || []).length > 1), withLaw = mine.filter(t => t.legal_basis.length).length, bodies = new Set(mine.map(t => t.state && t.state.body)).size;
   const law = withLaw === mine.length ? "Hver av dem viser paragrafene den bygger på." : number(withLaw) + " av dem viser paragrafene de bygger på. ";
   show(trailBar(), el("p", {}, el("span", { class: "tag draft merke-ki" }, "Skrevet av KI"), notReviewed()),
-    el("p", { class: "overline" }, "Tjenester og lovhjemler"), el("h1", { class: "small" }, SERVICE_LEVELS[at][1]),
+    el("p", { class: "overline" }, "Tjenester og lovhjemler"), el("h1", { class: "small" }, SERVICE_LEVELS[at][1]), servicesOrSolutions("service-types"),
     levels.length > 1 ? el("nav", { class: "l-jump", "aria-label": "Hvem som yter tjenesten" }, el("ul", {}, levels.map(key => { const says = SERVICE_LEVELS[key][0] + " (" + number(of(key).length) + ")";
       return el("li", {}, key === at ? el("strong", { "aria-current": "page", style: "display:inline-block;padding:10px 0" }, says) : link("service-types/" + key, says)); }))) : null,
     stat ? [el("p", { class: "lead" }, "Her er " + number(mine.length) + " tjenester fra " + number(bodies) + " statlige virksomheter. " + law + (withLaw === mine.length ? "" : "For de andre har vi ikke funnet noen.")),
@@ -274,7 +274,7 @@ async function serviceTypeView(id) {
     t.parts.length ? el("p", {}, "Deler av tjenesten: ", servicesNamed(t.parts), ".") : null,
     reviewIt(),
     el("p", {}, link(ofState(t) ? "service-types/stat" : "service-types", ofState(t) ? "Alle statens tjenester" : "Alle tjenestene"), t.service_area_id ? [" · ", link("service-area/" + enc(t.service_area_id), "Brukere og kostnad for tjenesteområdet")] : null, build ? [" · ", link("build-basis", "Hva vi har for hver tjeneste")] : null),
-    heard,
+    heard, ofState(t) ? null : await solutionsBlock(t),
     build && build.node, build && build.body && build.body.data.basis ? null : await demoBlock(t.id, "h2"), lists && lists.node,
     el("section", { class: "group" }, el("h2", { class: "small" }, "Paragrafene tjenesten bygger på (" + number(t.legal_basis.length) + ")"),
       t.legal_basis.length ? [el("p", { class: "soft" }, "Det er KI som har valgt paragrafene og vurdert hva de handler om. Det er ikke noe loven eller en myndighet har sagt."),

@@ -18,6 +18,7 @@ from ogl_publish.store import load
 from ogl_publish.tables import Column, Table
 
 from test_checklists_portal import READINGS, with_points
+from test_form_previews import with_preview
 from test_kommune_old_number import FYRESDAL
 from test_kostra_indicators import number_of, records, tie, with_indicators
 from test_publish import S1, make_build
@@ -159,6 +160,7 @@ def database(tmp_path_factory) -> Path:
         kostraindicators.FEWEST_KOMMUNER, test_publish.KOMMUNE_COSTS = fewest, costs
     with (folder / "drafts.jsonl").open("a", encoding="utf-8") as drafts:
         drafts.writelines(json.dumps(line) + "\n" for line in READINGS)
+    with_preview(build, folder)   # a form drawn from its definition: where it and the form are opened
     with_points(build, folder)   # the checklists, whose points and owners are in the list of names
     return load(build.write(folder / "builds"), folder / "served")
 

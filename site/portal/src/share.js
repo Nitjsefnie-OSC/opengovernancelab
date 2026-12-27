@@ -7,7 +7,7 @@ const BLOCK = "p, li, h1, h2, h3, h4, tr, summary, figcaption, caption";
 const HOLDS_BLOCKS = BLOCK + ", div, section, ul, ol, table, tbody, thead, details, figure, dl";
 function plain(node) {   // the text of a node; a mark such as "Ikke validert" is kept in brackets, a block inside starts a new line
   if (node.nodeType === 3) return node.nodeValue;
-  if (node.nodeType === 1 && node.matches("thead th button, .openline")) return node.textContent;   // a heading that sorts is still the column's name, and a line that opens the line's
+  if (node.nodeType === 1 && node.matches("thead th button, .openline, .chip")) return node.textContent;   // a heading that sorts is still the column's name, and a line that opens the line's
   if (node.nodeType !== 1 || node.matches(LEFT_OUT)) return "";
   const inner = [...node.childNodes].map(plain).join("");
   if (node.matches("del, ins")) return node.closest(".difflegend") ? inner : " [" + inner.replace(/\s+/g, " ").trim().replace(/: ¶$/, ": linjeskift").replace(/ ?¶/g, "") + "] ";   // lines through and under words are lost in a note; the word for them stands first
@@ -104,7 +104,7 @@ function noteText() { return asText(view) + "\n\n" + sourceLine() + "\n\nOm data
 function noteHtml() {
   const copy = view.cloneNode(true);
   for (const n of copy.querySelectorAll("[data-note]")) n.replaceWith(el("p", {}, n.dataset.note));
-  for (const n of copy.querySelectorAll("thead th button, .openline")) n.replaceWith(document.createTextNode(n.textContent));
+  for (const n of copy.querySelectorAll("thead th button, .openline, .chip")) n.replaceWith(document.createTextNode(n.textContent));
   for (const n of copy.querySelectorAll(LEFT_OUT)) n.remove();
   for (const a of copy.querySelectorAll("a[href^='#']")) a.setAttribute("href", PORTAL + a.getAttribute("href"));
   for (const t of copy.querySelectorAll(".tag")) t.replaceWith(document.createTextNode(" [" + t.textContent.trim() + "] "));
@@ -307,6 +307,7 @@ const MENU_OF = {
   "law-decision": "stortinget",
   "law-decisions": "stortinget",
   lesertall: "om",
+  losninger: "tjenester",
   lovendringer: "lovendringer",
   lover: "lover",
   "more-duties": "kommune",
@@ -443,11 +444,12 @@ function route() {
     : name === "kor-duty" ? korDutyView(args.join("/"))
     : name === "kostra-functions" ? kostraFunctionsView(args[0])
     : name === "krav" ? demandsView(args[0], args[1], args[2])
-    : name === "lab" ? (args[0] === "scenario" ? labScenario.open(args[1]) : args[0] === "felt" ? labField.open(args[1]) : args.length ? labView(args[0], args.slice(1)) : labHome())
+    : name === "lab" ? (args[0] === "scenario" ? labScenario.open(args[1]) : args[0] === "felt" ? labField.open(args[1]) : args[0] === "sak" ? labCase.open(args[1]) : args.length ? labView(args[0], args.slice(1)) : labHome())
     : name === "landet" ? country.open(args[0])
     : name === "law-decision" ? lawDecisionView(args[0])
     : name === "law-decisions" ? lawDecisionsView()
     : name === "lesertall" ? readersView()
+    : name === "losninger" ? solutionsView()
     : name === "lovendringer" ? lawChanges.open(args[0], args[1])
     : name === "lover" ? lawsView()
     : name === "more-duties" ? moreDutiesView(args[0])
@@ -522,6 +524,7 @@ const AREA_OF = {
   landet: "kommune",
   "law-decision": "historikk",
   "law-decisions": "historikk",
+  losninger: "kommune",
   lovendringer: "endringer",
   "more-duties": "kommune",
   "mulige-feil": "paragraf",

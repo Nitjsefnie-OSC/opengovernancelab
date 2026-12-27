@@ -191,6 +191,7 @@ const LICENCE_NOTES = {
 const SOURCE_PAGES = [
   ["lovdata", "Lovdata", "https://api.lovdata.no/"],
   ["brreg-oppgaveregisteret", "Oppgaveregisteret", "https://data.brreg.no/oppgaveregisteret/oppslag/"],
+  ["altinn-apps", "Altinn, skjemadefinisjoner", "https://docs.altinn.studio/nb/altinn-studio/v8/reference/ux/"],
   ["brreg-kor", "Kommunalt rapporteringsregister", "https://data.brreg.no/kommunalt-rapporteringsregister/oppslag/rapporteringsplikter"],
   ["brreg-enhetsregisteret", "Enhetsregisteret", "https://virksomhet.brreg.no/nb/oppslag/enheter"],
   ["ssb-kostra", "SSB, KOSTRA", "https://www.ssb.no/offentlig-sektor/kostra"],
@@ -249,6 +250,7 @@ const REUSE_GROUNDS = {
   "åndsverkloven § 14 første ledd; offentleglova § 7; åndsverkloven § 29": "forslag og uttalelser fra offentlige organer om loven og hvordan den brukes, er uten opphavsrett (åndsverkloven § 14), og dokumentene er åpne (offentleglova § 7)",
   "offentleglova/vidarebruk": "dokumenter fra offentlige organer er åpne (offentleglova § 7)",
   "åndsverkloven § 14": "lover, forskrifter, vedtak og rettsavgjørelser er uten opphavsrett (åndsverkloven § 14)",
+  "åndsverkloven § 29": "korte sitater fra det som er publisert, er lov når kilden er oppgitt (åndsverkloven § 29)",
 };
 
 // Lovdata's pack of regulations holds other kinds of document too (issue #570). plainpages.py has the same words.

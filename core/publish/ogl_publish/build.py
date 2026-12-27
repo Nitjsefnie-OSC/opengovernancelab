@@ -32,7 +32,8 @@ class BuildFailed(RuntimeError):
 PUBLIC_STATEMENTS = "åndsverkloven § 14 første ledd; offentleglova § 7; åndsverkloven § 29"
 OPEN_DOCUMENTS = "offentleglova/vidarebruk"  # § 7: what the public may see may be reused, unless another law or a third party's right stands in the way
 NOT_PROTECTED = "åndsverkloven § 14"  # laws, regulations, decisions, and statements and the like on the exercise of public authority have no copyright
-REUSE_BASES = (PUBLIC_STATEMENTS, OPEN_DOCUMENTS, NOT_PROTECTED)
+SHORT_QUOTES = "åndsverkloven § 29"  # the right to quote from a published work with the source named: for publishers who are not Norwegian public bodies
+REUSE_BASES = (PUBLIC_STATEMENTS, OPEN_DOCUMENTS, NOT_PROTECTED, SHORT_QUOTES)
 REUSE_NOTE = "The ground is this project's reading of the law. It is not a lawyer's opinion, and the publisher has not stated it."
 _NOT_FOR_THESE = re.compile(r"\(.*\b(?:not stated|not confirmed|not marked verified for these pages)\b.*\)")
 
