@@ -33,7 +33,8 @@ READ_FROM = ("header", "note", "own_day")
 CONSTITUTION = "law:1814-05-17-0"
 MONTHS = {name: number for number, name in enumerate(("jan", "feb", "mars", "apr", "mai", "juni", "juli", "aug", "sep", "okt", "nov", "des"), 1)}
 _MONTH = "|".join(MONTHS)
-_DAY = re.compile(rf"i kraft\s+(?:fra\s+)?(\d{{1,2}})\.? ({_MONTH})\w*\.? (\d{{4}})")
+# Older notes say "ikr." for "i kraft".
+_DAY = re.compile(rf"(?:i kraft|ikr\.)\s+(?:fra\s+)?(\d{{1,2}})\.? ({_MONTH})\w*\.? (\d{{4}})")
 _ISO = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 PAST_YEAR_CHANGE = Table(
