@@ -405,6 +405,7 @@ function citeReadings(q) {
 }
 const unbracket = text => String(text || "").replace(/\s*\([^()]*\)\s*$/, "");
 const CITE_AND_MORE = /[\s,]+m\.?\s?(?:m|v|fl)\.?\s*$/i;  // "m.m.", "mv." and the like at the end of a title
+const CITE_CHANGES_ANOTHER = /(?<![\p{L}\p{N}_])(?:om endring|(?:om )?(?:delegering|ikraft|opphev|overgangs))|^endr/iu;  // the title of an act about another one, which many share, also acts that are not in the build
 function citeNames(kind, lovId, title, shortTitle) {  // [the document's own names, names read from longer text, the title without "m.m."]
   const own = new Set(), read = new Set([citeName(title), citeName(unbracket(title)), citeName(unbracket(String(title || "").replace(/\s*\[[^\]]*\]\s*$/, "")))]);
   if (shortTitle) for (const part of [shortTitle, ...shortTitle.split(/\s[–-]\s/)]) { own.add(citeName(part)); own.add(citeName(unbracket(part))); }
@@ -423,7 +424,7 @@ function citeNames(kind, lovId, title, shortTitle) {  // [the document's own nam
   own.delete(""); read.delete("");
   // A reader leaves "m.m." out (issue #1004). A rank of its own, asked last, so that a name that is one document's whole title never gives another too.
   const whole = unbracket(String(title || "").replace(/\s*\[[^\]]*\]\s*$/, "")), bare = whole.replace(CITE_AND_MORE, "");
-  return [own, read, new Set(bare !== whole && citeName(bare) ? [citeName(bare)] : [])];
+  return [own, read, new Set(bare !== whole && !CITE_CHANGES_ANOTHER.test(whole) && citeName(bare) ? [citeName(bare)] : [])];
 }
 function citeSpellings(name) {  // the other written standard ("vegloven", "veglova"), and the hyphen left out ("plan og bygningsloven")
   const names = [name];

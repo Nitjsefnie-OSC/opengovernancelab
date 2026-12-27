@@ -360,6 +360,9 @@ def other_spellings(name: str) -> list[str]:
 # The words for "and more" that end a title before its brackets: "m.m.", "m.v.", "mv.", "m. m.", "m.fl.".
 _AND_MORE = re.compile(r"[\s,]+m\.?\s?(?:m|v|fl)\.?\s*$", re.IGNORECASE)
 
+# The title of an act about another one. Many share it, also acts that are not in the build, so what is left out of it is never guessed.
+_CHANGES_ANOTHER = re.compile(r"\b(?:om endring|(?:om )?(?:delegering|ikraft|opphev|overgangs))|^endr", re.IGNORECASE)
+
 
 def cite_names(kind: str, lov_id: str | None, title: str | None, short_title: str | None) -> tuple[set[str], set[str], set[str]]:
     """``citation_names`` for the lookup a reader types (``/v1/cite``), which also sees past a second short name in square
@@ -368,7 +371,9 @@ def cite_names(kind: str, lov_id: str | None, title: str | None, short_title: st
 
     It gives a third rank as well: the title without its brackets and without "m.m.", "mv." or the like at the end, since
     a reader leaves that out ("lov om kommunale helse- og omsorgstjenester", issue #1004). It is a rank of its own, asked
-    last, so that a name that is some document's whole title never gives another document too.
+    last, so that a name that is some document's whole title never gives another document too. An act that changes another
+    one gets none: "Lov om endringer i skatte- og avgiftslovgivningen" is an act of 2001 that is not in the build, and not
+    the one of 2004 whose title adds "mv." (QA on PR 1038).
 
     It stands beside ``citation_names`` and not in it, because the readers that tie text to sections rest on that
     function, and their rules are held to a version (``core/ontology/lab/reader_rules.py``).
@@ -385,7 +390,7 @@ def cite_names(kind: str, lov_id: str | None, title: str | None, short_title: st
     read.discard("")
     whole = re.sub(r"\s*\([^()]*\)\s*$", "", re.sub(r"\s*\[[^\]]*\]\s*$", "", title or ""))
     short = _AND_MORE.sub("", whole)
-    return own, read, {name_key(short)} - {""} if short != whole else set()
+    return own, read, {name_key(short)} - {""} if short != whole and not _CHANGES_ANOTHER.search(whole) else set()
 
 
 def match_names(name: str, documents: Iterable[tuple[Any, tuple[set[str], set[str]]]]) -> list[Any]:

@@ -115,7 +115,10 @@ AND_MORE = [("Lov om kommunale helse- og omsorgstjenester m.m. (helse- og omsorg
             ("Lov om arbeidsmiljø, arbeidstid og stillingsvern mv. (arbeidsmiljøloven)", "lov om arbeidsmiljø, arbeidstid og stillingsvern"),
             ("Lov om spesialisthelsetjenesten m.m. (spesialisthelsetjenesteloven)", "lov om spesialisthelsetjenesten"),
             ("Res. om Kongeflaget m.v.", "res. om kongeflaget"), ("Prøvelov om fisk m. m. [prøven]", "prøvelov om fisk"), ("Prøvelov om fisk, m.fl.", "prøvelov om fisk"),
-            ("Lov om rom", None)]
+            ("Lov om rom", None),
+            # an act about another one: others outside the build have the title without the ending (QA on PR 1038)
+            ("Lov om endringer i skatte- og avgiftslovgivningen mv.", None), ("Lov om endringer i markedsføringsloven mv.", None), ("Lov om endringar i opplæringslova m.m.", None), ("Midl. lov om endring i prøveloven m.v.", None),
+            ("Delegering av myndighet etter prøveloven m.v.", None), ("Endr. i prøveforskriften m.m.", None), ("Forskrift om opphevelse av prøveforskriften mv.", None)]
 
 
 @pytest.mark.parametrize(("title", "name"), AND_MORE)
@@ -128,8 +131,16 @@ def test_a_title_is_also_found_without_the_words_for_and_more_at_its_end(title, 
 
 def test_a_name_that_is_one_documents_whole_title_never_gives_another_that_adds_and_more():
     from ogl_ontology.ids.citation import cite_names, match_cited
-    both = [("whole", cite_names("law", "2009-06-05-32", "Lov om endringer i folketrygdloven", None)), ("more", cite_names("law", "2011-12-16-59", "Lov om endringer i folketrygdloven mv.", None))]
-    assert match_cited("lov om endringer i folketrygdloven", both) == ["whole"] and match_cited("lov om endringer i folketrygdloven mv", both) == ["more"]
+    both = [("whole", cite_names("law", "2009-06-05-32", "Forskrift om skattefrie fondsavsetninger.", None)), ("more", cite_names("law", "2011-12-16-59", "Forskrift om skattefrie fondsavsetninger m.v.", None))]
+    assert match_cited("forskrift om skattefrie fondsavsetninger", both) == ["whole"] and match_cited("forskrift om skattefrie fondsavsetninger m.v", both) == ["more"]
+
+
+def test_an_amending_act_outside_the_build_is_not_told_as_the_one_inside_whose_title_adds_and_more():
+    """The acts of 2001 are not in the build. Their titles stay unread, and the page says that they are not in the data (QA on PR 1038)."""
+    from ogl_ontology.ids.citation import cite_names, match_cited
+    inside = [("2004-12-10-77", "Lov om endringer i skatte- og avgiftslovgivningen mv."), ("more", "Lov om endringer i markedsføringsloven mv.")]
+    documents = [(i, cite_names("law", i, title, None)) for i, title in inside]
+    assert [match_cited(name, documents) for name in ("lov om endringer i skatte- og avgiftslovgivningen", "lov om endringer i markedsføringsloven")] == [[], []]
 
 
 def test_the_static_reader_reads_the_same_names_as_the_python_side():
