@@ -206,13 +206,14 @@ COSTLY = {
 
 @pytest.mark.parametrize("name", COSTLY)
 def test_a_file_that_costs_far_more_than_its_size_is_read_or_refused_in_little_time_and_memory(name, tmp_path):
-    """With a fifth of the real limit, to be quick; at the real one each took under 11 s on 22 Dec 2026."""
+    """With a fifth of the real limit, to be quick; at the real one each took under 11 s on 22 Dec 2026.
+    The time is what the reader's own process uses, so that a busy machine does not fail the test."""
     path = tmp_path / "costly.pdf"
     path.write_bytes(COSTLY[name]())
-    code = ("import resource, sys; resource.setrlimit(resource.RLIMIT_AS, (1_000_000_000,) * 2)\nfrom nav_no import pdftext\npdftext.MOST_WORK = 4_000_000\n"
+    code = ("import resource, sys; resource.setrlimit(resource.RLIMIT_AS, (1_000_000_000,) * 2); resource.setrlimit(resource.RLIMIT_CPU, (15, 15))\nfrom nav_no import pdftext\npdftext.MOST_WORK = 4_000_000\n"
             "try: pdftext.read_pdf(open(sys.argv[1], 'rb').read()); print('read')\nexcept pdftext.NotReadable as error: print('memory' if 'MemoryError' in str(error) else 'refused')")
-    done = subprocess.run([sys.executable, "-c", code, str(path)], capture_output=True, timeout=15, env={"PYTHONPATH": str(ROOT / "core/connectors/nav_no")})
-    assert done.stdout.strip() in (b"read", b"refused"), done.stderr.decode()[-500:]
+    done = subprocess.run([sys.executable, "-c", code, str(path)], capture_output=True, timeout=120, env={"PYTHONPATH": str(ROOT / "core/connectors/nav_no")})
+    assert done.stdout.strip() in (b"read", b"refused"), (done.returncode, done.stderr.decode()[-500:])
 
 
 def test_a_file_from_the_net_is_read_in_a_process_that_is_stopped_at_its_limits(monkeypatch, tmp_path):
