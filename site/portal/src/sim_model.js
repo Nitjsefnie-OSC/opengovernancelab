@@ -213,7 +213,7 @@ const simModel = (() => {
         if (set) {
           sought.push(Math.max(0, L.oil - 1));
           more *= Math.exp((sought[sought.length - 1 - wait] || 0) * up - Math.max(0, 1 - L.oil) * down);   // a new field takes years, and letting one go takes none
-          S += L.power + rain; built += L.power; atSea += Math.max(0, L.power - A.power_land); wall += L.protect;   // what does not fit on land is built at sea industry += L.industry;
+          S += L.power + rain; built += L.power; atSea += Math.max(0, L.power - A.power_land); wall += L.protect; industry += L.industry;   // what does not fit on land is built at sea
           // Only cuts beyond today's pace cost anything here: the rest is decided already. A cut costs every year after it is made.
           cutting += Math.max(0, L.climate - today.climate) * gases / 100 * Math.min(A.tonne_most, A.tonne_price * (1 - Math.min(1, A.event_tonne / 100 * got.energy)) * (1 + Math.max(0, L.climate - today.climate) / A.tonne_faster) * (V.gases_rest / gases) ** A.tonne_dearer);
           const kept = machines * (1 - 1 / A.own_life) + L.own - today.own;   // machines wear out, so the power they use levels off

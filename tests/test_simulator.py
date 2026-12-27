@@ -276,6 +276,11 @@ def test_cutting_faster_costs_every_year_after_and_a_new_field_takes_years(told)
     assert told["way"]["robots_2060"] <= .5
 
 
+def test_new_industry_adds_to_what_the_country_makes(told):
+    none, much = told["way"]["industry"]
+    assert much > none + 5
+
+
 def test_power_beyond_what_fits_on_land_is_wind_at_sea_that_the_state_pays_for(told, assumed):
     assert assumed["power_land"] == 3   # the run builds 3 and 4 TWh a year from 2027, so 8 TWh stand at sea in 2035
     land, sea = told["way"]["sea"]
