@@ -76,6 +76,8 @@ The owner asked for the lab to use the same money figures as the pyramid. Step 4
 2. **What the kommuner pay**, from their accounts, beside the state's general grant. The budget does not say how much of the grant goes to one service, and the page says so.
 3. **The ministry's whole budget**, said to be the ministry's and not the section's.
 
+Between step 3 and step 4 stands the answer to "Hvis paragrafen endres" (`consequence.js`), the same as on the other pages about a provision: which kommuner, how many people, what it costs, which services. Its cost is counted by the services tied to the section, and the accounts in step 4 by the service area. The two can differ, and the area can have a figure where the services have none, so both are shown and both are copied. The reader's own percent is on the service area.
+
 None of the three is the cost of a section. The lab does not guess what a change of the text costs: the percent is the reader's own.
 
 A trap found on the way: the older pairs in `core/ontology/ogl_ontology/budget/data/state_budget_links.csv` tie opplæringslova § 4-5 to chapter 225 post 62 as free half days in SFO. In the budgets for 2026 and 2027 that post is a grant to SFO in areas with poor living conditions, and the free hours are paid through the general grant. So each new pair names the titles it was made for, and the build drops it when the titles change.

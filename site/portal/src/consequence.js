@@ -3,6 +3,7 @@
 // same. What rests on it comes from /v1/consequences, and each kommune's spending from /v1/kommune-spending. The page never says what a
 // change will do: it says what rests on the provision today, and lets the reader put in an assumption of their own about the cost.
 //   consequence.block(target)       the whole answer; target is { sections: [ids] } or { document: id }, with `name`, the words for it
+//                                  With `calculator: false` the reader's own percent is left to the page around it; the node's said() is the answers as lines of text
 //   consequence.fold(target)        the same behind one line, fetched when the reader opens it, for a list
 //   consequence.facts(target)       what the answer is made of, and consequence.statements(facts): the four answers as plain data with their
 //                                   sources ({ id, question, answer, text, refs, by }), for a text the reader copies into another system
@@ -63,6 +64,10 @@ const consequence = (() => {
     return out;
   }
 
+  // One answer as a line of plain text, with its sources, for a text the reader copies. A figure of SSB's is tied to the provision by AI
+  // too, so a line with a figure says so when any of the answers does.
+  const asLine = (s, all) => s.question + " " + s.answer + ". " + s.text + (s.refs.length ? " Kilde: " + s.refs.map(r => r.publisher + ", " + r.title + ", " + r.url).join("; ") + "." : "") + (s.by.length ? " [Koblet av KI (" + makersOf(s.by) + "), ikke validert]" : s.refs.length && all.some(x => x.by.length) ? " [Tallet er kildens. Koblingen til bestemmelsen er laget av KI (" + makersOf([...new Set(all.flatMap(x => x.by))]) + "), ikke validert]" : "");
+
   // ---- on the page ------------------------------------------------------------------------------------------------------------------
   let made = 0;
   const HOW = { section: "KI leste tjenesten ut av teksten i paragrafen", duty: "KI leste tjenesten ut av plikten i paragrafen", place: "KI koblet tjenesten til kapitlet eller dokumentet paragrafen står i, ut fra overskriften" };
@@ -105,14 +110,15 @@ const consequence = (() => {
       let next; try { next = services.length ? await figuresOf(services) : null; } catch (error) { if (!error || !error.failed) throw error; if (mine === run) { answers.removeAttribute("aria-busy"); answers.replaceChildren(notFetched("tallene", fill)); wide.replaceChildren(); } return; }
       if (mine !== run) return;
       g = next; kommuneTable = null;
-      const [who, people, cost, which] = statements(f, g, services), mine_ = keep.get("kommune");
+      const four = statements(f, g, services), [who, people, cost, which] = four, mine_ = keep.get("kommune");
       if (g && g.kommuner) kommune.replaceChildren(el("option", { value: "" }, "Ingen valgt"), ...[...g.kommuner].sort((a, b) => a.region_name.localeCompare(b.region_name, "nb")).map(k => el("option", { value: k.region_code, selected: k.region_code === (kommune.value || o.kommune || mine_) ? "" : null }, k.region_name)));
       answers.replaceChildren(card(who), card(people),
-        card(cost, g && (g.own.length || g.county.length) ? el("div", { class: "assume not-in-note" }, el("p", {}, el("strong", {}, "Prøv din egen forutsetning")), el("p", {}, el("label", { for: percent.id }, "Endringen gjør at utgiften endrer seg med"), " ", percent, " prosent"), g.kommuner ? el("p", {}, el("label", { for: kommune.id }, "Se også én kommune"), " ", kommune) : null, sum) : null),
+        card(cost, g && (g.own.length || g.county.length) && o.calculator !== false ? el("div", { class: "assume not-in-note" }, el("p", {}, el("strong", {}, "Prøv din egen forutsetning")), el("p", {}, el("label", { for: percent.id }, "Endringen gjør at utgiften endrer seg med"), " ", percent, " prosent"), g.kommuner ? el("p", {}, el("label", { for: kommune.id }, "Se også én kommune"), " ", kommune) : null, sum) : null),
         card(which, direct.length ? folding(direct.map(s => serviceItem(f, s)), n => "Vis de " + number(n) + " andre") : null,
           f.further.length ? el("details", { class: "more" }, el("summary", {}, "Se tjenester som henger sammen gjennom en annen bestemmelse (" + number(f.further.length) + ")"), el("p", { class: "soft" }, "En slik lenke sier at to bestemmelser henger sammen. Den sier ikke at tjenesten blir berørt."), el("ul", { class: "list" }, f.further.map(furtherItem))) : null));
       wide.replaceChildren(...(g && g.kommuner ? [allKommuner()] : []));   // the table needs the width of the page, so it stands under the four answers
       answers.removeAttribute("aria-busy");
+      box.said = () => four.map(s => asLine(s, four));
       reckon();
     }
     pick.addEventListener("change", fill);
@@ -129,6 +135,7 @@ const consequence = (() => {
       try { const f = await facts(target); await draw(box, f, o); if (o.then) o.then(f); }
       catch (error) { if (error && error.failed) box.replaceChildren(notFetched("svaret", start)); else box.replaceChildren(el("p", {}, "Vi har ikke dataene som trengs for å svare på dette nå.")); }
     };
+    box.said = () => [];   // the answers as plain text, once they have come
     box.ready = start();
     return box;
   }
