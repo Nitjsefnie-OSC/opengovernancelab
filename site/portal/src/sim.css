@@ -1,4 +1,11 @@
   /* SIM Norge (sim_view.js, sim_scene.js). Colours are the page's own tokens; only the drawings have their own. */
+  /* The living picture beside the heading (sim_land.js), under the words on a phone. It holds its place, so nothing under it moves when the words change. */
+  .sim-land { margin: 16px 0 0; } .sim-land > a { display: block; border-radius: 12px; overflow: hidden; } .sim-land svg { display: block; width: 100%; height: auto; } .sim-land p { margin: 8px 0 0; } .sim-land .says { min-height: 3.2em; } .sim-land .says b { font-size: 1.5rem; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; margin-right: 6px; } .sim-land .more { font-size: .92rem; color: var(--soft); margin-top: 0; }
+  .sim-thing { transition: opacity 1s; } .sim-thing.gone { opacity: 0; }
+  .sim-land .sim-turn { transform-origin: 0 -56px; animation: sim-turn 7s linear infinite; } .sim-bob { animation: sim-bob 5s ease-in-out infinite; } .sim-swim { animation: sim-swim 9s ease-in-out infinite; } .sim-drift { animation: sim-drift 12s ease-in-out infinite; } .sim-wave { animation: sim-wave 6s linear infinite; } .sim-land.held * { animation-play-state: paused; }
+  @keyframes sim-turn { to { transform: rotate(360deg); } } @keyframes sim-bob { 50% { transform: translateY(3px); } } @keyframes sim-swim { 50% { transform: translateX(-22px); } } @keyframes sim-drift { 50% { transform: translate(16px, -7px); } } @keyframes sim-wave { to { transform: translateX(80px); } }
+  @media (prefers-reduced-motion: reduce) { .sim-land * { animation: none !important; transition: none !important; } }
+  @media (min-width: 700px) { .sim-hero { display: grid; grid-template-columns: minmax(0, 60ch) minmax(300px, 1fr); column-gap: clamp(20px, 3vw, 48px); align-content: start; } .sim-hero > * { grid-column: 1; } .sim-hero > .sim-land { grid-column: 2; grid-row: 1 / span 8; margin: 0; } }
   .sim > section { margin: 40px 0 0; } .sim > section > h2 { margin-top: 0; }
   .sim-worlds { list-style: none; margin: 0 0 12px; padding: 0; } .sim-worlds li { margin: 0 0 8px; } .sim-worlds button { min-height: 44px; padding: 8px 14px; margin-right: 6px; } .sim-points-by button { min-height: 44px; padding: 8px 14px; }
   .sim-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; } .sim-row button { min-height: 44px; padding: 8px 14px; }

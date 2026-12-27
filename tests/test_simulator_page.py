@@ -29,6 +29,10 @@ const wait = ms => new Promise(r => setTimeout(r, ms)), f = document.getElementB
   const until = async of => { for (let i = 0; i < 200 && !of(); i++) await wait(50); return of(); };
   await until(() => d() && d().querySelector(".sim-chart path")); const out = {}, sim = d().querySelector(".sim"), press = n => { n.click(); return wait(300); };
   const top = sim.cloneNode(true); top.querySelectorAll("details > :not(summary)").forEach(n => n.remove()); out.first = words(top).slice(0, 1600);   // as it stands before anything is opened
+  const moving = d().querySelector(".sim-land"), seen = () => [words(moving.querySelector(".says")), [...moving.querySelectorAll("svg .sim-thing")].filter(n => !n.classList.contains("gone")).length], until2060 = async () => { const all = [seen()]; for (let i = 0; i < 80 && !all.at(-1)[0].startsWith("2060"); i++) { await wait(700); if (seen()[0] !== all.at(-1)[0]) all.push(seen()); } return all; };
+  out.land = { years: await until2060(), all: words(moving), name: moving.querySelector("a").getAttribute("aria-label") };
+  moving.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" })); const at = seen()[0]; await wait(3000); out.land.held = [at, seen()[0], moving.classList.contains("held")]; moving.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse" }));
+  await press(moving.querySelector("a")); out.land.leads = d().activeElement.id;
   out.all = words(sim); const over = () => d().documentElement.scrollWidth - d().documentElement.clientWidth; out.wide = over(); out.at = f.contentWindow.location.hash;
   await press(d().querySelectorAll(".sim-question button")[1]); out.tried = [f.contentWindow.location.hash, words(d().querySelector("#sim-spill [role=status]"))];
   const tax = d().getElementById("sim-tax"); tax.value = 99; tax.dispatchEvent(new Event("input", { bubbles: true })); await wait(400); out.taxed = f.contentWindow.location.hash; out.rules = [[...d().querySelectorAll(".sim-rules")].find(a => a.textContent.includes("veien din")).getAttribute("href"), [...d().querySelectorAll(".sim-question tbody tr")].filter(r => !r.querySelector(".sim-rules")).length];
@@ -39,8 +43,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms)), f = document.getElementB
   const field = d().getElementById("sim-a-fund_return"), said = () => words(d().querySelector("#sim-antakelser [role=status]")), set = v => { field.value = v; field.dispatchEvent(new Event("change", { bubbles: true })); return wait(500); };
   out.fields = d().querySelectorAll("#sim-antakelser .sim-fields input").length; out.groups = [...d().querySelectorAll("#sim-antakelser .sim-assumed")].map(words); await set("4"); out.changed = [said(), words(sim), f.contentWindow.location.hash]; await set(""); out.refused = [said(), field.value];
   // Every table and drawing with the model's results, and whether the words that they rest on guesses stand in the same part of the page.
-  const from = n => { for (let up = n.parentElement; up && !up.classList.contains("sim"); up = up.parentElement) if (up.matches(".sim > section, .sim-see, .sim-two > div")) return words(up).includes("KI-antakelser, ikke validert"); return false; };
-  out.unmarked = [...d().querySelectorAll(".sim table, .sim-chart, .sim-scene")].filter(n => !from(n)).map(n => words(n).slice(0, 80));
+  const from = n => { for (let up = n.parentElement; up && !up.classList.contains("sim"); up = up.parentElement) if (up.matches(".sim > section, .sim-see, .sim-two > div, .sim-hero")) return words(up).includes("KI-antakelser, ikke validert"); return false; };
+  out.unmarked = [...d().querySelectorAll(".sim table, .sim-chart, .sim-scene, .sim-land svg")].filter(n => !from(n)).map(n => words(n).slice(0, 80));
   await press(what().querySelectorAll(".sim-row button")[0]); const care = () => words(what().querySelector(".sim-if tbody tr")), share = d().getElementById("sim-a-event_robot_care"), earlier = care();
   share.value = 40; share.dispatchEvent(new Event("change", { bubbles: true })); await wait(500); out.guess = [earlier, care(), words(what().querySelector(".sim-facts")).includes("endret av deg")];
   out.if_heads = [...what().querySelectorAll(".sim-if thead th")].map(words);
@@ -72,7 +76,7 @@ def drawn(tmp_path_factory) -> dict:
     server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(folder / "dist")))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        done = subprocess.run([CHROME, "--headless", "--no-sandbox", "--disable-gpu", "--no-proxy-server", f"--user-data-dir={folder / 'profile'}", "--virtual-time-budget=30000", "--dump-dom",
+        done = subprocess.run([CHROME, "--headless", "--no-sandbox", "--disable-gpu", "--no-proxy-server", f"--user-data-dir={folder / 'profile'}", "--virtual-time-budget=90000", "--dump-dom",
                                f"http://127.0.0.1:{server.server_port}/run.html"], capture_output=True, text=True, timeout=120)
     finally:
         server.shutdown()
@@ -88,6 +92,23 @@ def test_the_page_opens_with_what_happens_when_how_much_and_what_must_be_chosen(
     first = drawn["first"]
     assert "ikke en prognose" in first and first.index("Hva skjer hvis vi fortsetter som i dag?") < first.index("Dette må Norge velge")
     assert re.search(r"27,\d prosent av alt arbeid i 2060, mot 20,\d prosent i 2026", first) and re.search(r"Fra 20\d\d mangler det penger hvert år", first) and "Hvem skal gjøre arbeidet i helse og omsorg?" in first
+
+
+def test_the_living_picture_shows_the_years_in_words_too_says_what_it_rests_on_and_leads_to_the_game(drawn):
+    """The owner, 27 December 2026: a moving picture of the game in the open space beside the heading, as the pyramid on the front page."""
+    land = drawn["land"]
+    years = [int(said[:4]) for said, _ in land["years"]]
+    assert years == list(range(years[0], 2061)) and len({things for _, things in land["years"]}) > 3, "every year is shown once, in order, and the country changes"
+    assert land["years"][-1][0].startswith("2060 Sokkelen: ") and all(re.search(r": .*\d", said) for said, _ in land["years"])
+    assert "Hvis vi fortsetter som i dag." in land["all"] and "Bygger på KI-antakelser, ikke validert" in land["all"] and "NaN" not in land["all"]
+    assert land["held"][0] == land["held"][1] and land["held"][2], "it stands still while it is pointed at"
+    assert land["name"].startswith("Gå til spillet") and land["leads"] == "sim-spill"
+
+
+def test_the_living_picture_counts_as_the_eight_pictures_do_and_stands_still_for_those_who_ask():
+    scene, land, css = ((SRC / name).read_text("utf-8") for name in ("sim_scene.js", "sim_land.js", "sim.css"))
+    assert set(re.findall(r"COUNTS\.(\w+)", land)) == set(re.findall(r"COUNTS\.(\w+)", scene)) and not re.search(r"\ba\.(oil|cod|em|fund|freed|built)\b", land)
+    assert "prefers-reduced-motion: reduce" in land and re.search(r"prefers-reduced-motion: reduce\) \{ \.sim-land \* \{ animation: none", css)
 
 
 def test_figure_model_assumption_and_proposal_are_told_apart_in_words(drawn):
