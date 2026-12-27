@@ -249,6 +249,8 @@ def _build(args: argparse.Namespace) -> int:
                 (ministryissue.PROPOSALS, ministryissue.PROPOSALS_FILE, "regjeringen-kudos", None, "Kilde: departementenes budsjettforslag (Prop. 1 S), lest i Kudos hos DFØ.")):
             inputs.append(Input(name=name, path=str(path), source=source, licence=licence, licence_verified=bool(licence), reuse_basis=None if licence else OPEN_DOCUMENTS,
                                 attribution=attribution, retrieved_at=max(r["read_on"] for r in publishedguidance.rows_of(path))))
+        inputs.append(Input(name=ministryissue.FACTS, path=str(ministryissue.FACTS_FILE), source=ministryissue.FACTS_SOURCE, licence=None, licence_verified=False, reuse_basis=SHORT_QUOTES,
+                            attribution="Korte sitater og tall fra kilden som står ved hvert av dem.", retrieved_at=max(r.get("read_on", "") for r in publishedguidance.rows_of(ministryissue.FACTS_FILE))))
     if args.state_budget or args.state_services or args.storting_audits:
         steps.append(ministries.run)
     if args.state_services and not args.model_drafts:

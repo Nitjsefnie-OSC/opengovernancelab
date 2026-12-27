@@ -39,6 +39,12 @@ const ministryIssues = (() => {
   }
   const prioritySign = row => !row.priority ? null : el("li", {}, el("strong", {}, "Departementet skriver selv: "), quote(row.priority.quote), " ", outside(row.priority.url, row.priority.title), ", side " + row.priority.page + " i PDF-en.");
 
+  // What a choice between plans rests on: AI's points, each with the figures and quotes under it. A figure is the source's own, or says how we worked it out.
+  const factLine = f => el("li", {}, el("strong", {}, f.what + ": "), f.figure ? f.figure + ". " : "", f.how ? "Vårt regnestykke: " + f.how + ". " : [f.quote ? quote(f.quote) + " " : "", outside(f.url, f.publisher + ", " + f.title), f.page ? ", side " + f.page + " i PDF-en. " : ". "], f.note || "");
+  const topics = row => !(row.topics || []).length ? null : [el("h4", {}, "Grunnlaget for valget"), el("p", { class: "soft" }, "KI har skrevet punktene og valgt kildene under hvert av dem."),
+    row.topics.map(t => el("details", { class: "di-topic" }, el("summary", {}, t.title), el("div", { class: "d-in" }, t.points.map(p => [el("p", {}, kiTag("analyse"), " ", p.text), el("ul", { class: "di-facts" }, p.facts.map(factLine))]),
+      t.lacks ? el("p", {}, kiTag("analyse"), " ", el("strong", {}, "Dette fant vi ikke: "), t.lacks) : null)))];
+
   function item(name, row, m, on, at) {
     const lacks = SIGNS.filter(([key]) => !row.signs.includes(key)).map(([, words]) => words.toLowerCase().replace("riksrevisjonen", "Riksrevisjonen").replace("stortinget", "Stortinget")), n = met(row, on);
     return el("li", {}, el("h3", {}, el("span", { class: "di-at", "aria-hidden": "true" }, at + ". "), row.title),
@@ -48,7 +54,8 @@ const ministryIssues = (() => {
         el("h4", {}, "Fakta som gjør at saken står her"), el("ul", { class: "di-facts" }, auditSign(name, row, m), stortingSign(row), moneySign(row, m), changeSign(row, m), prioritySign(row)),
         lacks.length ? el("p", { class: "soft" }, "Ikke funnet for denne saken: " + lacks.join(", ") + ".") : null,
         el("h4", {}, "Måter å løse det på, fra ulike fag"), el("ul", { class: "ki-options" }, row.ways.map(w => el("li", {}, el("p", {}, kiTag("forslag"), " ", el("span", { class: "ki-field" }, w.field + ": "), el("strong", {}, w.what)),
-          el("p", {}, el("strong", {}, "For: "), w.gives), el("p", {}, el("strong", {}, "Mot: "), w.costs)))),
+          el("p", {}, el("strong", {}, "For: "), w.gives), el("p", {}, el("strong", {}, "Mot: "), w.costs), w.needs ? el("p", {}, el("strong", {}, "Dette må stemme: "), w.needs) : null))),
+        topics(row),
         row.laws.length ? el("p", {}, el("strong", {}, "Lover og regler det gjelder: "), row.laws.map((l, i) => [i ? " · " : "", link("document/" + enc(l.document_id), l.title)])) : null)),
       el("p", { class: "go" }, link("arbeidsbenk/departement/" + enc(name) + "/" + enc(row.task === "kommunekrav" ? row.task : matterOf(row)), row.task === "kommunekrav" ? "Lag et oppdrag om krav til kommunene" : "Lag et notat eller et oppdrag om dette")));
   }
