@@ -2,6 +2,7 @@
 // The figures are the shared state budget's (/state-budget), the same the pyramid draws, so that a share is the same share in both.
 // Three levels, the closest first: the posts that pay for what the section is about (pairs an AI made, unreviewed), the service in the
 // kommuner's own accounts with the state's general grant beside it, and the whole ministry. Each says what it is, and none of them is the cost of the section.
+// The kommuner's accounts here are those of the service area. The answer beside it (consequence.js) counts by service, and may have no figure where the area has one.
 const labMoney = (() => {
   const GRANT = { kommune: ["0571", "kommunene"], fylkeskommune: ["0572", "fylkeskommunene"] }, KEPT_APART = ["loans_and_capital", "oil_fund"];
   // The same rule as steps/budgetties.py: one section, a chapter of the law by the number before the dash, or the whole law.
@@ -52,10 +53,12 @@ const labMoney = (() => {
         el("p", { class: "soft" }, "Prosenten er din egen. Laben ganger den med beløpet for " + budget.year + ". Den vet ikke hva endringen din koster."));
     }
     const fill = (host, ...children) => host.replaceChildren(...children.flat(5).filter(c => c !== null && c !== undefined && c !== ""));
+    // What the kommuner spent on the service area. It does not rest on the state budget, so it stands also when that one is missing.
+    const lineList = () => lines.length ? [el("ul", {}, lines.map(l => el("li", {}, link("service-area/" + enc(l.area.id), l.label), ": " + kroner(l.net) + " netto i regnskapet for " + l.year + ". ", notReviewed()))), el("p", { class: "soft" }, "Beløpene er for hele tjenesteområdet, ikke paragrafen.")] : null;
     async function start() {
       let ties, budget;
       try { [ties, budget] = (await Promise.all([api("/budget-ties"), api("/state-budget")])).map(b => b.data); }
-      catch (error) { fill(box, el("p", { class: error && error.failed ? "error" : "soft" }, error && error.failed ? "Vi fikk ikke hentet statsbudsjettet akkurat nå. Last siden på nytt om litt." : "Dette bygget har ikke statsbudsjettet.")); return; }
+      catch (error) { plain = copied({ own: [], grants: [], ministries: [] }, lines, null); fill(box, lines.length ? el("div", {}, el("h3", {}, "Utgiftene til kommunene"), lineList()) : null, el("p", { class: error && error.failed ? "error" : "soft" }, error && error.failed ? "Vi fikk ikke hentet statsbudsjettet akkurat nå. Last siden på nytt om litt." : "Dette bygget har ikke statsbudsjettet.")); return; }
       const found = find({ document: d.id, number: section.number || "", ministries: d.ministries, levels: areas.map(a => a.level), ties, budget }), ai = found.own[0] && found.own[0].tie;
       plain = copied(found, lines, budget);
       fill(box,
@@ -63,7 +66,7 @@ const labMoney = (() => {
           rows.map(r => el("p", {}, rows.length > 1 ? el("strong", {}, r.title + ": ") : null, r.tie.why)), el("p", { class: "soft" }, "Koblingen mellom paragrafen og budsjettet er laget av KI (" + ai.generated_by.model + " " + ai.generated_by.version + ", " + day(ai.written_on) + "). ", notReviewed()), sourcesOf(rows, budget), tryIt(rows, budget)); })
           : el("p", {}, "Vi har ikke koblet paragrafen til en bestemt post i statsbudsjettet."),
         lines.length || found.grants.length ? el("div", {}, el("h3", {}, "Utgiftene til kommunene og fylkeskommunene"),
-          lines.length ? el("ul", {}, lines.map(l => el("li", {}, link("service-area/" + enc(l.area.id), l.label), ": " + kroner(l.net) + " netto i regnskapet for " + l.year + ". ", notReviewed()))) : null,
+          lineList(),
           found.grants.length ? [table(found.grants, budget, "Statens utgifter til kommuner og fylkeskommuner, uten binding til en bestemt tjeneste."), el("p", { class: "soft" }, "Budsjettet sier ikke hvor mye av rammetilskuddet som går til denne tjenesten."), sourcesOf(found.grants, budget)] : null) : null,
         found.ministries.length ? el("div", {}, el("h3", {}, found.ministries.length > 1 ? "Utgiftene til departementene" : "Utgiftene til hele departementet"), table(found.ministries, budget, "Alle utgiftene departementet har i budsjettet. Det er ikke det paragrafen koster.")) : null,
         el("p", { class: "soft" }, "Andelen er av statens utgifter i " + budget.year + ", " + money(budget.total.now) + " uten lån og overføringen til oljefondet." + (found.own.some(r => r.side === "income" && r.whole) ? " For inntektene er den av " + money(found.own.find(r => r.side === "income" && r.whole).whole) + ", med det som hentes fra oljefondet." : "") + " Det er samme tall som i ", link("utforsk", "lovpyramiden"), ". Endringen er ikke justert for priser, og høyere utgifter er ikke det samme som et bedre tilbud."));

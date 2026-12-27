@@ -20,7 +20,7 @@ from ogl_publish.__main__ import DRAFTS_LICENCE
 from ogl_publish.api import MINISTRIES_ARE, MINISTRY_DUTIES_ARE, ROUTES, Api, openapi
 from ogl_publish.build import NOT_PROTECTED, OPEN_DOCUMENTS, PUBLIC_STATEMENTS, Build, BuildFailed, Input, licence_stated, publish
 from ogl_publish.portal import page as portal_page
-from ogl_publish.steps import buildbasis, changedsections, changes, comingchanges, duties, euacts, forms, hearings, kommunesources, kor, lawcases, lawgraph, localregulations, moreduties, origin, regelide, reporting, rulepower, rundskrivcomments, screening, servicecosts, serviceproduction, services, supervision, topics
+from ogl_publish.steps import buildbasis, changedsections, changes, comingchanges, duties, euacts, forms, hearings, kommunesources, kor, lawcases, lawgraph, localregulations, moreduties, origin, pendingbills, regelide, reporting, rulepower, rundskrivcomments, screening, servicecosts, serviceproduction, services, supervision, topics
 from ogl_publish.store import load, open_readonly
 from ogl_publish.tables import Column, Table, TableError, write_table
 
@@ -380,6 +380,11 @@ LAW_CASES = [
     law_case(901, "2019-2020", "Representantforslag om prøving", [], [DECISION, "vedtak-201920-140"], [NOT_COUNTED], case_type="alminneligsak"),
     # a case carried over is in two sessions' lists: one case, and the newer answer is the one kept
     law_case(900, "2020-2021", "Endringer i lov om prøving", [DECISION], [DECISION], [COUNTED, NOT_COUNTED], finished=True),
+    # on its way: one that goes on, with a day Stortinget has planned, and one that is only in the older session's list
+    law_case(902, "2020-2021", "Endringer i prøveloven (kommunenes ansvar)", [], [], [], finished=False, short_decision="",
+             events=[{"code": "FREMMET", "date": "2020-12-04", "step_name": "Lovforslag"}, {"code": "SENDT", "date": "2020-12-08", "step_name": "Komitebehandling"},
+                     {"code": "PLBEHS", "date": "2021-02-16", "step_name": "Første behandling"}]),
+    law_case(903, "2019-2020", "Endringer i en annen lov", [], [], [], finished=False, short_decision=""),
 ]
 HELSEDIR = dict(source="helsedirektoratet", licence="NLOD (as Helsedirektoratet states it for its open data; not marked verified for these pages)", licence_verified=False, reuse_basis=PUBLIC_STATEMENTS, attribution="Kilde: Helsedirektoratet")
 RUNDSKRIV = "proveloven-med-kommentarer"
@@ -544,6 +549,7 @@ def make_build(tmp_path: Path, graph: dict | None = None, drafts: list[dict] | N
     supervision.run(build, {})
     kor.run(build, {})
     hearings.run(build, {})
+    pendingbills.run(build, {})
     rundskrivcomments.run(build, {"fewest_rundskriv_comments": 1})
     localregulations.run(build, {"fewest_local_regulations": 1})  # the bound is for the packs of avd. II whole
     buildbasis.run(build, {})
@@ -701,6 +707,7 @@ NO_SUCH_TABLE = (
     "/v1/sections/{id}/kostra-indicators",
     "/v1/service-ideas",
     "/v1/service-prototypes",
+    "/v1/simulator",
     "/v1/state-budget",
 )
 
@@ -2570,6 +2577,28 @@ def test_every_caveat_a_route_gives_has_its_norwegian_sentence(api: Api):
         if long:
             too_long[route.path] = long
     assert missing == {} and too_long == {}
+
+
+def test_a_bill_on_its_way_is_one_the_newest_session_has_and_has_not_finished(api: Api):
+    body = get(api, "/v1/pending-bills")
+    (bill,) = body["data"]["bills"]   # a finished case, and one only the older session has, are not on their way
+    assert (bill["case_id"], bill["state"], bill["session"], bill["title"]) == ("storting:case:902", "in_storting", "2020-2021", "Endringer i prøveloven (kommunenes ansvar)")
+    assert bill["kommune_words"] == ["kommunenes"] and bill["may_concern_kommuner"] is True and bill["review_status"] == "unreviewed"
+    assert [(e["step"], e["date"]) for e in bill["events"]][-1] == ("Første behandling", "2021-02-16")   # a planned day is kept: the page's clock says that it has not come
+    assert [d["kind"] for d in bill["documents"]] == ["regjering", "innstilling"] and bill["url"].endswith("?p=902")
+    assert body["statements"]["review_status"] == "unreviewed" and [p["input"] for p in body["provenance"]]
+
+
+def test_a_decision_no_act_names_is_not_announced_and_nothing_more_is_said(tmp_path: Path):
+    build = make_build(tmp_path)
+    for name in ("storting_case", "storting_case_decision", "storting_vote", "pending_bill"):
+        build.tables.pop(name)
+    (tmp_path / "law_cases.jsonl").write_text("".join(json.dumps(c) + "\n" for c in (
+        LAW_CASES[0], law_case(904, "2020-2021", "Endringer i to lover", ["vedtak-202021-007"], [], []), law_case(905, "2020-2021", "Et forslag som falt", [], [], []))), "utf-8")
+    lawcases.run(build, {})
+    pendingbills.run(build, {})
+    assert [(r["case_id"], r["state"]) for r in build.rows("pending_bill")] == [("storting:case:904", "not_announced")]
+    assert build.notes["pending_bills"]["not_announced"] == 1 and build.notes["pending_bills"]["in_storting"] == 0
 
 
 def test_hearings_come_by_deadline_and_a_feed_that_was_not_read_is_not_an_empty_one(api: Api, tmp_path: Path):

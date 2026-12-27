@@ -114,7 +114,9 @@ def test_the_line_of_sources_ends_with_one_full_stop(notes):
 
 @needs_chrome
 def test_a_nought_keeps_the_sentence_that_says_what_it_means(notes):
-    noughts = [line for line in notes["lab"]["short"].split("\n") if line.startswith("- 0 ")]
+    # The layers stand below what the short note has room for: it is filled by who and what rests on the section.
+    assert "Hvilke kommuner kan bli påvirket?" in notes["lab"]["short"]
+    noughts = [line for line in notes["lab"]["all"].split("\n") if line.startswith("- 0 ")]
     assert noughts and all(line.replace(" [Ikke validert]", "").count(".") >= 2 for line in noughts)
 
 
