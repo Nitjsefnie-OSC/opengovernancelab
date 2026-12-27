@@ -377,13 +377,21 @@ async function plainInAddress() {
   const there = await fetch(page.split("#")[0], { method: "HEAD" }).then(r => r.ok, () => false);
   if (there && location.hash === hash) inBar(page.split("#")[0] + hash);
 }
+// reader.js can fail to arrive or arrive in part (issue #909). No view can then be made, and the error's own words say nothing to
+// a reader: the page says in one sentence what happened and offers a new load.
+function halfLoaded() {
+  show(el("h1", { class: "small" }, "Det gikk ikke"), el("p", { class: "error", role: "alert" }, "Siden ble ikke lastet helt. Last siden på nytt."),
+    el("p", {}, el("button", { type: "button", onclick: () => location.reload() }, "Last siden på nytt")));
+  arrived("");
+}
 let turns = 0;
 function route() {
   ownAddress();
+  if (typeof api !== "function") { halfLoaded(); return; }
   const [name, ...rest] = location.hash.replace(/^#/, "").split("/");
   const args = rest.map(decodeURIComponent);
   // A workbench stands under the menu item of what it is about. The feedback form lies under the view that is shown, which keeps its mark.
-  if (name !== "feedback") markMenu(name === "arbeidsbenk" ? { skjema: "forms", horing: "horinger", stortinget: "law-decisions", naering: "forms", motet: "kommune", jurist: "duties", departement: "departementer", paragraf: "lab" }[args[0]] || name : name);
+  if (name !== "feedback") markMenu(name === "arbeidsbenk" ? { skjema: "forms", horing: "horinger", stortinget: "law-decisions", naering: "forms", motet: "kommune", bedrift: "forms", innbygger: "service-types", jurist: "duties", departement: "departementer", paragraf: "lab" }[args[0]] || name : name);
   const turn = ++turns;   // a view the reader has already left when it is ready is not counted
   if (name === "utforsk") teller.opened(name, args);
   if (name === "utforsk") { exploreView.open(args[0]); return; }  // the full-screen view lies over the page; every other address closes it

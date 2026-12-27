@@ -98,9 +98,11 @@ const ministryTask = (() => {
     const rows = d.documents.map(x => ({ id: x.id, kind: x.kind, name: docName(x.title, x.short_title), first: x.duty_candidates || 0, more: more.get(x.id) || 0, reports: reports.get(x.id) || [], powers: powers.get(x.id) || [], shared: x.ministries.filter(o => o !== name) })).filter(x => x.first || x.more || x.reports.length || x.powers.length)
       .sort((a, b) => b.first + b.more - a.first - a.more || a.name.localeCompare(b.name, "nb"));
     const laws = rows.filter(x => x.kind === "law").length, of = n => count(n, "lov", "lover");
+    // The two packs change on different days, so each is a source with its own.
+    const standsOf = pack => (d.asOf || {})[pack] ? "Slik tekstene sto " + day(d.asOf[pack].slice(0, 10)) : "Vi vet ikke hvilken dag tekstene ble hentet";
     return { name, title: "Hvilke krav til kommunene kan bli færre eller enklere?", rows, all: d.documents.length, texts: d.texts || [], dated: d.dated, principle: d.principle || null, asked: d.asked || null, lacks: [d.more ? null : "flere mulige plikter, funnet med flere ordregler og av KI", d.reporting ? null : "krav om rapportering", d.powers ? null : "statlig tilsyn"].filter(Boolean),
       size: { label: LABEL.sum, text: "Lovdata oppgir " + name + " for " + of(d.documents.filter(x => x.kind === "law").length) + " og " + count(d.documents.filter(x => x.kind !== "law").length, "sentral forskrift", "sentrale forskrifter") + " (alle dokumenter i Lovdatas fil for sentrale forskrifter, som også har delegeringer, ikraftsettinger, instrukser og stortingsvedtak). I " + of(laws) + " og " + count(rows.length - laws, "forskrift", "forskrifter") + " har et program eller KI funnet paragrafer som kan stille krav til kommuner eller fylkeskommuner. Ingen har validert treffene.",
-        refs: [{ publisher: "Lovdata", title: "Gjeldende lover og sentrale forskrifter", url: "https://api.lovdata.no/", date: d.stands }] } };
+        refs: [["laws", "Gjeldende lover"], ["regulations", "Gjeldende sentrale forskrifter"]].map(([pack, title]) => ({ publisher: "Lovdata", title, url: "https://api.lovdata.no/", date: standsOf(pack) })) } };
   }
   const emptyDemands = () => ({ v: 1, laws: [], ways: [], to: "", ask: "", due: "", own: "" });
   const lawsIn = (m, s) => m.rows.filter(r => s.laws.includes(r.id));
@@ -205,9 +207,9 @@ async function ministryCase(name, key) {
 async function ministryDemands(name) {
   const body = await api("/ministries/" + enc(name)).catch(notThere);
   if (!body) return ministryChoose("Vi fant ikke departementet i adressen.");
-  const T = ministryTask, dated = lawDated(body.build), as = body.build.law_data_as_of || {}, [written, principle, asked, reporting, powers, moreLaws, moreRules] = await Promise.all([api("/ministry-texts").catch(notThere), quotedRule(MINISTRY_RULES.principle, dated), name === "Kommunal- og distriktsdepartementet" ? null : quotedRule(MINISTRY_RULES.asked, dated),
+  const T = ministryTask, dated = lawDated(body.build), [written, principle, asked, reporting, powers, moreLaws, moreRules] = await Promise.all([api("/ministry-texts").catch(notThere), quotedRule(MINISTRY_RULES.principle, dated), name === "Kommunal- og distriktsdepartementet" ? null : quotedRule(MINISTRY_RULES.asked, dated),
     everyRow("/reporting-duties").catch(notThere), everyRow("/supervision-powers").catch(notThere), everyRow("/more-duties", { kind: "law" }).catch(notThere), everyRow("/more-duties", { kind: "forskrift" }).catch(notThere)]);
-  const m = { ...T.demandsOf(name, { documents: body.data.documents, reporting: reporting && reporting.data, powers: powers && powers.data, more: moreLaws && moreRules ? [...moreLaws.data, ...moreRules.data] : null, texts: written ? written.data.demands.filter(kiMarked) : [], dated, principle, asked, stands: as.laws ? "Slik tekstene sto " + day(as.laws.slice(0, 10)) : "Vi vet ikke hvilken dag tekstene ble hentet" }), code: "", areas: [], duties: null, lawSource: {} }, FEW = 8;
+  const m = { ...T.demandsOf(name, { documents: body.data.documents, reporting: reporting && reporting.data, powers: powers && powers.data, more: moreLaws && moreRules ? [...moreLaws.data, ...moreRules.data] : null, texts: written ? written.data.demands.filter(kiMarked) : [], dated, principle, asked, asOf: body.build.law_data_as_of }), code: "", areas: [], duties: null, lawSource: {} }, FEW = 8;
   const parts = ui => {
     const { field, tick, ownPart, statement } = ui, own = (label, k, size = 2) => field(label, () => ui.s[k], v => { ui.s[k] = v; }, k, size), { count } = sectionReport;
     const flip = (k, id) => [() => ui.s[k].includes(id), on => { ui.s[k] = on ? [...ui.s[k], id] : ui.s[k].filter(x => x !== id); }];

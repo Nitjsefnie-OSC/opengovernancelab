@@ -32,11 +32,12 @@ from __future__ import annotations
 
 import json
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
+from collections.abc import Mapping
 from html import escape
 from pathlib import Path
 from typing import Any, Callable, Iterable
-from urllib.parse import quote, urldefrag
+from urllib.parse import quote, unquote, urldefrag
 
 from .api import section_head, section_own_title
 from .build import NOT_PROTECTED, OPEN_DOCUMENTS, PUBLIC_STATEMENTS, licence_stated
@@ -93,6 +94,7 @@ SOURCE_PAGES = [
     ("nav_no", "Nav", "https://www.nav.no/samarbeidspartner/tolkning-sosialtjenesteloven"),
     ("bufdir", "Bufdir", "https://www.bufdir.no/fagstotte/produkter/"),
     ("kudos", "Kudos (DFØ)", "https://kudos.dfo.no/"),
+    ("eurlex", "EUR-Lex", "https://eur-lex.europa.eu/"),
     ("dibk", "DiBK, sjekklister for byggesak", "https://sjekkliste-bygg.ft.dibk.no/"),
     ("regel-ide-kommune", "Regel-IDE, kommunetjenester", "https://finnuro.github.io/regel-ide/kommunetjenester/"),
     ("regel-ide", "Regel-IDE, tjenestekatalog", "https://finnuro.github.io/regel-ide/katalog/tjenester/"),
@@ -1104,6 +1106,21 @@ def _service_areas(pages: _Pages, areas: list[dict[str, Any]]) -> None:
 CHECKLIST_SERVICES = ("service_type:byggesaksbehandling", "service_type:forhaandskonferanse-i-byggesak")  # the same two as in checklists.js
 
 
+LINKED_LAWS = (("SAK10", re.compile(r"dibk\.no/(?:byggeregler|regelverk)/sak/(?:\d+/)*(\d+-\d+)")), ("TEK17", re.compile(r"dibk\.no/.*tek17/(?:\d+/)*(\d+-\d+)")),
+               ("pbl.", re.compile(r"lovdata\.no/lov/2008-06-27-71/§(\d+-\d+)")))
+
+
+def linked_place(basis: Mapping[str, Any]) -> str | None:
+    """Where the owner's link on a legal basis goes, when that is another place than the words name; ``linkedPlace`` in checklists.js."""
+    said = re.sub(r"(\d)\.(\d)", r"\1-\2", basis["as_written"]).lower()
+    for law, at in LINKED_LAWS:
+        if found := at.search(unquote(basis["link"] or "")):
+            named = [code for code in (name.lower().rstrip(".") for name, _ in LINKED_LAWS) if code in said]
+            agrees = (not named or law.lower().rstrip(".") in named) and re.search(rf"(?<!\d){found[1]}(?!\d)", said)
+            return None if agrees else f"{law} § {found[1]}"
+    return None
+
+
 def _checklists(pages: _Pages, here: str) -> list[str]:
     """DiBK's checklists for building permits, briefly: each point by theme with its legal basis, and what a language model asks about it."""
     points = pages.data("building_checklists.json", {"points": []})["points"]
@@ -1114,14 +1131,20 @@ def _checklists(pages: _Pages, here: str) -> list[str]:
         themes[x["theme"] or "Uten tema"].append(x)
     asked = [(x, d) for x in points for d in x["doubts"]]
     where = lambda s: pages.section(here, s["section_id"], _basis_name(s))  # noqa: E731
+    basis_of = lambda b: pages.web(b["link"], b["as_written"]) if b["link"] else escape(b["as_written"])  # noqa: E731
+
+    def basis_doubted(x: dict[str, Any], d: dict[str, Any]) -> str:
+        linked = next((b for b in x["basis"] if b["as_written"] == d["basis_as_written"] and b["link"]), {"link": None, "as_written": d["basis_as_written"]})
+        other = linked_place(linked)
+        return basis_of(linked) + "." + (f" Lenken der går til {other}." if other else "")
     body = ["<h2>Sjekklister for byggesak</h2>", p(f"{number(len(points))} punkter fra ", pages.web(DIBK_LISTS, "DiBKs nasjonale sjekklister"), ", ord for ord. Der en annen enn DiBK eier punktet, står det ved punktet.")]
     if asked:
         body += ["<h3>Hjemler KI stiller spørsmål ved</h3>", p(f"Analyse fra KI ({ai_wrote([dict(d, drafted=d['written_on']) for _, d in asked])}). {DRAFT} KI mener at stedet ser ut til å handle om noe annet enn det punktet spør om."),
-                 ul(f"{escape(x['number'])} {escape(x['name'])} {'En av hjemlene' if len(x['basis']) > 1 else 'Hjemmelen'} er: {escape(d['basis_as_written'])}. KI mener: {escape(d['why_nb'])} I {where(d['section'])} står det: «{escape(d['quote'])}» "
+                 ul(f"{escape(x['number'])} {escape(x['name'])} Punktet og hjemmelen er skrevet av {escape(x['owner_name'])}, sist oppdatert {day(x['updated'])}. {'En av hjemlene' if len(x['basis']) > 1 else 'Hjemmelen'} er: {basis_doubted(x, d)} KI mener: {escape(d['why_nb'])} I {where(d['section'])} står det: «{escape(d['quote'])}» "
                     + (f"KI foreslår: {escape(d['should_be'])}." if d["should_be"] else "KI har ikke funnet et sted som passer bedre.") for x, d in asked)]
     for theme, own in themes.items():
         body += [f"<h3>{escape(theme)}</h3>", ul(f"{escape(x['number'])} {escape(x['name'])}" + (f" (punkt fra {escape(x['owner_name'])})" if x["owner_name"] != "DiBK" else "")
-                 + (f" Hjemmel: {escape('; '.join(b['as_written'] for b in x['basis']))}." if x["basis"] else "") for x in own)]
+                 + (f" Hjemmel: {'; '.join(map(basis_of, x['basis']))}." if x["basis"] else "") + f" Sist oppdatert {day(x['updated'])}." for x in own)]
     return body
 
 
@@ -1302,9 +1325,10 @@ def _coming(pages: _Pages) -> None:
 
 
 def _law_changes(pages: _Pages) -> None:
-    """Every change on its way in four steps, the nearest first, as lawchanges.js has it. A plain page has no clock, so it counts from the day of the law data and says that day."""
+    """Every change on its way in steps, the nearest first, as lawchanges.js has it. A plain page has no clock, so it counts from the day of the law data and says that day."""
     here, since = "lovendringer.html", str((pages.build["build"].get("law_data_as_of") or {}).get("laws") or "")[:10]
     coming, bills, held = pages.data("coming_changes.json", {}), pages.data("pending_bills.json", {}), pages.data("hearings.json", {})
+    eu = pages.data("eu_changes.json", {})
     body = [p("Endringer i lover og forskrifter som er på vei, de nærmeste først." + (f" Datoene er regnet fra {day(since)}, da lovtekstene ble hentet." if since else "") + " Noen av dem kan være passert når du leser dette.")]
 
     def documents(rows: Iterable[dict[str, Any]]) -> str:
@@ -1343,7 +1367,18 @@ def _law_changes(pages: _Pages) -> None:
     body += ["<h3>Vedtatt av Stortinget, ikke funnet i Norsk Lovtidend ennå</h3>", ul(map(bill, passed))] if passed else []
     still = sorted((h for h in [*held.get("storting_hearings", []), *(held.get("ministry_consultations") or [])] if end(h) and end(h)[:10] >= since and not h.get("cancelled")), key=end)
     body += ['<h2 id="pa-horing">På høring</h2>', *([p("Alle kan svare på en høring. Noen gjelder en plan eller en strategi, ikke en lov."), ul(map(hearing, still))] if still else [p("Ingen høringer med frist fram i tid i dette bygget.")])]
-    has = [name for name, there in (("coming_changes", coming), ("pending_bills", bills), ("hearings", held)) if there]
+    if eu:
+        def act(r: dict[str, Any]) -> str:
+            said = f"Nevnt i {pages.web(r['decisions'][-1]['url'], 'EØS-komiteens beslutning')}" if r["decisions"] else "Vi har ikke funnet noen beslutning fra EØS-komiteen om den"
+            behind = ", ".join(pages.to(here, pages.document_page[d], eu["documents"][d]) for d in r["documents"])
+            return pages.web(r["url"], r["designation"]) + (f': <span lang="en">{escape(r["subject"])}</span>' if r["subject"] else "") + f". Vedtatt i EU {day(r['adopted'])}. {said}." + (f" Endrer EU-regler bak: {behind}. {DRAFT}" if behind else "")
+        laws, detailed = [r for r in eu["acts"] if r["by_parliament_and_council"]], [r for r in eu["acts"] if not r["by_parliament_and_council"]]
+        touched = Counter(d for r in detailed for d in r["documents"])
+        body += ['<h2 id="fra-eu">På vei fra EU</h2>', p("Vedtatt i EU de siste tre årene og merket av EU som relevant for EØS. Ingen norsk lov eller forskrift i dataene våre lenker til dem. Titlene er EUs egne, på engelsk. I Norge gjelder de først når en norsk lov eller forskrift tar dem inn."),
+                 *(["<h3>Vedtatt av Europaparlamentet og Rådet</h3>", ul(map(act, laws))] if laws else []),
+                 *(["<h3>Detaljregler, etter den norske loven eller forskriften de berører</h3>", p(f"Her står bare antallet. Hver EU-regel med lenke står på siden Lovendringer i portalen, under det samme navnet. {DRAFT}"),
+                    ul(pages.to(here, pages.document_page[d], eu["documents"][d]) + f": {number(n)} " + ("ny EU-regel" if n == 1 else "nye EU-regler") for d, n in touched.most_common())] if touched else [])]
+    has = [name for name, there in (("coming_changes", coming), ("pending_bills", bills), ("hearings", held), ("eu_changes", eu)) if there]
     pages.write(here, "Lovendringer på vei", body, has, "lovendringer", [f"{name}.json" for name in has])
 
 
@@ -1455,7 +1490,7 @@ WAYS_IN = [
     ("skjemaer.html", "Skjemaer", "rapporteringsskjemaer med lovhjemlene de oppgir"),
     ("rapportering.html", "Rapportering", "hva kommuner skal rapportere til staten"),
     ("plikter.html", "Plikter", "paragrafer som kan gi kommunen en plikt"),
-    ("lovendringer.html", "Lovendringer", "alt som er på vei: vedtatte endringer med og uten dato, lovforslag i Stortinget og åpne høringer"),
+    ("lovendringer.html", "Lovendringer", "alt som er på vei: vedtatte endringer med og uten dato, lovforslag i Stortinget, åpne høringer og nye EU-regler"),
     ("endringer.html", "Endringer", "lover og forskrifter som sist ble endret"),
     ("kommende-endringer.html", "Kommende endringer", "vedtatte regelendringer som berører mulige kommuneplikter, etter dato"),
     ("mulige-feil.html", "Feil i lovverket", "mulige feil: steder der lover, forskrifter og rundskriv ser ut til å være feil, med forslag til retting for hvert departement"),

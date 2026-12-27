@@ -724,6 +724,7 @@ async function staticApi(path, params) {
   if (parts[0] === "background-texts") return envelope(await file("background_texts.json").catch(missing("Dette bygget har ingen tekst til et bakgrunnsnotat")), "background_texts");  // for and against each thing Stortinget can do, and questions to the minister, by a language model
   if (parts[0] === "hazard-texts") return envelope(await file("hazard_texts.json").catch(missing("Dette bygget har ingen tekst til farekartet")), "hazard_texts");  // for and against each thing a kommune can do about a building in a hazard zone, by a language model
   if (parts[0] === "notice-texts") return envelope(await file("notice_texts.json").catch(missing("Dette bygget har ingen tekst til et kundevarsel")), "notice_texts");  // for and against each way to warn clients of a change, and questions to the agency, by a language model
+  if (parts[0] === "area-texts") return envelope(await file("area_texts.json").catch(missing("Dette bygget har ingen tekst til arbeidsbenkene for bedrifter og innbyggere")), "area_texts");  // for and against each way a business and a citizen can go, by a language model
   if (parts[0] === "ministry-texts") return envelope(await file("ministry_texts.json").catch(missing("Dette bygget har ingen tekst til arbeidsbenken for et departement")), "ministry_texts");  // for and against each way to follow up a finding, and to ask less of kommuner, by a language model
   if (parts[0] === "decision-sheets") {  // decisions a language model has set out, unreviewed: as today and other courses on the same points
     const { sheets, left_out } = await file("decision_sheets.json").catch(missing("Dette bygget har ingen beslutningsark"));
@@ -811,6 +812,7 @@ async function staticApi(path, params) {
     return envelope(shown, "law_decisions", { ...page, sessions_read: all.sessions_read, law_decisions: all.decisions.length });
   }
   if (parts[0] === "hearings") return envelope(await file("hearings.json").catch(missing("Dette bygget har ingen høringer")), "hearings");
+  if (parts[0] === "eu-changes") return envelope(await file("eu_changes.json").catch(missing("Dette bygget har ingen liste over nye EU-regler")), "eu_changes");
   if (parts[0] === "pending-bills") return envelope(await file("pending_bills.json").catch(missing("Dette bygget har ingen liste over lovforslag i Stortinget")), "pending_bills");
   if (parts[0] === "coming-changes") {  // laws and regulations that are about to change, soonest first (issue #568)
     const all = await file("coming_changes.json").catch(missing("Dette bygget har ingen liste over kommende endringer"));

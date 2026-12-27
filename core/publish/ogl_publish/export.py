@@ -55,6 +55,7 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/background_texts.json  what a language model says for and against each thing Stortinget can do about a section, and questions to the minister (unreviewed)
     data/hazard_texts.json     what a language model says for and against each thing a kommune can do about a building in a hazard zone (unreviewed)
     data/notice_texts.json     what a language model says for and against each way to warn clients of a change, and questions to the agency (unreviewed)
+    data/area_texts.json       what a language model says for and against each way a business and a citizen can go (unreviewed)
     data/ministry_texts.json   what a language model says for and against each way to follow up a finding, and to ask less of kommuner (unreviewed)
     data/accuracy.json          how often the graph is right, counted on a drawn sample, with every row the figures are counted from
     data/kostra_functions.json  SSB's whole-country spending per KOSTRA function, each with the draft service types that name it; SSB's groups apart
@@ -65,6 +66,7 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/kommune_spending.json  what each kommune spent on each KOSTRA function a service names (SSB), and its residents
     data/service_areas.json    service areas linked to sections (unreviewed), with users and cost per area and per kommune
     data/hearings.json         the hearings of Stortinget's committees and the ministries' newest consultations
+    data/eu_changes.json       EU acts on their way to Norway, with the Norwegian laws and regulations they touch (unreviewed ties)
     data/pending_bills.json    the bills Stortinget has not finished, and those it has passed that no announced act names yet
     data/law_decisions.json    the law decisions of the sessions read from Stortinget, each with its acts, cases, events and votes
     data/outside_links.json    every outside address in the files but Lovdata's, with where it stands: what the link check asks for
@@ -482,6 +484,9 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
     has_pending = api._has_table(db, "pending_bill")
     if has_pending:
         writer.write("data/pending_bills.json", api.pending_bills_of(db))
+    has_eu_changes = api._has_table(db, "eu_change")
+    if has_eu_changes:
+        writer.write("data/eu_changes.json", api.eu_changes_of(db))
 
     # --- hearings and consultations, whole (only when the build has them) ---
     has_hearings = api._has_table(db, "storting_hearing")
@@ -611,6 +616,9 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
     has_notice = api.has_notice_texts(db)
     if has_notice:
         writer.write("data/notice_texts.json", api.notice_texts_of(db))
+    has_area_texts = api.has_area_texts(db)
+    if has_area_texts:
+        writer.write("data/area_texts.json", api.area_texts_of(db))
     has_ministry_texts = api.has_ministry_texts(db)
     if has_ministry_texts:
         writer.write("data/ministry_texts.json", api.ministry_texts_of(db))
@@ -759,6 +767,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         **({name: list(api.coming_caveats(db)) for name in ("coming_changes", "document_coming_changes")} if has_coming else {}),
         "law_decisions": [api.LAW_CASES_ARE, api.ORIGIN_IS], "law_decision": [api.LAW_CASES_ARE, api.ORIGIN_IS],
         "hearings": ([api.HEARINGS_ARE, api.HEARINGS_READING] if has_hearings else []),
+        **({"eu_changes": [api.EU_CHANGES_ARE, api.EU_CHANGES_STATE, api.EU_CHANGES_TIE]} if has_eu_changes else {}),
         **({"pending_bills": [api.PENDING_BILLS_ARE, api.PENDING_BILLS_READING]} if has_pending else {}),
         "service_types": [api.SERVICE_TYPES_ARE, api.CURRENT_LAW_ONLY], "service_type": [api.SERVICE_TYPES_ARE], "section_services": list(api.section_services_caveats(db)),
         "consequences": list(api.consequence_caveats()), "kommune_spending": [api.KOMMUNE_SPENDING_IS],
@@ -778,6 +787,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         "hazard_texts": ([api.HAZARD_TEXTS_ARE] if has_hazard_texts else []),
         **({"topics": list(api.topic_caveats(db)), "topic_kommuner": [api.TOPICS_ARE], "kommune_topics": [api.TOPICS_ARE]} if has_topics else {}),
         "notice_texts": ([api.NOTICE_TEXTS_ARE] if has_notice else []),
+        "area_texts": ([api.AREA_TEXTS_ARE] if has_area_texts else []),
         "ministry_texts": ([api.MINISTRY_TEXTS_ARE] if has_ministry_texts else []),
         "kostra_functions": ([api.KOSTRA_FUNCTIONS_ARE, api.KOSTRA_TIES_ARE] if has_kostra else []),
         **({"kostra_function": [api.KOSTRA_PARTS_ARE, api.KOSTRA_TIES_ARE]} if has_parts else {}),
@@ -849,6 +859,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                        **({"hazard_texts": provenance(*api.CHANGE_ALTERNATIVE_TABLES)} if has_hazard_texts else {}),
                        **({key: provenance(*api.topic_tables(db)) for key in ("topics", "topic_kommuner", "kommune_topics")} if has_topics else {}),
                        **({"notice_texts": provenance(*api.CHANGE_ALTERNATIVE_TABLES)} if has_notice else {}),
+                       **({"area_texts": provenance(*api.CHANGE_ALTERNATIVE_TABLES)} if has_area_texts else {}),
                        **({"ministry_texts": provenance(*api.CHANGE_ALTERNATIVE_TABLES)} if has_ministry_texts else {}),
                        **({"kostra_functions": provenance(*api.kostra_tables(db))} if has_kostra else {}),
                        **({"kostra_function": provenance(*api.KOSTRA_PART_TABLES, "service_type")} if has_parts else {}),
@@ -865,6 +876,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                        "ministries": provenance(*api.ministry_tables(db)),
                        "country": provenance(*api.country_tables(db)),
                        **({"hearings": provenance(*api.hearing_tables(db))} if has_hearings else {}),
+                       **({"eu_changes": provenance("eu_change")} if has_eu_changes else {}),
                        **({"pending_bills": provenance(*api.PENDING_BILL_TABLES)} if has_pending else {}),
                        **{"duties" + mark: provenance("duty_candidate", "document") for _, mark in duty_marks},
                        **{"document_duties" + mark: provenance("duty_candidate", "section") for _, mark in duty_marks},
@@ -908,6 +920,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         "has_law_cases": has_cases,
         "has_hearings": has_hearings,
         "has_pending_bills": has_pending,
+        "has_eu_changes": has_eu_changes,
         "has_service_areas": has_service_areas,
         "has_services": has_services,
         "has_build_basis": has_build_basis,
@@ -925,6 +938,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         "has_hazard_texts": has_hazard_texts,
         "has_notice_texts": has_notice,
         "has_topics": has_topics,
+        "has_area_texts": has_area_texts,
         "has_ministry_texts": has_ministry_texts,
         "has_kostra_functions": has_kostra,
         "has_link_status": has_links,
@@ -941,9 +955,9 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         "caveats_nb": {kind: [api.NORWEGIAN.get(c) or local.get(c) or c for c in lines] for kind, lines in caveats.items()},
         "caveats_nb_short": {kind: [api.NORWEGIAN_SHORT.get(c) or local_short.get(c) or c for c in lines] for kind, lines in caveats.items()},
         "statements": {"references": api.ASSERTED, "eu_acts": api.EU_STATEMENTS, "changes": api.ASSERTED, "section_changes": api.ASSERTED,
-                       "consequences": api.CURATED_TYPES, "kommune_spending": api.ASSERTED, "document_changes": api.ASSERTED, "document_origin": api.ASSERTED, "law_decisions": api.ASSERTED, "law_decision": api.ASSERTED, "hearings": api.HEARINGS_STATEMENTS, **({"pending_bills": api.HEARINGS_STATEMENTS} if has_pending else {}), "service_areas": api.CURATED, "service_area": api.CURATED, "service_types": api.CURATED_TYPES, "service_type": api.CURATED_TYPES, "section_services": api.CURATED_TYPES,
+                       "consequences": api.CURATED_TYPES, "kommune_spending": api.ASSERTED, "document_changes": api.ASSERTED, "document_origin": api.ASSERTED, "law_decisions": api.ASSERTED, "law_decision": api.ASSERTED, "hearings": api.HEARINGS_STATEMENTS, **({"pending_bills": api.HEARINGS_STATEMENTS} if has_pending else {}), **({"eu_changes": api.EU_CHANGES_STATEMENTS} if has_eu_changes else {}), "service_areas": api.CURATED, "service_area": api.CURATED, "service_types": api.CURATED_TYPES, "service_type": api.CURATED_TYPES, "section_services": api.CURATED_TYPES,
                        "build_basis": api.BUILD_BASIS_STATEMENTS, "service_build_basis": api.BUILD_BASIS_STATEMENTS,
-                       "catalogue_services": api.CATALOGUE_STATEMENTS, "regelide_services": api.REGELIDE_STATEMENTS, "regelide_kommune_services": api.REGELIDE_STATEMENTS, "regelide_kommune_section": api.REGELIDE_STATEMENTS, "kommune_service_forms": api.REGELIDE_STATEMENTS, "local_regulations": api.ASSERTED, "regelide_section": api.REGELIDE_STATEMENTS, "kostra_function": api.KOSTRA_STATEMENTS, "decision_sheets": api.DECISION_SHEETS_SAY, "meeting_steps": api.MEETING_STEPS_SAY, "document_who_can_change": api.WHO_CAN_CHANGE_SAY, "role_briefs": api.ROLE_BRIEFS_SAY, "service_ideas": api.SERVICE_IDEAS_SAY, "change_alternatives": api.CHANGE_ALTERNATIVES_SAY, "background_texts": api.BACKGROUND_TEXTS_SAY, "hazard_texts": api.HAZARD_TEXTS_SAY, "notice_texts": api.NOTICE_TEXTS_SAY, "ministry_texts": api.MINISTRY_TEXTS_SAY, "kostra_functions": api.KOSTRA_STATEMENTS, "link_status": api.LINKS_STATEMENTS, "section_kostra_indicators": api.KOSTRA_INDICATOR_STATEMENTS, "changed_sections": api.CHANGED_STATEMENTS, "document_changed_sections": api.CHANGED_STATEMENTS, "coming_changes": api.COMING_STATEMENTS, "document_coming_changes": api.COMING_STATEMENTS,
+                       "catalogue_services": api.CATALOGUE_STATEMENTS, "regelide_services": api.REGELIDE_STATEMENTS, "regelide_kommune_services": api.REGELIDE_STATEMENTS, "regelide_kommune_section": api.REGELIDE_STATEMENTS, "kommune_service_forms": api.REGELIDE_STATEMENTS, "local_regulations": api.ASSERTED, "regelide_section": api.REGELIDE_STATEMENTS, "kostra_function": api.KOSTRA_STATEMENTS, "decision_sheets": api.DECISION_SHEETS_SAY, "meeting_steps": api.MEETING_STEPS_SAY, "document_who_can_change": api.WHO_CAN_CHANGE_SAY, "role_briefs": api.ROLE_BRIEFS_SAY, "service_ideas": api.SERVICE_IDEAS_SAY, "change_alternatives": api.CHANGE_ALTERNATIVES_SAY, "background_texts": api.BACKGROUND_TEXTS_SAY, "hazard_texts": api.HAZARD_TEXTS_SAY, "notice_texts": api.NOTICE_TEXTS_SAY, "ministry_texts": api.MINISTRY_TEXTS_SAY, "area_texts": api.AREA_TEXTS_SAY, "kostra_functions": api.KOSTRA_STATEMENTS, "link_status": api.LINKS_STATEMENTS, "section_kostra_indicators": api.KOSTRA_INDICATOR_STATEMENTS, "changed_sections": api.CHANGED_STATEMENTS, "document_changed_sections": api.CHANGED_STATEMENTS, "coming_changes": api.COMING_STATEMENTS, "document_coming_changes": api.COMING_STATEMENTS,
                        "accuracy": api.ACCURACY_STATEMENTS, "building_checklists": api.CHECKLIST_STATEMENTS, "section_checklist_points": api.CHECKLIST_STATEMENTS, "service_prototypes": api.PROTOTYPE_STATEMENTS,
                        "topics": api.TOPIC_STATEMENTS, "topic_kommuner": api.TOPIC_STATEMENTS, "kommune_topics": api.TOPIC_STATEMENTS, "service_production": api.PRODUCTION_STATEMENTS, "service_production_kommune": api.PRODUCTION_STATEMENTS, "service_area_kommuner": api.COUNTED_FROM_SSB, "service_area_kommune": api.FORECAST_STATEMENTS, "kommune": api.KOMMUNE_STATEMENTS, "kommuner": api.COUNTED_FROM_SSB, "screening": api.COUNTED, "document_screening": api.COUNTED, "forms": api.FORMS_STATEMENTS, "forms_list": api.FORMS_STATEMENTS, "form": api.FORMS_STATEMENTS,
                        "forms_outside": api.FORMS_STATEMENTS, "form_links": api.FORMS_STATEMENTS, "explore": api.EXPLORE_STATEMENTS, "pyramid": api.PYRAMID_STATEMENTS, "state_budget": api.STATE_BUDGET_STATEMENTS, "budget_ties": api.BUDGET_TIE_STATEMENTS, "scenario_laws": api.SCENARIO_LAW_STATEMENTS, "simulator": api.SIMULATOR_STATEMENTS,

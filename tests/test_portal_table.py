@@ -16,6 +16,8 @@ import pytest
 
 from ogl_publish.portal import join
 
+from portal_no_build import NO_BUILD, READER
+
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "site" / "portal" / "src"
 CHROME = next(filter(None, map(shutil.which, ("google-chrome", "chromium", "chromium-browser", "chrome"))), None)
@@ -29,7 +31,7 @@ def pressed(tmp_path_factory) -> dict:
             pytest.fail("Chrome or Chromium is needed to press the table")
         pytest.skip("Chrome or Chromium is needed to press the table")
     tmp = tmp_path_factory.mktemp("table")
-    (tmp / "index.html").write_text(join(SRC).replace('<script src="reader.js"></script>', ""), "utf-8")
+    (tmp / "index.html").write_text(join(SRC).replace(READER, NO_BUILD), "utf-8")
     shutil.copy(ROOT / "tests" / "portal_table_run.html", tmp / "run.html")
     done = subprocess.run([CHROME, "--headless", "--no-sandbox", "--disable-gpu", "--no-proxy-server", "--allow-file-access-from-files", f"--user-data-dir={tmp / 'profile'}",
                            "--virtual-time-budget=20000", "--dump-dom", (tmp / "run.html").as_uri()], capture_output=True, text=True, timeout=120)
