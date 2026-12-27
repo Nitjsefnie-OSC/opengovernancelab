@@ -3,7 +3,7 @@
     python -m eurlex new-acts --out data/derived/eurlex [--since 2023-12-27]
 
 Asks the Publications Office's open SPARQL endpoint for the EU acts of the last three years that are marked as relevant for the EEA, and
-writes ``eu_new_acts.jsonl`` and ``eu_new_acts.manifest.json``. ``newacts`` says what a record holds. Fewer than twenty requests in all, one at a
+writes ``eu_new_acts.jsonl`` and ``eu_new_acts.manifest.json``. ``newacts`` says what a record holds. Four kinds of question, one at a
 time with two seconds between. No page of EUR-Lex is asked for, no redirect is followed, and no key is needed.
 
 Exit codes: 0 all hard checks pass; 1 a hard check failed (files are still written, with ``ok: false``); 2 the source could
@@ -33,8 +33,10 @@ STAMP_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 ENDPOINT = "https://publications.europa.eu/webapi/rdf/sparql"
 RECORDS_FILE = "eu_new_acts.jsonl"
 MANIFEST_FILE = "eu_new_acts.manifest.json"
-ATTRIBUTION = "© European Union. Kilde: EUR-Lex, Den europeiske unions publikasjonskontor."
-LICENCE = "Reuse of EUR-Lex data allowed with acknowledgement (Commission Decision 2011/833/EU)"
+ATTRIBUTION = "Kilde: Den europeiske unions publikasjonskontor (Cellar, dataene bak EUR-Lex)."
+# The endpoint answers from Cellar, and the Office's legal notice for Cellar says: "Cellar data and metadata is dedicated to the public domain in accordance with the Creative Commons CC0 1.0 Universal Public Domain Dedication deed" (read 27 Dec 2026).
+LICENCE = "CC0-1.0"
+LICENCE_URL = "https://op.europa.eu/en/web/cellar/legal-notice"
 PAUSE_SECONDS = 2.0
 WAITS = (10.0, 30.0, 90.0)  # seconds before the same question is asked again after 429, 5xx or a lost connection
 MOST_BYTES = 80_000_000
@@ -68,9 +70,9 @@ def http_get(address: str, timeout: float = 120.0) -> tuple[int, bytes]:
 
 
 class Fetcher:
-    """One question at a time, with a pause. ``cache`` is there because the other connectors' fetchers have it; no answer is kept."""
+    """One question at a time, with a pause. No answer is kept."""
 
-    def __init__(self, cache: Path | None = None, pause: float = PAUSE_SECONDS, http: Callable[[str], tuple[int, bytes]] = http_get, sleep: Callable[[float], None] = time.sleep):
+    def __init__(self, pause: float = PAUSE_SECONDS, http: Callable[[str], tuple[int, bytes]] = http_get, sleep: Callable[[float], None] = time.sleep):
         self.pause, self.http, self.sleep, self.requests = pause, http, sleep, 0
 
     def ask(self, query: str) -> list[dict[str, str]]:
@@ -101,10 +103,10 @@ class Fetcher:
                 raise SourceError(f"more than {MOST_ROWS} rows for one question")
 
 
-def run_new_acts(out: Path, cache: Path | None = None, fetcher: Fetcher | None = None, since: str | None = None, retrieved_at: str | None = None) -> dict[str, Any]:
+def run_new_acts(out: Path, fetcher: Fetcher | None = None, since: str | None = None, retrieved_at: str | None = None) -> dict[str, Any]:
     retrieved_at = retrieved_at or datetime.now(timezone.utc).strftime(STAMP_FORMAT)
     since = since or (date.fromisoformat(retrieved_at[:10]) - timedelta(days=DAYS_BACK)).isoformat()
-    fetcher = fetcher or Fetcher(cache)
+    fetcher = fetcher or Fetcher()
     acts = fetcher.all(lambda offset: newacts.acts_query(since, offset))
     changes = {how: fetcher.all(lambda offset, how=how: newacts.changes_query(how, since, offset)) for how in newacts.CHANGES}  # type: ignore[misc]
     records = newacts.records(acts, changes, fetcher.all(lambda offset: newacts.decisions_query(since, offset)), retrieved_at)
@@ -119,7 +121,7 @@ def run_new_acts(out: Path, cache: Path | None = None, fetcher: Fetcher | None =
             failures.append(f"no_act_has_{name}")  # a name in the source's data has changed
     body = "".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in records).encode()
     manifest = {
-        "connector": "eurlex", "connector_version": __version__, "retrieved_at": retrieved_at, "attribution": ATTRIBUTION, "licence": LICENCE, "licence_verified": True,
+        "connector": "eurlex", "connector_version": __version__, "retrieved_at": retrieved_at, "attribution": ATTRIBUTION, "licence": LICENCE, "licence_url": LICENCE_URL, "licence_verified": True,
         "requests": fetcher.requests, "since": since, "records": len(records), "by_kind": dict(sorted(Counter(r["kind"] for r in records).items())),
         "by_parliament_and_council": sum(r["by_parliament_and_council"] for r in records), "with_changes": sum(bool(r["changes"]) for r in records),
         "named_by_a_decision": sum(bool(r["decisions"]) for r in records), "without_an_english_title": without_title,

@@ -4419,7 +4419,7 @@ NORWEGIAN_SHORT: dict[str, str] = {
     HEARINGS_ARE: "Høringene er fra Stortinget og, når nettstedet tillater det, regjeringen.no; departementenes frister krever en liste lagret for hånd.",
     HEARINGS_READING: "Merket «kan angå kommuner» er prosjektets egen leting etter ord, ikke validert, og en høring uten merket kan også gjelde.",
     LAW_CASES_ARE: "Bare sesjonene som er lest, er med; voteringer er bare tall, uten hvem som stemte hva.",
-    EU_CHANGES_ARE: "EU har selv merket EU-reglene som relevante for EØS, og ingen norsk lov eller forskrift lenker til dem ennå.",
+    EU_CHANGES_ARE: "EU har selv merket EU-reglene som relevante for EØS, og ingen norsk lov eller forskrift lenker til dem.",
     EU_CHANGES_STATE: "Vi sier ikke om en EU-regel er tatt inn i EØS-avtalen; beslutningene om det blir publisert måneder etterpå.",
     EU_CHANGES_TIE: "Hvilken norsk lov eller forskrift en EU-regel berører, er vår egen kobling, ikke validert.",
     PENDING_BILLS_ARE: "Lovforslagene er Stortingets lovsaker som ikke er ferdige; at et forslag står her, sier ikke at det blir vedtatt.",

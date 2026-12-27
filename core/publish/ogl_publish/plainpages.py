@@ -1268,9 +1268,9 @@ def _law_changes(pages: _Pages) -> None:
             return pages.web(r["url"], r["designation"]) + (f': <span lang="en">{escape(r["subject"])}</span>' if r["subject"] else "") + f". Vedtatt i EU {day(r['adopted'])}. {said}." + (f" Endrer EU-regler bak: {behind}. {DRAFT}" if behind else "")
         laws, detailed = [r for r in eu["acts"] if r["by_parliament_and_council"]], [r for r in eu["acts"] if not r["by_parliament_and_council"]]
         touched = Counter(d for r in detailed for d in r["documents"])
-        body += ['<h2 id="fra-eu">På vei fra EU</h2>', p("Vedtatt i EU de siste tre årene og merket av EU som relevant for EØS. Ingen norsk lov eller forskrift i dataene våre lenker til dem ennå. Titlene er EUs egne, på engelsk."),
+        body += ['<h2 id="fra-eu">På vei fra EU</h2>', p("Vedtatt i EU de siste tre årene og merket av EU som relevant for EØS. Ingen norsk lov eller forskrift i dataene våre lenker til dem. Titlene er EUs egne, på engelsk. I Norge gjelder de først når en norsk lov eller forskrift tar dem inn."),
                  *(["<h3>Vedtatt av Europaparlamentet og Rådet</h3>", ul(map(act, laws))] if laws else []),
-                 *(["<h3>Detaljregler, etter den norske loven eller forskriften de berører</h3>", p(f"Hver EU-regel står i datafilen. {DRAFT}"),
+                 *(["<h3>Detaljregler, etter den norske loven eller forskriften de berører</h3>", p(f"Her står bare antallet. Hver EU-regel med lenke står på siden Lovendringer i portalen, under det samme navnet. {DRAFT}"),
                     ul(pages.to(here, pages.document_page[d], eu["documents"][d]) + f": {number(n)} " + ("ny EU-regel" if n == 1 else "nye EU-regler") for d, n in touched.most_common())] if touched else [])]
     has = [name for name, there in (("coming_changes", coming), ("pending_bills", bills), ("hearings", held), ("eu_changes", eu)) if there]
     pages.write(here, "Lovendringer på vei", body, has, "lovendringer", [f"{name}.json" for name in has])

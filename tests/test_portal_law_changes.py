@@ -147,7 +147,7 @@ def test_the_step_from_the_eu_is_there_only_when_the_build_has_read_the_eus_list
     without, empty = drawn(), drawn(eu=[])
     assert "EU" not in without and "På vei fra EU" in empty and "Vi fant ingen nye EU-regler." in empty
     said = drawn(eu=[act("32099L0001", parliament=True), act("32099R0002", ("regulation:2002-02-02-2",))])
-    assert "Vi fant 2 nye EU-regler som ingen norsk lov eller forskrift lenker til ennå." in said and "Vedtatt av Europaparlamentet og Rådet (1)" in said and "Detaljregler, etter den norske loven eller forskriften de berører (1)" in said
+    assert "Vi fant 2 nye EU-regler som ingen norsk lov eller forskrift lenker til." in said and "Vedtatt av Europaparlamentet og Rådet (1)" in said and "Detaljregler, etter den norske loven eller forskriften de berører (1)" in said
 
 
 def test_an_eu_act_says_what_it_touches_and_never_that_it_applies_in_norway():

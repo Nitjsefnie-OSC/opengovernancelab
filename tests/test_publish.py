@@ -530,7 +530,7 @@ def make_build(tmp_path: Path, graph: dict | None = None, drafts: list[dict] | N
                          sha256_covers=lawcases.COVERS),
                    *(Input(name=name, path=str(tmp_path / f"{name}.jsonl"), **terms, content_sha256=hearings.records_sha256(tmp_path / f"{name}.jsonl"), sha256_covers=hearings.COVERS)
                      for name, terms in ((hearings.HEARINGS, STORTINGET), (hearings.CONSULTATIONS, REGJERINGEN))),
-                   Input(name=euchanges.INPUT, path=str(tmp_path / "eu_new_acts.jsonl"), source="eurlex", licence="Commission Decision 2011/833/EU", licence_verified=True, attribution="© European Union",
+                   Input(name=euchanges.INPUT, path=str(tmp_path / "eu_new_acts.jsonl"), source="eurlex", licence="CC0-1.0", licence_verified=True, attribution="Den europeiske unions publikasjonskontor",
                          content_sha256=legalsources.records_sha256(tmp_path / "eu_new_acts.jsonl"), sha256_covers=euchanges.COVERS),
                    Input(name="service_area_links", path=str(tmp_path / "area_links.jsonl"), **lovdata),
                    Input(name="kommune_service_costs", path=str(tmp_path / "kommune_costs.jsonl"), **SSB, content_sha256=servicecosts.records_sha256(tmp_path / "kommune_costs.jsonl"),
@@ -761,8 +761,8 @@ def test_every_route_answers_with_the_envelope(api: Api):
                     assert entry["source"] == "regjeringen.no" and entry["licence"] is None and entry["licence_verified"] is False
                 elif entry["input"] in ("storting_law_cases", "storting_hearings"):   # Stortinget's data service states NLOD in its terms
                     assert entry["source"] == "stortinget" and entry["licence"] == "NLOD" and entry["licence_verified"] is True
-                elif entry["input"] == "eu_new_acts":   # the Publications Office states the terms for EUR-Lex' data itself
-                    assert entry["source"] == "eurlex" and entry["licence"] == "Commission Decision 2011/833/EU" and entry["licence_verified"] is True
+                elif entry["input"] == "eu_new_acts":   # the Publications Office's legal notice for Cellar, which the endpoint answers from
+                    assert entry["source"] == "eurlex" and entry["licence"] == "CC0-1.0" and entry["licence_verified"] is True
                 elif entry["input"] == "regelide":   # Regel-IDE states NLOD 2.0 in the catalogue's own data
                     assert entry["source"] == regelide.SOURCE and entry["licence"] == "NLOD-2.0" and entry["licence_verified"] is True
                     assert entry["attribution"] == "Kilde: Regel-IDE, åpen tjenestekatalog"

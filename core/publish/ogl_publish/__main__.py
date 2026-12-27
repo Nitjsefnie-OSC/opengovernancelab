@@ -321,9 +321,9 @@ def _build(args: argparse.Namespace) -> int:
     if args.eu_new_acts:
         from .steps import legalsources
 
-        # The Publications Office states that EUR-Lex data may be used again when the source is named, by Commission Decision 2011/833/EU.
-        inputs.append(Input(name=euchanges.INPUT, path=str(args.eu_new_acts), source="eurlex", licence="Commission Decision 2011/833/EU", licence_verified=True,
-                            attribution="© European Union. Kilde: EUR-Lex, Den europeiske unions publikasjonskontor.", retrieved_at=legalsources.fetched_on(args.eu_new_acts),
+        # "Cellar data and metadata is dedicated to the public domain in accordance with the Creative Commons CC0 1.0 Universal Public Domain Dedication deed": https://op.europa.eu/en/web/cellar/legal-notice
+        inputs.append(Input(name=euchanges.INPUT, path=str(args.eu_new_acts), source="eurlex", licence="CC0-1.0", licence_verified=True,
+                            attribution="Kilde: Den europeiske unions publikasjonskontor (Cellar, dataene bak EUR-Lex).", retrieved_at=legalsources.fetched_on(args.eu_new_acts),
                             content_sha256=legalsources.records_sha256(args.eu_new_acts), sha256_covers=euchanges.COVERS))
         steps.append(euchanges.run)  # after the EU acts the packs link, and after the duties
     if args.rundskriv_comments or args.udir_guidance or args.nav_guides or args.nav_statements or args.bufdir_documents or args.bufdir_statements:

@@ -31,4 +31,6 @@ It asks four kinds of question, one at a time with two seconds between. On 27 De
 
 ## Terms
 
-© European Union. The Office allows reuse with acknowledgement (Commission Decision 2011/833/EU).
+CC0 1.0. The endpoint answers from Cellar, the Office's store of data, and the Office's [legal notice for Cellar](https://op.europa.eu/en/web/cellar/legal-notice) says: "Cellar data and metadata is dedicated to the public domain in accordance with the Creative Commons CC0 1.0 Universal Public Domain Dedication deed" (read 27 December 2026). The source is named all the same.
+
+This covers the data: numbers, days, titles and the ties between acts. The Office's general copyright page asks readers to write to it about reuse of Cellar's *content*, the documents themselves. This connector reads no document.
