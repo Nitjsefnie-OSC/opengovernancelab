@@ -201,7 +201,7 @@ def test_the_ordinary_page_names_a_public_bodys_page_and_gives_a_rule_its_own_wo
     page = (tmp_path / "dist" / "les" / "tjeneste" / "proving.html").read_text("utf-8")
     assert f'href="{UDIR["url"]}"' in page and "Utdanningsdirektoratet: " in page and "(lest 27.12.2026)" in page
     assert "Du trenger ikke et vedtak." in page and "Det gjelder når du har fått et enkeltvedtak" not in page and "skal si hvordan du klager" not in page
-    assert "Når forvaltningsloven gjelder, skal brevet med vedtaket si" in (tmp_path / "dist" / "les" / "tjeneste" / "legat.html").read_text("utf-8")
+    assert "Er vedtaket et enkeltvedtak etter forvaltningsloven, skal brevet si" in (tmp_path / "dist" / "les" / "tjeneste" / "legat.html").read_text("utf-8")
 
 
 def committed() -> dict[str, dict]:
@@ -215,6 +215,22 @@ def test_one_can_complain_about_a_place_in_barnehage():
     # § 17 takes forvaltningsloven's chapters IV to VI out, so its § 27 on the letter is not named: the regulation says what one is told (§ 3) and who may complain (§ 6)
     assert [p["section"] for p in rule["instead"]["passages"]] == ["6", "3"] and "enkeltvedtak" not in rule["instead"]["answer_nb"]
     assert rule["body"]["answer_nb"] == "Kommunens klageorgan." and rule["deadline"]["answer_nb"].startswith("3 uker")
+
+
+LONG = {f"service_type:{x}" for x in ("brukerstyrt-personlig-assistanse", "helse-og-omsorgstjenester-i-hjemmet", "korttidsopphold-i-institusjon", "stoette-til-paaroerende", "stoettekontakt", "plass-i-sykehjem", "omsorgsbolig")}
+
+
+def test_the_letter_holds_for_the_health_services_the_law_keeps_it_for_and_for_what_one_pays():
+    """Pasient- og brukerrettighetsloven § 2-7 takes chapters IV and V of forvaltningsloven out, and keeps them for some services (QA on PR 984)."""
+    lines = committed()
+    for name in ("appeal-lov-2011-06-24-30", "appeal-lov-1999-07-02-63"):
+        for service in LONG:
+            (rule,) = appealrules.rules_for(lines[name], "kommune", service, ["3-2", "2-1"])
+            assert "instead" not in rule and "3-2 a ." in rule["also"]["passages"][0]["quote"] and rule["deadline"]["answer_nb"].startswith("4 uker")
+        (rest,) = appealrules.rules_for(lines[name], "kommune", "service_type:fastlege", ["3-2", "2-1c"])
+        assert "also" not in rest and rest["instead"]["passages"][-1]["quote"].endswith("§ 3-2 a .")
+    (paid,) = lines["appeal-for-2011-12-16-1349"]["rules"]
+    assert "instead" not in paid and paid["also"]["passages"][0]["section"] == "2"
 
 
 def test_the_ministry_is_not_given_as_the_one_who_decides_under_opplaeringslova():
@@ -233,7 +249,7 @@ PLACE = {"section_id": "section:x:3", "section_number": "3", "section_title": "K
 USUAL = {**PLACE, "section_id": "section:f:29", "section_number": "29", "document_id": "law:f", "document_short_title": "Forvaltningsloven – fvl", "quote": "Fristen er 3 uker."}
 ACT = {"document_id": "law:x", "document_title": "Lov om prøving", "document_short_title": "Prøveloven"}
 UNREAD = {"state": "unread", "text": None, "reason": "not_read", "passages": []}
-RULE = {"documents": [ACT], "about": None, "no_appeal": None, "instead": None, "body": {"state": "own", "text": "Statsforvalteren.", "reason": None, "passages": [PLACE]}, "deadline": {"state": "general", "text": "3 uker.", "reason": None, "passages": [USUAL]},
+RULE = {"documents": [ACT], "about": None, "no_appeal": None, "instead": None, "also": None, "body": {"state": "own", "text": "Statsforvalteren.", "reason": None, "passages": [PLACE]}, "deadline": {"state": "general", "text": "3 uker.", "reason": None, "passages": [USUAL]},
         "send_to": {**UNREAD, "reason": "section_not_read", "passages": [{**PLACE, "quote": None}]}, **MADE}
 DATA = {"rules": [RULE], "general": [USUAL], "letter": USUAL, "coming_law": {"document_id": "law:ny", "document_title": "Ny", "document_short_title": None}}
 
@@ -261,7 +277,9 @@ def test_the_letter_and_the_words_on_a_decision_stand_only_where_forvaltningslov
     alone, both, unread = (text(render("appealNode", {**DATA, "rules": rules})) for rules in ([own], [own, RULE], [{**RULE, "body": UNREAD, "deadline": UNREAD, "send_to": UNREAD}]))
     assert "Du trenger ikke et vedtak." in alone and "enkeltvedtak" not in alone and "skal si hvordan" not in alone and "forvaltningslov." not in alone
     assert "Brevet med et vedtak etter Prøveloven skal si hvordan du klager" in both and "Dette gjelder når du har fått" not in both
-    assert "Når forvaltningsloven gjelder, skal brevet med vedtaket si" in unread and "Dette gjelder når du har fått" not in unread
+    assert "Er vedtaket et enkeltvedtak etter forvaltningsloven, skal brevet si" in unread and "Dette gjelder når du har fått" not in unread
+    longer = text(render("appealNode", {**DATA, "rules": [{**RULE, "also": {**RULE["body"], "text": "Reglene gjelder etter to uker."}}]}))
+    assert "Reglene gjelder etter to uker." in longer and "Dette gjelder når du har fått et enkeltvedtak" in longer and "Brevet med vedtaket skal si hvordan" in longer
     usual = text(render("appealNode", DATA))
     assert "Dette gjelder når du har fått et enkeltvedtak" in usual and "Brevet med vedtaket skal si hvordan" in usual
 

@@ -1849,8 +1849,8 @@ def appeals_of(db: sqlite3.Connection, service: str | None = None) -> dict[str, 
     """For each service the rules on complaints, each passage with the section it stands in; and what the page says beside all of them."""
     rows = [dict(r) for r in db.execute('SELECT * FROM "service_type_appeal"' + (" WHERE service_type_id = ?" if service else "") + " ORDER BY service_type_id, ordinal", (service,) if service else ())]
     for r in rows:
-        r.update({k: json.loads(r[k]) if r[k] else None for k in ("document_ids", "no_appeal", "instead", "body", "deadline", "send_to", "generated_by")})
-    answers = [a for r in rows for a in (r["no_appeal"], r["instead"], r["body"], r["deadline"], r["send_to"]) if a]
+        r.update({k: json.loads(r[k]) if r[k] else None for k in ("document_ids", "no_appeal", "instead", "also", "body", "deadline", "send_to", "generated_by")})
+    answers = [a for r in rows for a in (r["no_appeal"], r["instead"], r["also"], r["body"], r["deadline"], r["send_to"]) if a]
     sections = _named_sections(db, {p["section_id"] for a in answers for p in a["passages"] if p["section_id"]})
     documents = {r["id"]: dict(r) for r in db.execute('SELECT id, title, short_title, in_force_state FROM "document"')}
     named = lambda d: {"document_id": d, "document_title": documents[d]["title"], "document_short_title": documents[d]["short_title"]}  # noqa: E731

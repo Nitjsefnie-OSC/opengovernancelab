@@ -15,10 +15,10 @@ function appealAnswer(a, r) {
 const appealQuotes = answers => el("details", { class: "more not-in-note" }, el("summary", {}, answers.some(a => a.passages.some(p => p.source)) ? "Se ordene i kildene" : "Se lovens egne ord"),
   el("ul", { class: "list" }, [...new Map(answers.flatMap(a => a.passages).filter(p => p.quote).map(p => [p.quote, p])).values()].map(p => el("li", {}, appealPlace(p), ": «" + p.quote + "»"))));
 function appealRule(r, rules) {
-  const parts = r.no_appeal ? [r.no_appeal] : APPEAL_PARTS.map(([k]) => r[k]), alike = parts.every(a => a.state === "unread" && a.reason === parts[0].reason);
+  const parts = r.no_appeal ? [r.no_appeal] : APPEAL_PARTS.map(([k]) => r[k]), notes = [r.instead, r.also].filter(Boolean), alike = parts.every(a => a.state === "unread" && a.reason === parts[0].reason);
   return el("div", { class: "appeal" }, r.about ? el("h3", {}, r.about) : rules.length > 1 ? el("h3", {}, (rules.some(x => x !== r && x.about && x.documents.some(d => r.documents.some(own => own.document_id === d.document_id))) ? "Andre vedtak etter " : "Vedtak etter ") + appealActs(r)) : null,
     r.no_appeal || alike ? appealAnswer(parts[0], r) : el("dl", { class: "facts" }, APPEAL_PARTS.map(([k, words]) => [el("dt", {}, words), el("dd", {}, appealAnswer(r[k], r))])),
-    r.instead ? appealAnswer(r.instead, r) : null, [...parts, r.instead].some(a => a && a.passages.some(p => p.quote)) ? appealQuotes([...parts, r.instead].filter(Boolean)) : null);
+    notes.map(a => appealAnswer(a, r)), [...parts, ...notes].some(a => a.passages.some(p => p.quote)) ? appealQuotes([...parts, ...notes]) : null);
 }
 // What the letter must say (forvaltningsloven § 27) is told as certain only for rules on an individual decision under an act KI has read. A rule with
 // `instead` has its own words, and for an act nobody has read, or a service with no section, it is not known that forvaltningsloven holds.
@@ -26,7 +26,7 @@ const appealRead = r => r.documents.length && (r.no_appeal || APPEAL_PARTS.some(
 function appealLetter(d) {
   const usual = d.rules.filter(appealUsual), all = usual.length === d.rules.filter(r => !r.no_appeal).length, unread = d.rules.some(r => !appealRead(r));
   if (!d.letter || (!usual.length && !unread)) return null;
-  const start = !usual.length ? "Når forvaltningsloven gjelder, skal brevet med vedtaket si" : all ? "Brevet med vedtaket skal si" : "Brevet med et vedtak etter " + andList([...new Set(usual.map(appealActs))]) + " skal si";
+  const start = !usual.length ? "Er vedtaket et enkeltvedtak etter forvaltningsloven, skal brevet si" : all ? "Brevet med vedtaket skal si" : "Brevet med et vedtak etter " + andList([...new Set(usual.map(appealActs))]) + " skal si";
   return el("p", {}, start + " hvordan du klager, og hvem du klager til (", appealPlace(d.letter), "). Følg brevet hvis det sier noe annet enn her.");
 }
 // The new law on administration is passed and not in force: said where the one in force is used.

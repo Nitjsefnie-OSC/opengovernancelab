@@ -1218,11 +1218,10 @@ def _appeal(pages: _Pages, here: str, found: dict[str, Any]) -> list[str]:
         if r["about"] or len(known) > 1:
             out.append(f"<h3>{escape(r['about']) if r['about'] else ('Andre vedtak etter ' if any(x['about'] and {d['document_id'] for d in x['documents']} & {d['document_id'] for d in r['documents']} for x in known) else 'Vedtak etter ') + acts}</h3>")
         out.append(p(answer(r["no_appeal"], acts)) if r["no_appeal"] else ul(f"<strong>{words}</strong> {answer(r[k], acts)}" for k, words in APPEAL_PARTS))
-        if r["instead"]:
-            out.append(p(answer(r["instead"], acts)))
+        out += [p(answer(r[k], acts)) for k in ("instead", "also") if r[k]]
     if found["letter"] and (usual or not known or len(read) < len(known)):
         names = " og ".join(dict.fromkeys(" og ".join(doc_name(d["document_title"], d["document_short_title"]) for d in r["documents"]) for r in usual))
-        start = "Når forvaltningsloven gjelder, skal brevet med vedtaket si" if not usual else "Brevet med vedtaket skal si" if len(usual) == sum(not r["no_appeal"] for r in found["rules"]) else f"Brevet med et vedtak etter {escape(names)} skal si"
+        start = "Er vedtaket et enkeltvedtak etter forvaltningsloven, skal brevet si" if not usual else "Brevet med vedtaket skal si" if len(usual) == sum(not r["no_appeal"] for r in found["rules"]) else f"Brevet med et vedtak etter {escape(names)} skal si"
         out.append(p(f"{start} hvordan du klager, og hvem du klager til ({place(found['letter'])}). Følg brevet hvis det sier noe annet enn her."))
     return out
 
