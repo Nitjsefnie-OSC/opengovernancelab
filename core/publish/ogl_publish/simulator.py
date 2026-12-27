@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import math
 import re
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 from urllib.parse import urlsplit
@@ -26,6 +27,7 @@ BASE, LAST = 2026, 2060                          # 1 January of each
 FIGURE, PEOPLE, EARLIER_PEOPLE, FISH, ASSUMPTION, PLAN = "simulator_figure", "simulator_people", "simulator_earlier", "simulator_fish", "simulator_assumption", "simulator_plan"
 READ, RECKONED, KNOWN = "read", "reckoned", "known"
 EVENT = "simulator_event"                        # something large that may happen, which the reader puts in a year
+FLOOR = "simulator_floor"                        # the game in two layers: what nobody should lack, and the economy on top
 FISH_AGES = 13
 MOST_AGE = 105
 WEATHER = (1995, 2025)                           # the years SSB has both rivers and grain for without a gap
@@ -60,7 +62,7 @@ INCOME_TITLES = {group: title for group, title, _ in statebudget.GROUPS}
 # What a single number rests on. The words are the page's: a figure or an estimate that is published and linked, one reckoned from such figures, no change from today,
 # a rule of the game that no source can have, or nothing but a guess.
 RESTS_ON = {"source": "satt etter kilden", "reckoned": "regnet ut fra kilder", "today": "som i dag", "choice": "et valg i spillet", "judgement": "ingen kilde – skjønn"}
-_JSON = {"links", "series", "residents", "weight", "mature", "caught", "start", "young", "quotas", "rule", "young_next", "error", "values", "generated_by", "known", "laws", "decide", "also"}
+_JSON = {"links", "shape", "series", "residents", "weight", "mature", "caught", "start", "young", "quotas", "rule", "young_next", "error", "values", "generated_by", "known", "laws", "decide", "also"}
 
 
 class Missing(ValueError):
@@ -366,6 +368,42 @@ def event_faults(lines: Iterable[Mapping[str, Any]], assumptions: Iterable[Mappi
     return found
 
 
+FLOOR_ABOUT = ("need", "project", "assumption", "law", "plan")
+FLOOR_LAYERS = ("floor", "top")
+FLOOR_CODE = re.compile(r"g1:[a-z0-9_]+=[0-5](,[a-z0-9_]+=[0-5])*")
+
+
+def floor_faults(lines: Iterable[Mapping[str, Any]]) -> list[str]:
+    """What is wrong with the game in two layers, in words: a need, a project, a law to change or a plan that lacks what the page must say beside it."""
+    lines = list(lines)
+    found = assumption_faults({**line, "text": line.get("text") or line.get("title")} for line in lines)
+    found += [f"{key} is there twice" for key, n in Counter((line.get("about"), line.get("key")) for line in lines).items() if n > 1]
+    projects = {line["key"]: line["shape"] for line in lines if line.get("about") == "project"}
+    needs = {line["key"] for line in lines if line.get("about") == "need"}
+    for line in lines:
+        name, about, shape = str(line.get("id")), line.get("about"), line.get("shape") or {}
+        if not isinstance(shape.get("order"), int):
+            found.append(f"{name}: has no place among those of its kind")
+        if about not in FLOOR_ABOUT:
+            found.append(f"{name}: about nothing the game has")
+        if about in ("project", "plan", "law") and not line.get("against"):
+            found.append(f"{name}: does not say what speaks against it")
+        if about == "need" and not (shape.get("group") in ("service", "market") and shape.get("guarantee") and shape.get("responsible") and line.get("laws")):
+            found.append(f"{name}: does not say who has the duty, what the law secures, or whether a service covers it")
+        if about == "project":
+            if shape.get("layer") not in FLOOR_LAYERS or (shape["layer"] == "top" and any(".lack_" in v["key"] or ".supply_" in v["key"] for v in line["values"])):
+                found.append(f"{name}: in no layer, or on top and still said to meet a need")
+            found += [f"{name}: {shape[k]} is not in the game" for k, those in (("after", projects), ("fills", needs)) if shape.get(k) and shape[k] not in those]
+            found += [f"{name}: {v['key']} is about no need or project" for v in line["values"] if not v["key"].startswith(line["key"] + ".") or ((m := re.search(r"\.(?:lack|supply|less|cheaper)_(\w+)$", v["key"])) and m[1] not in needs | set(projects))]
+        if about == "law" and not (line.get("proposed") and line.get("gains") and line.get("laws") and shape.get("project") in projects):
+            found.append(f"{name}: no proposed words, nothing for it, or no project it belongs to")
+        if about == "plan" and not (FLOOR_CODE.fullmatch(str(shape.get("code"))) and {one.split("=")[0] for one in shape["code"][3:].split(",")} <= set(projects)):
+            found.append(f"{name}: a plan the game cannot read")
+        found += [f"{name}: something is said to be known without a source" for k in line.get("known", []) if not (k.get("text") and k.get("links") and all(x.get("words") and str(x.get("url")).startswith("https://") for x in k["links"]))]
+        found += [f"{name}: a law without its place, its words or why it matters" for law in line.get("laws", []) if not (all(law.get(k) for k in ("place", "quote", "title", "why")) and str(law.get("document_id")).startswith(("law:", "forskrift:")))]
+    return found
+
+
 def of(rows_of: Callable[[str], list[dict[str, Any]] | None], budget: Mapping[str, Any] | None) -> dict[str, Any] | None:
     """The whole file the model starts from, or None when the build has no simulator."""
     def held(name: str) -> list[dict[str, Any]]:      # a loaded build gives these columns as text
@@ -384,6 +422,6 @@ def of(rows_of: Callable[[str], list[dict[str, Any]] | None], budget: Mapping[st
         "ages": {"start": at(BASE, "residents"), "lives": [at(y, "lives_on")[:-1] for y in years], "moves": [at(y, "moves")[:-1] for y in years], "births": births},
         "weather": {k: list(series[k].values()) for k in ("water", "grain")}, "oil": {"forecast": list(series["oil_forecast"].values())},
         "fish": {r["stock"]: {k: v for k, v in r.items() if k != "stock"} for r in held(FISH)}, "budget": {"left_over_kroner": parts["left_over_kroner"], "groups": [{"id": k, "title": BUDGET_GROUPS.get(k) or INCOME_TITLES[k], "before": before, "now": now} for k, (before, now) in parts["groups"].items()]}, "earlier": {str(r["year"]): r["residents"] for r in held(EARLIER_PEOPLE)},
-        "figures": figures, "assumptions": held(ASSUMPTION), "plans": held(PLAN), "events": held(EVENT),
+        "figures": figures, "assumptions": held(ASSUMPTION), "plans": held(PLAN), "events": held(EVENT), "floor": held(FLOOR),
         "projection": {"residents": sum(at(LAST, "residents")), "without_moves": sum(at(LAST, "without_moves"))},
     }

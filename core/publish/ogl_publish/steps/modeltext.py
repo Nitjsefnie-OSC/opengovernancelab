@@ -44,7 +44,7 @@ OTHER_KINDS = {decisionsheet.KIND: decisionsheet.KIND, kommunebrief.KIND: kommun
                "service_type_description": "service_type_description", "service_type_catalogue_service": "service_type_catalogue_service",
                "section_service_tie": "section_service_tie", "service_count_tie": "service_count",
                "budget_tie": "budget_tie", "lab_case": "lab_case", "lab_case_section": "lab_case_section", "scenario_law": "scenario_law",
-               circularrequirements.KIND: "circular_requirement", "change_brief": "change_text", "change_pattern": "change_text", READING: READING, DOUBT: DOUBT, "service_prototype": "service_prototype", "rule_fault": "rule_fault", "simulator_assumption": "simulator_assumption", "simulator_plan": "simulator_plan", "simulator_event": "simulator_event"}
+               circularrequirements.KIND: "circular_requirement", "change_brief": "change_text", "change_pattern": "change_text", READING: READING, DOUBT: DOUBT, "service_prototype": "service_prototype", "rule_fault": "rule_fault", "simulator_assumption": "simulator_assumption", "simulator_plan": "simulator_plan", "simulator_event": "simulator_event", "simulator_floor": "simulator_floor"}
 
 MODEL_TEXT = Table(
     name="model_text", sources=(INPUT, "law_graph"),
@@ -141,6 +141,8 @@ NOT_THROUGH_THE_GATE: dict[str, str] = {
                       "out what follows. steps/simulator.py holds every row unreviewed, with model, version and the AI mark.",
     "simulator_event": "something large that may happen, for SIM Norge: what is known, with a source behind each point, and the questions people must answer. The gate asks for a section behind every claim, and most of "
                        "these rest on reports. steps/simulator.py looks the words from each law up in the build, leaves a law out when they no longer stand there, and holds every row unreviewed with the AI mark.",
+    "simulator_floor": "the game in two layers: needs, projects, numbers and proposed wordings. Most of it rests on figures and on judgement and not on law, so the gate cannot read it. steps/simulator.py looks the "
+                       "words from each law up in the build, leaves a law out when they no longer stand there, and holds every row unreviewed with the AI mark.",
 }
 MARKS_HELD_BY: dict[str, str] = {
     "budget_tie": "budget ties: every pair names the model that made it, is unreviewed and says why",
@@ -178,6 +180,7 @@ MARKS_HELD_BY: dict[str, str] = {
     "simulator_assumption": "simulator: every assumption carries generated_by, review_status unreviewed and the AI mark",
     "simulator_plan": "simulator: every plan carries generated_by, review_status unreviewed and the AI mark",
     "simulator_event": "simulator: every event carries generated_by, review_status unreviewed and the AI mark",
+    "simulator_floor": "simulator: every part of the floor carries generated_by, review_status unreviewed and the AI mark",
 }
 
 
