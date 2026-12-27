@@ -1,0 +1,44 @@
+---
+title: "The state's services: how the first ones were chosen, and how well their sections fit"
+type: lab
+date: 2026-12-27
+status: proposed
+source: "State bodies' own service pages, Felles datakatalog, Oppgaveregisteret and Regel-IDE's catalogue, read 27 December 2026; Lovdata's open packs"
+related:
+  issues: [866, 23]
+---
+
+# The state's services on the one list
+
+AI chose, wrote and checked everything here. No person who knows the field, and no lawyer, has read it. There are no figures for how much a service is used.
+
+## How they were chosen
+
+An AI (Claude Opus 5.6) read the pages where state bodies list their services, and chose a service when all three held:
+
+1. It is for private persons, or for someone who starts or runs a small business or association.
+2. People meet it in an ordinary life event: family, study, work, illness, disability, housing, driving, travel and ID, tax and moving, pension, death, disputes, starting a business, military service.
+3. A national body or Statsforvalteren decides, registers or pays it.
+
+Left out: single aids, calculators, look-ups, grants to organisations and industry permits, also when many use them. That gave 349 services from 24 bodies. Two of them, økonomisk sosialhjelp and kvalifiseringsprogrammet, are the kommune's by law and were on the list already. There the page at Nav is one more source, so 347 are new.
+
+For 327 of the 349 the AI read the body's page. For 22 it read only the title of the page, and the portal says so on the service.
+
+## Their sections
+
+The same AI read the laws and regulations in Lovdata's open packs and tied each service to the sections it rests on, with the exact words it chose them for. Another model (Claude Fable 5.2) then judged every tie. It was not told that 113 wrong neighbouring sections had been mixed in.
+
+| | Judged | Whole | Part | Rejected |
+|---|---|---|---|---|
+| The ties | 806 | 482 | 319 | 5 |
+| The wrong ones mixed in | 113 | 4 | 28 | 81 |
+
+The five it rejected were removed. So a "whole" is a fairly safe yes, and a "part" is a weak one: about a quarter of the wrong sections were also called "part". The portal writes beside such a section that it covers only a part of the service, and what is missing.
+
+338 of the 349 have a section. The other 11 say why the AI found none.
+
+## What the build does with them
+
+The words each section was chosen for are looked up in the law on the day of the build. When they are gone, the section is not shown. A section that applies only from a later day, or no longer applies, is not shown either.
+
+The ministry comes from Enhetsregisteret, as the unit above the body (`scripts/public_bodies.py`). Statsforvalteren is looked up as Statsforvalterens fellestjenester, and Helsenorge as Helsedirektoratet. The courts are under no ministry there, and the portal says that.

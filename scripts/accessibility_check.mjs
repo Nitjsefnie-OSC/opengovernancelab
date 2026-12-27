@@ -56,6 +56,8 @@ export const ROUTES = [
   { name: "screening-doc", from: "screening" },
   { name: "service-types", at: "service-types" },
   { name: "service-type", from: "build-basis" },
+  { name: "service-types-stat", at: "service-types/stat" },
+  { name: "service-type-stat", at: "service-type/service_type:stat-dagpenger" },
   { name: "build-basis", at: "build-basis" },
   { name: "losninger", at: "losninger" },
   { name: "catalogue", at: "catalogue" },

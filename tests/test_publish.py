@@ -21,7 +21,7 @@ from ogl_publish.__main__ import DRAFTS_LICENCE
 from ogl_publish.api import MINISTRIES_ARE, MINISTRY_DUTIES_ARE, ROUTES, Api, _laws_of_areas, openapi
 from ogl_publish.build import NOT_PROTECTED, OPEN_DOCUMENTS, PUBLIC_STATEMENTS, Build, BuildFailed, Input, licence_stated, publish
 from ogl_publish.portal import page as portal_page
-from ogl_publish.steps import buildbasis, changedsections, changes, comingchanges, duties, euacts, euchanges, forms, hearings, kommunesources, kor, lawcases, lawgraph, legalsources, localregulations, moreduties, origin, pendingbills, regelide, regelidekommune, reporting, rulepower, rundskrivcomments, screening, servicecosts, serviceproduction, services, supervision, topics
+from ogl_publish.steps import buildbasis, changedsections, changes, comingchanges, duties, euacts, euchanges, forms, hearings, kommunesources, kor, lawcases, lawgraph, legalsources, localregulations, moreduties, origin, pendingbills, regelide, regelidekommune, reporting, rulepower, rundskrivcomments, screening, servicecosts, serviceproduction, services, stateservices, supervision, topics
 from ogl_publish.store import load, open_readonly
 from ogl_publish.tables import Column, Table, TableError, write_table
 
@@ -593,6 +593,7 @@ def make_build(tmp_path: Path, graph: dict | None = None, drafts: list[dict] | N
                    Input(name="service_types", path=str(tmp_path / "service_types.jsonl"), **lovdata),
                    Input(name="model_drafts", path=str(tmp_path / "drafts.jsonl"), source="this project's drafts by a language model", licence=DRAFTS_LICENCE, licence_verified=False,
                          reuse_basis=PUBLIC_STATEMENTS, attribution=""),
+                   Input(name=stateservices.BODIES, path=str(stateservices.BODIES_FILE), source="brreg-enhetsregisteret", licence=None, licence_verified=False, reuse_basis=OPEN_DOCUMENTS, attribution=stateservices.BODIES_ATTRIBUTION),
                    Input(name="catalogue_services", path=str(tmp_path / "catalogue.jsonl"), **FDK, content_sha256=services.records_sha256(tmp_path / "catalogue.jsonl"),
                          sha256_covers=services.COVERS),
                    Input(name="helsedirektoratet_commentaries", path=str(tmp_path / "comments.jsonl"), **HELSEDIR,

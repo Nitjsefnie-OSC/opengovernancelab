@@ -471,7 +471,7 @@ function route() {
     : name === "service-area-kommune" ? serviceAreaKommuneView(args[0], args[1])
     : name === "service-areas" ? serviceAreasView()
     : name === "service-type" ? serviceTypeView(args[0])
-    : name === "service-types" ? serviceTypesView()
+    : name === "service-types" ? serviceTypesView(...args)
     : name === "simnorge" ? (args[0] === "gulvet" ? floorPage.open(args.slice(1)) : simPage.open(args[0], args.slice(1)))
     : name === "slik-er-det-bygget" ? builtView()
     : name === "supervision" ? supervisionView()
