@@ -252,7 +252,7 @@ const pyramidView = (() => {
   }
   function show(...parts) { $("ppanel").replaceChildren(...parts.flat(9).filter(Boolean)); $("ppanel").scrollTop = 0; }
   // What the panel opens with: the name, what it is, and the ways on. What it hangs together with comes right after (explore.js).
-  const lead = (name, kind, ...rest) => el("div", { class: "plead" }, el("h3", { id: "xp-pname", tabindex: "-1" }, name), el("p", { class: "kind" }, kind), rest);
+  const lead = (name, kind, ...rest) => el("div", { class: "plead" }, el("h2", { id: "xp-pname", tabindex: "-1" }, name), el("p", { class: "kind" }, kind), rest);
   const more = words => el("p", {}, el("button", { type: "button", class: "btn pri", "data-pmore": "1" }, words));
   const PAGE_OF = n => n.t === "service" ? ["service-type/", "tjenestetypen"] : n.t === "form" ? ["form/", "skjemaet"] : ["document/", "dokumentet"];
   function sourceOf(n) {
@@ -380,7 +380,7 @@ const pyramidView = (() => {
     chosen = side = -1; tell();
     if (money) { show(pyramidMoney.overview(sides)); ask(); return; }
     const left = body.data.left_out, sources = [...new Set((body.provenance || []).map(p => p.attribution).filter(Boolean))];
-    show(el("h3", { id: "xp-pname", tabindex: "-1" }, "Én side per departement, med lovene øverst"),
+    show(el("h2", { id: "xp-pname", tabindex: "-1" }, "Én side per departement, med lovene øverst"),
       el("p", {}, "Dra for å snu pyramiden. Velg et departement eller et punkt for å se hva det bygger på, og hva som står under. Knappene over bildet viser og skjuler delene."), pyramidPerspectives.doors(), widthWords(), pyramidMoney.there ? el("p", {}, "Pengene inn til staten står til venstre for pyramiden, og pengene ut til høyre.") : null, openableSources(body.provenance || []), crossingWords(),
       el("table", {}, el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "Departement"), LAYERS.map(l => el("th", { scope: "col", class: "num" }, l.column)))),
         el("tbody", {}, [...sides].sort((a, b) => a.mid - b.mid).map(s => el("tr", {}, el("td", {}, el("button", { type: "button", class: "lnk", "data-ps": s.i }, s.name), s.amount === null ? null : el("small", { class: "pshare" }, shareOf(s) + " av utgiftene")), s.n.map(n => el("td", { class: "num" }, count(n))))))), guidanceWords(),

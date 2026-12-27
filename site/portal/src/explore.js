@@ -115,7 +115,7 @@ const exploreView = (() => {
     if (next && inMoney(next) && !budgetRiver.select(next)) next = null;
     if (!next || inMoney(next)) { if (from !== "pyramid" || next) pyramidView.select(null); }
     if (!inMoney(next)) budgetRiver.select(null);
-    sel = next; meant = twinLinks.of(sel); lights = inMoney(sel) && sel.kind !== "begge" ? { nodes: meant.nodes, near: meant.near, sides: new Map([...meant.sides].map(([m, n]) => [m, amount(n)])) } : null;
+    sel = next; meant = twinLinks.of(sel); lights = inMoney(sel) && sel.kind !== "begge" ? { nodes: meant.nodes, near: meant.near, sides: new Map([...meant.sides].map(([m, n]) => [m, (sel.kind === "inntekt" ? "inn: " : "ut: ") + amount(n)])) } : null;
     refresh(); if (step !== null) writeAddress(step);
   }
   const amount = n => pyramidMoney.words.kr(n);
@@ -173,7 +173,7 @@ const exploreView = (() => {
   }
   function shell() {
     const choice = (id, label, all, more = []) => el("label", {}, label, el("select", { id: "xp-" + id }, el("option", { value: "" }, all), more.map(([value, words]) => el("option", { value }, words))));
-    const button = (id, words, cls) => el("button", { type: "button", class: cls, id: "xp-" + id }, words);
+    const button = (id, words, cls, away) => el("button", { type: "button", class: cls, id: "xp-" + id, hidden: away ? "" : null }, words);
     root.replaceChildren(
       el("div", { id: "xp-app" },
         el("div", { class: "news", role: "region", "aria-label": "Siste endringer" }, el("b", {}, "Siste endringer ", el("small", { id: "xp-asof" })), el("div", { class: "tick", id: "xp-tick" }),
@@ -187,7 +187,7 @@ const exploreView = (() => {
                 choice("tup", "Bygger på", "Alle", [["0", "Ingen"], ["1", "1 eller flere"], ["5", "5 eller flere"], ["krysser", "Bare andre departementers lover"]]), choice("tdown", "Står under", "Alle", [["0", "Ingen"], ["1", "1 eller flere"], ["10", "10 eller flere"], ["50", "50 eller flere"]]),
                 choice("tchanged", "Sist endret", "Alle år"), choice("tsource", "Kilde", "Alle kilder"),
                 el("div", { class: "tsort" }, el("label", {}, "Sorter tabellen", el("select", { id: "xp-tsort" })), button("tdir", "Snu ↓", "btn")))),
-            el("div", { id: "xp-chosen" }, el("p", { id: "xp-said", role: "status" }), button("why", "Se hvorfor", "btn"), button("reset", "Vis alt", "btn pri"))),
+            el("div", { id: "xp-chosen" }, el("p", { id: "xp-said", role: "status" }), button("why", "Se hvorfor", "btn", true), button("reset", "Vis alt", "btn pri", true))),
           el("div", { id: "xp-body" }, el("div", { id: "xp-view" }, el("nav", { class: "pictures", "aria-label": "Gå til en del av siden" }, PARTS.map(([at, words]) => el("a", { href: "#" + at, onclick: e => { e.preventDefault(); $(PARTS.find(p => p[0] === at)[2]).scrollIntoView({ block: "start" }); } }, words))),
           el("div", { id: "xp-parts" }, el("div", { id: "xp-rtop" }), el("div", { id: "xp-prow" })), el("div", { id: "xp-stage" }, el("div", { id: "xp-pbody" }), el("div", { id: "xp-rstage" })),
           el("div", { id: "xp-table" }, el("p", { class: "xnote", role: "status" }, "Henter …")),

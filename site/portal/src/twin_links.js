@@ -52,7 +52,7 @@ const twinLinks = (() => {
       out.keep = out.nodes.size ? new Set([...out.nodes, ...out.near]) : new Set(nodes.filter(n => n.m.some(m => out.sides.has(m))).map(n => n.i));
       if (!out.nodes.size) out.near = out.keep;
     } else if (sel.kind === "tema" || sel.kind === "syn") {
-      const found = pyramidPerspectives.nodesAt(sel); out.nodes = found; out.keep = found;
+      const found = pyramidPerspectives.nodesAt(sel); out.nodes = found; out.keep = found; out.tied = [...found].filter(i => tiesOf(i).length);   // the laws among them that are tied to the budget: their money is shown when one of them is chosen
     } else if (sel.kind === "begge") for (const side of ["from", "to"]) for (const row of rows[side]) if (row.who === sel.id) out.money.set(side + ":" + row.id, { row, now: row.now, lines: [], weak: false, self: true });
     return out;
   }
@@ -69,7 +69,7 @@ const twinLinks = (() => {
 
   // ---- in words ------------------------------------------------------------------------------------------------------------
   // The pairs behind one amount: the first is shown, and the rest are folded.
-  const folded = some => some.length < 3 ? some : [some[0], el("details", {}, el("summary", {}, `${count(some.length - 1)} koblinger til`), some.slice(1))];
+  const folded = some => some.length < 3 ? some : [some[0], el("details", {}, el("summary", {}, `Vis ${count(some.length - 1)} koblinger til`), some.slice(1))];
   const listed = names => names.join(", ").replace(/, ([^,]*)$/, " og $1"), many = (n, one, more) => count(n) + " " + (n === 1 ? one : more);
   const aiMarks = some => [...new Set(some.map(t => t.mark))].map(m => el("p", { class: "xnote" }, m));
   const goRow = (side, row, words) => el("button", { type: "button", class: "lnk", "data-rr": side + ":" + row.id }, words || row.title);
@@ -91,11 +91,13 @@ const twinLinks = (() => {
     tied: null,
     above: d => `Koblingen gjelder ${listed(d.rests.map(i => nodes[i].name))}, som dette bygger på eller viser til. Den gjelder ikke dette dokumentet i seg selv.`,
     ministry: () => "Vi kjenner ingen direkte kobling til budsjettet. Det som lyser svakt, er alt departementet betaler ut. Det betyr ikke at pengene hører til akkurat dette." };
+  const LOST = "Vi fikk ikke hentet koblingene til budsjettet nå. Det betyr ikke at de mangler.";
+  const tiedWords = d => `${count(d.tied.length)} av ${many(d.nodes.size, "lov eller tjeneste", "lover og tjenester")} er koblet til budsjettet av KI (ikke validert).`;
   const layersOf = set => { const n = [0, 0, 0, 0]; for (const i of set) n[nodes[i].layer]++; return listed([[n[0], "lov", "lover"], [n[1], "forskrift", "forskrifter"], [n[2], "veiledning", "veiledninger"], [n[3], "tjeneste eller skjema", "tjenester og skjemaer"]].filter(([k]) => k).map(([k, a, b]) => many(k, a, b))) || "ingenting"; };
   const goNode = i => el("button", { type: "button", class: "lnk", "data-go": nodes[i].id }, nodes[i].name);
   // The card: income, law and spending in the order of the picture over it.
   function card(sel, d, words) {
-    const { kr } = words, part = (title, ...own) => el("section", {}, el("h3", {}, title), own);
+    const { kr } = words, part = (title, ...own) => el("section", {}, el("h2", {}, title), own);
     if (!ready && sel.kind !== "tema" && sel.kind !== "syn") return [el("p", { class: "xnote" }, "Vi fikk ikke hentet koblingene til statsbudsjettet. Det betyr ikke at de mangler.")];
     if (sel.kind === "punkt" || sel.kind === "departement") {
       const intro = sel.kind === "punkt" && d.basis && INTRO[d.basis] ? el("p", { class: "tintro" }, INTRO[d.basis](d)) : null, around = new Set(d.keep); if (sel.kind === "punkt") for (const i of d.nodes) around.delete(i);
@@ -112,16 +114,16 @@ const twinLinks = (() => {
     }
     if (sel.kind === "begge") return [];
     return [el("div", { class: "tparts" }, part("Lover og tjenester", el("p", {}, "Lyser i pyramiden: ", layersOf(d.nodes), "."), el("p", { class: "xnote" }, "KI har valgt hvilke som hører til. Ikke validert. Alle radene står i tabellen under.")),
-      part("Penger inn og ut", el("p", {}, "Ingen kjent kobling til budsjettet. Velg en av lovene for å se om den er koblet til penger.")))];
+      part("Penger inn og ut", !ready ? el("p", {}, LOST) : d.tied.length ? [el("p", {}, tiedWords(d) + " Velg en lov for å se pengene:"), el("ul", { class: "tlinks" }, d.tied.map(i => el("li", {}, goNode(i)))), aiMarks(d.tied.flatMap(tiesOf))] : el("p", {}, "Ingen kjent kobling til budsjettet.")))];
   }
   // One line for the strip over the picture: what is lit where.
   function said(sel, d) {
-    if (!ready && ["punkt", "departement", "inntekt", "utgift"].includes(sel.kind)) return "Vi fikk ikke hentet koblingene til budsjettet nå. Det betyr ikke at de mangler.";
+    if (!ready && ["punkt", "departement", "inntekt", "utgift"].includes(sel.kind)) return LOST;
     const side = s => [...d.money.values()].filter(o => o.row.side === s && !o.self), from = side("from").length, to = side("to").length, weak = [...d.money.values()].some(o => o.weak);
     if (sel.kind === "begge") return "Det som kommer inn og går ut, lyser på begge sider.";
     if (sel.kind === "inntekt" || sel.kind === "utgift") return (d.nodes.size ? `${many(d.nodes.size, "lov", "lover")} er koblet til pengene av KI (ikke validert)` : "Ingen kjent kobling til en lov") + `, og ${many(d.sides.size, "departement", "departementer")} har ${sel.kind === "inntekt" ? "inntekten" : "utgiften"} på sitt budsjett.`;
     if (sel.kind === "punkt" || sel.kind === "departement") return (from || to ? `${weak ? "Lyser svakt" : "Lyser"}: ${listed([from ? many(from, "inntekt", "inntekter") : "", to ? many(to, "utgift", "utgifter") : ""].filter(Boolean))}` + (d.basis === "tied" ? ", koblet av KI (ikke validert)." : d.basis === "above" ? ", gjennom loven det bygger på." : sel.kind === "punkt" ? ", fordi departementet er det samme. Ingen direkte kobling er kjent." : ", fra departementets budsjett.") : "Ingen kjent kobling til budsjettet.");
-    return `${many(d.nodes.size, "lov eller tjeneste", "lover og tjenester")} lyser, valgt av KI (ikke validert). Ingen kjent kobling til budsjettet.`;
+    return `${many(d.nodes.size, "lov eller tjeneste", "lover og tjenester")} lyser, valgt av KI (ikke validert). ` + (!ready ? LOST : d.tied.length ? `${count(d.tied.length)} av dem er koblet til budsjettet av KI (ikke validert). Velg en lov for å se pengene.` : "Ingen kjent kobling til budsjettet.");
   }
   return { read, of, search, card, said, layersOf, get there() { return ready; }, };
 })();

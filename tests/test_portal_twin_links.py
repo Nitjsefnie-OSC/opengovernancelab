@@ -53,6 +53,17 @@ def test_a_law_lights_only_the_part_of_the_money_it_is_tied_to_and_each_line_onc
 
 
 @needs_node
+def test_a_theme_says_how_many_of_its_laws_are_tied_to_the_budget():
+    def theme(nodes: list, **more) -> dict:
+        return _of(f'(globalThis.pyramidPerspectives = {{ nodesAt: () => new Set({nodes}) }}, told({{ kind: "tema", id: "x.y" }}))', **more)
+    some, none, lost = theme([0, 2]), theme([2, 3]), theme([0, 2], ties=None, lost=True)
+    assert "1 av dem er koblet til budsjettet av KI (ikke validert)." in some["said"] and "1 av 2 lover og tjenester er koblet til budsjettet av KI (ikke validert)." in some["card"] and "Velg en lov for å se pengene" in some["card"] and "Pensjonsloven" in some["card"] and TIE["mark"] in some["card"]
+    assert "Ingen kjent" not in some["said"] + some["card"] and some["money"] == []   # the money lights when one law is chosen
+    assert "Ingen kjent kobling til budsjettet." in none["said"] and "Ingen kjent kobling til budsjettet." in none["card"]
+    assert "Vi fikk ikke hentet" in lost["said"] and "Vi fikk ikke hentet" in lost["card"] and "Ingen kjent" not in lost["said"] + lost["card"]
+
+
+@needs_node
 def test_a_tie_through_the_law_above_or_through_the_ministry_is_weak_and_is_called_so():
     below, other, none = _of('["forskrift:a", "law:b", "law:c"].map(id => told({ kind: "punkt", id }))')
     assert below["basis"] == "above" and below["money"] == [["to:pension", 80, True]] and "gjennom loven det bygger på" in below["said"] and "Den gjelder ikke dette dokumentet i seg selv." in below["card"]
@@ -81,6 +92,6 @@ def test_ties_that_were_lost_on_the_way_are_never_told_as_missing():
 
 
 def test_one_button_takes_the_choice_away_and_the_address_holds_it():
-    assert 'button("reset", "Vis alt", "btn pri")' in EXPLORE and 'narrow = {}; $("pq").value = ""; choose(null);' in EXPLORE
+    assert 'button("reset", "Vis alt", "btn pri", true)' in EXPLORE and 'narrow = {}; $("pq").value = ""; choose(null);' in EXPLORE
     assert '"pushState" : "replaceState"' in EXPLORE and 'id: "xp-said", role: "status"' in EXPLORE
     assert "innerHTML" not in JS and "fetch(" not in JS and "api(" not in JS
