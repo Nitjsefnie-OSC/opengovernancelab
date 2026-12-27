@@ -35,6 +35,8 @@ const MEASURED_APART = [
   { route: "konsekvens-paragraf", what: "siden om hvem og hva som bygger på én paragraf", day: "2026-12-26", build: "bfd071d5deb6ef0ac", faults: 0, open: 11, left: 2 },
   { route: "kostra-function", what: "siden om hva én tjeneste i regnskapet består av", day: "2026-12-26", build: "b7409e6b37171c6f5", faults: 0, open: 17, left: 2 },
   { route: "lesertall", what: "siden om hva som leses mest", day: "2026-12-26", build: "b39f7a21ff02a8988", faults: 0, open: 11, left: 4 },
+  { route: "lovendringer", what: "alle lovendringer på vei", day: "2026-12-26", build: "b89705c49e0945076", faults: 0, open: 11, left: 2 },
+  { route: "lovendringer-kommune", what: "lovendringene på vei for én kommune", day: "2026-12-26", build: "b89705c49e0945076", faults: 0, open: 11, left: 2 },
   { route: "mulige-feil", what: "siden om mulige feil i regelverket", day: "2026-12-25", build: "bcfbcab7c0cfa587d", faults: 0, open: 11, left: 0 },
   { route: "mulige-feil-hos", what: "de mulige feilene hos én ansvarlig", day: "2026-12-25", build: "bcfbcab7c0cfa587d", faults: 0, open: 11, left: 0 },
   { route: "om-prosjektet", what: "siden om prosjektet", day: "2026-12-26", build: "b3ef7d17803850643", faults: 0, open: 9, left: 2 },

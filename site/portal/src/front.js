@@ -66,7 +66,11 @@ const NOW = [
     text: "For sju tjenesteområder, som barnehage, grunnskole og barnevern: en paragraf prosjektet har koblet tjenesten til, hvor mange brukere SSB teller, og hva kommunene brukte i regnskapet, for landet og kommune for kommune.",
     go: ["service-areas", "Se tjenesteområdene"],
     limits: "Koblingen fra paragraf til tjenesteområde er prosjektets egen og er ikke validert. Tallene gjelder hele tjenesteområdet, ikke paragrafen. Statens utgifter er ikke med." },
-  { thing: "horinger", title: "Hvilke høringer kan jeg svare på nå?", roles: ["horingsinstans", "kommuneleder", "storting"], draft: true,
+  { thing: "lovendringer", title: "Hva endres i lovene, og når?", roles: ["kommuneleder", "horingsinstans", "storting", "utreder", "departement", "jurist", "naering"], draft: true,
+    text: "Se alt som er på vei, det nærmeste først: endringer med en dato, endringer uten dato, lovforslag i Stortinget og høringer du kan svare på. Velg kommune og tjenesteområde.",
+    go: ["lovendringer", "Se lovendringene"],
+    limits: "Hva en endring vil koste, er ikke regnet ut. Merket for kommuner og koblingen til tjenester er ikke validert. Lokale forskrifter og rundskriv er ikke med." },
+  { thing: "lovendringer", title: "Hvilke høringer kan jeg svare på nå?", roles: ["horingsinstans", "kommuneleder", "storting"], draft: true,
     text: "Høringene i Stortingets komiteer og fra departementene, med den nærmeste fristen først. Høringer som kan angå kommuner, er merket med ordene merket bygger på.",
     go: ["horinger", "Se høringene"],
     limits: "Departementenes høringer hentes ikke hver dag, så de nyeste kan mangle. Merket for kommuner er prosjektets egen leting etter ord og er ikke validert. Høringer fra direktorater er ikke med." },
@@ -98,11 +102,11 @@ const NOW = [
     text: "Hver side kan kopieres med overskrifter, tabeller, forbehold og kilde, til Word eller saken du arbeider med. Eller som et utdrag med regler og oppgave til Copilot, Gemini, ChatGPT eller en annen assistent.",
     go: ["assistant", "Se hvordan"],
     limits: "Forvaltningstvilling Norge sender ingenting til noen assistent og skriver ingen svar. Det assistenten svarer, må du selv holde opp mot kilden." },
-  { thing: "lover", title: "Hva er endret sist?", roles: ["horingsinstans", "naering", "kommuneleder", "departement"],
+  { thing: "lovendringer", title: "Hva er endret sist?", roles: ["horingsinstans", "naering", "kommuneleder", "departement"],
     text: "Se hvilke lover og forskrifter som sist ble endret, og hvor mye som viser til hver av dem.",
     go: ["changes", "Se listen over sist endrede dokumenter"],
     limits: "Bygger på filene fra Lovdata og følger ikke med før et nytt bygg er lagt ut. Listen kan følges som feed." },
-  { thing: "kommune", title: "Hvilke regler endres framover?", roles: ["kommuneleder", "horingsinstans"],
+  { thing: "lovendringer", title: "Hvilke regler endres framover for kommunen?", roles: ["kommuneleder", "horingsinstans"],
     text: "Se endringer som er vedtatt og ennå ikke gjelder, etter dato, og hvilke som berører paragrafer som kan gi kommunen en plikt. For flere av dem har KI skrevet hva kommunen bør avklare.",
     go: ["kommende-endringer", "Se regelendringene"],
     limits: "Bygger på Lovdatas noter. En endring som er vedtatt uten at Lovdata har skrevet note om den, er ikke med. KI-tekstene er ikke validert." },
@@ -198,8 +202,8 @@ const taskItem = c => el("li", { class: "task" }, el("h4", {}, c.title, " ", c.d
   el("p", { class: "go" }, link(c.go[0], c.go[1])), el("p", { class: "limits" }, c.limits));
 // The five things the data holds, as the menu names them, and the tools. Each group's heading leads to that thing's own start.
 const THINGS = [["lover", "Lover", "lover"], ["tjenester", "Tjenester", "service-types"], ["kommune", "Kommune", "kommune"], ["stortinget", "Stortinget", "law-decisions"],
-  ["horinger", "Høringer", "horinger"], ["skjemaer", "Skjemaer", "forms"], ["verktoy", "Verktøy", null]];
-const FIRST_THING = { kommuneleder: "kommune", folkevalgt: "kommune", departement: "stortinget", utreder: "lover", horingsinstans: "horinger", storting: "stortinget", naering: "skjemaer", jurist: "kommune", skjemaeier: "skjemaer" };
+  ["lovendringer", "Lovendringer", "lovendringer"], ["skjemaer", "Skjemaer", "forms"], ["verktoy", "Verktøy", null]];
+const FIRST_THING = { kommuneleder: "kommune", folkevalgt: "kommune", departement: "stortinget", utreder: "lover", horingsinstans: "lovendringer", storting: "stortinget", naering: "skjemaer", jurist: "kommune", skjemaeier: "skjemaer" };
 const REPORT = { thing: "verktoy", title: "Si fra om feil, og kom med ideer", draft: true, go: ["feedback", "Gå til skjemaet"],
   limits: "Det du skriver, blir en offentlig sak på GitHub. Ikke skriv personopplysninger. Det krever ingen konto. Er noe i innholdet feil, trenger vi en lenke til kilden som viser det." };
 function taskGroups(tasks, first) {
