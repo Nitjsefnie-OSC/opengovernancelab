@@ -182,6 +182,16 @@ def test_the_brief_is_on_the_kommunes_own_answer_and_the_others_have_none(tmp_pa
     assert get(api, "/v1/kommuner/1820")["data"]["brief"] is None
 
 
+def test_a_brief_changed_after_it_was_written_says_both_days(tmp_path: Path):
+    """Issue #841: the same words for a kommune, the country, a role and a ministry."""
+    build = with_briefs(tmp_path, {**held(), "edited_on": "2026-12-26"})
+    assert [c["check"] for c in build.checks if not c["passed"]] == []
+    api = Api(load(build.write(tmp_path / "builds"), tmp_path / "served"))
+    shown = get(api, "/v1/kommuner/0301")["data"]["brief"]
+    assert (shown["written_on"], shown["edited_on"]) == ("2026-12-22", "2026-12-26") and shown["mark"] == "Oppsummert av KI (Prøvemodell 1, 22.12.2026), endret av KI 26.12.2026. Ikke validert."
+    assert [marking_faults({**held(), "edited_on": day}) for day in ("2026-12-22", "2026-12-21", None, "2026-12-23")] == [["edited_on"]] * 3 + [[]]   # a change comes after the text
+
+
 def test_a_brief_whose_figures_changed_goes_out_and_the_build_is_still_published(tmp_path: Path):
     build = with_briefs(tmp_path, {**held(), "figures_sha256": "0" * 64})
     assert [c["check"] for c in build.checks if not c["passed"]] == [] and build.rows("kommune_brief") == []

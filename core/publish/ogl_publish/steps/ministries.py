@@ -103,13 +103,19 @@ def _lines(build: Build, name: str) -> list[dict[str, Any]]:
     return [json.loads(line) for line in Path(build.input(name).path).read_text("utf-8").splitlines() if line.strip()]
 
 
+def _add(build: Build, table: Table, rows: list[dict[str, Any]]) -> None:
+    """The table names the inputs this build has: any of the files can be missing on a day its publisher could not be read, and that does not stop the build."""
+    held = {i.name for i in build.inputs}
+    build.add(replace(table, sources=tuple(n for n in table.sources if n in held)), rows)
+
+
 def run(build: Build, options: Mapping[str, Any]) -> None:
     held = {i.name for i in build.inputs}
     budget: list[dict[str, Any]] = []
     if BUDGET in held:
         dfo, decisions = _lines(build, BUDGET), _lines(build, DECISIONS) if DECISIONS in held else []
         budget, said = ministry.budget_rows(dfo, decisions)
-        build.add(MINISTRY_BUDGET, budget)
+        _add(build, MINISTRY_BUDGET, budget)
         build.notes["ministry_budget"] = said
         have = {(r["ministry"], r["year"]) for r in budget}
         build.check_none("ministry budget: every ministry has a budget for both years, under today's name", [(m, y) for m in ministry.MINISTRIES for y in said["years"] if (m, y) not in have] + sorted({r["ministry"] for r in budget} - set(ministry.MINISTRIES)))
@@ -117,7 +123,7 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
         whole = sum(r["adopted"] for r in dfo if r["year"] == before and r["side"] == "expenditure")
         build.check_none("ministry budget: the chapters add up to what DFØ has for the year", [] if sum(r["amount"] for r in budget if r["year"] == before) == whole else [before])
         posts = statebudget.post_rows(dfo, decisions, {r["chapter"]: r["ministry"] for r in budget})
-        build.add(STATE_BUDGET_POST, posts)
+        _add(build, STATE_BUDGET_POST, posts)
         taken = -sum(r["adopted"] for r in dfo if r["year"] == before and r["side"] == "income")
         build.check_none("state budget: the income posts add up to what DFØ has for the year", [] if sum(r["amount"] for r in posts if r["year"] == before and r["side"] == statebudget.INCOME) == taken else [before])
         found = statebudget.of(posts) or {"receivers": [], "receivers_by": {}, "spending_lines": []}
@@ -131,7 +137,7 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
         records = _lines(build, SSB)
         staff, lines = ministry.staff_rows(records), ministry.line_rows(records, budget)
         build.add(MINISTRY_STAFF, staff)
-        build.add(MINISTRY_LINE, lines)
+        _add(build, MINISTRY_LINE, lines)
         build.check_none("ministry staff: every ministry has a figure", sorted(set(ministry.MINISTRIES) - {r["ministry"] for r in staff}))
         build.check_none("ministry lines: every line has its figures", sorted({line["id"] for line in ministry.LINES} - {r["id"] for r in lines}))
         build.check_none("ministry lines: a line without ages is not carried forward", [r["id"] for r in lines if r["ahead"] and not r["bands"]])
@@ -139,7 +145,7 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
         audits = [{k: r.get(k) if k == "overall" else r[k] for k in (c.name for c in MINISTRY_AUDIT.columns)} for r in _lines(build, AUDITS)]
         reports = _lines(build, REPORTS) if REPORTS in held else []
         audits = _with_reports(audits, reports)
-        build.add(replace(MINISTRY_AUDIT, sources=tuple(n for n in MINISTRY_AUDIT.sources if n in held)), audits)   # a build in a test can lack the reports
+        _add(build, MINISTRY_AUDIT, audits)
         build.check_none("ministry audits: a sentence from a report names its ministry and the responsibility, with its page and its address at Stortinget",
                          [f"{r['audit']} {r['ministry']}" for r in reports if r["sentence"] and not (r["ministry"] in r["sentence"] and "ansvar" in r["sentence"] and r["page"] and r["url"].startswith(REPORTS_AT))])
         build.check_none("ministry audits: findings only where the text was read, and always with its address", [r["id"] for r in audits if (r["conclusions"] or r["advice"] or r["grades"]) and not (r["read"] and r["recommendation_url"])])

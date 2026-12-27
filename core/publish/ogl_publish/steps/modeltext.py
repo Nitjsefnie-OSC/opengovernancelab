@@ -44,7 +44,7 @@ OTHER_KINDS = {decisionsheet.KIND: decisionsheet.KIND, kommunebrief.KIND: kommun
                moreduties.KIND: "more_duty", dutyservices.KIND: "duty_service", "service_type": "service_type", "service_build_basis": "service_build_basis", "service_solution": "service_solution",
                "service_type_description": "service_type_description", "service_type_catalogue_service": "service_type_catalogue_service",
                "section_service_tie": "section_service_tie", "service_count_tie": "service_count",
-               "budget_tie": "budget_tie", "scenario_law": "scenario_law",
+               "budget_tie": "budget_tie", "lab_case": "lab_case", "lab_case_section": "lab_case_section", "scenario_law": "scenario_law",
                circularrequirements.KIND: "circular_requirement", "change_brief": "change_text", "change_pattern": "change_text", READING: READING, DOUBT: DOUBT, "service_prototype": "service_prototype", "rule_fault": "rule_fault", "simulator_assumption": "simulator_assumption", "simulator_plan": "simulator_plan", "simulator_event": "simulator_event"}
 
 MODEL_TEXT = Table(
@@ -123,6 +123,10 @@ NOT_THROUGH_THE_GATE: dict[str, str] = {
                         "behind every claim, cannot read it. steps/buildbasis.py holds every row unreviewed, with model and day.",
     "budget_tie": "which posts of the state budget pay for what a law is about: the budget's own titles, looked up in the build, and a line on how the two belong together. The gate, which asks for a "
                   "section behind every claim, cannot read a pair for a whole law. steps/budgetties.py holds every row unreviewed, with model, version and day.",
+    "lab_case": "one goal in Lovlab and what an AI model proposes to change in the rules to reach it: it rests on published reports as well as on law, and proposes law that is not there, which the gate cannot read. "
+                "steps/labcases.py holds every claim to a section or a source, every number to what the claim rests on, and every row unreviewed, with model, version and day.",
+    "lab_case_section": "what a section protects and what it means for a case in Lovlab, and for a few new words: a reading and a proposal, not a list of claims. steps/labcases.py looks the words it rests on up in "
+                        "the section and holds every row unreviewed, with model, version and day.",
     "scenario_law": "which section a choice in the simulator touches: it says what would have to change, which is no claim about the law as it stands. steps/scenariolaws.py looks the words it rests on "
                     "up in the section and holds every row unreviewed, with model, version and day.",
     READING: "which place in the law a checklist's words name (issue #637): ids and no sentence. steps/buildingchecklists.py holds every line unreviewed, with model, version and day.",
@@ -141,6 +145,8 @@ NOT_THROUGH_THE_GATE: dict[str, str] = {
 }
 MARKS_HELD_BY: dict[str, str] = {
     "budget_tie": "budget ties: every pair names the model that made it, is unreviewed and says why",
+    "lab_case": "lab cases: every text names the model that made it, is unreviewed and says so",
+    "lab_case_section": "lab cases: every text names the model that made it, is unreviewed and says so",
     "scenario_law": "scenario laws: every tie names the model that made it, is unreviewed and says why",
     **{t.name: accuracy.MARKING for t in accuracy.TABLES if any(c.name == "generated_by" for c in t.columns)},
     decisionsheet.KIND: "decision sheet: every row carries generated_by, review_status unreviewed and the AI mark",

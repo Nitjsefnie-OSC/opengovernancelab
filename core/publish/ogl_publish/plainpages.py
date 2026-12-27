@@ -33,13 +33,14 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter, defaultdict
+from collections.abc import Mapping
 from html import escape
 from pathlib import Path
 from typing import Any, Callable, Iterable
-from urllib.parse import quote, urldefrag
+from urllib.parse import quote, unquote, urldefrag
 
 from .api import section_head, section_own_title
-from .build import NOT_PROTECTED, OPEN_DOCUMENTS, PUBLIC_STATEMENTS, licence_stated
+from .build import NOT_PROTECTED, OPEN_DOCUMENTS, PUBLIC_STATEMENTS, SHORT_QUOTES, licence_stated
 from .steps.stategrants import CHANGES as GRANT_CHANGES
 
 FOLDER = "les"
@@ -73,6 +74,7 @@ REUSE_GROUNDS = {
     PUBLIC_STATEMENTS: "forslag og uttalelser fra offentlige organer om loven og hvordan den brukes, er uten opphavsrett (åndsverkloven § 14), og dokumentene er åpne (offentleglova § 7)",
     OPEN_DOCUMENTS: "dokumenter fra offentlige organer er åpne (offentleglova § 7)",
     NOT_PROTECTED: "lover, forskrifter, vedtak og rettsavgjørelser er uten opphavsrett (åndsverkloven § 14)",
+    SHORT_QUOTES: "korte sitater fra det som er publisert, er lov når kilden er oppgitt (åndsverkloven § 29)",
 }
 OUR_READING = "Dette er vår lesning av loven, ikke en juridisk vurdering."
 # Where a reader opens each source, as core.js SOURCE_PAGES has it (issue #435); a test holds the two lists alike.
@@ -1028,6 +1030,12 @@ def _ministry(pages: _Pages, here: str, name: str, m: dict[str, Any]) -> list[st
     return body
 
 
+def _storting_read(pages: _Pages) -> str:
+    """The day Stortinget's lists of hearings were read, in the words of hearings.js. Empty when the build does not have it."""
+    read = next((s["retrieved_at"] for s in pages.build.get("provenance", {}).get("hearings", []) if s["input"] == "storting_hearings" and s.get("retrieved_at")), None)
+    return p(f"Høringene i Stortinget er lest {day(read)}. Nye høringer og endrede frister etter den dagen er ikke med.") if read else ""
+
+
 def _ministry_hearings(pages: _Pages, name: str) -> list[str]:
     """The hearings ministry.js shows on the ministry's page. A plain page has no clock, so it lists the deadlines from the day of the law data on and says that day."""
     title, held = '<h2 id="horinger">Høringer</h2>', pages.data("hearings.json", {})
@@ -1052,6 +1060,7 @@ def _ministry_hearings(pages: _Pages, name: str) -> list[str]:
             *([p("Sendt ut av departementet:") + ul(map(line, own)) if own else p("Vi fant ingen fra dette departementet.")] if dated else []),
             p("Høringer som nevner en lov der Lovdata oppgir dette departementet. Et program har funnet lovens navn i tittelen eller omtalen, og det kan ta feil. [Ikke validert]") + ul(map(line, others)) if others
             else p("Vi fant ingen " + ("andre " if dated else "") + "høringer som nevner en lov der Lovdata oppgir dette departementet."),
+            _storting_read(pages),
             p("Høringene fra departementene er fra ", pages.web(source, "listen hos regjeringen.no"), f", lagret {day(saved)}. Nye høringer og endrede frister etter den dagen er ikke med.") if saved
             else "" if dated else p("Fristene for høringene fra departementene er ikke i dataene våre. ", pages.web(source, "Se dem hos regjeringen.no"), ".")]
 
@@ -1105,6 +1114,21 @@ def _service_areas(pages: _Pages, areas: list[dict[str, Any]]) -> None:
 CHECKLIST_SERVICES = ("service_type:byggesaksbehandling", "service_type:forhaandskonferanse-i-byggesak")  # the same two as in checklists.js
 
 
+LINKED_LAWS = (("SAK10", re.compile(r"dibk\.no/(?:byggeregler|regelverk)/sak/(?:\d+/)*(\d+-\d+)")), ("TEK17", re.compile(r"dibk\.no/.*tek17/(?:\d+/)*(\d+-\d+)")),
+               ("pbl.", re.compile(r"lovdata\.no/lov/2008-06-27-71/§(\d+-\d+)")))
+
+
+def linked_place(basis: Mapping[str, Any]) -> str | None:
+    """Where the owner's link on a legal basis goes, when that is another place than the words name; ``linkedPlace`` in checklists.js."""
+    said = re.sub(r"(\d)\.(\d)", r"\1-\2", basis["as_written"]).lower()
+    for law, at in LINKED_LAWS:
+        if found := at.search(unquote(basis["link"] or "")):
+            named = [code for code in (name.lower().rstrip(".") for name, _ in LINKED_LAWS) if code in said]
+            agrees = (not named or law.lower().rstrip(".") in named) and re.search(rf"(?<!\d){found[1]}(?!\d)", said)
+            return None if agrees else f"{law} § {found[1]}"
+    return None
+
+
 def _checklists(pages: _Pages, here: str) -> list[str]:
     """DiBK's checklists for building permits, briefly: each point by theme with its legal basis, and what a language model asks about it."""
     points = pages.data("building_checklists.json", {"points": []})["points"]
@@ -1115,14 +1139,20 @@ def _checklists(pages: _Pages, here: str) -> list[str]:
         themes[x["theme"] or "Uten tema"].append(x)
     asked = [(x, d) for x in points for d in x["doubts"]]
     where = lambda s: pages.section(here, s["section_id"], _basis_name(s))  # noqa: E731
+    basis_of = lambda b: pages.web(b["link"], b["as_written"]) if b["link"] else escape(b["as_written"])  # noqa: E731
+
+    def basis_doubted(x: dict[str, Any], d: dict[str, Any]) -> str:
+        linked = next((b for b in x["basis"] if b["as_written"] == d["basis_as_written"] and b["link"]), {"link": None, "as_written": d["basis_as_written"]})
+        other = linked_place(linked)
+        return basis_of(linked) + "." + (f" Lenken der går til {other}." if other else "")
     body = ["<h2>Sjekklister for byggesak</h2>", p(f"{number(len(points))} punkter fra ", pages.web(DIBK_LISTS, "DiBKs nasjonale sjekklister"), ", ord for ord. Der en annen enn DiBK eier punktet, står det ved punktet.")]
     if asked:
         body += ["<h3>Hjemler KI stiller spørsmål ved</h3>", p(f"Analyse fra KI ({ai_wrote([dict(d, drafted=d['written_on']) for _, d in asked])}). {DRAFT} KI mener at stedet ser ut til å handle om noe annet enn det punktet spør om."),
-                 ul(f"{escape(x['number'])} {escape(x['name'])} {'En av hjemlene' if len(x['basis']) > 1 else 'Hjemmelen'} er: {escape(d['basis_as_written'])}. KI mener: {escape(d['why_nb'])} I {where(d['section'])} står det: «{escape(d['quote'])}» "
+                 ul(f"{escape(x['number'])} {escape(x['name'])} Punktet og hjemmelen er skrevet av {escape(x['owner_name'])}, sist oppdatert {day(x['updated'])}. {'En av hjemlene' if len(x['basis']) > 1 else 'Hjemmelen'} er: {basis_doubted(x, d)} KI mener: {escape(d['why_nb'])} I {where(d['section'])} står det: «{escape(d['quote'])}» "
                     + (f"KI foreslår: {escape(d['should_be'])}." if d["should_be"] else "KI har ikke funnet et sted som passer bedre.") for x, d in asked)]
     for theme, own in themes.items():
         body += [f"<h3>{escape(theme)}</h3>", ul(f"{escape(x['number'])} {escape(x['name'])}" + (f" (punkt fra {escape(x['owner_name'])})" if x["owner_name"] != "DiBK" else "")
-                 + (f" Hjemmel: {escape('; '.join(b['as_written'] for b in x['basis']))}." if x["basis"] else "") for x in own)]
+                 + (f" Hjemmel: {'; '.join(map(basis_of, x['basis']))}." if x["basis"] else "") + f" Sist oppdatert {day(x['updated'])}." for x in own)]
     return body
 
 
@@ -1344,7 +1374,7 @@ def _law_changes(pages: _Pages) -> None:
     passed = [b for b in bills.get("bills", []) if b["state"] == "not_announced"]
     body += ["<h3>Vedtatt av Stortinget, ikke funnet i Norsk Lovtidend ennå</h3>", ul(map(bill, passed))] if passed else []
     still = sorted((h for h in [*held.get("storting_hearings", []), *(held.get("ministry_consultations") or [])] if end(h) and end(h)[:10] >= since and not h.get("cancelled")), key=end)
-    body += ['<h2 id="pa-horing">På høring</h2>', *([p("Alle kan svare på en høring. Noen gjelder en plan eller en strategi, ikke en lov."), ul(map(hearing, still))] if still else [p("Ingen høringer med frist fram i tid i dette bygget.")])]
+    body += ['<h2 id="pa-horing">På høring</h2>', *([p("Alle kan svare på en høring. Noen gjelder en plan eller en strategi, ikke en lov."), ul(map(hearing, still))] if still else [p("Ingen høringer med frist fram i tid i dette bygget.")]), *([_storting_read(pages)] if held else [])]
     if eu:
         def act(r: dict[str, Any]) -> str:
             said = f"Nevnt i {pages.web(r['decisions'][-1]['url'], 'EØS-komiteens beslutning')}" if r["decisions"] else "Vi har ikke funnet noen beslutning fra EØS-komiteen om den"

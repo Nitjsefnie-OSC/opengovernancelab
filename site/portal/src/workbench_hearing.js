@@ -6,9 +6,9 @@ const VIEWS = [["for", "Vi støtter forslaget."], ["changes", "Vi støtter forsl
 const hearingAnswer = (() => {
   const NOT_DATED = "Hentet da nettsiden ble bygget. Vi vet ikke hvilken dag den ble hentet";
   const FACT = "Fakta", OWN = "Vår tekst";
-  // The consultation in the same few fields, whether it is a committee's or a ministry's. `now` is the reader's own clock.
-  function matterOf(h, now) {
-    const storting = !!h.cases, title = storting ? h.cases[0].title : h.title, ref = { publisher: storting ? "Stortinget" : "regjeringen.no", title: storting ? "Høring i " + lowerFirst(h.committee || "komiteen") + ": " + title : title, url: h.url, date: (storting ? "" : "Lagt ut " + day(h.published) + ". ") + (h.list_saved ? "Fra listen hos regjeringen.no, lagret " + day(h.list_saved) : NOT_DATED) };
+  // The consultation in the same few fields, whether it is a committee's or a ministry's. `now` is the reader's own clock, and `read` the day Stortinget's lists were read.
+  function matterOf(h, now, read = null) {
+    const storting = !!h.cases, title = storting ? h.cases[0].title : h.title, ref = { publisher: storting ? "Stortinget" : "regjeringen.no", title: storting ? "Høring i " + lowerFirst(h.committee || "komiteen") + ": " + title : title, url: h.url, date: (storting ? "" : "Lagt ut " + day(h.published) + ". ") + (h.list_saved ? "Fra listen hos regjeringen.no, lagret " + day(h.list_saved) : storting && read ? "Lest fra Stortinget " + day(read) : NOT_DATED) };
     const facts = storting ? [h.cases.map((c, i) => (i ? "Høringen gjelder også: " : (h.committee || "En komité i Stortinget") + (h.written ? " ber om skriftlige innspill til: " : " holder muntlig høring om: ")) + "«" + c.title + "»" + (c.reference ? ", " + c.reference : "") + "."),
       !h.written && h.start ? ["Høringen holdes " + day(h.start) + "." + (h.request_deadline ? (Date.parse(h.request_deadline) >= now ? " Fristen for å be om å delta er " : " Fristen for å be om å delta var ") + dayAndHour(h.request_deadline) + "." : "")] : []].flat()
       : [h.summary ? "Om høringen, med avsenderens egne ord: «" + h.summary + "»" : h.ministry ? h.ministry + " har sendt ut høringen «" + h.title + "»." : "Høringen «" + h.title + "» er lagt ut på regjeringen.no."];
@@ -71,7 +71,7 @@ async function hearingBench(id) {
     foot(body); return;
   }
   if (!h) { visit("Høringssvar"); show(el("h1", { class: "small" }, "Fant ikke høringen"), el("p", {}, "Høringen er ikke lenger blant dem siden har lest, eller adressen er feil. ", link("horinger", "Se høringene"))); foot(body); return; }
-  const areas = all.data.filter(a => a.cost_lines.length), kommuner = await kommuneNames(areas), m = { ...hearingAnswer.matterOf(h, now), code: "", kommune: "", areas, figures: null, duties: null, lawSource: {} }, mine = mineKommune();
+  const areas = all.data.filter(a => a.cost_lines.length), kommuner = await kommuneNames(areas), m = { ...hearingAnswer.matterOf(h, now, stortingListed(body)), code: "", kommune: "", areas, figures: null, duties: null, lawSource: {} }, mine = mineKommune();
   const near = areas.filter(a => (a.laws || []).some(l => m.laws.some(x => x.document_id === l.document_id)));   // filled in only where the consultation names a law of one single area
   const first = () => ({ ...hearingAnswer.empty(), kommune: mine && kommuner.some(k => k.code === mine.code) ? mine.code : "", area: near.length === 1 ? near[0].id : "" });
   const place = s => { const k = kommuner.find(x => x.code === s.kommune); m.code = k ? k.code : ""; m.kommune = k ? k.name : ""; };
@@ -97,5 +97,5 @@ async function hearingBench(id) {
     nameOf: () => m.title, tidy: s => { if (!kommuner.some(k => k.code === s.kommune)) s.kommune = ""; if (!areas.some(a => a.id === s.area)) s.area = ""; if (!ANSWERS.some(a => a[0] === s.answer)) s.answer = ""; if (!VIEWS.some(v => v[0] === s.view)) s.view = ""; place(s); },
     filled: ui => { place(ui.s); for (const fill of questions) fill(); }, visited: "Svar: " + short(m.title, 24), bodies: [body, all],
     heads: () => [el("p", {}, link("horinger", "Alle høringer")), el("p", { class: "overline" }, "Arbeidsbenk · Demokrati og medbestemmelse"), el("h1", { class: "small" }, "Hva skal vi svare?"), el("p", { class: "lead" }, m.title),
-      el("p", { class: "wb-when" }, el("strong", {}, m.whenIs + ": "), m.end ? dayAndHour(hearingEnd(h)) + (m.late ? "" : ", " + daysLeft(hearingEnd(h), now)) : "ikke oppgitt av kilden"), m.cancelled ? el("p", { class: "note" }, "Høringen er avlyst.") : m.late ? el("p", { class: "note" }, "Fristen er ute.") : null] });
+      el("p", { class: "wb-when" }, el("strong", {}, m.whenIs + ": "), m.end ? dayAndHour(hearingEnd(h)) + (m.late ? "" : ", " + daysLeft(hearingEnd(h), now)) : "ikke oppgitt av kilden"), m.storting && stortingListed(body) ? el("p", { class: "soft" }, "Lest fra Stortinget " + day(stortingListed(body)) + ". Fristen kan være endret etter det.") : null, m.cancelled ? el("p", { class: "note" }, "Høringen er avlyst.") : m.late ? el("p", { class: "note" }, "Fristen er ute.") : null] });
 }

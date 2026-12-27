@@ -131,7 +131,9 @@ def kommune_costs(
     """One record per kommune. ``profiles`` gives residents per group, ``user_observations`` SSB's user counts."""
     lines = list(lines if lines is not None else load_cost_lines())
     accounts, user_observations = list(accounts), list(user_observations)
-    topics = {r["region_code"]: {"figures": r["figures"], "country": r["country"], "tables_updated": r["tables_updated"], "retrieved_at": r["provenance"]["retrieved_at"]} for r in accounts if r.get("type") == TOPIC_FIGURES}
+    topics = {r["region_code"]: {"figures": r["figures"], "country": r["country"], "tables_updated": r["tables_updated"], "retrieved_at": r["provenance"]["retrieved_at"],
+                                   **({"read_under": r["read_under"]} if r.get("read_under") else {})} for r in accounts if r.get("type") == TOPIC_FIGURES}
+    earlier_of_topics = {r["region_code"]: r["earlier_numbers"] for r in accounts if r.get("type") == TOPIC_FIGURES and r.get("earlier_numbers")}
     accounts = [r for r in accounts if r.get("type") != TOPIC_FIGURES]
     produced = {r["region_code"]: r for r in accounts if r.get("type") == production.RECORD_TYPE}   # one record per kommune, not one per cell
     accounts = [r for r in accounts if r.get("type") != production.RECORD_TYPE]
@@ -251,7 +253,7 @@ def kommune_costs(
                 {"figure": name, "years": {year: {"value": value, "country": (found.get("country_years") or {}).get(year),
                                                    **({"number": found["read_under"][year]} if year in (found.get("read_under") or {}) else {})} for year, value in sorted(found["years"].items())}}
                 for name, art in KEY_FIGURES.items() if (found := key_figures.get(code, {}).get(art))],
-            "earlier_numbers": earlier.get(code, []),
+            "earlier_numbers": max(earlier.get(code, []), earlier_of_topics.get(code, []), key=len),   # the same list, newest first: the topics' tables can start a year before the others
             "buildings": dict(sorted(buildings.get(code, {}).items())),
             "population": populations.get(code),
             "functions": functions.get(code, {}),

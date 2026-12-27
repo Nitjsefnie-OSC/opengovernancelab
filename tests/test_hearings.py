@@ -5,10 +5,12 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import sqlite3
 import subprocess
 from pathlib import Path
 
 import pytest
+from ogl_publish.api import hearings_of
 from ogl_publish.steps.hearings import DUTY_SECTIONS, SUBJECTS, Reader
 from regjeringen import feed, report
 from regjeringen.__main__ import NAMES_A_PERSON
@@ -334,6 +336,68 @@ def test_the_role_page_says_the_day_the_list_was_saved_and_when_none_is_open(tmp
     assert has in said and lacks not in said and "lagret 25.12.2026" in said
 
 
+# --- the day Stortinget's lists were read (issue #881) ----------------------------------------------------------------------
+
+BY_LAW = [{"document_id": "law:1", "as_written": "en lov", "duty_sections": None}]
+BOTH = "Høringene i Stortinget er lest 20.12.2026. Departementenes er fra listen hos regjeringen.no, lagret 25.12.2026. Nye høringer og endrede frister etter de dagene er ikke med."
+READ = "Høringene i Stortinget er lest 20.12.2026. Nye høringer og endrede frister etter den dagen er ikke med."
+
+
+def answer(day: str | None, sent: list | None = LISTED["data"]["ministry_consultations"]) -> dict:   # type: ignore[assignment]
+    rows = [open_hearing(1, "Rett til barnehageplass i en lov", "2027-01-04T23:59:00+01:00", laws=BY_LAW)]
+    return {"data": {"storting_hearings": rows, "ministry_consultations": sent, "sessions_read": ["2026-2027"]}, "caveats": [], "page": {},
+            "provenance": [{"input": "storting_law_cases", "retrieved_at": "2026-12-26"}, {"input": "ministry_consultations", "retrieved_at": None}, {"input": "storting_hearings", "retrieved_at": day}]}
+
+
+PLACES = {
+    "the front page": ("(body, now) => openHearings(body, false, now)", True), "a kommune": ("(body, now) => kommuneHearings(body, null, [], [], {}, now).section", True),
+    "a law": ("(body, now) => hearingsAbout(body, 'law', 'law:1', now)", False), "a service": (f"(body, now) => hearingsAbout(body, 'service', '{KINDERGARTEN}', now)", True),
+    "a ministry": ("(body, now) => ministry.hearingsPart('Finansdepartementet', [{ id: 'law:1' }], body, now)", True),
+    "the case": ("(body, now) => el('div', {}, caseHearings(body.data.storting_hearings, body))", False)}
+
+
+@pytest.mark.skipif(NODE is None, reason="node is needed to run the page's own functions")
+@pytest.mark.parametrize("place", PLACES)
+def test_every_list_of_stortingets_hearings_says_the_day_they_were_read(tmp_path: Path, place: str):
+    code, ministries = PLACES[place]
+    said = view(tmp_path, f"({code})", answer("2026-12-20"), TODAY)
+    assert said.count(BOTH if ministries else READ) == 1 and said.count("er lest") == 1 and "26.12.2026" not in said   # each source has its own day; not that of the law cases
+    assert ("lagret 25.12.2026" in said) is ministries
+    unread = view(tmp_path, f"({code})", answer("2026-12-20", None), TODAY)
+    assert unread.count(READ) == 1 and "lagret" not in unread   # the ministries' list was not read
+    assert "er lest" not in view(tmp_path, f"({code})", answer(None), TODAY)   # a build made without the day says none
+
+
+@pytest.mark.skipif(NODE is None, reason="node is needed to run the page's own functions")
+def test_a_page_with_only_the_ministries_consultations_says_nothing_of_stortinget(tmp_path: Path):
+    body = answer("2026-12-20", [consultation(1, "Endringer i tolloven", "2027-01-08", laws=[{**BY_LAW[0], "document_id": "law:2"}])])
+    said = view(tmp_path, "((body, now) => hearingsAbout(body, 'law', 'law:2', now))", body, TODAY)
+    assert "tolloven" in said and "lagret 25.12.2026" in said and "Stortinget" not in said
+
+
+@pytest.mark.skipif(NODE is None, reason="node is needed to run the page's own functions")
+def test_the_page_of_all_hearings_and_the_role_page_say_the_day_too(tmp_path: Path):
+    parts = "\n;\n".join((ROOT / "site/portal/src" / name).read_text("utf-8") for name in ("core.js", "lists.js", "brief.js", "roles.js", "front.js", "history.js", "storting.js", "hearings.js"))
+    api = "const api = async () => { throw"
+    for run, words in (("await hearingsView(); said = drawn;", READ), ('const p = rolePage.parts("horingsinstans"); await p.done; said = [p.nodes[1]];', BOTH)):
+        (tmp_path / "run.js").write_text(STAND_IN.replace(api, "const api = async path => { if (path === '/hearings') return " + json.dumps(answer("2026-12-20")) + "; throw") + parts + f"""
+;(async () => {{ let said, drawn; Date.now = () => {TODAY}; show = (...nodes) => {{ drawn = nodes; }}; visit = foot = () => {{}}; trailBar = caveats = () => null; {run}
+  process.stdout.write(JSON.stringify(text(el("div", {{}}, said)))); }})();""", "utf-8")
+        done = subprocess.run([NODE, str(tmp_path / "run.js")], capture_output=True, text=True, timeout=60)
+        assert done.returncode == 0, done.stderr[-3000:]
+        assert json.loads(done.stdout).count(words) == 1 and "lagret 25.12.2026" in done.stdout
+
+
+@pytest.mark.skipif(NODE is None, reason="node is needed to run the page's own functions")
+def test_the_workbench_dates_a_hearing_in_stortinget_by_the_day_it_was_read(tmp_path: Path):
+    date = "((h, now, read) => el('p', {}, hearingAnswer.matterOf(h, now, read).facts[0].refs[0].date))"
+    storting, ministry = answer(None)["data"]["storting_hearings"][0], consultation(5, "Fra strømmen", None, list_saved=None)
+    assert view(tmp_path, date, storting, TODAY, "2026-12-20") == "Lest fra Stortinget 20.12.2026"
+    assert "Vi vet ikke hvilken dag" in view(tmp_path, date, storting, TODAY) and "Vi vet ikke hvilken dag" in view(tmp_path, date, ministry, TODAY, "2026-12-20")
+    source = (ROOT / "site/portal/src/workbench_hearing.js").read_text("utf-8")
+    assert "matterOf(h, now, stortingListed(body))" in source and "m.storting && stortingListed(body) ?" in source   # in the list of sources, and by the deadline at the top
+
+
 def test_the_list_is_asked_for_only_when_robots_txt_allows_it(tmp_path: Path):
     asked = []
     get = lambda address: asked.append(address) or LIST   # noqa: E731
@@ -346,3 +410,48 @@ def test_the_list_is_asked_for_only_when_robots_txt_allows_it(tmp_path: Path):
     assert not (tmp_path / "out").exists()
     found = run_fetch_list(tmp_path / "out", get=get, robots=lambda address: OPEN)
     assert Path(found["file"]).read_bytes() == LIST and len(asked) == 1 and found["rows"] == 5
+
+
+def citing(code: str, facts: list[dict], used: str) -> dict:
+    """A kommune's summary as the build has it, with one decision that rests on the fact ``used``."""
+    return {"region_code": code, "written_on": "2026-12-26", "generated_by": json.dumps(WROTE["generated_by"]), "changes": "[]", "facts": json.dumps(facts),
+            "decisions": json.dumps([{"title": "Hva svarer dere?", "why": {"facts": [used]}, "options": []}])}
+
+
+def cited(consultations: list[dict], briefs: list[dict]) -> dict[str, dict]:
+    db = sqlite3.connect(":memory:")
+    db.row_factory = sqlite3.Row
+    for table, rows in (("storting_hearing", [{"id": "x", "session": "2026-2027", "input_deadline": None, "start": None}]), ("ministry_consultation", consultations), ("kommune_brief", briefs),
+                        ("kommune_population", [{"region_code": "4032", "region_name": "Fyresdal"}, {"region_code": "3336", "region_name": "Rollag"}])):
+        db.execute(f'CREATE TABLE "{table}" ({", ".join(rows[0])})')
+        db.executemany(f'INSERT INTO "{table}" VALUES ({", ".join("?" * len(rows[0]))})', [tuple(r.values()) for r in rows])
+    return {c["id"]: c for c in hearings_of(db)["ministry_consultations"]}
+
+
+def ministry_row(number: int, title: str, **more) -> dict:
+    signs = {k: json.dumps(v) if isinstance(v, list) else v for k, v in READER.read(title).items()}
+    return {"id": f"c:{number}", "title": title, "summary": None, "published": "2026-11-02", "url": f"https://www.regjeringen.no/no/dokumenter/x/id{number}/", "ministry": "Helse- og omsorgsdepartementet",
+            "deadline": "2027-02-02", "status_as_written": "På høring", "list_saved": "2026-12-25", **signs, **more}
+
+
+def test_a_consultation_a_summary_of_a_kommune_takes_up_may_concern_kommuner_and_says_which_summary():
+    """Issue #775: the title of NOU 2026: 12 has no word for kommuner, and the report proposes to merge the small ones."""
+    report = {"id": "nou", "from": "source", "title": "NOU 2026: 12 Én helsetjeneste", "url": "https://ys.no/nou.pdf"}
+    page = {"id": "side", "from": "source", "title": "Høringen", "url": "https://www.regjeringen.no/no/dokumenter/x/id3/"}
+    unused = {"id": "annet", "from": "source", "title": "NOU 2026: 13 Matsystemet", "url": "https://example.org/13"}
+    found = cited([ministry_row(1, "Høring - NOU 2026:12 Én helsetjeneste"), ministry_row(2, "Høring – NOU 2026: 13 Matsystemet"), ministry_row(3, "Endringer i sjøloven"), ministry_row(4, "Høring - NOU 2026:1 Noe annet")],
+                  [citing("4032", [report, unused], "nou"), citing("3336", [report, page], "side")])
+    assert [found[f"c:{n}"]["may_concern_kommuner"] for n in (1, 2, 3, 4)] == [True, False, True, False]   # 13 is a source no decision rests on, and 1 is not 12
+    assert found["c:1"]["cited_by"] == [{"region_code": "4032", "kommune": "Fyresdal", "written_on": "2026-12-26", "generated_by": WROTE["generated_by"]}]
+    assert [c["kommune"] for c in found["c:3"]["cited_by"]] == ["Rollag"] and found["c:2"]["cited_by"] == []
+
+
+@pytest.mark.skipif(NODE is None, reason="node is needed to run the page's own functions")
+def test_the_kommune_page_says_that_ai_made_the_link_when_a_summary_is_why_a_hearing_is_there(tmp_path: Path):
+    row = {**consultation(1, "Høring - NOU 2026:12 Én helsetjeneste", "2027-02-02"), "may_concern_kommuner": True}
+    by = [{"region_code": str(n), "kommune": name, "written_on": "2026-12-26", "generated_by": WROTE["generated_by"]} for n, name in ((3336, "Rollag"), (4032, "Fyresdal"), (5610, "Karasjok"), (301, "Oslo"))]
+    body = lambda n: {"data": {"storting_hearings": [], "ministry_consultations": [{**row, "cited_by": by[:n]}], "sessions_read": []}}  # noqa: E731
+    two, four = (view(tmp_path, ON_KOMMUNE, body(n), None, {}, TODAY) for n in (2, 4))
+    assert "Kan angå kommuner Ikke validert KI har tatt den med i oppsummeringen av Rollag og Fyresdal (Prøvemodell 1, 26.12.2026)." in re.sub(r"\s+", " ", two)
+    assert "Rollag, Fyresdal, Karasjok og 1 kommune til" in re.sub(r"\s+", " ", four) and "mange mulige kommuneplikter" not in two
+    assert "ut fra ordene i tittelen og omtalen og fra KI-oppsummeringene av kommuner." in two and "KI-oppsummeringene" not in view(tmp_path, ON_KOMMUNE, body(0), None, {}, TODAY)
