@@ -31,7 +31,7 @@ from ogl_ontology.ids.citation import chapter_key, chapter_number, cite_names, m
 
 from . import VERSION, citedin, country, countrybrief, ssbexact
 from . import ministry as ministry_figures
-from . import ministrybrief, simulator, statebudget
+from . import ministrybrief, ministryissue, simulator, statebudget
 from .rulefaults import STATES as RULE_FAULT_STATES
 from .rulepower import passes_on
 from .steps import stategrants
@@ -295,7 +295,10 @@ MINISTRY_AUDITS_ARE = ("The findings are Riksrevisjonen's own words, as the cont
                        "The page does not say what the ministry has done since. The yearly reports (Dokument 1, 3:1 and 3:2) are not read, and an audit the committee has not dealt with is listed without findings.")
 MINISTRY_BRIEF_IS = ("The summary and the ideas are written by a language model from these figures and from named public sources, and nobody has reviewed them: each statement says whether it is a fact, an analysis or a "
                      "proposal, and names what it rests on.")
-_MINISTRY_SAID = ((MINISTRY_BUDGET_IS, "ministry_budget"), (MINISTRY_LINES_ARE, "ministry_line"), (MINISTRY_STAFF_IS, "ministry_staff"), (MINISTRY_AUDITS_ARE, "ministry_audit"), (MINISTRY_BRIEF_IS, ministrybrief.KIND))
+MINISTRY_ISSUES_ARE = ("The issues are chosen by a language model, which also wrote why each matters and the ways to solve it, and tied each to its sources; nobody has reviewed them. The order is a program's count of five signs: "
+                       "Riksrevisjonen has found it, Stortinget has asked for something, its chapters hold at least 5 per cent of the spending, a count has moved at least 5 per cent, or the ministry's own budget proposal takes it up. "
+                       "With as many signs, the one with the largest amount comes first. A sign says who has pointed at an issue, not how much it matters, and a chapter pays for other things too. What has been done since is not known here.")
+_MINISTRY_SAID = ((MINISTRY_BUDGET_IS, "ministry_budget"), (MINISTRY_LINES_ARE, "ministry_line"), (MINISTRY_STAFF_IS, "ministry_staff"), (MINISTRY_AUDITS_ARE, "ministry_audit"), (MINISTRY_BRIEF_IS, ministrybrief.KIND), (MINISTRY_ISSUES_ARE, ministryissue.TABLE))
 
 
 def ministry_caveats(db: sqlite3.Connection) -> tuple[str, ...]:
@@ -303,19 +306,27 @@ def ministry_caveats(db: sqlite3.Connection) -> tuple[str, ...]:
 
 
 def ministry_tables(db: sqlite3.Connection) -> tuple[str, ...]:
-    return ("document", *(t for t in ("duty_candidate", *ministry_figures.TABLES, ministrybrief.KIND) if _has_table(db, t)))
+    return ("document", *(t for t in ("duty_candidate", *ministry_figures.TABLES, ministrybrief.KIND, ministryissue.TABLE) if _has_table(db, t)))
 
 
-MINISTRY_PARTS = ("budget", "staff", "lines", "audits", "brief")
+MINISTRY_PARTS = ("budget", "staff", "lines", "audits", "brief", "issues")
+
+
+def _issues(db: sqlite3.Connection) -> dict[str, list[dict[str, Any]]]:
+    """The issues of each ministry in their order, those the page lists and then those it only names."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    for r in db.execute(f'SELECT * FROM "{ministryissue.TABLE}" ORDER BY ministry, position') if _has_table(db, ministryissue.TABLE) else ():
+        out.setdefault(r["ministry"], []).append({k: json.loads(r[k]) if k in ministryissue.LISTS and r[k] is not None else bool(r[k]) if k == "listed" else r[k] for k in r.keys() if k != "ministry"})
+    return out
 
 
 def ministry_pages(db: sqlite3.Connection) -> dict[str, dict[str, Any]]:
-    """What a ministry's page shows beside its laws (issue #634), by ministry: budget, staff, lines, audits and the brief a model wrote. A part the build lacks is None."""
+    """What a ministry's page shows beside its laws (issue #634), by ministry: budget, staff, lines, audits, the brief a model wrote, and the issues to look at first. A part the build lacks is None."""
     rows = ministry_figures.rows_of(db)
     briefs = {r["ministry"]: {f: r[f] if f in _BRIEF_AS_IT_IS else json.loads(r[f]) for f in (*_BRIEF, *ministrybrief.MORE)}
               for r in db.execute(f'SELECT * FROM "{ministrybrief.KIND}"')} if _has_table(db, ministrybrief.KIND) else {}
-    held = {name: rows(name) for name in ministry_figures.TABLES}   # read once for all sixteen
-    return {m: {**ministry_figures.landing_of(held.get, m), "brief": briefs.get(m)} for m in ministry_figures.MINISTRIES}
+    held, issues = {name: rows(name) for name in ministry_figures.TABLES}, _issues(db)   # read once for all sixteen
+    return {m: {**ministry_figures.landing_of(held.get, m), "brief": briefs.get(m), "issues": issues.get(m)} for m in ministry_figures.MINISTRIES}
 
 
 def ministry_in_short(page: Mapping[str, Any] | None) -> dict[str, Any]:
@@ -4712,8 +4723,8 @@ ROUTES: tuple[Route, ...] = (
           ("document", "in_force_decree")),
     Route("/v1/ministries", "The ministries Lovdata's headers name, each with its laws and regulations, how many have a section that may put a duty on a kommune (unreviewed candidates), and its budget, staff and audits in short",
           ministries, (), ("document", "duty_candidate", *ministry_figures.TABLES, ministrybrief.KIND)),
-    Route("/v1/ministries/{name}", "One ministry: its state budget, its staff, the people its services are for and what the ages alone will bring, what Riksrevisjonen found, an AI summary, and its laws and regulations",
-          ministry, (), ("document", "duty_candidate", *ministry_figures.TABLES, ministrybrief.KIND, "in_force_decree")),
+    Route("/v1/ministries/{name}", "One ministry: its state budget, its staff, the people its services are for and what the ages alone will bring, what Riksrevisjonen found, an AI summary, the issues to look at first, and its laws and regulations",
+          ministry, (), ("document", "duty_candidate", *ministry_figures.TABLES, ministrybrief.KIND, ministryissue.TABLE, "in_force_decree")),
     Route("/v1/simulator", "What SIM Norge starts from: figures with their sources, residents by age, fish, weather, the state budget by what drives it, and every assumption an AI wrote", simulated, (), SIMULATOR_TABLES),
     Route("/v1/state-budget", "The state budget by chapter and post, spending and income, for this year and the next, with the sums per ministry and per source of income", state_budget, (), (statebudget.TABLE,)),
     Route("/v1/documents/{id}", "One law or regulation", document,

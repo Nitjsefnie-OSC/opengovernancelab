@@ -64,6 +64,7 @@ def _build(args: argparse.Namespace) -> int:
         markings,
         ministries,
         ministrybrief,
+        ministryissue,
         modeltext,
         moreduties,
         origin,
@@ -234,6 +235,12 @@ def _build(args: argparse.Namespace) -> int:
     if args.storting_audits:   # a public body's own report, published by Stortinget: open content
         inputs.append(Input(name=ministries.REPORTS, path=str(ministries.REPORTS_FILE), source="stortinget-reports", licence=None, licence_verified=False, reuse_basis=OPEN_DOCUMENTS,
                             attribution="Kilde: Riksrevisjonen, rapportene slik Stortinget har publisert dem.", retrieved_at=max(r["read_on"] for r in publishedguidance.rows_of(ministries.REPORTS_FILE))))
+    if args.storting_audits and args.state_budget and args.state_services and args.model_drafts:   # what a ministry's issues rest on beside its figures (scripts/ministry_priorities.py)
+        for name, path, source, licence, attribution in (
+                (ministryissue.REQUESTS, ministryissue.REQUESTS_FILE, "stortinget", "NLOD", STORTINGET),
+                (ministryissue.PROPOSALS, ministryissue.PROPOSALS_FILE, "regjeringen-kudos", None, "Kilde: departementenes budsjettforslag (Prop. 1 S), lest i Kudos hos DFØ.")):
+            inputs.append(Input(name=name, path=str(path), source=source, licence=licence, licence_verified=bool(licence), reuse_basis=None if licence else OPEN_DOCUMENTS,
+                                attribution=attribution, retrieved_at=max(r["read_on"] for r in publishedguidance.rows_of(path))))
     if args.state_budget or args.state_services or args.storting_audits:
         steps.append(ministries.run)
     if args.state_services and not args.model_drafts:
@@ -408,6 +415,7 @@ def _build(args: argparse.Namespace) -> int:
     if args.model_drafts:
         steps.append(countrybrief.run)  # after every step that finds a duty, a reporting duty or a circular's requirement: it adds them up
         steps.append(ministrybrief.run)
+        steps.append(ministryissue.run)  # after the ministries, whose figures and findings it ties each issue to
     if args.service_types:
         steps.append(buildbasis.run)  # after services, KOSTRA functions and rundskriv: it counts what each service has
     if args.graph_accuracy:
