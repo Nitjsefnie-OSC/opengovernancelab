@@ -4,15 +4,15 @@
 const APPEAL_PARTS = [["body", "Hvem avgjør klagen?"], ["deadline", "Hvor lang tid har du?"], ["send_to", "Hvor sender du klagen?"]];
 const APPEAL_UNREAD = { not_read: acts => "KI har ikke lest hva " + acts + " sier om klage ennå.", words_changed: () => "Teksten KI leste, er endret eller borte. Vi må lese den på nytt.",
   section_not_read: () => "Det er kommet en paragraf om klage som KI ikke har lest ennå.", outdated_reference: () => "Paragrafen viser til en regel som ikke finnes lenger. Derfor viser vi ikke svaret." };
-const appealPlace = p => p.section_id ? link("section/" + enc(p.section_id), docName(p.document_title, p.document_short_title) + (sectionPart(p.section_number) ? "" : " " + sectionHead(p.section_number)))   // a decision to delegate has parts and no §: its name says enough
+const appealPlace = p => p.source ? el("span", {}, p.source.publisher + ": ", outside(p.source.url, p.source.title), " (lest " + day(p.source.read_on) + ")") : p.section_id ? link("section/" + enc(p.section_id), docName(p.document_title, p.document_short_title) + (sectionPart(p.section_number) ? "" : " " + sectionHead(p.section_number)))   // a decision to delegate has parts and no §: its name says enough
   : link("document/" + enc(p.document_id), docName(p.document_title, p.document_short_title));
-const appealPlaces = passages => [...new Map(passages.map(p => [p.section_id || p.document_id, p])).values()].flatMap((p, i) => [i ? ", " : "", appealPlace(p)]);
+const appealPlaces = passages => [...new Map(passages.map(p => [p.source ? p.source.url : p.section_id || p.document_id, p])).values()].flatMap((p, i) => [i ? ", " : "", appealPlace(p)]);
 const appealActs = r => andList(r.documents.map(d => docName(d.document_title, d.document_short_title)));
 function appealAnswer(a, r) {
   if (a.state === "unread") return [el("p", {}, el("strong", {}, "Vet ikke. "), APPEAL_UNREAD[a.reason](appealActs(r)), a.passages.length ? [" Se ", appealPlaces(a.passages), "."] : null)];
   return [el("p", {}, a.text), el("p", { class: "soft" }, a.state === "general" ? "Den vanlige regelen. KI fant ingen egen regel i " + appealActs(r) + ". Se " : "Står i ", appealPlaces(a.passages), ".")];
 }
-const appealQuotes = answers => el("details", { class: "more not-in-note" }, el("summary", {}, "Se lovens egne ord"),
+const appealQuotes = answers => el("details", { class: "more not-in-note" }, el("summary", {}, answers.some(a => a.passages.some(p => p.source)) ? "Se ordene i kildene" : "Se lovens egne ord"),
   el("ul", { class: "list" }, [...new Map(answers.flatMap(a => a.passages).filter(p => p.quote).map(p => [p.quote, p])).values()].map(p => el("li", {}, appealPlace(p), ": «" + p.quote + "»"))));
 function appealRule(r, rules) {
   const parts = r.no_appeal ? [r.no_appeal] : APPEAL_PARTS.map(([k]) => r[k]), alike = parts.every(a => a.state === "unread" && a.reason === parts[0].reason);

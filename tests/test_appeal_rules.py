@@ -182,8 +182,37 @@ def test_a_build_with_no_lines_has_no_table_and_no_file(tmp_path: Path):
     assert not (tmp_path / "dist" / "data" / "service_appeals.json").exists() and Api(database).answer("GET", f"/v1/service-types/{TYPE}/appeal", "")[0] == 404
 
 
+UDIR = {"publisher": "Utdanningsdirektoratet", "title": "Hvem er klageinstanser?", "url": "https://www.udir.no/klage/", "last_changed": "2025-06-26", "read_on": "2026-12-27"}
+
+
+def test_a_public_bodys_page_stands_beside_the_act_with_its_name_and_never_alone(tmp_path: Path):
+    page = {"source": UDIR, "quote": "Departementet har delegert ansvaret."}
+    both = {**BODY, "passages": [*BODY["passages"], page]}
+    of = lambda body: {**LINE, "rules": [{"levels": ["kommune"], "body": body}]}  # noqa: E731
+    assert rule_of(built(tmp_path, (*LINES[:2], of(both))))["body"]["passages"][1]["source"] == UDIR
+    for wrong in ({**BODY, "passages": [page]}, {**BODY, "passages": [*BODY["passages"], {**page, "source": {**UDIR, "read_on": ""}}]}):
+        assert "an answer has no sentence, or not the words it rests on" in {f for _, f in appealrules.line_faults([*LINES[:2], of(wrong)])}
+
+
+def committed() -> dict[str, dict]:
+    return {x["id"]: x for x in map(json.loads, COMMITTED.read_text("utf-8").splitlines())}
+
+
+def test_one_can_complain_about_a_place_in_barnehage():
+    """Barnehageloven § 17 hands the matter to a regulation with rules of its own (QA on PR 984)."""
+    (rule,) = appealrules.rules_for(committed()["appeal-lov-2005-06-17-64"], "kommune", "service_type:barnehageplass", ["16", "17", "10"])
+    assert "no_appeal" not in rule and [(rule[k]["passages"][0]["document"], rule[k]["passages"][0]["section"]) for k in appealrules.PARTS] == [("FOR-2005-12-16-1477", n) for n in ("8", "9", "7")]
+    assert rule["body"]["answer_nb"] == "Kommunens klageorgan." and rule["deadline"]["answer_nb"].startswith("3 uker")
+
+
+def test_the_ministry_is_not_given_as_the_one_who_decides_under_opplaeringslova():
+    bodies = [r["body"] for name in ("appeal-lov-2023-06-09-30", "appeal-for-2024-06-03-900") for r in committed()[name]["rules"] if "har gitt oppgaven videre" in r["body"]["answer_nb"]]
+    assert len(bodies) == 2 and all(any(p.get("source", {}).get("publisher") == "Utdanningsdirektoratet" for p in b["passages"]) for b in bodies)
+    assert not any(r["body"]["answer_nb"].startswith("Departementet") for x in committed().values() for r in x["rules"] if "body" in r)
+
+
 def test_the_committed_lines_hold():
-    lines = [json.loads(x) for x in COMMITTED.read_text("utf-8").splitlines()]
+    lines = list(committed().values())
     assert appealrules.line_faults(lines) == [] and len(lines) >= 97 and {x["kind"] for x in lines} == {"appeal_rule"}
 
 
@@ -205,6 +234,13 @@ def test_the_block_tells_the_acts_own_rule_the_general_one_and_what_is_not_known
     assert own == "Statsforvalteren.Står i Prøveloven § 3." and usual == "3 uker.Den vanlige regelen. KI fant ingen egen regel i Prøveloven. Se Forvaltningsloven § 29."
     assert unknown == "Vet ikke. Det er kommet en paragraf om klage som KI ikke har lest ennå. Se Prøveloven § 3." and "Loven bak tjenesten kan ha egne regler." in text(block)
     assert "«Vedtaket kan påklages til statsforvalteren.»" in text(find(block, "details")[0]) and "Den gjelder ikke ennå" in text(block) and "#section/section%3Ax%3A3" in {a["attrs"]["href"] for a in find(block, "a")}
+
+
+@needs_node
+def test_a_public_bodys_page_is_named_with_a_link_and_the_day_it_was_read():
+    rule = {**RULE, "body": {**RULE["body"], "passages": [PLACE, {"source": UDIR, "quote": "Departementet har delegert ansvaret."}]}}
+    block = render("appealNode", {**DATA, "rules": [rule]})
+    assert "Utdanningsdirektoratet: Hvem er klageinstanser?" in text(find(block, "dd")[0]) and "(lest 27.12.2026)" in text(find(block, "dd")[0]) and UDIR["url"] in {a["attrs"]["href"] for a in find(block, "a")} and "Se ordene i kildene" in text(block)
 
 
 @needs_node

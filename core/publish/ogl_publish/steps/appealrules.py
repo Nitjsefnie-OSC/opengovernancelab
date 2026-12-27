@@ -14,6 +14,9 @@ the act only, or for a named service; a rule for no section in particular is for
 - ``unread``: nobody can say. The act has not been read, its words have changed, it has a section on complaints the model has not read, or no
   section is known for the service. The general rule is then **not** put in its place as if it held.
 
+**A public body's own page** may stand beside the act where the act names a body that has handed the task on and no act in the packs says so. The page
+is named with its address and the day it was read. It never stands alone, and its words are not looked up again by the build.
+
 **Outdated law.** A section that is not in force is not used, and neither are words that cite a provision this build has found to be gone
 (``outdated_reference``).
 """
@@ -46,6 +49,7 @@ OWN, GENERAL, UNREAD = "own", "general", "unread"
 REASONS = ("not_read", "words_changed", "section_not_read", "outdated_reference", "no_section")
 FIELDS = {"id", "kind", "written_on", "generated_by", "review_status", "document", "general", "read_sections", "rules"}
 RULE_FIELDS = {"levels", "sections", "services", "adds", "about_nb", "no_appeal", *PARTS}
+SOURCE_FIELDS = {"publisher", "title", "url", "last_changed", "read_on"}
 GENERAL_LAW = "LOV-1967-02-10"
 FEW_GONE = 5
 _COMPLAINT = re.compile("klag", re.IGNORECASE)
@@ -61,7 +65,7 @@ SERVICE_TYPE_APPEAL = Table(
         Column("about", description="which decisions the rule is for, in the model's words; empty when it is for all under the acts"),
         Column("no_appeal", "json", description="set when the act gives no right to complain, with the parts of an answer; the three below are then empty"),
         *(Column(part, "json", description=f"{what}: state ({OWN}, {GENERAL} or {UNREAD}), text (the model's plain words; null when unread), reason (for unread: {', '.join(REASONS)}) and "
-                                           "passages (document_id, section_id and quote, the act's own words)")
+                                           "passages (document_id, section_id and quote, the act's own words; or source, a public body's page, and quote)")
           for part, what in zip(PARTS, ("who decides the complaint", "the time limit", "where to send it"), strict=True)),
         Column("generated_by", "json", nullable=False, description="the model that read the acts: model and version"), Column("written_on", nullable=False, description="the day it did (YYYY-MM-DD)"),
         Column("review_status", nullable=False, description="unreviewed on every row; a hard check holds it there"),
@@ -69,9 +73,15 @@ SERVICE_TYPE_APPEAL = Table(
 TABLES = (SERVICE_TYPE_APPEAL,)
 
 
+def _passage_holds(p: Mapping[str, Any]) -> bool:
+    if set(p) == {"source", "quote"}:   # a public body's own page, for what no act in the packs says
+        return set(p["source"]) == SOURCE_FIELDS and all(p["source"].values()) and p["source"]["url"].startswith("https://") and bool(p["quote"].strip())
+    return set(p) == {"document", "section", "quote"} and bool(_DOCUMENT.fullmatch(p["document"]) and p["quote"].strip())
+
+
 def _answer_faults(answer: Any) -> bool:
     return not (isinstance(answer, Mapping) and set(answer) == {"answer_nb", "passages"} and answer["answer_nb"].strip().endswith(".") and answer["passages"]
-                and all(set(p) == {"document", "section", "quote"} and _DOCUMENT.fullmatch(p["document"]) and p["quote"].strip() for p in answer["passages"]))
+                and all(map(_passage_holds, answer["passages"])) and any("document" in p for p in answer["passages"]))
 
 
 def line_faults(lines: Iterable[Mapping[str, Any]]) -> list[tuple[str, str]]:
@@ -133,7 +143,7 @@ class _Law:
         for s in build.rows("section"):
             if _COMPLAINT.search((s["title"] or "") + " " + (s["text"] or "")):
                 self.complaints.setdefault(s["document_id"], set()).add(_number(s["number"]))
-        self.whole = self._without_sections(build, {basis_document(p["document"] + " § 1")[0] for x in lines for r in x["rules"] for k in (*PARTS, "no_appeal") if k in r for p in r[k]["passages"] if p["section"] is None})
+        self.whole = self._without_sections(build, {basis_document(p["document"] + " § 1")[0] for x in lines for r in x["rules"] for k in (*PARTS, "no_appeal") if k in r for p in r[k]["passages"] if "document" in p and p["section"] is None})
         self.failed: set[tuple[str, str | None]] = set()
 
     def _without_sections(self, build: Build, wanted: set[str]) -> dict[str, str]:
@@ -150,6 +160,8 @@ class _Law:
 
     def passage(self, p: Mapping[str, Any]) -> tuple[dict[str, Any], str | None]:
         """The words with the ids of where they stand, and the reason they cannot be used, or None."""
+        if "source" in p:   # its words are not in the packs: the page is named, with the day it was read
+            return {"document_id": None, "section_id": None, "quote": p["quote"], "source": p["source"]}, None
         document, _ = basis_document(p["document"] + " § 1")
         known = self.at.documents.get(document)
         in_force = known is not None and known["in_force_state"] != "not_in_force"

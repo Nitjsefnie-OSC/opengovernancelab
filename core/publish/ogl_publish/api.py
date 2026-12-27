@@ -1855,7 +1855,7 @@ def appeals_of(db: sqlite3.Connection, service: str | None = None) -> dict[str, 
     documents = {r["id"]: dict(r) for r in db.execute('SELECT id, title, short_title, in_force_state FROM "document"')}
     named = lambda d: {"document_id": d, "document_title": documents[d]["title"], "document_short_title": documents[d]["short_title"]}  # noqa: E731
     for a in answers:
-        a["passages"] = [{**(sections[p["section_id"]] if p["section_id"] else {"section_id": None, "section_number": None, "section_title": None, **named(p["document_id"])}), "quote": p["quote"]} for p in a["passages"]]
+        a["passages"] = [{"source": p["source"], "quote": p["quote"]} if "source" in p else {**(sections[p["section_id"]] if p["section_id"] else {"section_id": None, "section_number": None, "section_title": None, **named(p["document_id"])}), "quote": p["quote"]} for p in a["passages"]]
     document, number, quote = APPEAL_LETTER
     letter = next((s["id"] for s in db.execute('SELECT id, text FROM "section" WHERE document_id = ? AND number = ? AND status = \'in_force\'', (document, number)) if stands_in(quote, s["text"])), None)
     usual = [r[0] for r in db.execute("SELECT id FROM \"section\" WHERE document_id = ? AND number IN ('28', '29', '32') AND status = 'in_force' ORDER BY ordinal", (document,))]

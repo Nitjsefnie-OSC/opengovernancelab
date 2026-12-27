@@ -1175,6 +1175,8 @@ APPEAL_UNREAD = {"not_read": "KI har ikke lest hva loven eller forskriften sier 
 def _appeal(pages: _Pages, here: str, found: dict[str, Any]) -> list[str]:
     """Where to complain about a decision on the service: the same answers as the portal's block (appeals.js)."""
     def place(x: dict[str, Any]) -> str:
+        if "source" in x:
+            return f"{escape(x['source']['publisher'])}: {pages.web(x['source']['url'], x['source']['title'])} (lest {day(x['source']['read_on'])})"
         part = str(x["section_number"]).startswith("kap")   # a decision to delegate has parts and no §: its name says enough
         return pages.section(here, x["section_id"], doc_name(x["document_title"], x["document_short_title"]) if part else _basis_name(x)) if x["section_id"] else pages.to(here, pages.document_page[x["document_id"]], doc_name(x["document_title"], x["document_short_title"]))
 
