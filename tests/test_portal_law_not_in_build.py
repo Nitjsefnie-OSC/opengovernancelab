@@ -104,10 +104,32 @@ NAV_TITLE = "Lov om arbeids- og velferdsforvaltningen (arbeids- og velferdsforva
 
 def test_the_python_side_reads_the_name_in_brackets_when_square_brackets_follow_it():
     from ogl_ontology.ids.citation import cite_names
-    own, read = cite_names("law", "2006-06-16-20", NAV_TITLE, "Nav-loven")
+    own, read, _ = cite_names("law", "2006-06-16-20", NAV_TITLE, "Nav-loven")
     assert "nav-loven" in own and {"arbeids- og velferdsforvaltningsloven", "lov om arbeids- og velferdsforvaltningen"} <= read
-    _, plain = cite_names("law", "2005-06-17-64", "Lov om barnehager (barnehageloven)", "Barnehageloven")
-    assert "barnehageloven" in plain
+    _, plain, more = cite_names("law", "2005-06-17-64", "Lov om barnehager (barnehageloven)", "Barnehageloven")
+    assert "barnehageloven" in plain and not more   # nothing is left out of a title that has no "m.m."
+
+
+# Issue #1004: a reader leaves "m.m." out, and was told that a law in force may be repealed. Titles as Lovdata's packs write them, and the name without the ending.
+AND_MORE = [("Lov om kommunale helse- og omsorgstjenester m.m. (helse- og omsorgstjenesteloven)", "lov om kommunale helse- og omsorgstjenester"),
+            ("Lov om arbeidsmiljø, arbeidstid og stillingsvern mv. (arbeidsmiljøloven)", "lov om arbeidsmiljø, arbeidstid og stillingsvern"),
+            ("Lov om spesialisthelsetjenesten m.m. (spesialisthelsetjenesteloven)", "lov om spesialisthelsetjenesten"),
+            ("Res. om Kongeflaget m.v.", "res. om kongeflaget"), ("Prøvelov om fisk m. m. [prøven]", "prøvelov om fisk"), ("Prøvelov om fisk, m.fl.", "prøvelov om fisk"),
+            ("Lov om rom", None)]
+
+
+@pytest.mark.parametrize(("title", "name"), AND_MORE)
+def test_a_title_is_also_found_without_the_words_for_and_more_at_its_end(title, name):
+    from ogl_ontology.ids.citation import cite_names, match_cited
+    names = cite_names("law", "2011-06-24-30", title, "Prøven")
+    assert names[2] == ({name} if name else set())
+    assert not name or match_cited(name, [("it", names)]) == ["it"]
+
+
+def test_a_name_that_is_one_documents_whole_title_never_gives_another_that_adds_and_more():
+    from ogl_ontology.ids.citation import cite_names, match_cited
+    both = [("whole", cite_names("law", "2009-06-05-32", "Lov om endringer i folketrygdloven", None)), ("more", cite_names("law", "2011-12-16-59", "Lov om endringer i folketrygdloven mv.", None))]
+    assert match_cited("lov om endringer i folketrygdloven", both) == ["whole"] and match_cited("lov om endringer i folketrygdloven mv", both) == ["more"]
 
 
 def test_the_static_reader_reads_the_same_names_as_the_python_side():
@@ -117,14 +139,14 @@ def test_the_static_reader_reads_the_same_names_as_the_python_side():
     from ogl_ontology.ids.citation import cite_names
     reader = Path(__file__).resolve().parents[1] / "site" / "portal" / "reader.js"
     cases = [["law", "2006-06-16-20", NAV_TITLE, "Nav-loven"], ["law", "2005-06-17-64", "Lov om barnehager (barnehageloven)", "Barnehageloven"],
-             ["forskrift", "2010-03-26-488", "Forskrift om byggesak (byggesaksforskriften)", "Byggesaksforskriften (SAK 10)"]]
+             ["forskrift", "2010-03-26-488", "Forskrift om byggesak (byggesaksforskriften)", "Byggesaksforskriften (SAK 10)"],
+             *(["law", "2011-06-24-30", title, "Prøven"] for title, _ in AND_MORE)]
     script = ('const vm = require("vm"), fs = require("fs"); const c = vm.createContext({ fetch: () => Promise.reject(new Error("nothing is fetched")), URLSearchParams, console, module: { exports: {} } });'
               'vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), c);'
               'console.log(JSON.stringify(JSON.parse(process.argv[2]).map(a => vm.runInContext("citeNames", c)(...a).map(s => [...s].sort()))));')
     done = subprocess.run([shutil.which("node"), "-e", script, str(reader), json.dumps(cases)], capture_output=True, text=True, check=True)
-    for case, (own, read) in zip(cases, json.loads(done.stdout)):
-        there_own, there_read = cite_names(*case)
-        assert (own, read) == (sorted(there_own), sorted(there_read)), case
+    for case, answer in zip(cases, json.loads(done.stdout)):
+        assert answer == [sorted(names) for names in cite_names(*case)], case
     assert "arbeids- og velferdsforvaltningsloven" in json.loads(done.stdout)[0][1]
 
 
