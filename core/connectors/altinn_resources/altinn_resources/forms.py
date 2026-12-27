@@ -26,6 +26,8 @@ from . import __version__, definitions, resources
 
 LOCAL_FORMS = ("KOMM", "FYLK", "IKS")
 WORKERS = 16
+MOST_SECONDS = 100   # then no more is asked, and what has come is written: the build ends the command after 120 and would have nothing
+PATIENCE = 10   # seconds to wait for one answer
 FEWEST_SHARE = 0.5   # below this share of the apps, the run did not read the source and says so
 OUT = "altinn_forms.jsonl"
 LICENCE = {"claimed": None, "verified": False, "evidence": "No licence is stated for the definitions. They are what public bodies have written and published themselves (contract, section 6).",
@@ -33,17 +35,22 @@ LICENCE = {"claimed": None, "verified": False, "evidence": "No licence is stated
 Fetch = Callable[[str], bytes | None]
 
 
-def fetch(address: str, tries: int = 3) -> bytes | None:
-    """What the address answers, or None when it answers that there is nothing there for us. Other faults are tried again, then raised."""
+def fetch(address: str, tries: int = 3, until: float | None = None) -> bytes | None:
+    """What the address answers, or None when it answers that there is nothing there for us. Other faults are tried again, then raised.
+    Past `until` (on the monotonic clock) nothing is asked."""
     request = urllib.request.Request(address, headers={"User-Agent": f"opengovernancelab-altinn-resources/{__version__}", "Accept": "application/json, text/plain"})
+    fault: Exception = TimeoutError("the time for this run is up")
     for attempt in range(1, tries + 1):
+        left = PATIENCE if until is None else min(PATIENCE, until - time.monotonic())
+        if left <= 0:
+            break
         try:
-            with urllib.request.urlopen(request, timeout=30) as answer:
+            with urllib.request.urlopen(request, timeout=left) as answer:
                 return answer.read()
         except urllib.error.HTTPError as error:
             if error.code < 500 and error.code != 429:
                 return None
-            fault: Exception = error
+            fault = error
         except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
             fault = error
         if attempt < tries:
@@ -139,7 +146,9 @@ def read_app(app: str, get: Fetch) -> dict[str, Any] | None:
             "definition_address": base + "api/layouts" + (f"/{name}" if name else ""), "pages": pages, "fields": sum(definitions.count_fields(p["fields"]) for p in pages)}
 
 
-def run(services: Path, register: Path | None, out: Path, get: Fetch = fetch, retrieved_at: str | None = None) -> dict[str, Any]:
+def run(services: Path, register: Path | None, out: Path, get: Fetch | None = None, retrieved_at: str | None = None, most_seconds: float = MOST_SECONDS) -> dict[str, Any]:
+    until = time.monotonic() + most_seconds
+    get = get or (lambda address: fetch(address, until=until))
     retrieved_at = retrieved_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     lines = lambda path: [json.loads(line) for line in path.read_text("utf-8").split("\n") if line.strip()] if path else []  # noqa: E731
     listed = None
@@ -153,6 +162,8 @@ def run(services: Path, register: Path | None, out: Path, get: Fetch = fetch, re
 
     def one(app: str) -> dict[str, Any] | None:
         try:
+            if time.monotonic() >= until:
+                raise TimeoutError
             return read_app(app, get)
         except Exception:  # noqa: BLE001  one app that does not answer, or whose definition is malformed, does not cost the others theirs
             lost.append(app)
@@ -163,7 +174,7 @@ def run(services: Path, register: Path | None, out: Path, get: Fetch = fetch, re
     body = "".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in records).encode()
     failures = ["no_apps_to_ask"] if not apps else ["too_few_definitions"] if len(records) < FEWEST_SHARE * len(apps) else []
     manifest = {"connector": "altinn_resources forms", "connector_version": __version__, "retrieved_at": retrieved_at, "registry_read": bool(registry), "apps_asked": len(apps), "register_forms_tied_by": dict(sorted(Counter(how for a in apps.values() for how in a["forms_tied_by"].values()).items())), "definitions": len(records),
-                "without_a_definition": sorted(set(apps) - {r["app"] for r in records} - set(lost)), "not_answering": sorted(lost), "fields": sum(r["fields"] for r in records),
+                "without_a_definition": sorted(set(apps) - {r["app"] for r in records} - set(lost)), "not_answering": sorted(lost), "time_ran_out": time.monotonic() >= until, "fields": sum(r["fields"] for r in records),
                 "licence": LICENCE, "outputs": {OUT: {"sha256": hashlib.sha256(body).hexdigest(), "bytes": len(body)}}, "failures": failures, "ok": not failures}
     out.mkdir(parents=True, exist_ok=True)
     (out / OUT).write_bytes(body)

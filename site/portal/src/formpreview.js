@@ -83,14 +83,15 @@ const NOT_THE_FORM = "Vår tegning, ikke etatens skjema";
 // The first page somebody fills in something on, or the first.
 const hasField = f => !["heading", "text", "notice"].includes(f.kind) && (!f.fields || f.fields.some(hasField));
 const firstToFill = p => p.pages.find(x => x.fields.some(hasField)) || p.pages[0];
+const SAYS_NOTHING = "Registeret oppgir ikke hva skjemaet spør om.", saysWhat = f => Boolean(f.asks_for.length || f.asks_for_as_written || f.attachments.length || f.attachments_as_written);
 function drawnFromRegister(f) {
   const asks = f.asks_for.filter(a => !(f.asks_for_as_written && a === "Andre opplysninger")), attached = f.attachments.filter(a => !(f.attachments_as_written && a === "Annet krav til vedlegg"));
   const part = (head, rows, words, look) => rows.length || words ? [el("h4", {}, head), rows.map(r => el("div", { class: "fp-field" }, el("p", { class: "fp-label" }, el("strong", {}, r)), el("div", { class: "fp-box", "aria-hidden": "true" }, look))), words ? el("p", { class: "aswritten" }, words) : null] : null;
-  return el("div", { class: "fp-page" }, el("h3", {}, f.title), el("p", { class: "soft" }, [f.owner_name, f.number].filter(Boolean).join(" · ")),
+  return el("div", { class: "fp-page" }, el("h3", {}, f.title), el("p", { class: "soft" }, [f.owner_name, f.number].filter(Boolean).join(" · ")), saysWhat(f) ? null : el("p", {}, SAYS_NOTHING),
     part("Skjemaet spør om", asks, f.asks_for_as_written, "…"), part("Skal legges ved", attached, f.attachments_as_written, "Vedlegg"));
 }
 function openRegisterDrawing(f, why) {
-  openPopup("Skjema", f.title, [el("p", {}, el("span", { class: "tag warn" }, NOT_THE_FORM), el("span", { class: "soft" }, "Tegnet ut fra det " + (f.owner_name || "etaten") + " har oppgitt i Oppgaveregisteret om hva skjemaet spør om. " + why)), formPage(f), drawnFromRegister(f)]);
+  openPopup("Skjema", f.title, [el("p", {}, el("span", { class: "tag warn" }, NOT_THE_FORM), el("span", { class: "soft" }, (saysWhat(f) ? "Tegnet ut fra det " + (f.owner_name || "etaten") + " har oppgitt i Oppgaveregisteret om hva skjemaet spør om. " : "") + why)), formPage(f), drawnFromRegister(f)]);
 }
 function smallForm(drawing, press, words, open) {
   return el("aside", { class: "smallform not-in-note", "aria-label": "Forhåndsvisning av skjemaet" }, el("div", { class: "sheet" }, el("div", { class: "mini", "aria-hidden": "true", inert: "" }, el("div", {}, drawing)),
@@ -101,7 +102,7 @@ async function smallFormOf(form) {
   let node, body, p;
   try { body = await api("/form-previews").catch(notThere); const row = body && body.data.find(x => x.forms.includes(form.id)); p = row && (await api("/form-previews/" + enc(row.id))).data; }
   catch (error) { if (!error || !error.failed) throw error; node = el("aside", { class: "smallform not-in-note", "aria-label": "Forhåndsvisning av skjemaet" }, notFetched("forhåndsvisningen av skjemaet", again)); return node; }
-  if (!p) return smallForm(drawnFromRegister(form), "Se tegningen større", NOT_THE_FORM + ". Tegnet ut fra det Oppgaveregisteret sier at skjemaet spør om.",
+  if (!p) return smallForm(drawnFromRegister(form), "Se tegningen større", NOT_THE_FORM + ". " + (saysWhat(form) ? "Tegnet ut fra det Oppgaveregisteret sier at skjemaet spør om." : SAYS_NOTHING),
     () => openRegisterDrawing(form, body ? "Vi har ikke funnet en åpen definisjon av selve skjemaet, så spørsmålene i det er ikke med." : "Skjemaene i Altinn er ikke hentet i denne utgaven av portalen, så spørsmålene er ikke med."));
   const page = firstToFill(p), tied = TIED[p.forms_tied_by[form.id]];
   return smallForm(el("div", { class: "fp-page" }, el("h3", {}, page.title || p.title), page.fields.filter(x => !(x.kind === "heading" && x.label === page.title)).slice(0, 8).map(formField)), "Se skjemaet større", "Tegnet ut fra skjemaets egen definisjon i Altinn. " + number(p.page_count) + (p.page_count === 1 ? " side, " : " sider, ") + number(p.field_count) + " felt.",

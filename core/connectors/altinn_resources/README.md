@@ -28,7 +28,7 @@ An Altinn 3 app gives its own definition to anyone, as JSON and without sign-in.
 
 It writes `altinn_forms.jsonl` (about 1.4 MB, not committed): each form's pages and fields in the form's own words, for a preview. No form is opened, filled in or sent.
 
-On 27 December 2026 it asked 280 apps in 84 seconds, sixteen at a time, and got 274 definitions with 16,118 fields. 150 of the register's 908 forms have one: 13 by address, the rest by number or name. Five apps gave none and one did not answer. Limits:
+On 27 December 2026 it asked 280 apps in 84 seconds, sixteen at a time, and got 274 definitions with 16,118 fields. 150 of the register's 908 forms have one: 13 by address, the rest by number or name. Five apps gave none and one did not answer. After 100 seconds no more is asked: what has come is written, and the apps not reached are counted in `not_answering`, with `time_ran_out` true. Limits:
 
 - What depends on an answer is marked; the rule is not kept.
 - Lists for the one who is signed in (own children, own properties) are not open: `options` is then null.

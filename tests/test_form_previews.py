@@ -114,6 +114,35 @@ def test_one_app_with_a_malformed_definition_does_not_cost_the_others_theirs(tmp
     assert manifest["ok"] and manifest["not_answering"] == ["nfk/broken"] and manifest["definitions"] == 1
 
 
+def test_when_the_time_is_up_what_has_come_is_kept(tmp_path: Path, monkeypatch):
+    clock = iter([0.0, 1.0, 2.0, 200.0, 200.0, 200.0])   # the start, two apps in time, one too late, and the manifest
+    monkeypatch.setattr(forms.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(forms, "WORKERS", 1)
+    monkeypatch.setattr(forms, "read_app", lambda app, get: {"id": app, "app": app, "fields": 1, "pages": []})
+    monkeypatch.setattr(forms, "wanted", lambda services, register, registry: {app: {"forms_tied_by": {}} for app in ("a/one", "a/three", "a/two")})
+    (tmp_path / "s.jsonl").write_text("", "utf-8")
+    manifest = forms.run(tmp_path / "s.jsonl", None, tmp_path / "out", answer, "2026-12-27T09:00:00Z")
+    assert manifest["ok"] and manifest["definitions"] == 2 and manifest["not_answering"] == ["a/two"] and manifest["time_ran_out"]
+    monkeypatch.setattr(forms.time, "monotonic", lambda: 200.0)
+    with pytest.raises(TimeoutError):   # nothing is asked: the address leads nowhere, and that is another fault
+        forms.fetch("http://127.0.0.1:9/", until=100.0)
+
+
+def test_one_answer_is_waited_for_ten_seconds_and_never_past_the_end_of_the_run(monkeypatch):
+    waited = []
+
+    def hangs(request, timeout):
+        waited.append(timeout)
+        raise TimeoutError
+
+    monkeypatch.setattr(forms.urllib.request, "urlopen", hangs)
+    monkeypatch.setattr(forms.time, "monotonic", lambda: 50.0)
+    for until in (None, 100.0, 54.0):
+        with pytest.raises(TimeoutError):
+            forms.fetch("https://example.org/", tries=1, until=until)
+    assert waited == [10, 10, 4.0]
+
+
 def with_preview(build, folder: Path, record: dict | None = None):
     """The build with one form drawn from its definition."""
     path = folder / "forms_in_altinn.jsonl"
@@ -233,6 +262,8 @@ LISTED = {"id": FORM, "title": "Utbetaling fra skogfond", "number": "Ldir-909", 
 def test_a_form_without_an_open_definition_is_drawn_from_the_register_and_says_that_the_drawing_is_ours():
     drawn = render("drawnFromRegister", LISTED)
     assert all(words in text(drawn) for words in ("Kontaktinformasjon", "Areal i dekar", "Faktura")) and "Andre opplysninger" not in text(drawn) and not find(drawn, "input")
+    nothing = render("drawnFromRegister", {**LISTED, "asks_for": [], "asks_for_as_written": None, "attachments": [], "attachments_as_written": None})
+    assert "Registeret oppgir ikke hva skjemaet spør om." in text(nothing) and "Skjemaet spør om" not in text(nothing)
     page = (ROOT / "site/portal/src/formpreview.js").read_text("utf-8")
     assert 'NOT_THE_FORM = "Vår tegning, ikke etatens skjema"' in page and page.count("NOT_THE_FORM") == 3   # said under the small one and first in the large one
     small = render("smallForm", {"__args": [None, "Se tegningen større", "Vår tegning", None]})
