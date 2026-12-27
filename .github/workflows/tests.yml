@@ -18,7 +18,8 @@ env:
   NLOD_FORSKRIFT_PACK_SHA256: 621e94d79b1639212be345a2017e0df49a30473f731754dfc1325d8c277c20af
 
 jobs:
-  # The whole suite, twice, side by side: on the source tree, and on the package as it is installed.
+  # The suite, twice, side by side: on the source tree, and on the package as it is installed. A push to main runs all of it. A pull request
+  # that changed none of the code that reads law leaves out the tests that read Lovdata's packs whole (issue #905, scripts/test_parts.py).
   suite:
     strategy:
       fail-fast: false
@@ -28,6 +29,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2  # a pull request is compared with the commit of main it is tested on
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -52,7 +55,12 @@ jobs:
         run: pip install ".[dev]"
       # One process per core. The tests of one file stay together, since they share what is slow to make.
       - name: Test
-        run: python -m pytest -q -n auto --dist loadfile --durations=25
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+        run: |
+          python scripts/test_parts.py --base "$BASE" > /tmp/parts
+          mapfile -t parts < /tmp/parts
+          python -m pytest -q -n auto --dist loadfile --durations=25 "${parts[@]}"
 
   # One result under the name the checks have always had. It passes only when both rounds did.
   pytest:
