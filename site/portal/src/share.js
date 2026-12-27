@@ -399,6 +399,7 @@ function route() {
   if (name === "utforsk") { exploreView.open(args[0]); return; }  // the full-screen view lies over the page; every other address closes it
   exploreView.close();
   if (name === "feedback") {
+    if (args[0] === "demo") aboutDemo(args[1], args[2]);
     if (view.firstChild) { atForm(); return; }
     // Opened directly, the form lies under the front page, also when that could not be made. While the page loads, the browser
     // goes to the address's place by itself and takes the focus away again, so the form waits until that is done.
@@ -548,7 +549,7 @@ const AREA_OF = {
   area.addEventListener("change", () => { chosen = true; });
   const follow = () => {
     if (location.hash === "#feedback") begun = whereNow();   // a link to the form was pressed: the view is still the one it was pressed on
-    else standing = location.hash;
+    else if (!location.hash.startsWith("#feedback/")) standing = location.hash;
     const about = begun && document.getElementById("feedback-message").value.trim() ? begun.page : standing;
     if (!chosen) area.value = AREA_OF[about.replace(/^#/, "").split("/")[0]] || "";
   };
@@ -597,6 +598,19 @@ function aboutReference(r) {
   if (file) file.setAttribute("href", REPO + "/issues/new?template=feil.yml" + (r ? "&title=" + enc("Mulig utdatert henvisning: " + citingName(r)) + "&i-dag=" + enc(r.id + "\n" + document.getElementById("feedback-row-words").textContent) : ""));
   if (!text.value.trim() || text.value === suggested) text.value = r ? "Henvisningen i " + citingName(r) + ", der Lovdatas lenke går til " + (citedName(r) + " " + citedPlaces(r)).trim() + "." : "";
   suggested = r ? text.value : "";
+}
+// The form about one place in a demo (#feedback/demo/<slug>/<place>, where the place is a rule, r-…, or a step, s-…). The report then names the
+// demo's own address, which opens at that place. Both parts of the address are held to a shape, and a text the reader has begun is never written over.
+function aboutDemo(slug, place = "") {
+  if (!/^[a-z0-9-]{1,80}$/.test(slug || "")) return;
+  const at = /^([rs])-(\w{1,40})$/.exec(place), path = "demo/" + slug + "/" + (at ? "#" + place : ""), form = document.getElementById("feedback-form"), text = form.elements.message;
+  aboutReference(null);
+  if (text.value.trim()) return;
+  suggested = text.value = "Demoen «" + slug + "»" + (at ? ", " + (at[1] === "r" ? "regelen " : "steget ") + at[2] : "") + ": ";
+  form.elements.kind.value = "feil"; form.dispatchEvent(new Event("change"));   // an error in a rule needs a source
+  begun = { page: path, view: "Demoen «" + slug + "»" };
+  const file = document.querySelector("#feedback-file a");
+  if (file) file.setAttribute("href", REPO + "/issues/new?template=feil.yml&title=" + enc("Feil i demoen " + slug) + "&side=" + enc(new URL(path, PORTAL).href));
 }
 function reportReference(r) {
   aboutReference(r); document.getElementById("feedback-result").replaceChildren();
