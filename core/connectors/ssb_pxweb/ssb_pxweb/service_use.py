@@ -25,7 +25,7 @@ from .state_services import LAST_TEN, WHOLE, _asked, _provenance
 USE, COST, HOURS, RESIDENTS = "service_use", "service_cost", "industry_hours", "residents_by_year"
 LAND = {"Region": ["0"]}
 BOTH = {"Kjonn": ["0"]}
-PUBLIC_HOSPITALS = {**LAND, **BOTH, "Aktor": ["offhel"]}         # the costs are the health trusts' own, so the patients of specialists under contract are left out of both
+HOSPITALS = {**LAND, **BOTH, "Aktor": ["offhel"]}   # public health trusts and private institutions, in SSB's words. Patients seen only by specialists under contract are left out; SSB does not say whether 14022 has the grants to them
 
 
 def _single(first: int, last: int) -> dict[str, tuple[int, int]]:
@@ -43,9 +43,9 @@ USERS: dict[str, dict[str, Any]] = {
     "child_welfare": {"table": "12275", "contents": "KOSbvbarntiltaka0000", "select": {**WHOLE, "KOKbvfunksjon0000": ["0"]}, "by": "KOKalder0000", "ages": {"F000-017": (0, 17), "F000-024": (18, 24, "F000-017")}},
     "gp_visit": {"table": "10141", "contents": "Konsultasjoner", "select": {**BOTH, "Diagnose2": ["TOT"]}, "by": "Alder",
                  "ages": {"00-05": (0, 5), "06-15": (6, 15), "16-19": (16, 19), "20-29": (20, 29), "30-49": (30, 49), "50-66": (50, 66), "67-79": (67, 79), "80-89": (80, 89), "90+": (90, None)}},
-    "hospital": {"table": "14825", "contents": "Pasient", "select": {**PUBLIC_HOSPITALS, "InnvandrKat": ["A-G"]}, "by": "Alder",
+    "hospital": {"table": "14825", "contents": "Pasient", "select": {**HOSPITALS, "InnvandrKat": ["A-G"]}, "by": "Alder",
                  "ages": {"00-17": (0, 17), "18-29": (18, 29), "30-49": (30, 49), "50-66": (50, 66), "67-79": (67, 79), "80-89": (80, 89), "90+": (90, None)}},
-    "mental_health": {"table": "14820", "contents": "Pasient", "select": PUBLIC_HOSPITALS, "by": "Alder", "ages": {"18-29": (18, 29), "30-49": (30, 49), "50-66": (50, 66), "67+": (67, None)}},
+    "mental_health": {"table": "14820", "contents": "Pasient", "select": HOSPITALS, "by": "Alder", "ages": {"18-29": (18, 29), "30-49": (30, 49), "50-66": (50, 66), "67+": (67, None)}},
     "home_care": {"table": "12003", "contents": "KOSomsorgantbruk0000", "select": {**WHOLE, "KOKTenesteGrp0000": ["A"]}, "by": "KOKalder0000", "ages": {"F000-066": (0, 66), "F067-079": (67, 79), "F080-120": (80, None)}},
     "nursing_home": {"table": "12003", "contents": "KOSomsorgantbruk0000", "select": {**WHOLE, "KOKTenesteGrp0000": ["B"]}, "by": "KOKalder0000", "ages": {"F000-066": (0, 66), "F067-079": (67, 79), "F080-120": (80, None)}},
 }

@@ -105,3 +105,12 @@ def test_age_groups_that_overlap_are_a_fault(tmp_path: Path):
     records = deepcopy(RECORDS)
     next(r for r in records if r["type"] == "service_use" and r["line"] == "nursing_home" and r["age_from"] == 0)["age_to"] = 70
     assert any("never overlap" in str(f) for f in failed(built(tmp_path, records)))
+
+
+def test_the_notes_say_what_a_cost_leaves_out(data):
+    """QA on #936: for private kindergartens the kommune's accounts hold the grant and never what the parents pay."""
+    notes = {s["service"]: f"{s['what']} {s['note']}" for s in data["services"]}
+    assert "For private barnehager er bare kommunens tilskudd med, ikke det foreldrene betaler." in notes["kindergarten"] and "Det foreldrene betaler i kommunale barnehager, er med." in notes["kindergarten"]
+    assert "offentlig sykehus" not in notes["hospital"] and all("privat institusjon" in notes[n] and "SSB sier ikke om tilskudd til avtalespesialister er med" in notes[n] for n in ("hospital", "mental_health"))
+    assert "Kostnaden er kommunenes." in notes["child_welfare"] and "Det staten selv bruker på barnevern, er ikke med." in notes["child_welfare"]
+    assert {g["id"]: g["what"] for g in data["hours"]["groups"]}["food"].endswith("mat, drikke og tobakk")

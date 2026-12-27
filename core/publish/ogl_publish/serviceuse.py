@@ -17,26 +17,30 @@ TOTAL = "nr23_6"
 
 # In the order a life meets them: what a reader calls the service, one user and several, what one user is, and what a reader must know about the number.
 SERVICES: dict[str, dict[str, Any]] = {
-    "kindergarten": {"title": "Barnehage", "one": "barn", "many": "barn", "what": "Et barn med plass i barnehage. Kostnaden er kommunenes, med bygg og tilskudd til private barnehager.", "note": "Det foreldrene betaler, er med i kostnaden."},
+    "kindergarten": {"title": "Barnehage", "one": "barn", "many": "barn", "what": "Et barn med plass i barnehage. Kostnaden er kommunenes, med bygg og tilskudd til private barnehager.",
+                     "note": "Det foreldrene betaler i kommunale barnehager, er med. For private barnehager er bare kommunens tilskudd med, ikke det foreldrene betaler. Omtrent halvparten av barna går i private."},
     "school": {"title": "Grunnskole", "one": "elev", "many": "elever", "what": "En elev i kommunal grunnskole, med bygg og skoleskyss.", "note": "SSB har elevene etter trinn. Elevene på 1. trinn er regnet som 6 år, og så videre."},
     "after_school": {"title": "SFO", "one": "barn", "many": "barn", "what": "Et barn på 6 til 9 år i kommunal skolefritidsordning.", "note": "Kostnaden gjelder alle barn i kommunal SFO, også de få som er eldre."},
-    "upper_secondary": {"title": "Videregående skole", "one": "elev", "many": "elever", "what": "En elev i videregående skole, med bygg og særskilt tilrettelegging.", "note": "Lærlinger er ikke med. Elevene går i alle slags skoler, og kostnaden er fylkeskommunenes."},
+    "upper_secondary": {"title": "Videregående skole", "one": "elev", "many": "elever", "what": "En elev i videregående skole, med bygg og særskilt tilrettelegging.", "note": "Lærlinger og landslinjer er ikke med i kostnaden. Elevene går i alle slags skoler, og kostnaden er fylkeskommunenes."},
     "university": {"title": "Universitet og høgskole", "one": "student", "many": "studenter", "what": "En student ved et universitet eller en høgskole i Norge. Alt det offentlige bruker på høyere utdanning, er delt på studentene.", "note": None},
-    "child_welfare": {"title": "Barnevern", "one": "barn eller ungdom", "many": "barn og unge", "what": "Et barn eller en ung person som fikk tiltak fra barnevernet i løpet av året.", "note": "Arbeidet med undersøkelser er med i kostnaden, også når det ikke blir tiltak."},
+    "child_welfare": {"title": "Barnevern", "one": "barn eller ungdom", "many": "barn og unge", "what": "Et barn eller en ung person som fikk tiltak fra barnevernet i løpet av året. Kostnaden er kommunenes.",
+                      "note": "Det staten selv bruker på barnevern, er ikke med. Arbeidet med undersøkelser er med, også når det ikke blir tiltak."},
     "gp_visit": {"title": "Besøk hos fastlegen", "one": "konsultasjon", "many": "konsultasjoner", "what": "Én konsultasjon hos fastlegen.", "note": "Kostnaden er for alle allmennlegetjenester, også legevakt, og det pasientene betaler, er med."},
-    "hospital": {"title": "Sykehus", "one": "pasient", "many": "pasienter", "what": "En person som ble behandlet for sykdom i kroppen på et offentlig sykehus i løpet av året, ikke ett besøk.", "note": None},
-    "mental_health": {"title": "Psykisk helsevern for voksne", "one": "pasient", "many": "pasienter", "what": "En voksen som ble behandlet i psykisk helsevern i løpet av året.", "note": None},
+    "hospital": {"title": "Sykehus", "one": "pasient", "many": "pasienter", "what": "En person som ble behandlet for sykdom i kroppen i et offentlig helseforetak eller en privat institusjon i løpet av året, ikke ett besøk.",
+                 "note": "Pasienter som bare var hos avtalespesialister, er ikke med. Kostnaden er helseforetakenes, også det de kjøper av andre. SSB sier ikke om tilskudd til avtalespesialister er med i den."},
+    "mental_health": {"title": "Psykisk helsevern for voksne", "one": "pasient", "many": "pasienter", "what": "En voksen som ble behandlet i psykisk helsevern i et offentlig helseforetak eller en privat institusjon i løpet av året.",
+                      "note": "Pasienter som bare var hos avtalespesialister, er ikke med. SSB sier ikke om tilskudd til avtalespesialister er med i kostnaden."},
     "home_care": {"title": "Hjemmetjeneste", "one": "bruker", "many": "brukere", "what": "En person som får helse- og omsorgstjenester hjemme.", "note": "Boliger med personale hele døgnet er med, og de er en stor del av kostnaden. SSB teller alle under 67 år samlet."},
     "nursing_home": {"title": "Sykehjem", "one": "beboer", "many": "beboere", "what": "En person på sykehjem eller en annen institusjon, med bygget.", "note": "SSB teller alle under 67 år samlet."},
 }
 # Which of SSB's industries stand together, and those taken out again. The rest is what is left of the total.
 GROUPS: dict[str, dict[str, Any]] = {
-    "food": {"title": "Mat", "what": "Jordbruk, skogbruk, fiske, oppdrett og matindustri", "with": ("pub2X01_02", "pub2X03", "pub2X10_12"), "without": ()},
-    "goods": {"title": "Andre varer", "what": "Industri utenom mat", "with": ("nr23ind",), "without": ("pub2X10_12",)},
+    "food": {"title": "Jord, skog, fisk og mat", "what": "Jordbruk, skogbruk, fiske, oppdrett og industrien som lager mat, drikke og tobakk", "with": ("pub2X01_02", "pub2X03", "pub2X10_12"), "without": ()},
+    "goods": {"title": "Andre varer", "what": "Industri utenom mat, drikke og tobakk", "with": ("nr23ind",), "without": ("pub2X10_12",)},
     "building": {"title": "Bygg og anlegg", "what": "Boliger, andre bygg og veier", "with": ("pub2X41_43",), "without": ()},
     "learning": {"title": "Undervisning", "what": "Skoler, universiteter og høgskoler", "with": ("pub2X85",), "without": ()},
     "care": {"title": "Helse og omsorg", "what": "Helse, omsorg, barnehager og barnevern", "with": ("pub2X86_88",), "without": ()},
-    "rest": {"title": "Alt annet", "what": "Handel, transport, kontor, stat, forsvar, kultur, energi og olje", "with": (), "without": ()},
+    "rest": {"title": "Alt annet", "what": "Handel, hotell, transport, utenriks sjøfart, IT, finans, kontor, stat, forsvar, kultur, energi og olje", "with": (), "without": ()},
 }
 
 
