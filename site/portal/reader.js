@@ -713,6 +713,7 @@ async function staticApi(path, params) {
                                                  bodies: new Set(all.map(r => r.authority_name).filter(Boolean)).size, registered_by_kommuner: all.filter(r => r.project_reading).length,
                                                  of_them_with_a_service_type: all.filter(r => r.project_reading === "service_type").length });
   }
+  if (parts[0] === "regelide-kommune-services") return envelope(await file("regelide_kommune.json").catch(missing("Dette bygget har ikke Regel-IDEs liste over kommunetjenester")), "regelide_kommune_services");
   if (parts[0] === "regelide-services") return envelope(await file("regelide_services.json"), "regelide_services");  // Regel-IDE's catalogue, a machine proposal
   if (parts[0] === "role-briefs") return envelope(await file("role_briefs.json").catch(missing("Dette bygget har ingen oppsummeringer for rollene")), "role_briefs");  // what is going on for each role, by a language model
   if (parts[0] === "meeting-steps") return envelope(await file("meeting_steps.json").catch(missing("Dette bygget har ingen tekst om hva du kan gjøre rundt et møte")), "meeting_steps");  // before, in and after the meeting, by a language model
@@ -741,6 +742,12 @@ async function staticApi(path, params) {
   if (parts[0] === "topics" && !parts[1]) return envelope(await file("topics.json").catch(missing("Dette bygget har ikke tall for temaene")), "topics");
   if (parts[0] === "topics" && parts[2] === "kommuner") return envelope(await file("topics/" + encodeURIComponent(parts[1]) + ".json").catch(missing("Dette bygget har ikke temaet " + parts[1])), "topic_kommuner");
   if (parts[0] === "kommuner" && /^\d{4}$/.test(parts[1] || "") && parts[2] === "topics") return envelope(await file("kommune_topics/" + parts[1] + ".json").catch(missing("Dette bygget har ikke tall for temaene i kommune " + parts[1])), "kommune_topics");
+  if (parts[0] === "kommuner" && /^\d{4}$/.test(parts[1] || "") && (parts[2] === "service-forms" || parts[2] === "local-regulations")) {  // one file for the two; a kommune with neither has none
+    const forms = parts[2] === "service-forms";
+    if (!(await file("build.json"))[forms ? "has_regelide_kommune" : "has_local_regulations"]) throw new Error(forms ? "Dette bygget har ikke skjemaer fra kommunene" : "Dette bygget har ikke lokale forskrifter");
+    const own = await file("kommune_local/" + parts[1] + ".json").catch(error => { if (error.failed) throw error; return { service_forms: [], local_regulations: [] }; });
+    return envelope(forms ? own.service_forms : own.local_regulations, forms ? "kommune_service_forms" : "local_regulations");
+  }
   if (parts[0] === "kommuner" && !parts[1]) {  // every kommune beside the others: residents today and in 2040, and what each line of cost came to
     const { kommuner, ...page } = await file("kommuner.json").catch(missing("Dette bygget har ikke kommunene side om side"));
     return envelope(kommuner, "kommuner", page);
@@ -843,6 +850,12 @@ async function staticApi(path, params) {
     if (parts[2] === "services") {
       const all = await file("section_services.json").catch(missing("Dette bygget har ingen tjenester ved paragrafene"));
       return envelope((all.sections[section.id] || []).map(n => ({ ...all.ties[n], service: all.services[all.ties[n].service_type_id] })), "section_services", { through_chapters: all.through_chapters });
+    }
+    if (parts[2] === "regelide-kommune-services") return envelope((await file("regelide_kommune.json").catch(missing("Dette bygget har ikke Regel-IDEs liste over kommunetjenester"))).services.filter(t => t.legal_basis.some(b => b.section_id === section.id)), "regelide_kommune_section");
+    if (parts[2] === "local-regulations") {  // one file for the documents of a year
+      if (!(await file("build.json")).has_local_regulations) throw new Error("Dette bygget har ikke lokale forskrifter");
+      const year = await file("section_local/" + section.id.split(":")[1].slice(0, 4) + ".json").catch(error => { if (error.failed) throw error; return {}; }), own = year[section.id] || { total: 0, newest: [] };
+      return envelope(own.newest, "local_regulations", { total: own.total, shown: own.newest.length });
     }
     if (parts[2] === "regelide-services") return envelope((await file("regelide_services.json")).filter(t => t.legal_basis.some(b => b.section_id === section.id)), "regelide_section");
     if (parts[2] === "change-alternatives") return envelope((await file("section_alternatives.json").catch(missing("Dette bygget har ingen alternativer skrevet for en paragraf")))[section.id] || [], "section_alternatives");  // by a language model, for a few much cited sections

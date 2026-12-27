@@ -19,7 +19,6 @@ from ogl_publish.build import Table
 SRC = Path(__file__).resolve().parents[1] / "site" / "portal" / "src"
 NOT_SHOWN = {
     "/v1/documents/{id}/eu-act-mentions": "each single mention, for machines; the document's page shows them per act from /v1/documents/{id}/eu-acts",
-    "/v1/simulator": "SIM Norge's model is on the portal and its page comes in the next pull request; until then the file is for the model's tests and for machines",
     "/v1/lookup": "for machines that have an address or a citation; the page's search answers a reader",
 }
 
@@ -27,7 +26,6 @@ NOT_SHOWN = {
 _ID = "an id or a file name that ties rows together, for machines"
 _VERSION = "which version of this project's reader made the row; the build is stopped when it is not the version that was measured"
 _ANOTHER = "the page shows the same fact from another column or from the answer that joins it"
-_LOCAL = "the local regulations are in the build and on no page yet: the route and the view are the second part of issue #276"
 NOT_NAMED = {
     ("topic_figure", "topic_id"): _ID, ("topic_figure_kommune", "topic_id"): _ID, ("topic_figure_kommune", "figure_id"): _ID, ("topic_figure_size", "figure_id"): _ID,
     **{("topic_figure", name): "SSB's code for the figure: it is in the link to the figure at SSB, which the page has beside it" for name in ("contents_code",)},
@@ -40,11 +38,15 @@ NOT_NAMED = {
     ("service_type_description", "model_text_id"): _ID,
     **{("service_build_basis", name): _ANOTHER for name in ("section_ids", "regulation_ids")},
     ("service_solution", "licence_basis"): "how the licence was read; the page shows the licence, and the link goes to the code where it stands",
+    ("local_regulation", "source_file"): _ID, ("local_regulation_basis", "regulation_id"): _ID, ("regelide_kommune_form", "service_id"): _ID, ("regelide_kommune_service_basis", "service_id"): _ID,
+    ("local_regulation", "issuer_level"): "used to tie a regulation to a kommune; the page shows who made it, or the kommune", ("local_regulation", "kommune_county"): "used to tell two kommuner of one name apart",
+    ("local_regulation", "bases_on_a_section"): "a count of the links the page lists",
+    ("regelide_kommune_service_basis", "not_mapped"): "the page says which legal bases are not in the data; the reason is for the one who mends it",
     ("regelide_service_basis", "service_id"): _ID, ("regelide_service", "legal_bases_in_build"): "a count of the sections the page lists",
     ("regelide_service_basis", "not_mapped"): "the page says of each address that it does not point to exactly one section; which of the four reasons is for the one who mends it",
     ("regelide_service", "life_events"): "the same life event for every service so far, and the page's heading names it",
     ("service_type_catalogue_service", "catalogue_service_id"): _ID,
-    ("catalogue_service", "authority_organisation_number"): _ID, ("section", "source_anchor"): _ID, ("document", "dokid"): _ID,
+    ("catalogue_service", "authority_organisation_number"): _ID, ("section", "source_anchor"): _ID,
     ("document", "source_path"): _ID, ("act_origin", "source_file"): _ID,
     ("service_area_link", "age_rule_section_id"): _ID, ("reference", "from_id"): _ID, ("reference", "from_kind"): _ID,
     ("reference", "target_law"): _ID, ("reference", "target_section"): _ID,
@@ -79,7 +81,6 @@ NOT_NAMED = {
     ("ministry_consultation", "status_as_written"): "the site's own word for the state, kept by hand there; the deadline says more",
     ("circular_requirement", "circular_kind"): _ANOTHER,
     ("circular_requirement", "settled_by"): "the model that settled seven of the rows; the page names the two that read every row",
-    ("change_text", "rests_on"): "the ids of the changes a text rests on; the page puts the text at the change, and names the changes of a pattern",
     ("outdated_reference", "set_aside"): "the page's answer leaves out the rows set aside and says so; the reason for each stands in the data (issue #559)",
     ("outdated_reference", "method_version"): _VERSION, ("outdated_reference_check", "reference_id"): _ID,
     ("link_status", "carried_by"): "where the address stands, for the one who mends it; the note stands at the link itself",
@@ -95,8 +96,6 @@ NOT_NAMED = {
     ("ministry_audit", "ministries_from"): "which part of the text named the ministry; the caveat on the page says it in words",
     ("ministry_audit", "grades_of"): "the page shows the part that is about its own ministry, as own_grades",
     ("link_status", "names_the_form"): "a sign for a person to look at, and not a dead link; the page claims nothing from it",
-    **{("local_regulation", column): _LOCAL for column in ("dokid", "applies_to", "issued_by", "issuer_level", "kommune_name", "kommune_county", "legal_basis_text", "bases_on_a_section", "source_file")},
-    **{("local_regulation_basis", column): _LOCAL for column in ("regulation_id",)},
 }
 
 
