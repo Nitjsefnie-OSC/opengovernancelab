@@ -460,3 +460,13 @@ No issue had ever carried the `feedback` label. QA's hourly round looked for new
 
 ## 27 Dec 2026: a head moved while its batch was in the chain
 #964's builder pushed a new commit (3924234) while batch Y29u tested 2c7f133. merge_batch.sh would have stopped at the head check, after a 35-minute chain, with nothing merged. QA stopped the batch, re-ran the others without #964, and sent the new commit to a tester. **Check:** when a PR enters the chain, tell its builder not to push until QA reports the merge. Put a PR whose head may still move last in a batch, or leave it out.
+
+## 27 Dec 2026: a harness's own refusals, mistaken for the build's (kommune summaries 1517, 1837, 3334, 5605)
+
+Two testers ran the kommune and country summary steps over rows read back out of `portal.sqlite`, and each saw four summaries refused for `figures_changed`. QA took this to mean the 07:00 publish would drop them, and a builder was asked to rewrite them. It was the harness. `kommune_key_figure.value` is a `real` column, so SQLite gives back 7.0 where the build holds 7, and the fingerprint is taken with `repr()`. CI's real build on the same data key showed 21 of 21.
+
+**Check:** when a harness feeds a step with rows from the database, turn whole floats in figure columns back into int first, as `as_built` in `scripts/kommune_briefs/brief.py` does. Before calling a refusal real, compare with the `briefs/shown/refused` notes of a real build's `build.json` on the same data key. Never pass a PR that writes fingerprints made by such a harness into the drafts.
+
+## 27 Dec 2026: testers share one checkout's refs
+
+A tester's fetched `refs/tester/pr982` was overwritten by another tester while it was still working. **Check:** each tester names its refs with its own suffix (`refs/tester/pr982-<tag>`), and deletes only those. `ss` is not installed here, so a "port is free" check must use `curl -s 127.0.0.1:PORT` or a Python socket.
