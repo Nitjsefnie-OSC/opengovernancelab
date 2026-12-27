@@ -7,7 +7,7 @@ This module writes the same build as ordinary pages under ``les/``, linked from 
     les/index.html                 where to begin, and how an address after # is found here
     les/kommuner.html              every kommune with figures            les/kommune/<number>.html
     les/tjenester.html             the draft service types               les/tjeneste/<id>.html
-    les/tjenester-stat/<ministry>.html   the state's services that no section of law has been looked for
+    les/tjenester-stat/<ministry>.html   the state's services beside those with a page of their own, each with the sections found for it
     les/tjenesteomrader.html       service areas with cost and users     les/tjenesteomrade/<id>.html, les/kostnad/<line>.html
     les/drift.html                 what each service costs to run, apart from what is paid out
     les/lover.html                 laws by first letter                  les/lover-<letter>.html
@@ -1175,7 +1175,7 @@ NO_MINISTRY = "Virksomheter uten departement i Enhetsregisteret"
 
 
 def _more_of_the_state(pages: _Pages, listing: str) -> list[str]:
-    """The state's services no section of law has been looked for: a page for each ministry, by body. Gives back the links to the pages."""
+    """The state's services beside those with a page of their own, each with the sections found for it: a page for each ministry, by body. Gives back the links to the pages."""
     rows, groups = pages.data("state_services.json", []), defaultdict(lambda: defaultdict(list))
     for r in rows:
         groups[r["ministry"] or NO_MINISTRY][r["body"]].append(r)
@@ -1184,10 +1184,13 @@ def _more_of_the_state(pages: _Pages, listing: str) -> list[str]:
         here, bodies = f"tjenester-stat/{body_slug(ministry)}.html", groups[ministry]
         held = [r for of_body in bodies.values() for r in of_body]
         body = [p(f"{number(len(held))} tjenester fra {number(len(bodies))} {'virksomhet' if len(bodies) == 1 else 'virksomheter'}. KI ({ai_wrote([dict(r, drafted=r['written_on']) for r in held])}) har skrevet dem ut fra virksomhetenes nettsider og offentlige registre. {DRAFT} "
-                  "Vi har ikke lett etter paragrafer for dem ennå. Tjenestene med paragrafer står i ", pages.to(here, listing, "tjenesteoversikten"), ".")]
+                  + (f"KI har også lett etter paragrafene, og fant dem for {number(sum(bool(r['legal_basis']) for r in held))} av dem. En annen KI-modell har kontrollert dem. At det ikke står noen, betyr ikke at tjenesten mangler hjemmel. " if any(r["basis_on"] for r in held) else "Vi har ikke lett etter paragrafer for dem ennå. ")
+                  + "De statlige tjenestene i vanlige livshendelser står i ", pages.to(here, listing, "tjenesteoversikten"), ".")]
         for name in sorted(bodies):
             body += [f"<h2>{escape(name)}</h2>", ul(
                 pages.web(r["sources"][0]["url"], r["label"]) + (f". For: {escape(r['recipients'].rstrip('.'))}" if r["recipients"] else "") + (f". {escape(r['result'].rstrip('.'))}" if r["result"] else "") + "."
+                + (" Bygger på " + "; ".join((pages.section(here, b["section_id"], _basis_name(b)) if b["in_build"] else escape(b["ref"])) + (f" (bare en del av tjenesten: {escape(b['fit_note'].rstrip('.'))})" if b["fit_note"] else "") for b in r["legal_basis"]) + "." if r["legal_basis"] else "")
+                + (f" Vi har ingen paragraf. KI skriver: «{escape(r['why_none'])}»" if r["why_none"] else "")
                 + (f" {READ_ONLY[r['read']]}." if r["read"] in READ_ONLY else "")
                 + (" Den er " + pages.to(here, f"tjeneste/{slug(r['service_type_id'])}.html", "samme tjeneste som en vi har fra før") + f". {DRAFT}" if r["service_type_id"] else "") for r in bodies[name])]
         pages.write(here, f"Flere statlige tjenester: {ministry}", body, ["state_services"], "service-types/stat" if ministry == NO_MINISTRY else "service-types/stat/" + quote(ministry, safe=""), ["state_services.json"])
@@ -1228,7 +1231,7 @@ def _service_types(pages: _Pages, areas: list[dict[str, Any]]) -> None:
         for label in sorted(fields, key=lambda g: (g == "Andre tjenester", g)):
             body += [f"<{head}>{escape(label)}</{head}>", ul(link(listing, t) + f" (ytes av {_provider(t)})" + (f", en del av {escape(t['part_of']['label'])}" if t["part_of"] else "") for t in fields[label])]
     if more := _more_of_the_state(pages, listing):
-        body += ["<h2>Flere statlige tjenester</h2>", p(f"KI har funnet disse på virksomhetenes nettsider og i offentlige registre. Vi har ikke lett etter paragrafer for dem ennå. {DRAFT}"), ul(more)]
+        body += ["<h2>Flere statlige tjenester</h2>", p(f"KI har funnet disse på virksomhetenes nettsider og i offentlige registre. Paragrafene den fant, står ved tjenesten. {DRAFT}"), ul(more)]
     pages.write(listing, "Tjenester med lovhjemler", body, ["service_types"], "service-types", ["service_types.json"])
     for t in types:
         here = f"tjeneste/{slug(t['id'])}.html"

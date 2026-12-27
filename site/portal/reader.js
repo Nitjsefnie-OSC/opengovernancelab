@@ -725,7 +725,7 @@ async function staticApi(path, params) {
   if (parts[0] === "meeting-steps") return envelope(await file("meeting_steps.json").catch(missing("Dette bygget har ingen tekst om hva du kan gjøre rundt et møte")), "meeting_steps");  // before, in and after the meeting, by a language model
   if (parts[0] === "service-ideas") return envelope(await file("service_ideas.json").catch(missing("Dette bygget har ingen ideer til tjenester")), "service_ideas");  // ways to give a service to more people, by a language model
   if (parts[0] === "building-checklists") return envelope(await file("building_checklists.json").catch(missing("Dette bygget har ingen sjekklister")), "building_checklists");  // DiBK's checklists for building permits
-  if (parts[0] === "state-services") return envelope(await file("state_services.json").catch(missing("Dette bygget har ikke flere statlige tjenester")), "state_services");  // the state's services without sections of law looked up
+  if (parts[0] === "state-services") return envelope(await file("state_services.json").catch(missing("Dette bygget har ikke flere statlige tjenester")), "state_services");  // the state's services beside those in service-types
   if (parts[0] === "form-previews") {  // forms as their owners define them in Altinn: the list, or one with its pages
     const none = missing("Dette bygget har ingen forhåndsvisninger av skjemaer");
     return envelope(await (parts[1] ? file("form_preview/" + fileName(parts[1]) + ".json") : file("form_previews.json")).catch(none), "form_previews");
@@ -871,6 +871,11 @@ async function staticApi(path, params) {
       if (!(await file("build.json")).has_local_regulations) throw new Error("Dette bygget har ikke lokale forskrifter");
       const year = await file("section_local/" + section.id.split(":")[1].slice(0, 4) + ".json").catch(error => { if (error.failed) throw error; return {}; }), own = year[section.id] || { total: 0, newest: [] };
       return envelope(own.newest, "local_regulations", { total: own.total, shown: own.newest.length });
+    }
+    if (parts[2] === "state-services") {  // one file for the documents of a year; most sections have none
+      if (!(await file("build.json")).service_sources?.more_of_the_state) throw new Error("Dette bygget har ikke flere statlige tjenester");
+      const year = await file("section_state/" + section.id.split(":")[1].slice(0, 4) + ".json").catch(error => { if (error.failed) throw error; return {}; });
+      return envelope(year[section.id] || [], "state_services");
     }
     if (parts[2] === "regelide-services") return envelope((await file("regelide_services.json")).filter(t => t.legal_basis.some(b => b.section_id === section.id)), "regelide_section");
     if (parts[2] === "change-alternatives") return envelope((await file("section_alternatives.json").catch(missing("Dette bygget har ingen alternativer skrevet for en paragraf")))[section.id] || [], "section_alternatives");  // by a language model, for a few much cited sections

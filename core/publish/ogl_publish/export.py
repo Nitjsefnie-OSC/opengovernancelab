@@ -51,7 +51,8 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/topics/<id>.json       one topic, kommune by kommune; data/kommune_topics/<code>.json is one kommune, topic by topic
     data/service_ideas.json      ways to give a service to more people, by a language model (unreviewed)
     data/building_checklists.json  DiBK's checklists for building permits, with the places in the law each point names (read by a language model, unreviewed)
-    data/state_services.json   the state's services that no section of law has been looked for, by body; only when the build has them
+    data/state_services.json   the state's services beside those in service_types.json, by body, each with the sections found for it; only when the build has them
+    data/section_state/<year>.json  for each section of the documents of a year: which of those services rest on it
     data/form_previews.json    forms in Altinn with a preview, and the service and the register's form each is; data/form_preview/<app>.json is one as pages with fields
     data/service_prototypes.json  demos of services built by a language model; each is a folder under demo/, copied from the site's own files
     data/rule_faults.json      possible faults in laws, regulations, circulars and registers, each with its proof and a proposed correction (unreviewed)
@@ -663,10 +664,15 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         if site is not None and (without := [p["path"] for p in prototypes if not (site / p["path"] / "index.html").is_file()]):
             raise ExportError(f"the build names {len(without)} demo(s) the site's folder does not have: " + ", ".join(without))
 
-    # --- the state's services that no section of law has been looked for (only when the build has them) ---
+    # --- the state's services beside those in service_types.json (only when the build has them) ---
     has_state_more = api._has_table(db, "state_service_more")
     if has_state_more:
         writer.write("data/state_services.json", api.state_services_more_of(db))
+        resting: dict[str, dict[str, Any]] = defaultdict(dict)
+        for section, services in api.section_state_services_of(db).items():
+            resting[section.split(":")[1][:4]][section] = services
+        for year, sections in sorted(resting.items()):
+            writer.write(f"data/section_state/{year}.json", sections)
 
     # --- forms as their owners define them in Altinn: a list, and one file per form with its pages (only when the build has them) ---
     has_previews = api._has_table(db, "form_preview")

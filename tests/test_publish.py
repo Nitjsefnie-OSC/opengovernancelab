@@ -793,6 +793,7 @@ NO_SUCH_TABLE = (
     "/v1/sections/{id}/checklist-points",
     "/v1/sections/{id}/duty-service",
     "/v1/sections/{id}/kostra-indicators",
+    "/v1/sections/{id}/state-services",
     "/v1/service-ideas",
     "/v1/service-prototypes",
     "/v1/service-types/{id}/kommune-pages",
