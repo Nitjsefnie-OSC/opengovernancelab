@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from html import escape
 from pathlib import Path
 from typing import Any, Callable, Iterable
@@ -93,6 +93,7 @@ SOURCE_PAGES = [
     ("nav_no", "Nav", "https://www.nav.no/samarbeidspartner/tolkning-sosialtjenesteloven"),
     ("bufdir", "Bufdir", "https://www.bufdir.no/fagstotte/produkter/"),
     ("kudos", "Kudos (DFØ)", "https://kudos.dfo.no/"),
+    ("eurlex", "EUR-Lex", "https://eur-lex.europa.eu/"),
     ("dibk", "DiBK, sjekklister for byggesak", "https://sjekkliste-bygg.ft.dibk.no/"),
     ("regel-ide-kommune", "Regel-IDE, kommunetjenester", "https://finnuro.github.io/regel-ide/kommunetjenester/"),
     ("regel-ide", "Regel-IDE, tjenestekatalog", "https://finnuro.github.io/regel-ide/katalog/tjenester/"),
@@ -1269,9 +1270,10 @@ def _coming(pages: _Pages) -> None:
 
 
 def _law_changes(pages: _Pages) -> None:
-    """Every change on its way in four steps, the nearest first, as lawchanges.js has it. A plain page has no clock, so it counts from the day of the law data and says that day."""
+    """Every change on its way in steps, the nearest first, as lawchanges.js has it. A plain page has no clock, so it counts from the day of the law data and says that day."""
     here, since = "lovendringer.html", str((pages.build["build"].get("law_data_as_of") or {}).get("laws") or "")[:10]
     coming, bills, held = pages.data("coming_changes.json", {}), pages.data("pending_bills.json", {}), pages.data("hearings.json", {})
+    eu = pages.data("eu_changes.json", {})
     body = [p("Endringer i lover og forskrifter som er på vei, de nærmeste først." + (f" Datoene er regnet fra {day(since)}, da lovtekstene ble hentet." if since else "") + " Noen av dem kan være passert når du leser dette.")]
 
     def documents(rows: Iterable[dict[str, Any]]) -> str:
@@ -1310,7 +1312,18 @@ def _law_changes(pages: _Pages) -> None:
     body += ["<h3>Vedtatt av Stortinget, ikke funnet i Norsk Lovtidend ennå</h3>", ul(map(bill, passed))] if passed else []
     still = sorted((h for h in [*held.get("storting_hearings", []), *(held.get("ministry_consultations") or [])] if end(h) and end(h)[:10] >= since and not h.get("cancelled")), key=end)
     body += ['<h2 id="pa-horing">På høring</h2>', *([p("Alle kan svare på en høring. Noen gjelder en plan eller en strategi, ikke en lov."), ul(map(hearing, still))] if still else [p("Ingen høringer med frist fram i tid i dette bygget.")])]
-    has = [name for name, there in (("coming_changes", coming), ("pending_bills", bills), ("hearings", held)) if there]
+    if eu:
+        def act(r: dict[str, Any]) -> str:
+            said = f"Nevnt i {pages.web(r['decisions'][-1]['url'], 'EØS-komiteens beslutning')}" if r["decisions"] else "Vi har ikke funnet noen beslutning fra EØS-komiteen om den"
+            behind = ", ".join(pages.to(here, pages.document_page[d], eu["documents"][d]) for d in r["documents"])
+            return pages.web(r["url"], r["designation"]) + (f': <span lang="en">{escape(r["subject"])}</span>' if r["subject"] else "") + f". Vedtatt i EU {day(r['adopted'])}. {said}." + (f" Endrer EU-regler bak: {behind}. {DRAFT}" if behind else "")
+        laws, detailed = [r for r in eu["acts"] if r["by_parliament_and_council"]], [r for r in eu["acts"] if not r["by_parliament_and_council"]]
+        touched = Counter(d for r in detailed for d in r["documents"])
+        body += ['<h2 id="fra-eu">På vei fra EU</h2>', p("Vedtatt i EU de siste tre årene og merket av EU som relevant for EØS. Ingen norsk lov eller forskrift i dataene våre lenker til dem. Titlene er EUs egne, på engelsk. I Norge gjelder de først når en norsk lov eller forskrift tar dem inn."),
+                 *(["<h3>Vedtatt av Europaparlamentet og Rådet</h3>", ul(map(act, laws))] if laws else []),
+                 *(["<h3>Detaljregler, etter den norske loven eller forskriften de berører</h3>", p(f"Her står bare antallet. Hver EU-regel med lenke står på siden Lovendringer i portalen, under det samme navnet. {DRAFT}"),
+                    ul(pages.to(here, pages.document_page[d], eu["documents"][d]) + f": {number(n)} " + ("ny EU-regel" if n == 1 else "nye EU-regler") for d, n in touched.most_common())] if touched else [])]
+    has = [name for name, there in (("coming_changes", coming), ("pending_bills", bills), ("hearings", held), ("eu_changes", eu)) if there]
     pages.write(here, "Lovendringer på vei", body, has, "lovendringer", [f"{name}.json" for name in has])
 
 
@@ -1422,7 +1435,7 @@ WAYS_IN = [
     ("skjemaer.html", "Skjemaer", "rapporteringsskjemaer med lovhjemlene de oppgir"),
     ("rapportering.html", "Rapportering", "hva kommuner skal rapportere til staten"),
     ("plikter.html", "Plikter", "paragrafer som kan gi kommunen en plikt"),
-    ("lovendringer.html", "Lovendringer", "alt som er på vei: vedtatte endringer med og uten dato, lovforslag i Stortinget og åpne høringer"),
+    ("lovendringer.html", "Lovendringer", "alt som er på vei: vedtatte endringer med og uten dato, lovforslag i Stortinget, åpne høringer og nye EU-regler"),
     ("endringer.html", "Endringer", "lover og forskrifter som sist ble endret"),
     ("kommende-endringer.html", "Kommende endringer", "vedtatte regelendringer som berører mulige kommuneplikter, etter dato"),
     ("mulige-feil.html", "Feil i lovverket", "mulige feil: steder der lover, forskrifter og rundskriv ser ut til å være feil, med forslag til retting for hvert departement"),

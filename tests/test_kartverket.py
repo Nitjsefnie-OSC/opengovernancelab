@@ -61,11 +61,33 @@ def test_a_wrong_or_empty_answer_is_a_failure_and_a_source_that_fails_writes_not
     assert not (tmp_path / "b").exists()
 
 
+def test_the_areas_are_kept_for_a_week_and_read_again_when_a_kommune_comes_or_the_store_is_damaged(tmp_path: Path):
+    kept, asked = tmp_path / "store" / "k.json", []
+    one, two = {"0001": area("0001", [square(10, 60, 1)])}, {"0001": area("0001", [square(10, 60, 1)]), "0002": area("0002", [square(12, 60, 1)])}
+
+    def fetched(areas: dict, day: str) -> int:
+        asked.clear()
+        get = source(areas)
+        run(tmp_path / "out", lambda address: asked.append(address) or get(address), f"2026-12-{day}T00:00:00Z", kept)
+        assert list(json.loads((tmp_path / "out" / "kommunegrenser.json").read_text("utf-8"))["kommuner"]) == list(areas)
+        return len(asked)
+
+    assert fetched(one, "01") == 2                               # the list and one area
+    assert fetched(one, "07") == 1                               # the list alone
+    assert json.loads((tmp_path / "out" / "kommunegrenser.manifest.json").read_text("utf-8"))["retrieved_at"] == "2026-12-01T00:00:00Z"   # the day it was read
+    assert fetched(two, "07") == 3                               # a new kommune
+    assert fetched(two, "14") == 3                               # a week has gone
+    kept.write_text(kept.read_text("utf-8").replace("Kartverket", "Kartverkot"), "utf-8")
+    assert fetched(two, "15") == 3                               # what is kept is damaged
+
+
 def test_a_night_without_the_kommune_boundaries_still_publishes(tmp_path):
     """Kartverket's boundaries are a map beside the build (issue #160): with them the export gets the file, and without them it goes on."""
     script = (Path(__file__).parents[1] / "scripts" / "netlify_build.sh").read_text("utf-8")
-    part = script[script.index('step "kommune boundaries'):script.index('step "plain files"')]
-    run = 'set -euo pipefail\nstep() { :; }\n' + part + 'echo "ARGS" ${borders[@]+"${borders[@]}"}\n'
+    asks = script[script.index('KVDIR='):script.index('step "Lovdata\'s packs"')]  # beside the rest (issue #900)
+    part = asks + script[script.index('step "kommune boundaries'):script.index('step "plain files"')]
+    beside = script[script.index("beside() {"):script.index('step "the sources that are asked')]
+    run = 'set -euo pipefail\nstep() { :; }\nsource_failed() { :; }\n' + beside + part + 'echo "ARGS" ${borders[@]+"${borders[@]}"}\n'
     env = {"PATH": os.environ["PATH"], "WORK": str(tmp_path), "PYTHON": "false"}
     without = subprocess.run(["bash", "-c", run], env=env, capture_output=True, text=True, timeout=30)
     assert without.returncode == 0 and without.stdout.splitlines()[-1] == "ARGS" and "could not be read" in without.stderr

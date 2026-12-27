@@ -9,6 +9,11 @@
 #
 # Set OGL_PACKS_DIR to a folder that already holds the two packs to build without fetching them.
 #
+# The work has two parts (docs/adr/0004, issue #903): the data, from the sources to the database file, and the pages made from it. The workflow
+# portal-data makes the data on GitHub. On Netlify this script takes it from there when it was made by the same code, and makes only the pages;
+# when there is none, it makes both. OGL_TAKE_DATA=0 always makes both, and =1 takes the data elsewhere than on Netlify too.
+# OGL_KEEP_DATA=FOLDER makes the data, keeps it in FOLDER and stops there: that is what the workflow runs.
+#
 # Steps that only compute are run through scripts/step_store.py: what one made is kept, and taken again by the next build
 # when nothing it read has changed (issue #432). On Netlify the store is in the build cache, which production and each
 # deploy preview keep apart. Elsewhere there is none unless OGL_STORE_DIR names a folder. OGL_STORE_DIR= (empty) builds
@@ -106,6 +111,35 @@ trap 'exit 129' HUP
 step "install"
 # The conformance extra (rdflib, pyshacl) reads Regel-IDE's JSON-LD catalogue and checks it against CPSV-AP-NO (issue #209).
 "$PYTHON" -m pip install --quiet --disable-pip-version-check -e ".[conformance]"
+
+# Data made by the same code is taken when it is at most a day and a half old and, for the live site, Lovdata has published nothing newer. The nightly
+# build is there to get new data, so it takes only what is a few hours old.
+step "the data, when it is made already"
+DATA="$WORK/portal-data"
+data_taken=false
+data_made_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+if [ -n "${NETLIFY:-}" ]; then take_data="${OGL_TAKE_DATA:-1}"; else take_data="${OGL_TAKE_DATA:-0}"; fi
+if [ "$take_data" = "1" ] && [ -z "${OGL_KEEP_DATA:-}" ]; then
+  hours=36
+  if [ -n "${INCOMING_HOOK_TITLE:-}${INCOMING_HOOK_URL:-}" ]; then hours=6; fi
+  newest=()
+  if [ "${CONTEXT:-production}" = "production" ]; then newest=(--no-newer-law); fi
+  if "$PYTHON" scripts/portal_data.py take --out "$DATA" --hours "$hours" ${newest[@]+"${newest[@]}"} ${OGL_DATA_ADDRESS:+--address "$OGL_DATA_ADDRESS"}; then data_taken=true; fi
+fi
+if [ "$data_taken" = "true" ]; then
+  build=$(cat "$DATA/build")
+  data_made_at=$(cat "$DATA/made_at")
+  PACKS="$DATA"  # the very packs the data was made from
+  reused=0
+  steps=0
+  borders=()
+  [ ! -s "$DATA/kommunegrenser.json" ] || borders=(--kommune-borders "$DATA/kommunegrenser.json")
+  earlier_law=()
+  [ ! -s "$DATA/earlier_law_versions.json" ] || earlier_law=(--earlier-law-versions "$DATA/earlier_law_versions.json")
+  rm -rf "$WORK/served" dist
+  mkdir -p "$WORK/served"
+  mv "$DATA/portal.sqlite" "$WORK/served/$build.sqlite"
+else  # THE DATA PART: from here to "end of the data part" the lines are not indented
 
 # The sources that are asked over the network, apart from Lovdata's packs, are asked beside the rest: at the pace each one
 # allows they take minutes of waiting, and the law graph can be made meanwhile (issue #432). Each publisher has one job
@@ -304,6 +338,14 @@ ask_outlook() {
 }
 beside outlook ask_outlook
 
+KVDIR="${OGL_KARTVERKET_DIR:-$WORK/kartverket}"
+mkdir -p "$KVDIR"
+ask_kartverket() {  # never stops the build: see the step that waits for it
+  if [ -s "$KVDIR/kommunegrenser.json" ]; then return 0; fi
+  "$PYTHON" -m kartverket boundaries --out "$KVDIR" || rm -f "$KVDIR/kommunegrenser.json"
+}
+beside kartverket ask_kartverket
+
 step "Lovdata's packs"
 for pack in gjeldende-lover gjeldende-sentrale-forskrifter; do
   if [ ! -s "$PACKS/$pack.tar.bz2" ]; then
@@ -312,30 +354,75 @@ for pack in gjeldende-lover gjeldende-sentrale-forskrifter; do
   sha256sum "$PACKS/$pack.tar.bz2"
 done
 
+# What is made from the packs and the lists that are asked for, and from nothing else, is made beside the law graph: none of it needs the graph, and
+# Netlify stops a build that runs too long (issue #900). Each job does one thing at a time. What a job is about, and where its sources come from, is
+# said at the step that waits for it, which stops the script when the job failed and shows its words. A step that reads the whole graph into memory is not started here.
+LTI="${OGL_LOVTIDEND_DIR:-$WORK/lovtidend}"
+LEXDIR="${OGL_LEXIFINA_DIR:-${STORE:+$STORE/lexifina}}"
+LEXDIR="${LEXDIR:-$WORK/lexifina}"
+mkdir -p "$LTI" "$WORK/form-links" "$WORK/kor-links" "$WORK/origin" "$WORK/law-changes" "$WORK/local-regulations" "$WORK/repeals"
+fetch_lovtidend() {
+  local pack
+  if ! ls "$LTI"/lovtidend-avd1-*.tar.bz2 > /dev/null 2>&1; then
+    from_source "Lovdata's list of packs" curl -fsSL --retry 3 -o "$WORK/lovdata-list.json" "https://api.lovdata.no/v1/publicData/list"
+    for pack in $("$PYTHON" -c "import json, re, sys; print(' '.join(f['filename'] for f in json.load(open(sys.argv[1])) if re.fullmatch(r'lovtidend-avd1-[0-9-]+\.tar\.bz2', f['filename'])))" "$WORK/lovdata-list.json"); do
+      from_source "Lovdata's pack $pack" curl -fsSL --retry 3 -o "$LTI/$pack" "https://api.lovdata.no/v1/publicData/get/$pack"
+    done
+  fi
+  if ! ls "$LTI"/lovtidend-avd2-*.tar.bz2 > /dev/null 2>&1; then
+    [ -s "$WORK/lovdata-list.json" ] || from_source "Lovdata's list of packs" curl -fsSL --retry 3 -o "$WORK/lovdata-list.json" "https://api.lovdata.no/v1/publicData/list"
+    for pack in $("$PYTHON" -c "import json, re, sys; print(' '.join(f['filename'] for f in json.load(open(sys.argv[1])) if re.fullmatch(r'lovtidend-avd2-[0-9-]+\.tar\.bz2', f['filename'])))" "$WORK/lovdata-list.json"); do
+      from_source "Lovdata's pack $pack" curl -fsSL --retry 3 -o "$LTI/$pack" "https://api.lovdata.no/v1/publicData/get/$pack"
+    done
+  fi
+}
+step "Norsk Lovtidend's packs"
+fetch_lovtidend
+lovtidend_packs=()
+for pack in "$LTI"/lovtidend-avd1-*.tar.bz2; do lovtidend_packs+=(--pack "$pack"); done
+local_packs=()
+for pack in "$LTI"/lovtidend-avd2-*.tar.bz2; do local_packs+=(--pack "$pack"); done
+read_lovtidend() {
+  stored repeals --out "$WORK/repeals" -- -m lovtidend repeals "${lovtidend_packs[@]}" --out "$WORK/repeals"
+  stored law-origin --out "$WORK/origin" -- -m lovtidend origin "${lovtidend_packs[@]}" --out "$WORK/origin"
+  stored law-changes --out "$WORK/law-changes" -- -m lovtidend changes "${lovtidend_packs[@]}" --out "$WORK/law-changes"
+}
+beside lovtidend read_lovtidend
+read_lovtidend_too() {
+  # The regulations in the same packs that set a law in force (issue #283): Lovdata's field in the pack of current laws can
+  # lag behind them.
+  stored in-force --out "$WORK/in-force" -- -m lovtidend in-force "${lovtidend_packs[@]}" --out "$WORK/in-force"
+  stored local-regulations --out "$WORK/local-regulations" -- -m lovtidend local "${local_packs[@]}" --out "$WORK/local-regulations"
+}
+beside lovtidend_too read_lovtidend_too
+rm -rf "$WORK/earlier-law" && mkdir -p "$WORK/earlier-law"
+read_lexifina() {  # never stops the build
+  "$PYTHON" -m lexifina fetch --out "$LEXDIR" \
+    && stored earlier-law --out "$WORK/earlier-law" -- -m lexifina check --versions "$LEXDIR/lexifina_versions.jsonl" --laws "$PACKS/gjeldende-lover.tar.bz2" \
+      "${lovtidend_packs[@]}" --out "$WORK/earlier-law" || rm -f "$WORK/earlier-law/earlier_law_versions.json"
+}
+beside lexifina read_lexifina
+
 step "law graph"
 stored law-graph --out "$WORK/corpus_graph.json" -- core/agents/law_graph_agent/benchmarks/build_corpus_graph.py \
   --laws "$PACKS/gjeldende-lover.tar.bz2" --forskrifter "$PACKS/gjeldende-sentrale-forskrifter.tar.bz2" \
   --out "$WORK/corpus_graph.json" > "$WORK/graph.log"  # in as many processes as there are cores; not said here, as the store compares the command
 tail -n 12 "$WORK/graph.log"
 
+# The legal bases of the forms and of the duties in KOR are looked up in the packs beside the steps that need the graph.
+wait_for registers "Oppgaveregisteret, KOR, Felles datakatalog or Regel-IDE"
+make_links() {
+  stored form-links --out "$WORK/form-links/service_law_links_asserted.jsonl" -- core/ontology/lab/run_asserted.py "$FORMS/oppgaveregisteret_legal_links.jsonl" \
+    "$PACKS/gjeldende-lover.tar.bz2" "$WORK/form-links" "$PACKS/gjeldende-sentrale-forskrifter.tar.bz2"
+  stored kor-links --out "$WORK/kor-links/service_law_links_asserted.jsonl" -- core/ontology/lab/run_asserted.py "$KORDIR/kor_legal_links.jsonl" \
+    "$PACKS/gjeldende-lover.tar.bz2" "$WORK/kor-links" "$PACKS/gjeldende-sentrale-forskrifter.tar.bz2"
+}
+beside links make_links
+
 # The suites run on two pinned packs. These are the packs of tonight, so the checks that must hold for any packs are
 # run on the graph here, before anything is made from it (stops here if one fails).
 step "is the graph sound"
 "$PYTHON" scripts/check_graph.py "$WORK/corpus_graph.json"
-
-# Reporting forms and the legal basis each one states (Oppgaveregisteret, asked above), and each basis looked up in the two packs.
-step "reporting forms (Oppgaveregisteret)"
-mkdir -p "$WORK/form-links" "$WORK/kor-links"
-wait_for registers "Oppgaveregisteret, KOR, Felles datakatalog or Regel-IDE"
-stored form-links --out "$WORK/form-links/service_law_links_asserted.jsonl" -- core/ontology/lab/run_asserted.py "$FORMS/oppgaveregisteret_legal_links.jsonl" \
-  "$PACKS/gjeldende-lover.tar.bz2" "$WORK/form-links" "$PACKS/gjeldende-sentrale-forskrifter.tar.bz2" > "$WORK/form-links.log"
-wc -l "$FORMS/oppgaveregisteret_forms.jsonl" "$WORK/form-links/service_law_links_asserted.jsonl"
-
-# The reporting duties the state has put on kommuner (KOR, asked above), and each basis looked up in the same way.
-step "reporting duties on kommuner (KOR)"
-stored kor-links --out "$WORK/kor-links/service_law_links_asserted.jsonl" -- core/ontology/lab/run_asserted.py "$KORDIR/kor_legal_links.jsonl" \
-  "$PACKS/gjeldende-lover.tar.bz2" "$WORK/kor-links" "$PACKS/gjeldende-sentrale-forskrifter.tar.bz2" > "$WORK/kor-links.log"
-wc -l "$KORDIR/kor_duties.jsonl" "$WORK/kor-links/service_law_links_asserted.jsonl"
 
 # Candidate sections that may put a duty on a kommune: this project's own reader, run on the graph just made. Every row
 # is unreviewed and the build holds it there.
@@ -350,28 +437,14 @@ wc -l "$WORK/duties/kommune_duty_sections.jsonl"
 # 20 Dec 2026 that the source is used and named. If the packs cannot be read the script stops here and the live site
 # stays as it is. Set OGL_LOVTIDEND_DIR to a folder that already holds the packs to build without fetching them.
 step "Norsk Lovtidend: where each act came from"
-LTI="${OGL_LOVTIDEND_DIR:-$WORK/lovtidend}"
-mkdir -p "$LTI" "$WORK/origin"
-if ! ls "$LTI"/lovtidend-avd1-*.tar.bz2 > /dev/null 2>&1; then
-  from_source "Lovdata's list of packs" curl -fsSL --retry 3 -o "$WORK/lovdata-list.json" "https://api.lovdata.no/v1/publicData/list"
-  for pack in $("$PYTHON" -c "import json, re, sys; print(' '.join(f['filename'] for f in json.load(open(sys.argv[1])) if re.fullmatch(r'lovtidend-avd1-[0-9-]+\.tar\.bz2', f['filename'])))" "$WORK/lovdata-list.json"); do
-    from_source "Lovdata's pack $pack" curl -fsSL --retry 3 -o "$LTI/$pack" "https://api.lovdata.no/v1/publicData/get/$pack"
-  done
-fi
-lovtidend_packs=()
-for pack in "$LTI"/lovtidend-avd1-*.tar.bz2; do lovtidend_packs+=(--pack "$pack"); done
-stored law-origin --out "$WORK/origin" -- -m lovtidend origin "${lovtidend_packs[@]}" --out "$WORK/origin" > "$WORK/origin.log"
+wait_for lovtidend "Norsk Lovtidend"
+wait_for lovtidend_too "Norsk Lovtidend"
 wc -l "$WORK/origin/law_origin.jsonl"
-# The regulations in the same packs that set a law in force (issue #283): Lovdata's field in the pack of current laws can
-# lag behind them.
-stored in-force --out "$WORK/in-force" -- -m lovtidend in-force "${lovtidend_packs[@]}" --out "$WORK/in-force" > "$WORK/in-force.log"
 
 # The sections each act marks, in its own text, as ones it changes (issue #206): the same packs, read again, nothing fetched. The
 # build looks each marked section up in tonight's law, adds to a section's history an act the note under it leaves out, and reads
 # from this manifest the year from which every act marks its changes. If a check of the connector fails the script stops here.
 step "Norsk Lovtidend: the sections each act marks as changed"
-mkdir -p "$WORK/law-changes"
-stored law-changes --out "$WORK/law-changes" -- -m lovtidend changes "${lovtidend_packs[@]}" --out "$WORK/law-changes" > "$WORK/law-changes.log"
 wc -l "$WORK/law-changes/law_changes.jsonl"
 
 # The local regulations (issue #276): Norsk Lovtidend avd. II, what kommuner, fylkeskommuner and regional state bodies make
@@ -379,16 +452,6 @@ wc -l "$WORK/law-changes/law_changes.jsonl"
 # Lovdata's own list, and carried with licence_verified false; the owner said on 26 Dec 2026 yes to these packs from api.lovdata.no. If
 # the packs cannot be read the script stops here and the live site stays as it is. OGL_LOVTIDEND_DIR may hold them too.
 step "Norsk Lovtidend avd. II: local regulations"
-mkdir -p "$WORK/local-regulations"
-if ! ls "$LTI"/lovtidend-avd2-*.tar.bz2 > /dev/null 2>&1; then
-  [ -s "$WORK/lovdata-list.json" ] || from_source "Lovdata's list of packs" curl -fsSL --retry 3 -o "$WORK/lovdata-list.json" "https://api.lovdata.no/v1/publicData/list"
-  for pack in $("$PYTHON" -c "import json, re, sys; print(' '.join(f['filename'] for f in json.load(open(sys.argv[1])) if re.fullmatch(r'lovtidend-avd2-[0-9-]+\.tar\.bz2', f['filename'])))" "$WORK/lovdata-list.json"); do
-    from_source "Lovdata's pack $pack" curl -fsSL --retry 3 -o "$LTI/$pack" "https://api.lovdata.no/v1/publicData/get/$pack"
-  done
-fi
-local_packs=()
-for pack in "$LTI"/lovtidend-avd2-*.tar.bz2; do local_packs+=(--pack "$pack"); done
-stored local-regulations --out "$WORK/local-regulations" -- -m lovtidend local "${local_packs[@]}" --out "$WORK/local-regulations" > "$WORK/local-regulations.log"
 wc -l "$WORK/local-regulations/local_regulations.jsonl"
 
 # What the sections of three laws said on earlier days (issues #556 and #578): the versions Lexifina has put together from the same packs, from its open
@@ -397,23 +460,18 @@ wc -l "$WORK/local-regulations/local_regulations.jsonl"
 # 26 Dec 2026. They stand beside the build and are no part of it: when they cannot be read or do not pass, the site is published without them.
 # Set OGL_LEXIFINA_DIR to a folder that already holds lexifina_versions.jsonl to build without asking.
 step "what sections said on earlier days (Lexifina, held against Norsk Lovtidend)"
-LEXDIR="${OGL_LEXIFINA_DIR:-${STORE:+$STORE/lexifina}}"
-LEXDIR="${LEXDIR:-$WORK/lexifina}"
-rm -rf "$WORK/earlier-law" && mkdir -p "$WORK/earlier-law"
+wait_for lexifina "Lexifina's versions"
 earlier_law=()
-if "$PYTHON" -m lexifina fetch --out "$LEXDIR" \
-  && stored earlier-law --out "$WORK/earlier-law" -- -m lexifina check --versions "$LEXDIR/lexifina_versions.jsonl" --laws "$PACKS/gjeldende-lover.tar.bz2" \
-    "${lovtidend_packs[@]}" --out "$WORK/earlier-law"; then
+if [ -s "$WORK/earlier-law/earlier_law_versions.json" ]; then
   earlier_law=(--earlier-law-versions "$WORK/earlier-law/earlier_law_versions.json")
 else
+  tail -n 5 "$WORK/lexifina.log" >&2
   echo "NO EARLIER LAW VERSIONS in this build: Lexifina's could not be read or did not pass the check" >&2
 fi
 
 # The laws and regulations each act says it repeals whole (issues #554 and #559): the same packs again, nothing fetched. With them the
 # build lists references in current law to provisions that are gone, as possible faults for anyone to check with proof.
 step "Norsk Lovtidend: what each act repeals"
-mkdir -p "$WORK/repeals"
-stored repeals --out "$WORK/repeals" -- -m lovtidend repeals "${lovtidend_packs[@]}" --out "$WORK/repeals" > "$WORK/repeals.log"
 wc -l "$WORK/repeals/repeals.jsonl"
 
 # Users and cost of service areas (issue #18), with SSB's figures asked for above. This project's own links from a section to a
@@ -436,6 +494,15 @@ step "services: the project's draft for kommuner, and Felles datakatalog"
 mkdir -p "$WORK/service-types"
 stored service-types --out "$WORK/service-types" -- -m ogl_ontology.services "$WORK/corpus_graph.json" --model-drafts core/publish/drafts/service_types.jsonl --out "$WORK/service-types" > "$WORK/service-types.log" || [ $? -eq 1 ]
 wc -l "$WORK/service-types/service_types.jsonl" "$FDKDIR/fdk_services.jsonl" "$RIDIR/regelide_services.jsonl" "$RIDIR/regelide_legal_links.jsonl" "$RIDIR/regelide_kommune_services.jsonl" "$RIDIR/regelide_kommune_forms.jsonl"
+
+# Reporting forms and the legal basis each one states (Oppgaveregisteret, asked above), and each basis looked up in the two packs.
+step "reporting forms (Oppgaveregisteret)"
+wait_for links "The legal bases of the forms and of the duties in KOR"
+wc -l "$FORMS/oppgaveregisteret_forms.jsonl" "$WORK/form-links/service_law_links_asserted.jsonl"
+
+# The reporting duties the state has put on kommuner (KOR, asked above), and each basis looked up in the same way.
+step "reporting duties on kommuner (KOR)"
+wc -l "$KORDIR/kor_duties.jsonl" "$WORK/kor-links/service_law_links_asserted.jsonl"
 
 # The last step that can come from the store is done: how many did, in one line of the log.
 reused=$(grep -c '^reused ' "$WORK/store-tally" || true)
@@ -469,7 +536,8 @@ publishers=()
 [ ! -s "$PUBLISHERS/storting_recommendations.jsonl" ] || publishers+=(--recommendations "$PUBLISHERS/storting_recommendations.jsonl")
 [ ! -s "$PUBLISHERS/court_decisions.jsonl" ] || publishers+=(--court-decisions "$PUBLISHERS/court_decisions.jsonl")
 [ ! -s "$PUBLISHERS/bill_remarks.jsonl" ] || publishers+=(--bill-remarks "$PUBLISHERS/bill_remarks.jsonl")
-echo "$((${#publishers[@]} / 2)) of 8 sources go into the build"
+[ ! -s "$PUBLISHERS/eu_new_acts.jsonl" ] || publishers+=(--eu-new-acts "$PUBLISHERS/eu_new_acts.jsonl")
+echo "$((${#publishers[@]} / 2)) of 9 sources go into the build"
 
 # What the outside links answered when they were last asked (issue #424). The build asks none of them: a weekly workflow
 # (.github/workflows/link-status.yml) does, and keeps one file on a release of this repository, which this step fetches.
@@ -565,10 +633,9 @@ build=$("$PYTHON" -c "import json; print(json.load(open('$WORK/builds/current.js
 # cannot be read the site is published without it and the page does not show the button. The owner said yes to these lines
 # on 22 Dec 2026. Set OGL_KARTVERKET_DIR to a folder that already holds kommunegrenser.json to build without asking.
 step "kommune boundaries (Kartverket)"
-KVDIR="${OGL_KARTVERKET_DIR:-$WORK/kartverket}"
-mkdir -p "$KVDIR"
 borders=()
-if [ -s "$KVDIR/kommunegrenser.json" ] || "$PYTHON" -m kartverket boundaries --out "$KVDIR" > "$WORK/kartverket.log" 2>&1; then
+wait_for kartverket "Kartverket's boundaries"
+if [ -s "$KVDIR/kommunegrenser.json" ]; then
   borders=(--kommune-borders "$KVDIR/kommunegrenser.json")
   wc -c "$KVDIR/kommunegrenser.json"
 else
@@ -579,6 +646,16 @@ fi
 
 step "plain files"
 "$PYTHON" -m ogl_publish load "$WORK/builds/$build" --out "$WORK/served"
+
+fi  # end of the data part
+
+if [ -n "${OGL_KEEP_DATA:-}" ]; then
+  step "keep the data (no pages are made)"
+  "$PYTHON" scripts/portal_data.py keep --out "$OGL_KEEP_DATA" --database "$WORK/served/$build.sqlite" --made-at "$data_made_at" \
+    --laws "$PACKS/gjeldende-lover.tar.bz2" --forskrifter "$PACKS/gjeldende-sentrale-forskrifter.tar.bz2" \
+    ${borders[@]+--borders "${borders[1]}"} ${earlier_law[@]+--earlier-law "${earlier_law[1]}"}
+  exit 0
+fi
 
 # The schools and nursing homes in the hazard zones (issue #769), read once a week by the workflow hazard-map. It is a map beside the build and no
 # part of it: when the file is not there, is too old or cannot be read, the site is published without it and the page says so.
@@ -651,6 +728,8 @@ step "the page's own reader, run over the folder, against the database (stops he
 # How this build was made, for a person without access to the host's log: how many steps came from the store. It is a file of
 # its own, since it is about the build and not the law: every other file is the same with a store and without (issue #432).
 printf '{"found":%s,"reused":%s,"steps":%s}\n' "$store_found" "$reused" "$steps" > dist/data/store.json
+# Whether the data was made in this build or taken from the workflow portal-data, and when its first source was asked.
+printf '{"taken":%s,"made_at":"%s"}\n' "$data_taken" "$data_made_at" > dist/data/portal_data.json
 
 # The commit this folder is built from, so that a person who asked for it can be told when a change is live (issue #609).
 # Netlify gives it as COMMIT_REF; elsewhere there is no such file.
