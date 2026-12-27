@@ -157,7 +157,7 @@ def test_the_field_opens_the_groups_with_a_hit_and_says_when_there_is_none(used:
 
 @needs_chrome
 def test_the_banner_is_the_kommuneleders_own(used: dict):
-    assert used["banner"] == "Kommuneleder · din kommune"
+    assert used["banner"] == "Kommunalledelse · din kommune"
     assert used["draftBesideTheName"]   # the mark stands with the name it is about, not loose beside the buttons (#764)
 
 
@@ -165,9 +165,9 @@ def test_the_banner_is_the_kommuneleders_own(used: dict):
 def test_the_roles_are_buttons_on_the_start_page_and_the_same_choice_as_in_the_header(used: dict):
     """The owner did not find the roles on a phone, where the choice of role lay behind "Meny" (22 Dec 2026)."""
     roles = used["roles"]
-    assert roles["names"] == ["Alle", "Kommuneleder", "Folkevalgt", "Departementsleder", "Utreder", "Høringsinstans", "Stortingsrådgiver", "Næringsrådgiver", "Kommunejurist", "Skjemaeier"] and roles["before"]
+    assert roles["names"] == ["Alle", "Kommunalledelse", "Kommunalpolitikk", "Juss og internkontroll", "Stortingspolitikk", "Statlig styring", "Regelutvikling", "Skjemaforvaltning", "Bedriftsledelse", "Næringsrådgivning", "Rettigheter og tjenester", "Demokrati og medbestemmelse"] and roles["before"]
     assert roles["start"]["pressed"] == ["Alle"] and roles["start"]["header"] == "" and roles["start"]["banner"] is None
-    assert roles["chosen"] == {"pressed": ["Kommuneleder"], "header": "kommuneleder", "focus": "rolle-kommuneleder", "banner": "Kommuneleder · arbeidsflate"}
+    assert roles["chosen"] == {"pressed": ["Kommunalledelse"], "header": "kommuneleder", "focus": "rolle-kommuneleder", "banner": "Kommunalledelse · arbeidsflate"}
 
 
 @needs_chrome

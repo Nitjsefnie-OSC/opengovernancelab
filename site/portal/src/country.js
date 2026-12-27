@@ -78,7 +78,7 @@ function economyPart(e) {
     el("p", {}, "I " + last.year + " hadde " + of(last.below_zero, last.kommuner) + " kommuner netto driftsresultat under null. Da er utgiftene større enn inntektene når renter og avdrag er med. For hele landet var resultatet " + pct(last.country) + " av inntektene."),
     el("h3", {}, "Andel kommuner under null, år for år"),
     bars(of12143.map(k => ({ name: k.year, said: share(k.below_zero, k.kommuner) + " %, " + of(k.below_zero, k.kommuner), parts: [{ n: share(k.below_zero, k.kommuner), look: "solid", words: "Prosent av kommunene med tall" }] })), most, "Andel kommuner med netto driftsresultat under null"),
-    new Set(of12143.map(k => k.kommuner)).size > 1 ? el("p", { class: "soft" }, "SSB mangler tall for noen år for kommuner som har fått nytt nummer. Derfor er det færre kommuner i de første årene.") : null,
+    new Set(of12143.map(k => k.kommuner)).size > 1 ? el("p", { class: "soft" }, "Antallet kommuner med tall er ikke det samme hvert år. Kommuner som ble til da en annen ble delt, har for eksempel ikke tall fra før det.") : null,
     el("h3", {}, "Små og store kommuner i " + last.year),
     bars(e.sizes.filter(s => s.with_result).map(s => ({ name: upper(s.label) + " innbyggere", said: share(s.below_zero, s.with_result) + " %, " + of(s.below_zero, s.with_result), parts: [{ n: share(s.below_zero, s.with_result), look: "solid", words: "Prosent av kommunene i gruppen" }] })), most, "Andel kommuner med netto driftsresultat under null, etter størrelse"),
     folded("Se nøkkeltallene i en tabell", el("div", { class: "figures-wrap", tabindex: "0", role: "region", "aria-label": "Nøkkeltall år for år" }, el("table", { class: "figures" }, el("caption", {}, "Prosent av brutto driftsinntekter"),

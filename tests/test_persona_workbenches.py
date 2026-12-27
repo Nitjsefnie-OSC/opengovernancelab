@@ -46,7 +46,7 @@ STEPS = {"issue", "analysis", "alternatives", "text"}
 
 
 def test_every_persona_has_an_issue_a_decision_an_outcome_the_four_steps_and_its_cases():
-    assert [p["issue_number"] for p in PERSONAS] == [160, 161, 162, 163, 163, 163, 163, 647, 753]
+    assert [p["issue_number"] for p in PERSONAS] == [160, 161, 162, 163, 163, 163, 163, 647, 753, 851, 851]
     needs = [r["id"] for r in LIST["requirements"]]
     assert needs == [f"W-{n:02}" for n in range(1, len(needs) + 1)] and {r["step"] for r in LIST["requirements"]} >= STEPS
     for p in PERSONAS:
@@ -247,12 +247,15 @@ def test_the_cases_of_those_that_are_built_pass_on_the_page_as_it_is(runs: dict)
 @needs_browser
 def test_the_count_says_what_a_pass_means(runs: dict):
     _, said, out = runs["as it is"]
-    assert out["grounds"] == [] and "24 of 24 cases pass, 0 fail, 0 not judged, 0 not built. A pass means that the task can be done, not that it helps a real reader." in said
+    waits = [p for p in PERSONAS if p["state"] == "not built"]
+    built, not_yet = sum(len(p["cases"]) for p in PERSONAS if p not in waits), sum(len(p["cases"]) for p in waits)
+    assert {g["persona"] for g in out["grounds"]} == {p["name"] for p in waits if p.get("ground")}
+    assert f"{built} of {built + not_yet} cases pass, 0 fail, 0 not judged, {not_yet} not built. A pass means that the task can be done, not that it helps a real reader." in said
 
 
 @needs_browser
 def test_a_workbench_that_is_not_built_is_never_a_pass(runs: dict, tmp_path: Path):
-    """Every one is built today, so the program is run beside a list where one is not."""
+    """The program is run beside a list where one is not built."""
     beside = tmp_path / "core/ontology/lab/persona_workbenches/workbenches.json"
     beside.parent.mkdir(parents=True)
     (tmp_path / "scripts").mkdir()
@@ -612,6 +615,13 @@ def test_missing_forms_and_missing_changes_are_told_as_what_they_are():
     assert "Vi har ikke data om skjemaene nå." in notice("letter()", [act(1)], forms=None)
     assert "Ingen skjemaer i Oppgaveregisteret oppgir paragrafen som hjemmel." in notice("letter()", [act(1)])
     assert "Endringer av paragrafer i forskrifter er ikke med i dataene." in notice("letter()", changes=None, isLaw=False)
+
+
+@needs_node
+def test_a_form_without_an_estimate_is_not_told_to_the_client_as_sent_in_zero_times():
+    known, unknown = (notice("(v.choice = \"simplify\", letter())", [act(1)], forms=[one_form(minutes_electronic=20, submissions_per_year=n)]) for n in (3, None))
+    assert "og at det er 3 innsendinger i året." in str(known)
+    assert "at én innsending tar" in str(unknown) and "innsendinger" not in str(unknown)
 
 
 # --- the check of a case paper, on the plain functions ---------------------------------------------------------------------

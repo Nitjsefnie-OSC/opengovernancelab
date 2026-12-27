@@ -391,6 +391,24 @@ for pack in "$LTI"/lovtidend-avd2-*.tar.bz2; do local_packs+=(--pack "$pack"); d
 stored local-regulations --out "$WORK/local-regulations" -- -m lovtidend local "${local_packs[@]}" --out "$WORK/local-regulations" > "$WORK/local-regulations.log"
 wc -l "$WORK/local-regulations/local_regulations.jsonl"
 
+# What the sections of three laws said on earlier days (issues #556 and #578): the versions Lexifina has put together from the same packs, from its open
+# repository norway-law (its own work CC0 1.0, as its README states). About a thousand small files are asked for at raw.githubusercontent.com, each at a fixed
+# commit, and kept in the store, so they are asked for once. Each is held against the act in the packs above. The owner said yes to this source on
+# 26 Dec 2026. They stand beside the build and are no part of it: when they cannot be read or do not pass, the site is published without them.
+# Set OGL_LEXIFINA_DIR to a folder that already holds lexifina_versions.jsonl to build without asking.
+step "what sections said on earlier days (Lexifina, held against Norsk Lovtidend)"
+LEXDIR="${OGL_LEXIFINA_DIR:-${STORE:+$STORE/lexifina}}"
+LEXDIR="${LEXDIR:-$WORK/lexifina}"
+rm -rf "$WORK/earlier-law" && mkdir -p "$WORK/earlier-law"
+earlier_law=()
+if "$PYTHON" -m lexifina fetch --out "$LEXDIR" \
+  && stored earlier-law --out "$WORK/earlier-law" -- -m lexifina check --versions "$LEXDIR/lexifina_versions.jsonl" --laws "$PACKS/gjeldende-lover.tar.bz2" \
+    "${lovtidend_packs[@]}" --out "$WORK/earlier-law"; then
+  earlier_law=(--earlier-law-versions "$WORK/earlier-law/earlier_law_versions.json")
+else
+  echo "NO EARLIER LAW VERSIONS in this build: Lexifina's could not be read or did not pass the check" >&2
+fi
+
 # The laws and regulations each act says it repeals whole (issues #554 and #559): the same packs again, nothing fetched. With them the
 # build lists references in current law to provisions that are gone, as possible faults for anyone to check with proof.
 step "Norsk Lovtidend: what each act repeals"
@@ -625,7 +643,7 @@ if [ "${OGL_FIRST_BUILD:-}" = "1" ]; then first=(--first); fi
 # The feeds of last changes need the address the folder is served at. On Netlify that is URL, the main site's address;
 # OGL_SITE_URL says it elsewhere. With neither there is no feed, and the page shows no link to one.
 SITE_URL="${OGL_SITE_URL:-${URL:-}}"
-"$PYTHON" -m ogl_publish export "$WORK/served/$build.sqlite" --out dist --site site/portal --section-history "$WORK/section_history.json" ${SITE_URL:+--site-url "$SITE_URL"} ${borders[@]+"${borders[@]}"} ${hazards[@]+"${hazards[@]}"}
+"$PYTHON" -m ogl_publish export "$WORK/served/$build.sqlite" --out dist --site site/portal --section-history "$WORK/section_history.json" ${SITE_URL:+--site-url "$SITE_URL"} ${borders[@]+"${borders[@]}"} ${hazards[@]+"${hazards[@]}"} ${earlier_law[@]+"${earlier_law[@]}"}
 
 step "the page's own reader, run over the folder, against the database (stops here if they differ)"
 "$PYTHON" scripts/check_export.py "$WORK/served/$build.sqlite" dist

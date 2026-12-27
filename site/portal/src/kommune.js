@@ -13,47 +13,65 @@ const followed = () => { try { const kept = JSON.parse(keep.get("folger") || "[]
 const rememberKommune = k => { keep.set("kommune", k.code); keep.set("kommune-navn", k.name); };
 const forgetKommune = () => { for (const key of ["kommune", "kommune-navn", "folger"]) keep.set(key, ""); };
 
+// SSB keeps the years before a kommune got a new number under the old one (issue #777). Where only the number changed, the build has read them
+// there, and `number_then` on the row says so. Where the kommune came of a split or a merger, the old number is another area, and nothing is shown.
+const oldNumber = r => r && r.number_then ? el("div", { class: "soft" }, "nr. " + r.number_then) : null;
+function numberNotes(whole, rows, years) {
+  const changes = whole.earlier_numbers || [], other = changes.filter(c => c.how !== "new_number"), first = other.length ? other[0].changed_on.slice(0, 4) : "", list = words => words.length > 1 ? words.slice(0, -1).join(", ") + " og " + words.at(-1) : words[0];
+  const under = [...new Set(rows.map(r => r.number_then).filter(Boolean))].map(n => [n, [...new Set(rows.filter(r => r.number_then === n).map(r => r.year))].sort()]);
+  const was = list(other.map(c => c.old_name + " (nummer " + c.old_code + ")"));
+  return { before: years.filter(y => y < first), missing: years.filter(y => y >= first),   // of the years without a figure: those of another kommune, and those SSB has none for
+    words: [...under.map(([n, ys]) => "Tallene for " + list(ys) + " har SSB under kommunens gamle nummer, " + n + "."),
+      ...(other.length && years.some(y => y < first) ? ["Kommunen fikk nytt nummer i " + first + ", da " + was + (other[0].how === "split" ? " ble delt" : " ble slått sammen") + ". SSBs tall fra før det gjelder " + (other[0].how === "split" ? "hele den gamle kommunen" : "de gamle kommunene hver for seg") + ". Derfor viser vi dem ikke her."] : [])] };
+}
+
 // The economy: the latest year SSB has for the kommune, beside the country's figure of the same year, and the years behind folded.
 function economyOf(whole, name) {
   const rows = Object.keys(ECONOMY).map(key => ({ key, years: whole.key_figures.filter(r => r.figure === key).sort((x, y) => x.year.localeCompare(y.year)) })).filter(r => r.years.length);
   if (!rows.length) return null;
-  const all = [...new Set(rows.flatMap(r => r.years.map(y => y.year)))].sort(), empty = all.filter(y => rows.every(r => !r.years.some(v => v.year === y && v.value !== null))), years = all.filter(y => !empty.includes(y));
+  const all = [...new Set(rows.flatMap(r => r.years.map(y => y.year)))].sort(), empty = all.filter(y => rows.every(r => !r.years.some(v => v.year === y && v.value !== null))), years = all.filter(y => !empty.includes(y)), notes = numberNotes(whole, rows.flatMap(r => r.years), empty);
   return el("section", { class: "o-sec", id: "k-okonomi", tabindex: "-1" }, el("h2", {}, "Hvor godt rustet er dere i dag?"),
     el("p", {}, "Regnskapet til og med siste år, i prosent av brutto driftsinntekter. Vi har ikke kommunens budsjetter for årene framover, så dette er startpunktet, ikke en prognose."),
     el("ul", { class: "o-eco" }, rows.map(r => { const last = r.years.filter(y => y.value !== null).pop();
       return el("li", {}, outlook.economyChart(r.key, ECONOMY[r.key][0], r.years, name),
         el("p", { class: "soft" }, el("strong", {}, ECONOMY[r.key][0] + (last ? " " + pct(last.value) : "")), last ? " (" + last.year + "). Landet: " + pct(last.country) + ". " : ". ", ECONOMY[r.key][1])); })),
-    el("p", { class: "o-key" }, outlook.countryKey(), empty.length ? el("span", {}, "– betyr at SSB mangler tall for " + name + " i " + empty.join(", ")) : null),
+    el("p", { class: "o-key" }, outlook.countryKey(), notes.missing.length ? el("span", {}, "– betyr at SSB mangler tall for " + name + " i " + notes.missing.join(", ")) : null),
+    notes.words.length ? el("p", { class: "soft" }, notes.words.join(" ")) : null,
     el("details", {}, el("summary", { class: "not-in-note" }, "Se årene bak"),
       el("div", { class: "figures-wrap", tabindex: "0", role: "region", "aria-label": "Økonomien år for år" }, el("table", { class: "figures" },
-        el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "Prosent av brutto driftsinntekter"), years.map(y => el("th", { scope: "col" }, y)))),
+        el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "Prosent av brutto driftsinntekter"), years.map(y => el("th", { scope: "col" }, y, oldNumber(rows.flatMap(r => r.years).find(r => r.year === y && r.number_then)))))),
         el("tbody", {}, rows.flatMap(r => [["value", ECONOMY[r.key][0] + ", " + name], ["country", ECONOMY[r.key][0] + ", landet"]].map(([field, words]) =>
           el("tr", {}, el("th", { scope: "row" }, words), years.map(y => { const at = r.years.find(v => v.year === y); return el("td", {}, at ? pct(at[field]) : "–"); }))))))),
-      empty.length ? el("p", { class: "soft" }, "SSB har ikke tall for " + name + " i " + empty.join(", ") + " i denne tabellen. Det er slik når en kommune har fått nytt nummer.") : null), ssbTables("12143"));
+      notes.missing.length ? el("p", { class: "soft" }, "SSB har ikke tall for " + name + " i " + notes.missing.join(", ") + " i denne tabellen.") : null), ssbTables("12143"));
 }
 
-// The buildings the kommune owns: what it spends on maintenance per square metre, year by year, beside the country without Oslo. What others
+// The buildings the kommune owns: what it spends on maintenance per square metre, year by year, beside the country without Oslo, with the area and
+// SSB's own total beside it: the figure per square metre falls when the area grows, also when as much is spent (issue #778). What others
 // say of the whole country stands apart and names who says it. Nothing is scored: a low figure can be a new building or a year without works.
 const RIF_2025 = "https://rif.no/utgave/norges_tilstand.pdf#page=14";
 function buildingsOf(whole, name) {
   const years = (whole.buildings || []).slice().sort((x, y) => x.year.localeCompare(y.year)), spent = years.filter(y => y.maintenance_per_m2 !== null).pop(), owned = years.filter(y => y.owned_m2).pop();
   if (!spent) return null;
-  const kr = n => n === null || n === undefined ? "–" : number(n), rows = [["maintenance_per_m2", name], ["maintenance_per_m2_without_oslo", "Landet uten Oslo"]];
+  const kr = n => n === null || n === undefined ? "–" : number(n), jumps = outlook.areaJumps(years);
+  const rows = [["maintenance_per_m2", "Kroner per m² her"], ["maintenance_per_m2_without_oslo", "Kroner per m² i landet uten Oslo"], ["owned_m2", "Areal i m² her"], ["maintenance_1000_kr", "Brukt i alt her, 1000 kroner"]].filter(([field]) => years.some(y => (y[field] ?? null) !== null));
+  const notes = numberNotes(whole, years, years.filter(y => y.maintenance_per_m2 === null).map(y => y.year)), gap = years.some(y => !notes.before.includes(y.year) && rows.some(([field]) => (y[field] ?? null) === null));
   return el("section", { class: "group", id: "k-bygg", tabindex: "-1" }, el("h2", { class: "small" }, "Holder dere byggene i stand?"),
     el("p", {}, "I " + spent.year + " brukte " + name + " ", outside(spent.exact.maintenance_per_m2, number(spent.maintenance_per_m2) + " kroner"), " på vedlikehold for hver kvadratmeter bygg kommunen eier.",
       spent.maintenance_per_m2_without_oslo === null ? null : " I landet uten Oslo var det " + number(spent.maintenance_per_m2_without_oslo) + " kroner."),
     owned ? el("p", {}, "Kommunen eide ", outside(owned.exact.owned_m2, number(owned.owned_m2) + " kvadratmeter"), " i " + owned.year + ": kontorer, barnehager, skoler, institusjoner, idrettsbygg og kulturbygg. Ti kroner mer per kvadratmeter er " + (owned.owned_m2 < 100000 ? number(owned.owned_m2 * 10) : millions(owned.owned_m2 / 100) + " millioner") + " kroner i året. Det siste har vi regnet ut.") : null,
-    el("div", { class: "figures-wrap", tabindex: "0", role: "region", "aria-label": "Vedlikehold år for år" }, el("table", { class: "figures" },
-      el("caption", {}, "Vedlikehold, kroner per kvadratmeter, i det enkelte årets kroner (SSB, ", outside("https://www.ssb.no/statbank/table/12051", "tabell 12051"), ")"),
+    jumps.length ? el("p", {}, "Arealet kommunen har rapportert til SSB, endret seg med mer enn 25 prosent på ett år: " + jumps.map(j => "fra " + number(j.before) + " kvadratmeter i " + j.from + " til " + number(j.after) + " i " + j.to).join(", og ") + ". Da kan kroner per kvadratmeter gå opp eller ned uten at kommunen bruker mer eller mindre. Se derfor også på hva som er brukt i alt. Vi vet ikke om et av arealene er feil. Sjekk hva dere har rapportert.") : null,
+    el("div", { class: "figures-wrap", tabindex: "0", role: "region", "aria-label": "Vedlikehold og areal år for år" }, el("table", { class: "figures" },
+      el("caption", {}, "Vedlikehold og areal, i det enkelte årets kroner (SSB, ", outside("https://www.ssb.no/statbank/table/12051", "tabell 12051"), ", ", outside("https://www.ssb.no/statbank/table/11906", "11906"), " og ", outside("https://www.ssb.no/statbank/table/12905", "12905"), ")"),
       el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "År"), rows.map(([, words]) => el("th", { scope: "col" }, words)))),
-      el("tbody", {}, years.map(y => el("tr", {}, el("th", { scope: "row" }, y.year), rows.map(([field]) => el("td", {}, kr(y[field])))))))),
+      el("tbody", {}, years.map(y => el("tr", {}, el("th", { scope: "row" }, y.year, oldNumber(y)), rows.map(([field]) => el("td", {}, kr(y[field])))))))),
+    notes.words.length ? el("p", { class: "soft" }, notes.words.join(" ")) : null,
     el("h3", { class: "small" }, "Hva fagfolk sier om hele landet"),
     el("ul", {},
       el("li", {}, "Det trengs minst 250 til 300 kroner per kvadratmeter i året til vedlikehold og utskiftinger for at byggene ikke skal forfalle mer, anslår RIF, foreningen for rådgivende ingeniører, i 2025."),
       el("li", {}, "RIF gir kommunale og fylkeskommunale bygg tilstanden 3 på en skala fra 1 til 5. Å løfte dem til 4 anslår RIF til 168 milliarder kroner.")),
     el("p", {}, outside(RIF_2025, "Les RIFs rapport «Norges tilstand 2025», side 26 (PDF)"), ". RIFs medlemmer tar selv slike oppdrag. Anslaget og tallet fra SSB måler ikke helt det samme: Utskiftinger kan være ført som investering, og da er de ikke med hos SSB."),
     el("p", {}, el("strong", {}, "Spørsmål før neste budsjett: "), "Hvilke bygg trenger dere om ti år, når tallet på barn og eldre endrer seg, og er det satt av nok til å holde dem i stand?"),
-    el("p", { class: "soft" }, "Tallet sier ikke hvordan det står til med byggene i " + name + ". Ett stort arbeid kan gi et høyt tall ett år, særlig i små kommuner. Kommunen rapporterer selv arealet og utgiften til SSB. Ser arealet galt ut, er tallet per kvadratmeter også galt. En strek betyr at SSB mangler tall."));
+    el("p", { class: "soft" }, "Tallet sier ikke hvordan det står til med byggene i " + name + ". Ett stort arbeid kan gi et høyt tall ett år, særlig i små kommuner. Kommunen rapporterer selv arealet og utgiften til SSB. Ser arealet galt ut, er tallet per kvadratmeter også galt." + (gap ? " En strek betyr at SSB mangler tall" + (notes.before.length ? ", når det gjelder årene fra " + whole.earlier_numbers.find(c => c.how !== "new_number").changed_on.slice(0, 4) : "") + "." : "")));
 }
 
 // ROBEK, the state's register of kommuner whose budget and loans it controls (kommuneloven chapter 28): whether this kommune was in the edition

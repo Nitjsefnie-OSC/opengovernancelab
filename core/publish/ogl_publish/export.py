@@ -13,6 +13,7 @@ API answers from is also written as a folder of JSON files, shaped by what the p
                                and a directorate's own comments to its sections, in the directorate's words
     data/outside_text/<id>.json  the words that stand outside the sections of one document, such as its annexes; only for documents that have some (issue #515)
     data/section_history.json  every earlier wording kept, and a checksum of each document: what the next build reads (issue #466)
+    data/earlier_law/<document>.json  what the sections of some laws said before that, from Lexifina's history of Norsk Lovtidend, when the export is given it
     data/section_versions.json  which sections changed in our copy, day by day; data/section_versions/<document>.json has their earlier wordings
     data/eu_acts.json          every EU act linked, with the documents that link it
     data/coming_changes.json  the laws and regulations that are about to change, by document, act and day, and what a language model has written about some of them
@@ -98,7 +99,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from . import address, api, buildbasis, consequence, ministry, outsidelinks, plainpages, privacy, pyramid, sectionhistory, simulator, statebudget
+from . import address, api, buildbasis, consequence, earlierlaw, ministry, outsidelinks, plainpages, privacy, pyramid, sectionhistory, simulator, statebudget
 from .store import manifest_of, open_readonly
 
 MAX_FILE_BYTES = 15 * 1024 * 1024  # for every file of the folder; the largest today is about 3 MB
@@ -261,7 +262,7 @@ def _hazard_files(packed: Path, writer: Any) -> None:
         writer.write(f"data/farekart/{k['code']}.json", {**k, **{name: country[name] for name in ("read_on", "sources", "near_metres")}})
 
 
-def export(database: Path, out: Path, site: Path | None = None, site_url: str | None = None, section_history: Path | None = None, kommune_borders: Path | None = None, hazard_map: Path | None = None) -> dict[str, Any]:
+def export(database: Path, out: Path, site: Path | None = None, site_url: str | None = None, section_history: Path | None = None, kommune_borders: Path | None = None, hazard_map: Path | None = None, earlier_law_versions: Path | None = None) -> dict[str, Any]:
     """Write the folder for one build. ``site`` is the portal's own files, copied to the top of the folder.
 
     ``kommune_borders`` is ``kommunegrenser.json`` from the connector ``kartverket``, copied as it is. It is no part of the build:
@@ -716,6 +717,12 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
     if section_history is not None:
         for name, value in sectionhistory.files(json.loads(section_history.read_text("utf-8"))).items():
             writer.write(name, value)
+    earlier_law = None
+    if earlier_law_versions is not None:
+        kept = json.loads(section_history.read_text("utf-8")) if section_history is not None else None
+        earlier_files, earlier_law = earlierlaw.files(json.loads(earlier_law_versions.read_text("utf-8")), db, kept)
+        for name, value in earlier_files.items():
+            writer.write(name, value)
     history_sha256 = hashlib.sha256((out / sectionhistory.FILE).read_bytes()).hexdigest() if section_history is not None else None
 
     # --- the build, its sources, and what every view must say ------------------------------------------------
@@ -884,6 +891,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         "has_forms": has_forms,
         "feeds": (["feed/changes.xml"] + (["feed/changes-with-forms.xml"] if has_forms else [])) if site_url else [],
         sectionhistory.FLAG: section_history is not None,
+        "earlier_law": earlier_law,
         sectionhistory.CHECKSUM: history_sha256,
         "has_screening": has_screening,
         "has_duties": has_duties,

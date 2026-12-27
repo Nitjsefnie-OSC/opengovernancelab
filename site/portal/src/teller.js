@@ -52,8 +52,8 @@ const PAGE_WORDS = {
   regelide: "Tjenester i Regel-IDE", "regelide-kommune": "Kommunetjenester i Regel-IDE", reporting: "Rapportering", screening: "Hva som viser til lover og forskrifter", "screening-doc": "Hva som viser til ett dokument", "screening-forskrift": "Hva som viser til forskrifter",
   "screening-law": "Hva som viser til lover", search: "Søk", section: "En paragraf", "service-area": "Et tjenesteområde", "service-area-kommune": "Et tjenesteområde i én kommune", "service-areas": "Tjenesteområder",
   "service-type": "En tjeneste", "service-types": "Tjenester", "slik-er-det-bygget": "Slik er det bygget", supervision: "Tilsyn", tilgjengelighet: "Tilgjengelighetserklæring", utforsk: "Utforsk",
-  "arbeidsbenk/horing": "Arbeidsbenken for høringer", "arbeidsbenk/skjema": "Arbeidsbenken for skjemaer", "arbeidsbenk/paragraf": "Arbeidsbenken for en paragraf", "arbeidsbenk/stortinget": "Arbeidsbenken for Stortinget",
-  "arbeidsbenk/naering": "Arbeidsbenken for næringsrådgivere", "arbeidsbenk/motet": "Arbeidsbenken for folkevalgte", "arbeidsbenk/jurist": "Arbeidsbenken for kommunejurister", "arbeidsbenk/departement": "Arbeidsbenken for departementer",
+  "arbeidsbenk/horing": "Arbeidsbenken for høringer", "arbeidsbenk/skjema": "Arbeidsbenken for skjemaer", "arbeidsbenk/paragraf": "Arbeidsbenken for en paragraf", "arbeidsbenk/stortinget": "Arbeidsbenken for stortingspolitikk",
+  "arbeidsbenk/naering": "Arbeidsbenken for næringsrådgivning", "arbeidsbenk/motet": "Arbeidsbenken for kommunalpolitikk", "arbeidsbenk/jurist": "Arbeidsbenken for juss og internkontroll", "arbeidsbenk/departement": "Arbeidsbenken for statlig styring",
 };
 const pageWords = page => page.startsWith("for/") && ROLES[page.slice(4)] ? "Startsiden for " + ROLES[page.slice(4)].name.toLowerCase() : PAGE_WORDS[page] || page;
 const weekWords = period => "uke " + Number(period.slice(6)) + " i " + period.slice(0, 4);
