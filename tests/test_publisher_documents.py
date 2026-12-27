@@ -467,7 +467,7 @@ def test_the_step_of_the_build_script_passes_on_what_is_in_the_copy_and_nothing_
     assert done.returncode == 0, done.stderr
     given = re.findall(r"^ARG (--\S+)", done.stdout, re.MULTILINE)
     assert given == (["--udir-guidance", "--nav-statements"] if stored else []) + (["--bill-remarks"] if stored == "bills" else [])
-    assert f"{len(given)} of 8 sources go into the build" in done.stdout
+    assert f"{len(given)} of 9 sources go into the build" in done.stdout
 
 
 def test_the_build_script_never_asks_a_publisher():
