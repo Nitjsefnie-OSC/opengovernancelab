@@ -44,6 +44,7 @@ def _build(args: argparse.Namespace) -> int:
         dutyservices,
         euacts,
         euchanges,
+        formpreviews,
         forms,
         groups,
         hearings,
@@ -256,6 +257,11 @@ def _build(args: argparse.Namespace) -> int:
         inputs.append(Input(name=regelidekommune.INPUT, path=str(args.regelide_kommune), source=regelidekommune.SOURCE, licence="NLOD-2.0", licence_verified=True,
                             attribution=regelidekommune.ATTRIBUTION, content_sha256=regelidekommune.records_sha256(args.regelide_kommune), sha256_covers=regelidekommune.COVERS))
         steps.append(regelidekommune.run)
+    if args.form_definitions:
+        # The definitions of forms in Altinn, as the public bodies that own the forms publish them. No licence is stated; the texts are their own (contract, section 6).
+        inputs.append(Input(name=formpreviews.INPUT, path=str(args.form_definitions), source=formpreviews.SOURCE, licence=None, licence_verified=False, reuse_basis=OPEN_DOCUMENTS, attribution=formpreviews.ATTRIBUTION,
+                            retrieved_at=formpreviews.read_on(args.form_definitions), content_sha256=formpreviews.records_sha256(args.form_definitions), sha256_covers=formpreviews.COVERS))
+        steps.append(formpreviews.run)
     if args.kostra_indicators:
         # Figures of SSB's beside the section each bears on (issue #233). SSB states CC BY 4.0; the contract does not mark it verified. The ties
         # are this project's own draft and travel with the code.
@@ -560,6 +566,7 @@ def main(argv: list[str] | None = None) -> int:
     build.add_argument("--state-services", type=Path, help="ssb_state_services.jsonl from python -m ssb_pxweb state-services: whom the state's services reach, its staff and the residents by age")
     build.add_argument("--storting-audits", type=Path, help="storting_audits.jsonl from python -m stortinget audits: what Riksrevisjonen found")
     build.add_argument("--regelide-kommune", type=Path, help="regelide_kommune.manifest.json from python -m public_services regelide-kommune, with its two .jsonl files beside it")
+    build.add_argument("--form-definitions", type=Path, help="altinn_forms.jsonl from python -m altinn_resources forms: the pages and fields of forms in Altinn")
     build.add_argument("--regelide", type=Path, help="regelide_services.manifest.json from python -m public_services regelide, with its two .jsonl files beside it")
     build.add_argument("--kostra-indicators", type=Path, help="ssb_duty_indicators.jsonl from python -m ssb_pxweb duty-indicators: KOSTRA figures per kommune, set beside the sections they bear on")
     build.add_argument("--duties", type=Path, help="kommune_duty_sections.jsonl from python -m ogl_ontology.duties, run on the same graph")

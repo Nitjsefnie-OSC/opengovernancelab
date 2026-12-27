@@ -761,6 +761,8 @@ NO_SUCH_TABLE = (
     "/v1/change-alternatives",
     "/v1/decision-sheets",
     "/v1/duty-services",
+    "/v1/form-previews",
+    "/v1/form-previews/{id}",
     "/v1/hazard-texts",
     "/v1/kommune-spending",
     "/v1/kostra-functions",
