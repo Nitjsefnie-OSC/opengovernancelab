@@ -90,13 +90,25 @@ def test_a_run_that_finds_almost_nothing_says_that_it_failed(tmp_path: Path):
     assert forms.run(tmp_path / "s.jsonl", None, tmp_path / "out", lambda address: None, "2026-12-27T09:00:00Z")["failures"] == ["too_few_definitions"]
 
 
+def test_a_form_of_the_register_is_found_in_altinn_by_its_number_or_its_exact_name_and_never_by_a_likeness():
+    def form(i, number, title, owner="1"): return {"id": i, "form_number": number, "title": title, "owner": {"id": owner}}
+    def app(i, title, owner="1", kind="AltinnApp"): return {"identifier": i, "resourceType": kind, "title": {"nb": title}, "hasCompetentAuthority": {"organization": owner}}
+    register = [form("number", "RA-0801", "Omsetning"), form("name", None, "Melding om hest"), form("like", None, "Melding om hester"), form("letter", "KRT-1100", "Solvens"), form("other body", "RA-0900", "Noe"),
+                form("shared a", "RA-1000", "Avfall"), form("shared b", "RA 1000", "Salg"), form("tested", "RA-0700", "Prøve")]
+    registry = [app("app_ssb_ra0801-01", "Månedlig omsetning (RA-0801)"), app("app_ssb_ra0801-02", "Månedlig omsetning (RA-0801)"), app("app_ssb_hest", "Melding om hest."), app("app_krt_b", "KRT-1100b Solvens"),
+                app("app_ssb_ra0900", "RA-0900", owner="2"), app("app_ssb_ra1000", "Vedleggsskjema (RA-1000)"), app("app_ssb_ra0700", "RA-0700 test"), app("app_ssb_box", "RA-0801", kind="CorrespondenceService")]
+    assert forms.ties(register, registry) == {"number": ("ssb/ra0801-02", "number"), "name": ("ssb/hest", "name")}
+    apps = forms.wanted([], [{**register[0], "web_addresses": [BASE]}, register[1]], registry)
+    assert apps["nfk/klage"]["forms_tied_by"] == {"number": "address"} and apps["ssb/hest"]["forms_tied_by"] == {"name": "name"} and len(apps) == 2   # the address the register gives comes first
+
+
 def test_one_app_with_a_malformed_definition_does_not_cost_the_others_theirs(tmp_path: Path, monkeypatch):
     def broken(app, get):
         if app == "nfk/broken":
             raise TypeError("a list where an object belongs")
         return {"id": app, "app": app, "fields": 1, "pages": []}
     monkeypatch.setattr(forms, "read_app", broken)
-    monkeypatch.setattr(forms, "wanted", lambda services, register: {"nfk/broken": {}, "nfk/klage": {}})
+    monkeypatch.setattr(forms, "wanted", lambda services, register, registry: {app: {"forms_tied_by": {}} for app in ("nfk/broken", "nfk/klage")})
     (tmp_path / "s.jsonl").write_text("", "utf-8")
     manifest = forms.run(tmp_path / "s.jsonl", None, tmp_path / "out", answer, "2026-12-27T09:00:00Z")
     assert manifest["ok"] and manifest["not_answering"] == ["nfk/broken"] and manifest["definitions"] == 1
@@ -186,6 +198,21 @@ def test_a_line_of_the_catalogue_has_one_place_for_each_type_and_says_where_none
     assert "Prototype" in cells[0] and "Ingen funnet" in cells[0] and "System" in cells[2] and "Ingen funnet" in cells[2]
 
 
+def in_chrome(dist: Path, profile: Path, given: dict) -> dict:
+    """What run.html in the exported folder writes when Chrome has opened it with `given`."""
+    server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(dist)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        done = subprocess.run([CHROME, "--headless", "--no-sandbox", "--disable-gpu", "--no-proxy-server", f"--user-data-dir={profile}", "--virtual-time-budget=90000",
+                               "--dump-dom", f"http://127.0.0.1:{server.server_port}/run.html#{quote(json.dumps(given))}"], capture_output=True, text=True, timeout=120)
+    finally:
+        server.shutdown()
+        server.server_close()
+    found = re.search(r'<pre id="out">(.+?)</pre>', done.stdout, re.S)
+    assert found, done.stderr[-2000:]
+    return json.loads(html.unescape(found.group(1)))
+
+
 @needs_chrome
 def test_the_demos_own_link_back_opens_the_service_and_not_the_list(tmp_path: Path):
     """QA on PR 911: closing the pop-up stepped back in the history, and that step could come after the service's page had opened."""
@@ -193,15 +220,34 @@ def test_the_demos_own_link_back_opens_the_service_and_not_the_list(tmp_path: Pa
     shutil.copy(ROOT / "tests" / "portal_demo_popup_run.html", tmp_path / "dist" / "run.html")
     demo = {"path": "demo/skjenkebevilling/", "title_nb": "Skjenkebevilling", "service_type_id": "service_type:skjenkebevilling", "generated_by": {"model": "Claude Opus", "version": "5.6"}, "review_status": "unreviewed",
             "first_built_on": "2026-12-22", "written_on": "2026-12-25", "built_from": "build_basis"}
-    server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(tmp_path / "dist")))
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    try:
-        done = subprocess.run([CHROME, "--headless", "--no-sandbox", "--disable-gpu", "--no-proxy-server", f"--user-data-dir={tmp_path / 'profile'}", "--virtual-time-budget=90000",
-                               "--dump-dom", f"http://127.0.0.1:{server.server_port}/run.html#{quote(json.dumps(demo))}"], capture_output=True, text=True, timeout=120)
-    finally:
-        server.shutdown()
-        server.server_close()
-    found = re.search(r'<pre id="out">(.+?)</pre>', done.stdout, re.S)
-    assert found, done.stderr[-2000:]
+    found = in_chrome(tmp_path / "dist", tmp_path / "profile", demo)
     there = ["#service-type/service_type:skjenkebevilling", False]   # where the reader is, and whether the pop-up still had a step of its own when it closed
-    assert json.loads(html.unescape(found.group(1))) == {"./": there, "index.html": there}
+    assert found == {"./": there, "index.html": there}
+
+
+LISTED = {"id": FORM, "title": "Utbetaling fra skogfond", "number": "Ldir-909", "owner_name": "LANDBRUKSDIREKTORATET", "asks_for": ["Kontaktinformasjon", "Andre opplysninger"], "asks_for_as_written": "Areal i dekar",
+          "attachments": ["Annet krav til vedlegg"], "attachments_as_written": "Faktura", "register_page": "https://data.brreg.no/x", "web_address": "https://www.example.no/skjema"}
+
+
+@needs_node
+def test_a_form_without_an_open_definition_is_drawn_from_the_register_and_says_that_the_drawing_is_ours():
+    drawn = render("drawnFromRegister", LISTED)
+    assert all(words in text(drawn) for words in ("Kontaktinformasjon", "Areal i dekar", "Faktura")) and "Andre opplysninger" not in text(drawn) and not find(drawn, "input")
+    page = (ROOT / "site/portal/src/formpreview.js").read_text("utf-8")
+    assert 'NOT_THE_FORM = "Vår tegning, ikke etatens skjema"' in page and page.count("NOT_THE_FORM") == 3   # said under the small one and first in the large one
+    small = render("smallForm", {"__args": [None, "Se tegningen større", "Vår tegning", None]})
+    assert [b["attrs"]["aria-haspopup"] for b in find(small, "button")] == ["dialog"] and "not-in-note" in small["attrs"]["class"]
+
+
+@needs_chrome
+def test_the_page_of_a_form_shows_it_in_small_and_opens_it_with_a_link_to_the_source(tmp_path: Path):
+    for name, build in (("own", built(tmp_path / "own")), ("ours", make_build(tmp_path / "ours"))):
+        dist = tmp_path / name / "dist"
+        export(load(build.write(tmp_path / name / "builds"), tmp_path / name / "served"), dist, ROOT / "site" / "portal")
+        shutil.copy(ROOT / "tests" / "portal_small_form_run.html", dist / "run.html")
+        said = in_chrome(dist, tmp_path / name / "profile", {"form": FORM})
+        assert "error" not in said, said
+        if name == "own":
+            assert "egen definisjon i Altinn" in said["small"] and "Vår tegning" not in said["small"] and BASE in said["links"] and "Forhåndsvisning, ikke det ekte skjemaet" in said["large"]
+        else:
+            assert "Vår tegning, ikke etatens skjema" in said["small"] and "Vår tegning, ikke etatens skjema" in said["large"] and "Skjemaets side hos etaten" in said["large"] and said["links"]   # the sample form has no page in the register
