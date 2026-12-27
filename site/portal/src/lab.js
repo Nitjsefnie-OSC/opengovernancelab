@@ -29,7 +29,7 @@ async function labHome() {
     starts.length ? el("section", { class: "group" }, el("h2", { class: "small" }, "Eller start med en av disse"),
       el("p", { class: "soft" }, "Disse paragrafene er koblet til et tjenesteområde med brukertall og regnskap, så du kan regne på kostnaden også. Koblingene er ikke validert."),
       el("ul", { class: "list" }, starts.map(l => el("li", {}, link("lab/" + enc(l.section_id), docName(l.document_title, l.document_short_title) + " " + sectionName(l.section_number)), el("div", {}, l.areas.map(a => el("span", { class: "tag", style: "white-space:normal" }, a))))))) : null,
-    el("p", { class: "soft" }, "Laben regner ikke ut hva en lovendring vil bety, og den foreslår ingen endring. Den viser hva noen må se på, og det er mennesker som vurderer og bestemmer."));
+    el("p", { class: "soft" }, "Laben regner ikke ut hva en lovendring vil bety. Den viser hva noen må se på. Forslagene i den er skrevet av KI og er ikke validert, og det er mennesker som vurderer og bestemmer."));
   if (areas) foot(areas);
 }
 // The address on the screen is this section's, also when it was typed with a plain ":" where a link writes %3A.

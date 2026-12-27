@@ -39,7 +39,7 @@ from typing import Any, Callable, Iterable
 from urllib.parse import quote, urldefrag
 
 from .api import section_head, section_own_title
-from .build import NOT_PROTECTED, OPEN_DOCUMENTS, PUBLIC_STATEMENTS, licence_stated
+from .build import NOT_PROTECTED, OPEN_DOCUMENTS, PUBLIC_STATEMENTS, SHORT_QUOTES, licence_stated
 from .steps.stategrants import CHANGES as GRANT_CHANGES
 
 FOLDER = "les"
@@ -73,6 +73,7 @@ REUSE_GROUNDS = {
     PUBLIC_STATEMENTS: "forslag og uttalelser fra offentlige organer om loven og hvordan den brukes, er uten opphavsrett (åndsverkloven § 14), og dokumentene er åpne (offentleglova § 7)",
     OPEN_DOCUMENTS: "dokumenter fra offentlige organer er åpne (offentleglova § 7)",
     NOT_PROTECTED: "lover, forskrifter, vedtak og rettsavgjørelser er uten opphavsrett (åndsverkloven § 14)",
+    SHORT_QUOTES: "korte sitater fra det som er publisert, er lov når kilden er oppgitt (åndsverkloven § 29)",
 }
 OUR_READING = "Dette er vår lesning av loven, ikke en juridisk vurdering."
 # Where a reader opens each source, as core.js SOURCE_PAGES has it (issue #435); a test holds the two lists alike.

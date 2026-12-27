@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from ogl_publish.api import Api
-from ogl_publish.build import Input, sha256_of
+from ogl_publish.build import SHORT_QUOTES, Input, sha256_of
 from ogl_publish.export import export
 from ogl_publish.steps import labcases, modeltext
 from ogl_publish.store import load
@@ -43,7 +43,7 @@ def built(folder: Path, case: dict | None = None, section: dict | None = None, r
     for name, text in ((modeltext.INPUT, "\n".join(map(json.dumps, lines))), (labcases.SOURCES, json.dumps({"sources": [{**REPORT, **(report or {})}]}))):
         path = folder / name
         path.write_text(text, "utf-8")
-        build.inputs.append(Input(name=name, path=str(path), source=labcases.SOURCE, licence="Apache-2.0", licence_verified=False, attribution=labcases.ATTRIBUTION))
+        build.inputs.append(Input(name=name, path=str(path), source=labcases.SOURCE, licence=None, licence_verified=False, reuse_basis=SHORT_QUOTES, attribution=labcases.ATTRIBUTION))
         build.input_sha256[name] = sha256_of(path)
     labcases.run(build, {})
     modeltext.guard(build, {})
@@ -83,6 +83,12 @@ def test_what_is_not_marked_or_rests_on_nothing_stops_the_build(tmp_path: Path, 
     assert any(c["check"].startswith("lab cases") and not c["passed"] for c in built(tmp_path, case, section, report).checks)
 
 
+def test_the_quotes_rest_on_the_right_to_quote_and_not_on_the_rule_for_norwegian_public_bodies():
+    main = (ROOT / "core/publish/ogl_publish/__main__.py").read_text("utf-8")
+    (line,) = [row for row in main.splitlines() if "labcases.SOURCES" in row]
+    assert "reuse_basis=SHORT_QUOTES" in line and "licence_verified=False" in line
+
+
 def test_every_case_in_the_drafts_is_well_made():
     assert CASES and [s["id"] for s in SECTIONS if labcases.section_made_wrong(s)] == []
     for case in CASES:
@@ -105,7 +111,7 @@ def test_the_new_words_are_set_into_the_section_as_it_stands(told):
 
 def test_the_page_says_whose_reading_it_is_and_when_a_date_is_past(told):
     assert told["summary"] == "KI har lest 4 paragrafer. Den foreslår å endre 1 av dem. Av de andre åpner 1 alt for dette, og 2 kan stå." and told["over"] == [False, True, False]
-    assert "kiBlock(kind, c" in JS and JS.count('ifølge KI: "') == 2 and "forslag fra KI: " in JS and "Ingen jurist har lest forslagene." in JS and "KI har ikke rangert dem." in JS and "fetch(" not in JS
+    assert "kiBlock(kind, c" in JS and JS.count('ifølge KI: "') == 2 and "forslag fra KI: " in JS and "Ingen jurist har lest forslagene." in JS and "KI har ikke rangert dem." in JS and "sourcesOf(c)" in JS and "Gulvet" not in JS and "fetch(" not in JS
 
 
 def test_a_proposal_taken_into_the_lab_keeps_its_mark():

@@ -58,13 +58,15 @@ const labCase = (() => {
       block("analysis", "Verdt å legge merke til", "sak-merk", el("ul", { class: "ki-points" }, c.notice.map(x => el("li", {}, claim(x, "analyse"))))),
       block("proposal", "Veier å gå", "sak-veier", el("p", {}, "KI har ikke rangert dem. De kan også følge etter hverandre."), el("ul", { class: "ki-options" }, c.ways.map(w => el("li", {}, el("h3", {}, w.title), el("p", {}, claim(w.what, "forslag")), el("p", {}, el("strong", {}, "For: "), w.pro), el("p", {}, el("strong", {}, "Mot: "), w.con))))),
       changes.length ? block("proposal", "Endringene KI foreslår", "sak-endringer", el("ul", { class: "lab-effects" }, changes.map(lawLine)), tryIt) : null,
-      block("proposal", "Slik kan en boenhet vurderes", "sak-vurder", el("p", {}, c.weighing_rule), el("div", { class: "lab-wide", tabindex: "0", role: "region", "aria-label": "Det som vurderes" }, el("table", { class: "rows plain" }, el("thead", {}, el("tr", {}, ["Vurderes", "Gulvet alle må klare", "Dette sammenlignes over gulvet", "Bygger på"].map(h => el("th", { scope: "col" }, h)))),
+      block("proposal", "Slik kan en boenhet vurderes", "sak-vurder", el("p", {}, c.weighing_rule), el("div", { class: "lab-wide", tabindex: "0", role: "region", "aria-label": "Det som vurderes" }, el("table", { class: "rows plain" }, el("thead", {}, el("tr", {}, ["Vurderes", "Minstekrav alle må klare", "Dette sammenlignes etterpå", "Bygger på"].map(h => el("th", { scope: "col" }, h)))),
         el("tbody", {}, c.weighing.map(w => el("tr", {}, el("th", { scope: "row" }, w.title), el("td", {}, w.floor), el("td", {}, w.compare), el("td", {}, w.sections.map(id => byId.get(id)).filter(Boolean).map((l, i) => [i ? ", " : "", link("section/" + enc(l.section_id), nameOf(l))]), w.sources.map(id => source.get(id)).filter(Boolean).map((s, i) => [i || w.sections.length ? ", " : "", outside(s.url, s.publisher)]))))))), el("p", { class: "soft" }, "Tabellen er KI-ens forslag. Den er ikke et vedtatt krav.")),
       block("analysis", "De andre paragrafene som bestemmer dette i dag", "sak-paragrafer", GROUPS.map(([g, title, under]) => { const laws = ROLES.slice(1).flatMap(([role]) => c.laws.filter(l => l.group === g && l.role === role)), count = ROLES.slice(1).map(([role, , words]) => [laws.filter(l => l.role === role).length, words.toLowerCase()]).filter(([n]) => n);
         return laws.length ? el("details", { "data-in-full": "" }, el("summary", {}, el("strong", {}, title), " (" + listOf(count.map(([n, words]) => number(n) + " " + words)) + ")"), el("p", { class: "soft" }, under), el("ul", { class: "lab-effects" }, laws.map(lawLine))) : null; })),
       block("proposal", "En mulig rekkefølge", "sak-rekke", el("dl", { class: "decide-who" }, c.path.map(p => el("div", {}, el("dt", {}, p.when), el("dd", {}, claim(p.what, "forslag")))))),
       el("section", { class: "group" }, el("h2", { class: "small" }, "Dette er ikke med"), el("ul", {}, c.missing.map(m => el("li", {}, m))), el("p", { class: "soft" }, "Listen er laget av KI. Det kan mangle regler som også betyr noe."))];
   }
+  // The line under the title: Lovdata, and every publisher the case quotes, once each.
+  const sourcesOf = c => el("p", { class: "soft sources" }, "Kilder: ", outside("https://api.lovdata.no/", "Lovdata"), [...new Map(c.quoted.map(s => [s.publisher, s.url]))].map(([name, url]) => [" · ", outside(url, name)]), ". Resten er skrevet av KI og er ikke validert.");
   const lineOf = c => el("li", {}, link("lab/sak/" + enc(c.case), c.title), el("div", {}, c.question));
   // The way in from Lovlab's first page. Nothing when the build has no cases.
   async function wayIn() {
@@ -76,7 +78,7 @@ const labCase = (() => {
     visit("Lab: " + (c ? short(c.title, 40) : "saker"));
     show(trailBar(), el("p", {}, el("span", { class: "tag draft merke-utkast" }, "Første utkast")), el("p", { class: "crumbs" }, link("lab", "Lovlab"), c ? [" › ", link("lab/sak", "Saker")] : ""),
       el("h1", { class: "small" }, c ? c.title : "Saker i Lovlab"), asked && !c ? el("p", { class: "error" }, "Vi fant ikke saken i lenken. Velg en under.") : null,
-      c ? [el("p", { class: "lead" }, c.question), page(c)] : el("ul", { class: "list" }, body.data.map(lineOf)));
+      c ? [sourcesOf(c), el("p", { class: "lead" }, c.question), page(c)] : el("ul", { class: "list" }, body.data.map(lineOf)));
     foot(body);
   }
   return { open, wayIn, rowsWith, summary, over };
