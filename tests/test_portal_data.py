@@ -138,7 +138,7 @@ def test_newer_law_is_asked_for_only_when_it_matters_and_a_silent_lovdata_stops_
 
 # --- the build script --------------------------------------------------------------------------------------------------------
 
-CHOICE = SCRIPT[SCRIPT.index('step "the data, when it is made already"'):SCRIPT.index('step "the sources that are asked (beside the rest)"')]
+CHOICE = SCRIPT[SCRIPT.index('step "the data, when it is made already"'):SCRIPT.index("# The sources that are asked over the network")]
 
 
 def choose(tmp_path: Path, there: bool, **env: str) -> list[str]:

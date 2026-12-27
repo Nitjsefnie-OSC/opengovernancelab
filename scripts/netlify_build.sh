@@ -112,26 +112,6 @@ step "install"
 # The conformance extra (rdflib, pyshacl) reads Regel-IDE's JSON-LD catalogue and checks it against CPSV-AP-NO (issue #209).
 "$PYTHON" -m pip install --quiet --disable-pip-version-check -e ".[conformance]"
 
-# The sources that are asked over the network, apart from Lovdata's packs, are asked beside the rest: at the pace each one
-# allows they take minutes of waiting, and the law graph can be made meanwhile (issue #432). Each publisher has one job
-# that asks for one thing at a time, so no site is asked more often than before. Each job is waited for in the step that
-# needs it. If a source cannot be read the script stops at the next step it comes to, and the live site stays as it is.
-beside() {  # beside NAME COMMAND...: start it, with its words in $WORK/NAME.log
-  local name="$1"
-  shift
-  { JOB="$name"; "$@"; } > "$WORK/$name.log" 2>&1 &
-  printf -v "job_$name" %s "$!"
-}
-wait_for() {  # wait_for NAME WHAT: stop here when it failed; nothing to wait for when it was never started
-  local job="job_$1"
-  if [ -n "${!job:-}" ] && ! wait "${!job}"; then
-    source_failed
-    tail -n 20 "$WORK/$1.log" >&2
-    echo "$2 could not be read" >&2
-    exit 1
-  fi
-}
-
 # Data made by the same code is taken when it is at most a day and a half old and, for the live site, Lovdata has published nothing newer. The nightly
 # build is there to get new data, so it takes only what is a few hours old.
 step "the data, when it is made already"
@@ -160,6 +140,26 @@ if [ "$data_taken" = "true" ]; then
   mkdir -p "$WORK/served"
   mv "$DATA/portal.sqlite" "$WORK/served/$build.sqlite"
 else  # THE DATA PART: from here to "end of the data part" the lines are not indented
+
+# The sources that are asked over the network, apart from Lovdata's packs, are asked beside the rest: at the pace each one
+# allows they take minutes of waiting, and the law graph can be made meanwhile (issue #432). Each publisher has one job
+# that asks for one thing at a time, so no site is asked more often than before. Each job is waited for in the step that
+# needs it. If a source cannot be read the script stops at the next step it comes to, and the live site stays as it is.
+beside() {  # beside NAME COMMAND...: start it, with its words in $WORK/NAME.log
+  local name="$1"
+  shift
+  { JOB="$name"; "$@"; } > "$WORK/$name.log" 2>&1 &
+  printf -v "job_$name" %s "$!"
+}
+wait_for() {  # wait_for NAME WHAT: stop here when it failed; nothing to wait for when it was never started
+  local job="job_$1"
+  if [ -n "${!job:-}" ] && ! wait "${!job}"; then
+    source_failed
+    tail -n 20 "$WORK/$1.log" >&2
+    echo "$2 could not be read" >&2
+    exit 1
+  fi
+}
 
 step "the sources that are asked (beside the rest)"
 CASES="${OGL_STORTINGET_DIR:-$WORK/stortinget}"
