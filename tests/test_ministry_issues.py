@@ -210,6 +210,7 @@ def test_the_box_says_what_ai_chose_what_was_counted_and_what_each_source_says(s
     assert "viktigst" not in words.lower() and "Saken å se på først" in words
     assert "Prøvemodell" in words and "Ikke validert" in words and "KI har valgt sakene, koblet kildene til dem" in words and "Rekkefølgen er en telling" in words
     assert "3 av 5 tegn: Riksrevisjonen, Stortinget, Eget mål" in words and "«Ventetiden er for lang.»" in words and "side 14 i PDF-en" in words and "Listen har færre enn ti saker" in words
+    assert "Dette har vi ikke funnet for saken: kapitler som til sammen er minst 5 prosent av departementets utgifter og et tall fra SSB som har endret seg minst 5 prosent, eller ventes å gjøre det til 2035." in words
     assert "Sak om bare-en (1 av 5 tegn)" in words and len(find(box, "input")) == len(SIGNS)
     links = [a["attrs"]["href"] for a in find(box, "a")]
     assert f"#arbeidsbenk/departement/{'Helse-%20og%20omsorgsdepartementet'}/sak-koe" in links and step.KUDOS + "prove" in links and step.STORTINGET + OLD in links

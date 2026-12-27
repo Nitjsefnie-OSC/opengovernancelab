@@ -6,7 +6,6 @@ const issueTask = (() => {
   const { LABEL, slug } = workbench, { filled, joined, count } = sectionReport, { matterOf } = ministryIssues, AI = " (forslag fra KI)";
   const fact = (text, refs) => ({ label: LABEL.fact, text, refs }), sum = (text, refs) => ({ label: LABEL.sum, text, refs }), quote = text => "«" + text + "»";
   const isIssue = matter => matter.startsWith(matterOf({ issue: "" })), wayId = w => "w-" + slug(w.what);
-  const LACKS = { audit: "et funn fra Riksrevisjonen", storting: "et åpent vedtak fra Stortinget", money: "kapitler som til sammen er minst 5 prosent av departementets utgifter", change: "et tall fra SSB som har endret seg, eller ventes å endre seg, minst 5 prosent", priority: "et mål i departementets budsjettforslag" };   // the signs, as the thing that was looked for
   const BUILT = "Hentet da nettsiden ble bygget";
   const lawUrl = id => "https://lovdata.no/" + (id.startsWith("law:") ? "lov/" : "forskrift/") + id.split(":")[1];
 
@@ -28,7 +27,7 @@ const issueTask = (() => {
   function issueOf(name, row, d) {
     const facts = factsOf(name, row, d), laws = row.laws.map(l => ({ publisher: "Lovdata", title: docName("", l.title), url: lawUrl(l.document_id), date: d.dated(l.document_id) })), all = [...facts.flatMap(f => f.says.flatMap(x => x.refs)), ...laws];
     return { name, row, title: row.title, facts, rules: laws, refs: all.filter((r, i) => all.findIndex(o => o.url === r.url && o.title === r.title) === i), ways: row.ways.map(w => ({ ...w, id: wayId(w) })), rule: d.rule || null,
-      lacks: ministryIssues.SIGNS.filter(([key]) => !row.signs.includes(key)).map(([key]) => LACKS[key]) };
+      lacks: ministryIssues.lacksOf(row) };
   }
   const empty = () => ({ v: 1, kind: ministryTask.NOTE, title: "", agency: "", skip: [], take: [], same: { gives: "", costs: "" }, own: { title: "", gives: "", costs: "" }, goal: "", measure: "", task: "", report: "", choice: "", why: "" });
   // All the ways can be chosen; those in the note are the ones the reader has taken in, and the one that is chosen.

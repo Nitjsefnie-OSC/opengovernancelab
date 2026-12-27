@@ -8,6 +8,10 @@ const ministryIssues = (() => {
   const SIGNS = [["audit", "Riksrevisjonen", "Riksrevisjonen har funnet det i en undersøkelse som gjelder departementet"], ["storting", "Stortinget", "Stortinget har bedt regjeringen gjøre noe med det, og vi har ikke funnet at det er ferdig"],
     ["money", "Utgifter", "Kapitlene saken hører til, er minst 5 prosent av departementets utgifter"], ["change", "Utvikling", "Et tall fra SSB har endret seg minst 5 prosent, eller ventes å gjøre det til 2035"],
     ["priority", "Eget mål", "Departementet tar det opp i sitt eget budsjettforslag"]];
+  // The same signs, as the thing that was looked for and not found.
+  const LACKS = { audit: "et funn fra Riksrevisjonen", storting: "et åpent vedtak fra Stortinget", money: "kapitler som til sammen er minst 5 prosent av departementets utgifter", priority: "et mål i departementets budsjettforslag",
+    change: "et tall fra SSB som har endret seg minst 5 prosent, eller ventes å gjøre det til 2035" };
+  const lacksOf = row => KEYS.filter(key => !row.signs.includes(key)).map(key => LACKS[key]);
   const TYPE = { utfordring: "Utfordring", mulighet: "Mulighet" }, KEYS = SIGNS.map(s => s[0]);
   const matterOf = row => "sak-" + row.issue;   // its place on the workbench (workbench_issue.js)
   const met = (row, on) => row.signs.filter(s => on.includes(s)).length;
@@ -40,13 +44,13 @@ const ministryIssues = (() => {
   const prioritySign = row => !row.priority ? null : el("li", {}, el("strong", {}, "Departementet skriver selv: "), quote(row.priority.quote), " ", outside(row.priority.url, row.priority.title), ", side " + row.priority.page + " i PDF-en.");
 
   function item(name, row, m, on, at) {
-    const lacks = SIGNS.filter(([key]) => !row.signs.includes(key)).map(([, words]) => words.toLowerCase().replace("riksrevisjonen", "Riksrevisjonen").replace("stortinget", "Stortinget")), n = met(row, on);
+    const lacks = lacksOf(row), n = met(row, on);
     return el("li", {}, el("h3", {}, el("span", { class: "di-at", "aria-hidden": "true" }, at + ". "), row.title),
       el("p", { class: "di-signs" }, el("strong", {}, TYPE[row.type]), " · " + n + " av " + on.length + " tegn: " + SIGNS.filter(([key]) => row.signs.includes(key) && on.includes(key)).map(s => s[1]).join(", ")),
       el("p", {}, kiTag("analyse"), " ", row.why),
       el("details", { class: "di-more" }, el("summary", {}, "Se fakta og måter å løse det på"), el("div", { class: "d-in" },
         el("h4", {}, "Fakta som gjør at saken står her"), el("ul", { class: "di-facts" }, auditSign(name, row, m), stortingSign(row), moneySign(row, m), changeSign(row, m), prioritySign(row)),
-        lacks.length ? el("p", { class: "soft" }, "Ikke funnet for denne saken: " + lacks.join(", ") + ".") : null,
+        lacks.length ? el("p", { class: "soft" }, "Dette har vi ikke funnet for saken: " + andList(lacks) + ".") : null,
         el("h4", {}, "Måter å løse det på, fra ulike fag"), el("ul", { class: "ki-options" }, row.ways.map(w => el("li", {}, el("p", {}, kiTag("forslag"), " ", el("span", { class: "ki-field" }, w.field + ": "), el("strong", {}, w.what)),
           el("p", {}, el("strong", {}, "For: "), w.gives), el("p", {}, el("strong", {}, "Mot: "), w.costs)))),
         row.laws.length ? el("p", {}, el("strong", {}, "Lover og regler det gjelder: "), row.laws.map((l, i) => [i ? " · " : "", link("document/" + enc(l.document_id), l.title)])) : null)),
@@ -75,5 +79,5 @@ const ministryIssues = (() => {
         el("p", { class: "soft" }, "En sak må ha minst to tegn. Et tegn viser hvem som har pekt på saken, ikke hvor viktig den er. Det er KI som har koblet kildene til sakene, og det kan være feil. Vi vet ikke hva departementet har gjort etterpå.")),
       said, list, first.length < MOST ? el("p", { class: "soft" }, "Listen har færre enn ti saker fordi vi ikke fant to tegn for flere.") : null, others);
   }
-  return { draw, order, listed, matterOf, SIGNS };
+  return { draw, order, listed, matterOf, lacksOf, SIGNS };
 })();
