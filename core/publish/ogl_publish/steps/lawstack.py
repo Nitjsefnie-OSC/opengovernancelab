@@ -45,10 +45,11 @@ MONTHS = ("januar", "februar", "mars", "april", "mai", "juni", "juli", "august",
 _AFTER_THE_NAME = re.compile(r"\s(?:vert|blir|skal|er) opp?hev|\s(?:opp?heve[sr]|opp?hevast|opph[øæ]ves|opphører)\b|\s(?:med virkning|frå same|fra samme|når|§)|(?<!\d)[.;](?:\s|$)|,? (?:samt|og|og i) (?:lov|midlertidig|forskrift|i lov)|, lov\b|\s(?:med seinare|med senere|slik)\b", re.IGNORECASE)
 _ADDED = re.compile(r"\W*(?:Paragrafen )?(?:tilføyd|tilføyes|føyd)", re.IGNORECASE)
 _DECREED = re.compile(rf"\b(\d{{1,2}})\.? ({'|'.join(MONTHS)}) (\d{{4}}) nr\.? ?(\d+)", re.IGNORECASE)
+_WAS_GONE = re.compile(r"\s[–-]\s*opp?hev\w*\W*$", re.IGNORECASE)
 _NAMED = re.compile(r"(\d{1,2})\.? (\w{3,9})\.? (\d{4}) nr\.? ?(\d+)")
 
 LAW_SHEET = Table(
-    name="law_sheet", sources=(INPUT, "repeals", "law_graph"),
+    name="law_sheet", sources=(INPUT, "repeals", "in_force_decrees", "law_graph"),
     description="A law that has applied at some time since 1 January 2001: one sheet in the stack of laws. Not acts that only change others, and not those made for a time only.",
     key=("law_id",), indexes=(("from_date",), ("to_date",)),
     columns=(
@@ -96,18 +97,24 @@ class Commencement:
 
     def __init__(self, decrees: Iterable[Mapping[str, Any]]) -> None:
         self.days: dict[str, set[str]] = defaultdict(set)
+        self.in_part: set[str] = set()
         for d in decrees:
             for act in d["laws"] if d["kind"] == "decree" else ():
                 year, month, day, number = act.split(":")[1].split("-")
                 first = _DECREED.search(d["title"] or "")   # a decree on several acts names each; one that only mentions the act says nothing of it
                 if not first or (int(first[1]), MONTHS.index(first[2].lower()) + 1, first[3], first[4]) == (int(day), int(month), year, number):
                     self.days[act] |= {x for x in d["dates"] if x >= act.split(":")[1][:10]}
+                    if d["in_part"]:
+                        self.in_part.add(act)
 
     def of(self, act: str, raw: str | None) -> tuple[list[str], bool]:
-        """The days in order, and whether there is one and it is sure. With no day known, the day the act was adopted."""
+        """The days in order, and whether there is one and it is sure. With no day known, the day the act was adopted.
+
+        It is not sure when a decree starts only a part of the act, for the part it starts may be another. Nor is the day the act was adopted: an act that
+        begins at once often says that some of it waits ("fra den tid straffeloven 2005 trer i kraft"), and the header gives only the first day."""
         days = sorted(set(_ISO.findall(raw or "")) | self.days.get(act, set()))   # an act can begin in part on the day it names, and the rest by a decree
         adopted = act.split(":")[1][:10]
-        return (days, len(days) == 1) if days else ([adopted], (raw or "").strip(" .").lower() in ("straks", "straks."))
+        return (days, len(days) == 1 and days[0] != adopted and act not in self.in_part) if days else ([adopted], False)
 
 
 def is_a_law(title: str | None) -> bool:
@@ -173,20 +180,22 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     records = {r["law"]: r for line in Path(build.input(INPUT).path).read_text("utf-8").splitlines() if line.strip() for r in [json.loads(line)]}
     laws = {r["id"]: r for r in build.rows("document") if r["kind"] == "law"}
     last = max((r["in_force_as_of"] for r in laws.values() if r["in_force_as_of"]), default=START)
-    decrees = next((i.path for i in build.inputs if i.name == "in_force_decrees"), None)
-    starts = Commencement(json.loads(line) for line in Path(decrees).read_text("utf-8").splitlines() if line.strip()) if decrees else Commencement(())
+    starts = Commencement(json.loads(line) for line in Path(build.input("in_force_decrees").path).read_text("utf-8").splitlines() if line.strip())
+    said_gone: dict[str, set[tuple[str, bool, str]]] = defaultdict(set)
     ended: dict[str, tuple[bool, str, str]] = {}
     called: dict[str, str] = {}
     for line in Path(build.input("repeals").path).read_text("utf-8").splitlines():
         r = json.loads(line) if line.strip() else {}
-        if str(r.get("document", "")).startswith("law:") and r["document"] not in laws:
+        # "Lov om grunnskolen – opphevd" in a list of laws says that it was repealed before, and is not the repeal.
+        if str(r.get("document", "")).startswith("law:") and r["document"] not in laws and not _WAS_GONE.search(r.get("words") or ""):
             days, sure = starts.of(r["act"], r.get("date_in_force_raw"))
-            found = (not sure, days[-1], r["act"])
-            had = ended.get(r["document"], found)
-            # A sure day goes before one that is not. Two acts with a sure day each do not agree: the last is taken, and it is not sure.
-            ended[r["document"]] = min(found, had) if found[0] != had[0] or found[1] == had[1] else (True, *max(found, had)[1:])
+            said_gone[r["document"]].add((days[-1], sure, r["act"]))
             if name := named_in(r.get("words") or "", r["document"]):
                 called[r["document"]] = max(name, called.get(r["document"], ""), key=len)
+    for document, found in said_gone.items():   # a sure day goes before one that is not. Acts with a sure day each that do not agree: the last is taken, and it is not sure
+        surely = [f for f in found if f[1]]
+        day, _, act = min(surely, key=lambda f: (f[0], f[2])) if surely and len({f[0] for f in surely}) == 1 else max(surely or found, key=lambda f: (f[0], f[2]))
+        ended[document] = (len({f[0] for f in surely}) != 1, day, act)
     said: dict[tuple[str, str], dict[str, list[tuple[str, int]]]] = defaultdict(lambda: defaultdict(list))
     for act, r in records.items():
         for law, number, what, n in r["wordings"]:
