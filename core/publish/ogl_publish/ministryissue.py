@@ -5,25 +5,29 @@ Everything else is counted here from the build, so that a reader can see why an 
 
 - ``audit``: Riksrevisjonen has found it, in an audit that names the ministry.
 - ``storting``: Stortinget has asked the government to do something about it, this session, or in the last one when the ministry itself says it is not done.
-- ``money``: the chapters of the state budget it is tied to hold at least ``SHARE`` per cent of the ministry's spending.
+- ``money``: the parts of the state budget it is tied to hold at least ``SHARE`` per cent of the ministry's spending. A chapter that mostly pays for other things counts
+  only with the posts that are about the issue (``posts``), and not at all when it has none.
 - ``change``: a count tied to it has moved at least ``MOVED`` per cent since the first year we have, or will by 2035 as the ages change.
 - ``priority``: the ministry says in its own budget proposal that it is a goal or a concern.
 
 The more signs, the higher it stands; with as many, the one with most money in its chapters comes first. An issue with fewer than ``FEWEST`` signs is not on
 the list, and the page shows ``MOST``. An issue that is a choice between plans may also have ``topics``: what each plan costs, what speaks against it, what the law
-says. Each point there names its own sources (``issuefacts``), and what was looked for and not found is said. The topics give no sign and move nothing. No model gives a score. The signs say that others have pointed at the issue, not that it matters most.
+says. Each point there names its own sources (``issuefacts``), and what was looked for and not found is said. Any issue may name further ``sources`` of the same kind,
+for what its text says and the ties do not show. Neither gives a sign or moves anything. No model gives a score. The signs say that others have pointed at the issue, not that it matters most.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from .issuefacts import Facts
 from .kommunebrief import loose_digits, marking_faults
-from .ministry import MAIN, landing_of
+from .ministry import APART, MAIN, landing_of
 from .ministrybrief import grade_faults
 from .modeltext import mark
+from .statebudget import SPENDING, TABLE as BUDGET_POSTS
 
 KIND = "ministry_issues"   # a line of the drafts holds all of a ministry's
 TABLE = "ministry_issue"
@@ -31,8 +35,9 @@ SIGNS = ("audit", "storting", "money", "change", "priority")
 SHARE, MOVED, FEWEST, MOST = 5, 5, 2, 10
 THEN = "2035"
 KINDS_OF_POINT = ("analyse", "forslag")   # a point says what the sources mean, or proposes something; the page marks each
-LISTS = ("signs", "audits", "findings", "requests", "chapters", "lines", "priority", "laws", "ways", "topics", "generated_by")   # the columns that hold JSON
+LISTS = ("signs", "audits", "findings", "requests", "chapters", "posts", "lines", "priority", "laws", "ways", "sources", "topics", "generated_by")   # the columns that hold JSON
 TYPES = ("utfordring", "mulighet")
+SPENDING_TERMS = re.compile(r", (?:kan (?:overføres|nyttes)|overslagsbevilgning).*")   # what the budget says after a post's name about how it may be spent
 DEMANDS = "kommunekrav"   # the task of the workbench that asks for fewer demands on kommuner; any other task is an audit's
 
 
@@ -64,6 +69,9 @@ class Evidence:
         self.priorities = {r["id"]: r for r in proposals if r["type"] == "priority"}
         self.unfinished = {r["request"]: r for r in proposals if r["type"] == "unfinished"}
         self.session = max((r["session"] for r in self.requests.values()), default="")
+        posts = [r for r in rows(BUDGET_POSTS) or () if r["side"] == SPENDING and r["post_group"] != APART]
+        newest = max((r["year"] for r in posts), default=0)
+        self.posts = {(r["chapter"], r["post"]): r for r in posts if r["year"] == newest}
 
     def page(self, ministry: str) -> dict[str, Any]:
         if ministry not in self.pages:
@@ -122,6 +130,10 @@ def _row(draft: Mapping[str, Any], issue: Mapping[str, Any], held: Evidence) -> 
         else:
             first[a] = at
     paid = known("chapter", issue["chapters"], chapters)
+    picked = issue.get("posts", {})   # of a chapter that mostly pays for other things: the posts that are about this issue, or none
+    faults += [f"posts_of_a_chapter_not_named: {c}" for c in picked if c not in issue["chapters"]]
+    known("post", [f"{c}-{n}" for c, some in picked.items() for n in some], {f"{c}-{n}" for c, n in held.posts})
+    posts = [{"chapter": c, "post": n, "title": SPENDING_TERMS.sub("", post["post_title"]), "amount": post["amount"]} for c in paid for n in picked.get(c, ()) if (post := held.posts.get((c, n)))]
     laws = known("law", issue["laws"], held.documents)
     faults += [f"law_not_in_force: {i}" for i in laws if not held.documents[i]["in_force_state"].startswith("in_force")]
     own = [held.priorities[i] for i in known("priority", [issue["priority"]] if issue["priority"] else [], held.priorities)]
@@ -129,17 +141,19 @@ def _row(draft: Mapping[str, Any], issue: Mapping[str, Any], held: Evidence) -> 
     if issue.get("task") not in (None, DEMANDS):
         faults.append(f"unknown_task: {issue['task']}")
     topics, wrong = _topics(issue, held.facts)
-    faults += wrong
-    amount = sum(chapters[c]["now"] for c in paid)
+    behind = issue.get("sources", [])   # what the text rests on besides the ties: quotes and figures, which give no sign
+    unheld = held.facts.faults(behind)
+    faults += wrong + unheld
+    amount = sum(chapters[c]["now"] for c in paid if c not in picked) + sum(p["amount"] for p in posts)
     share = round(100 * amount / page["budget"]["now"], 1) if page["budget"]["now"] else 0
     signs = {"audit": any(audits[a]["conclusions"] for a in found), "storting": bool(asked), "money": share >= SHARE, "priority": bool(own),
              "change": any(abs(m["since"]) >= MOVED or abs(m["until"] or 0) >= MOVED for m in moves)}
     return {
         "ministry": ministry, "issue": issue["id"], "type": issue["type"], "title": issue["title"], "why": issue["why"], "signs": [s for s in SIGNS if signs[s]],
-        "audits": found, "findings": first, "requests": asked, "chapters": paid, "amount": amount, "share": share, "lines": moves,
+        "audits": found, "findings": first, "requests": asked, "chapters": paid, "posts": {c: [p for p in posts if p["chapter"] == c] for c in paid if c in picked}, "amount": amount, "share": share, "lines": moves,
         "priority": {k: own[0][k] for k in ("quote", "page", "title", "url")} if own else None,
         "laws": [{"document_id": i, "title": held.documents[i]["short_title"] or held.documents[i]["title"]} for i in laws], "ways": [{**{k: w[k] for k in ("field", "what", "gives", "costs")}, "needs": w.get("needs"), "today": bool(w.get("today"))} for w in issue["ways"]],
-        "topics": topics,
+        "sources": [] if unheld else [held.facts.shown(i) for i in behind], "topics": topics,
         "task": issue.get("task") or (next(iter(found), "").rpartition(":")[2] or None), "written_on": draft["written_on"], "edited_on": draft.get("edited_on"), "generated_by": draft["generated_by"],
         "review_status": draft["review_status"], "mark": mark("proposal", draft["generated_by"], draft["written_on"], draft.get("edited_on")),
     }, faults

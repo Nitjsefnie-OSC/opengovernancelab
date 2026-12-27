@@ -296,8 +296,8 @@ MINISTRY_AUDITS_ARE = ("The findings are Riksrevisjonen's own words, as the cont
 MINISTRY_BRIEF_IS = ("The summary and the ideas are written by a language model from these figures and from named public sources, and nobody has reviewed them: each statement says whether it is a fact, an analysis or a "
                      "proposal, and names what it rests on.")
 MINISTRY_ISSUES_ARE = ("The issues are chosen by a language model, which also wrote why each matters and the ways to solve it, and tied each to its sources; nobody has reviewed them. The order is a program's count of five signs: "
-                       "Riksrevisjonen has found it, Stortinget has asked for something, its chapters hold at least 5 per cent of the spending, a count has moved at least 5 per cent, or the ministry's own budget proposal takes it up. "
-                       "With as many signs, the one with the largest amount comes first. A sign says who has pointed at an issue, not how much it matters, and a chapter pays for other things too. What has been done since is not known here.")
+                       "Riksrevisjonen has found it, Stortinget has asked for something, the parts of the budget it is tied to hold at least 5 per cent of the spending, a count has moved at least 5 per cent, or the ministry's own budget proposal takes it up. "
+                       "With as many signs, the one with the largest amount comes first. A sign says who has pointed at an issue, not how much it matters, and a chapter pays for other things too. Where a chapter pays mostly for other things, only the posts the model found for the issue count. What has been done since is not known here.")
 _MINISTRY_SAID = ((MINISTRY_BUDGET_IS, "ministry_budget"), (MINISTRY_LINES_ARE, "ministry_line"), (MINISTRY_STAFF_IS, "ministry_staff"), (MINISTRY_AUDITS_ARE, "ministry_audit"), (MINISTRY_BRIEF_IS, ministrybrief.KIND), (MINISTRY_ISSUES_ARE, ministryissue.TABLE))
 
 

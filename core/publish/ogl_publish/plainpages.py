@@ -963,7 +963,14 @@ def _ministry_issues(pages: _Pages, name: str, m: dict[str, Any]) -> list[str]:
         out = [f"Riksrevisjonen fant: «{escape(x['conclusions'][r['findings'].get(i, 0)])}» (" + pages.web(x["recommendation_url"] or x["document_url"], x["title"]) + ")" for i in r["audits"] if (x := audits.get(i)) and x["conclusions"]]
         out += [f"Stortinget har bedt om: «{escape(x['text'])}» (" + pages.web(x["url"], f"vedtak {x['number']}, {day(x['decided'])}") + ")"
                 + (f". {escape(x['unfinished']['ministry'])} skriver at arbeidet ikke er ferdig (" + pages.web(x["unfinished"]["url"], f"{x['unfinished']['title']}, side {x['unfinished']['page']}") + ")" if x["unfinished"] else "") for x in r["requests"]]
-        out += [f"Utgifter i {m['budget']['year']}: " + pages.web(x["url"], f"kapittel {int(x['chapter'])} {x['chapter_title']}") + f", {_money(x['now'])} millioner kroner. Kapittelet betaler også for annet." for c in r["chapters"] if (x := chapters.get(c))]
+        for x in (chapters[c] for c in r["chapters"] if c in chapters):
+            said, posts = f"Utgifter i {m['budget']['year']}: " + pages.web(x["url"], f"kapittel {int(x['chapter'])} {x['chapter_title']}"), r["posts"].get(x["chapter"])
+            if posts is None:
+                out.append(f"{said}, {_money(x['now'])} millioner kroner. Kapittelet betaler også for annet.")
+            elif posts:
+                out += [f"{said}, post {post['post']} {escape(post['title'])}, {_money(post['amount'])} millioner kroner." for post in posts]
+            else:
+                out.append(f"{said}. Kapittelet betaler mest for annet. KI fant ingen egen post for saken, så beløpet teller ikke her.")
         for move in r["lines"]:
             if x := lines.get(move["id"]):
                 ahead = "" if move["ahead"] is None else f", og {number(move['ahead'])} i {move['ahead_year']} " + ("etter SSBs framskriving" if x["kind"] == "right" else "etter vårt regnestykke")
@@ -997,7 +1004,8 @@ def _ministry_issues(pages: _Pages, name: str, m: dict[str, Any]) -> list[str]:
         source = f"(Kilde: {a('#' + here, 'faktaene under saken')})"
         body += [f"<h3>{r['position']}. {escape(r['title'])}</h3>", p(f"[{KI_STATEMENTS['analyse']}] {escape(r['why'])} {source}"),
                  f'<p id="{here}">{"Utfordring" if r["type"] == "utfordring" else "Mulighet"}. {len(r["signs"])} av 5 tegn: ' + ", ".join(signs[s] for s in r["signs"]) + ". Dette sier kildene:</p>", ul(facts(r)),
-                 ul(f"[{KI_STATEMENTS['forslag']}] {escape(w['field'])}: {escape(w['what'])} For: {escape(w['gives'])} Mot: {escape(w['costs'])}" + (f" Dette må stemme: {escape(w['needs'])}" if w["needs"] else "") + f" {source}" for w in r["ways"]), *topics(r)]
+                 ul(f"[{KI_STATEMENTS['forslag']}] {escape(w['field'])}: {escape(w['what'])} For: {escape(w['gives'])} Mot: {escape(w['costs'])}" + (f" Dette må stemme: {escape(w['needs'])}" if w["needs"] else "") + f" {source}" for w in r["ways"]),
+                 *([p("Flere kilder bak teksten. De teller ikke som tegn:"), ul(map(told, r["sources"]))] if r["sources"] else []), *topics(r)]
     return body
 
 
