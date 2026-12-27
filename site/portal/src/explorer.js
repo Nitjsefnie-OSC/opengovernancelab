@@ -212,6 +212,7 @@ async function section(id) {
   const areas = await api("/sections/" + enc(id) + "/service-areas").catch(notThere);   // null when the build has no service areas; an empty list for nearly every section
   const power = await api("/documents/" + enc(body.data.document.id) + "/who-can-change").catch(notThere);   // null when the build does not say it (issue #593)
   const kept = await api("/sections/" + enc(id) + "/versions").catch(notThere);   // null when the build keeps no earlier wordings
+  const before = await api("/sections/" + enc(id) + "/earlier-law").catch(notThere);   // null when the build has no older versions; so for most laws
   const comments = await api("/sections/" + enc(id) + "/comments").catch(notThere);   // null when the build has no comments from rundskriv; an empty list for most sections
   const commented = comments && comments.data.length ? comments : null;
   const [korHere, reportingHere] = await Promise.all(["/kor-duties", "/reporting-duties"].map(path => api("/sections/" + enc(id) + path).catch(notThere)));   // null when the build has none
@@ -330,6 +331,7 @@ async function section(id) {
     el("details", { class: "lawtext", open: s.text && s.text.length < 2500 ? "" : null }, el("summary", {}, "Paragrafens tekst"),
       sectionText(d, s, "Ingen tekst i datagrunnlaget for denne paragrafen.")),
     earlierWordings(kept ? kept.data : null, { title: s.title, text: s.text || "", kind: d.kind }),
+    earlierLaw(before ? before.data : null),
     // The owner's question (26 Dec 2026): if this provision is changed, which kommuner, how many people, what it costs and which services.
     consequence.block({ sections: [s.id], name: sectionHead(s.number) }, { id: "liste-konsekvens" }),
     // Then everything around it, how much and where on the page, so that nobody has to scroll to learn what is there.

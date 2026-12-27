@@ -84,6 +84,39 @@ def test_little_maintenance_is_a_warning_only_under_half_of_the_country_without_
 
 
 @needs_node
+def test_the_warning_on_maintenance_says_when_the_area_moved_by_more_than_a_quarter(tmp_path: Path):
+    """Issue #778: the figure per square metre falls when the area grows, also when as much is spent."""
+    def areas(*owned: int | None, first: int = 2023) -> dict:
+        case = kommune()
+        case["whole"]["buildings"] = [{"year": str(first + i), "maintenance_per_m2": 37, "maintenance_per_m2_without_oslo": 112, "owned_m2": n} for i, n in enumerate(owned)]
+        return case
+    gap = areas(100, 200)
+    gap["whole"]["buildings"][0]["year"] = "2021"   # not the year before: what lies between is not known
+    said = run(tmp_path, "outlook.watchOf(m)[0].text.split('uten Oslo. ')[1] || null", areas(12921, 8528, 12976), areas(200, 100, 100), areas(100, 125), areas(100, 126), areas(100, 74), areas(100, None, 200), gap)
+    assert said[0] == "Arealet kommunen har rapportert til SSB, gikk fra 8\u00a0528 kvadratmeter i 2024 til 12\u00a0976 i 2025. Da kan tallet endre seg uten at dere bruker mer eller mindre. Sjekk arealet dere har rapportert."
+    assert [bool(s) for s in said] == [True, False, False, True, True, False, False]   # the second moved the year before the one warned about
+
+
+NUMBERS = {"renumbered": [{"old_code": "3823", "old_name": "Fyresdal", "changed_on": "2024-01-01", "how": "new_number"}], "kept": [],
+           "split": [{"old_code": "1507", "old_name": "Ålesund", "changed_on": "2024-01-01", "how": "split"}]}
+
+
+@needs_node
+def test_the_notes_tell_an_old_number_a_split_and_a_figure_ssb_lacks_apart(tmp_path: Path):
+    """Issue #777: a renumbered kommune, one that kept its number, and Ålesund and Haram."""
+    source = (ROOT / "site" / "portal" / "src" / "kommune.js").read_text("utf-8")
+    body = source[source.index("function numberNotes("):source.index("// The economy: the latest year")]
+    old = [{"year": y, "number_then": "3823"} for y in ("2022", "2023")] + [{"year": "2024", "number_then": None}]
+    cases = [[{"earlier_numbers": NUMBERS["renumbered"]}, old, ["2021"]], [{"earlier_numbers": NUMBERS["kept"]}, old[2:], ["2021"]], [{"earlier_numbers": NUMBERS["split"]}, old[2:], ["2021", "2022", "2023", "2025"]]]
+    (tmp_path / "notes.js").write_text(body + f"process.stdout.write(JSON.stringify({json.dumps(cases)}.map(c => numberNotes(...c))));", "utf-8")
+    renumbered, kept, split = json.loads(subprocess.run([shutil.which("node"), str(tmp_path / "notes.js")], capture_output=True, text=True, timeout=60, check=True).stdout)
+    assert renumbered == {"before": [], "missing": ["2021"], "words": ["Tallene for 2022 og 2023 har SSB under kommunens gamle nummer, 3823."]}
+    assert kept == {"before": [], "missing": ["2021"], "words": []}
+    assert split["before"] == ["2021", "2022", "2023"] and split["missing"] == ["2025"]
+    assert split["words"] == ["Kommunen fikk nytt nummer i 2024, da Ålesund (nummer 1507) ble delt. SSBs tall fra før det gjelder hele den gamle kommunen. Derfor viser vi dem ikke her."]
+
+
+@needs_node
 def test_the_head_says_which_way_and_never_how_bad(tmp_path: Path):
     asked = {-.6: "mindre", -.05: "mindre", -.004: "like mye", 0: "like mye", .004: "like mye", .05: "mer", .6: "mer"}
     (said, amounts), = run(tmp_path, f"[{json.dumps(list(asked))}.map(x => outlook.wayOf(x).word), [.1, .25, -.33, .5, 1, 2].map(outlook.amountWords)]", kommune())

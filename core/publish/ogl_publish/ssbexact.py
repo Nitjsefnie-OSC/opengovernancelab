@@ -124,6 +124,13 @@ def owned_area(region: str, year: str, value: float) -> dict[str, Any]:
                                       ("valueCodes[ContentsCode]", "KOSareal0000"), ("valueCodes[Tid]", year)])}
 
 
+def maintenance_spending(region: str, year: str, value: float) -> dict[str, Any]:
+    """What the kommune spent on maintenance of the buildings it owns, in 1000 kroner."""
+    return {"label": f"Vedlikehold i alt, {year}", "value": value, "rows": 1,
+            "url": _address("12905", [("valueCodes[KOKkommuneregion0000]", region), ("valueCodes[KOKart0000]", "AGD36"), ("valueCodes[KOKfunksjon0000]", "FGK6"),
+                                      ("valueCodes[ContentsCode]", "KOSbelop0000"), ("valueCodes[Tid]", year)])}
+
+
 def users(region: str, cost_id: str, year: str, value: float) -> dict[str, Any] | None:
     """How many used the service in the kommune, for the lines of cost whose count is one row at SSB."""
     if cost_id not in USERS:
