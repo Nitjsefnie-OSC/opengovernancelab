@@ -12,8 +12,9 @@ the reader's own clock. Stortinget's word for the state is kept as written; it i
 the short text, and each is given with the words it rests on:
 
 * the words name kommuner or fylkeskommuner,
-* they name a law of the build with at least ``DUTY_SECTIONS`` sections the duty readers marked; a law with fewer is
-  given too, but says little: the penal code has a section that names kommuner,
+* they name a law of the build with at least ``DUTY_SECTIONS`` sections the duty readers marked for a kommune (issue #776:
+  a section marked for the fylkeskommune alone is not counted); a law with fewer is given too, but says little: the penal
+  code has a section that names kommuner,
 * they hold a word for something the project's draft list has as a service of kommuner (``SUBJECTS``).
 
 A title is short, so a row without a sign can still concern kommuner. The page says so, and shows every row.
@@ -75,8 +76,8 @@ SIGNS = ("kommune_words", "service_words", "laws")
 READING = (
     Column("kommune_words", "json", nullable=False, description="the words in the title and the short text that name kommuner or fylkeskommuner, as written"),
     Column("service_words", "json", nullable=False, description="words for a service of kommuner: word, service_type_id, label, and the model that wrote the service type (generated_by) and the day (drafted)"),
-    Column("laws", "json", nullable=False, description="the laws of the build the words name: document_id, as_written, duty_sections (sections the duty readers marked; null without them)"),
-    Column("may_concern_kommuner", "boolean", nullable=False, description=f"whether there is a sign: a word of either kind, or a law with at least {DUTY_SECTIONS} marked sections"),
+    Column("laws", "json", nullable=False, description="the laws of the build the words name: document_id, as_written, duty_sections (sections the duty readers marked for a kommune, alone or with the fylkeskommune; null without them)"),
+    Column("may_concern_kommuner", "boolean", nullable=False, description=f"whether there is a sign: a word of either kind, or a law with at least {DUTY_SECTIONS} sections marked for a kommune"),
     Column("review_status", nullable=False, description="unreviewed on every row: the four columns before this are the project's own reading"),
 )
 STORTING_HEARING = Table(
@@ -156,10 +157,17 @@ class Reader:
         }
 
 
+def kommune_duty_sections(build: Build) -> Counter[str] | None:
+    """How many sections of each law may put a duty on a kommune: those marked for the fylkeskommune alone are left out, as in the
+    table of service areas (``_laws_of_areas`` in api.py). None when the build has no such candidates, which is not none found."""
+    if "duty_candidate" not in build.tables:
+        return None
+    return Counter(r["document_id"] for r in build.rows("duty_candidate") if r["levels"] != "fylkeskommune")
+
+
 def run(build: Build, options: Mapping[str, Any]) -> None:
     given = {i.name for i in build.inputs}
-    duties = Counter(r["document_id"] for r in build.rows("duty_candidate")) if "duty_candidate" in build.tables else None
-    reader = Reader(build.rows("document"), build.rows("service_type") if "service_type" in build.tables else (), duties)
+    reader = Reader(build.rows("document"), build.rows("service_type") if "service_type" in build.tables else (), kommune_duty_sections(build))
     laws = {d["id"] for d in build.rows("document")}
     tables: dict[str, list[dict[str, Any]]] = {}
 
