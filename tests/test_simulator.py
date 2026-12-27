@@ -10,6 +10,7 @@ import copy
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -32,7 +33,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NODE = shutil.which("node")
 START = json.loads((ROOT / "tests" / "fixtures" / "simulator_start.json").read_text("utf-8"))
 HELD = json.loads(step.FILE.read_text("utf-8"))
-DRAFTS = [json.loads(line) for line in (ROOT / "core" / "publish" / "drafts" / "model_drafts.jsonl").read_text("utf-8").splitlines() if '"kind": "simulator_assumption"' in line]
+DRAFTS = [json.loads(line) for line in (ROOT / "core" / "publish" / "drafts" / "model_drafts.jsonl").read_text("utf-8").splitlines() if '"kind": "simulator_' in line]
 SOURCE = ROOT / "site" / "portal" / "src" / "sim_model.js"
 
 
@@ -141,7 +142,7 @@ def test_every_figure_has_a_source_and_says_what_kind_it_is(data, assumed):
 
 
 def test_every_assumption_is_marked_as_an_ais_with_what_each_number_is(data):
-    assert len(data["assumptions"]) == len(DRAFTS)
+    assert len(data["assumptions"]) == sum(d["kind"] == "simulator_assumption" for d in DRAFTS)
     for a in data["assumptions"]:
         assert a["review_status"] == "unreviewed" and a["generated_by"]["model"] and a["mark"].startswith("Antakelse foreslått av KI") and a["mark"].endswith("Ikke validert.") and a["text"]
         assert all(v["what"] for v in a["values"])
@@ -255,8 +256,24 @@ def test_every_assumption_is_marked_where_it_stands_and_says_what_it_rests_on(da
     wrong = lambda **more: simulator.assumption_faults([{**line, **more}])  # noqa: E731
     first = line["values"][0]
     assert wrong(values=[{k: v for k, v in first.items() if k != "rests_on"}]) == ["work_tax: does not say what it rests on"]
-    assert wrong(values=[{**first, "rests_on": "source"}]) == ["work_tax: rests on a source the assumption does not link to"]
+    bare = {k: v for k, v in first.items() if k not in ("links", "how", "low", "high")}
+    assert wrong(values=[{**bare, "rests_on": "reckoned"}]) == ["work_tax: rests on a source the assumption does not link to", "work_tax: does not say how it is reckoned"]
+    assert wrong(values=[{**first, "low": 3}]) == ["work_tax: outside its own range"] and wrong(values=[{**first, "links": [{"words": "SSB", "url": "https://www.ssb.no/"}]}]) == ["simulator-skatt: a link to a site's front page and not to the page itself"]
+    assert wrong(values=[{**bare, "rests_on": "source"}]) == ["work_tax: rests on a source the assumption does not link to"]
     assert wrong(links=[{"words": "Riksrevisjonen", "url": "https://www.riksrevisjonen.no/"}]) == ["simulator-skatt: a link to a site's front page and not to the page itself"]
+
+
+def test_a_number_without_a_source_says_what_was_found_instead(data):
+    values = [v for a in data["assumptions"] for v in a["values"]]
+    assert all(v.get("how") for v in values if v["rests_on"] in ("reckoned", "judgement"))
+    assert all(v["rests_on"] == "choice" for a in data["assumptions"] if a["id"] in ("simulator-malene", "simulator-grensene") for v in a["values"]), "a weight or a limit is a rule of the game"
+
+
+def test_cutting_faster_costs_every_year_after_and_a_new_field_takes_years(told):
+    """What SSB, Miljødirektoratet and Menon say about each, where the first version of the model said otherwise."""
+    assert 10 < told["way"]["cut_cost_2035"] < 60, "billion kroner a year; SSB has 45 for 15 million tonnes in 2035"
+    assert told["way"]["oil_2036"] == pytest.approx(told["way"]["oil_2036_today"]) and told["way"]["oil_2045"] > told["way"]["oil_2045_today"] * 1.1
+    assert told["way"]["robots_2060"] <= .5
 
 
 def test_the_agreed_rules_for_fishing_come_from_their_sources_and_are_followed(told, data):
@@ -290,3 +307,92 @@ def test_no_choice_or_bad_luck_breaks_it_and_a_seed_gives_the_same_future(told):
 def test_choices_pull_the_way_they_say(told):
     way = told["way"]
     assert way["tax"] < 0 < way["climate"] and way["fishing"] < 0 < way["robots"] and way["ai_fails"] > 0, "AI tools that deliver nothing leave the state poorer than none"
+
+
+# --- the plans, and the line a path is written as --------------------------------------------------------------------------
+
+def test_every_plan_is_one_the_rules_of_the_game_allow_and_says_whose_it_is(told, data):
+    assert {p["about"] for p in data["plans"]} == {"player", "way"} and len({p["question"] for p in data["plans"] if p["question"]}) == 3
+    assert all(p["generated_by"]["model"] and p["review_status"] == "unreviewed" and "KI" in p["mark"] for p in data["plans"])
+    assert [p["id"] for p in told["plans"] if not p["same"]] == []   # what is outside the rules is brought inside them, and the line would then read otherwise
+    searched = {p["id"] for p in data["plans"] if p["title"].startswith("Søkeprogrammet")}
+    assert searched and all(p["end"]["gap"] < 0.05 for p in told["plans"] if p["id"] in searched) and not any("migration=" in p["code"] for p in data["plans"] if p["id"] in searched)   # as its text says
+
+
+def test_every_question_has_more_than_one_answer_with_what_speaks_for_and_against(data):
+    ways = [p for p in data["plans"] if p["about"] == "way"]
+    assert all(sum(p["question"] == q for p in ways) >= 2 for q in {p["question"] for p in ways}) and all(p["text"].startswith("For: ") and " Mot: " in p["text"] for p in ways)
+
+
+def test_a_line_that_is_no_path_gives_none_and_one_that_goes_too_far_is_brought_inside(told):
+    assert told["codes"] == {"none": "n1:", "back": "n1:", "bad": [None] * 7, "far": "n1:pension=1.5_3_4_4_4_4_4_4"}
+
+
+@pytest.mark.parametrize("wrong", [{"code": "n1:gull=1"}, {"code": "oil=1"}, {"question": None}, {"about": "noe"}, {"review_status": "reviewed"}])
+def test_a_plan_the_model_cannot_read_or_that_is_not_marked_stops_the_build(tmp_path, wrong):
+    lines = copy.deepcopy(DRAFTS)
+    next(d for d in lines if d.get("about") == "way").update(wrong)
+    assert failed(built(tmp_path, drafts=lines))
+
+
+def test_nothing_changes_before_an_event_comes_and_a_price_surge_ends(told, data):
+    assert sorted(told["event_names"]) == sorted(simulator.EVENTS) == sorted(e["event"] for e in data["events"])
+    assert all(e["before"] for e in told["met"].values())
+    prices = told["met"]["prices"]
+    assert prices["with"]["interest"] > 100 and prices["end"]["interest"] == 0 and prices["with"]["room"] < prices["without"]["room"] and prices["with"]["gdpc"] < prices["without"]["gdpc"]
+    assert told["nominal"] == [1, pytest.approx(1.02 ** 33)]
+
+
+def test_each_event_pulls_the_way_its_words_say(told):
+    met = told["met"]
+    assert met["robots"]["with"]["share"] < met["robots"]["without"]["share"] and met["robots"]["with"]["gdpc"] > met["robots"]["without"]["gdpc"]
+    assert met["office"]["with"]["freed"] > met["office"]["without"]["freed"]
+    assert met["energy"]["with"]["bal"] > met["energy"]["without"]["bal"] and met["energy"]["with"]["oilP"] < met["energy"]["without"]["oilP"] and met["energy"]["with"]["fund"] < met["energy"]["without"]["fund"]
+    assert met["medicine"]["with"]["share"] < met["medicine"]["without"]["share"] and met["medicine"]["with"]["pop"] > met["medicine"]["without"]["pop"]
+    assert met["medicine"]["patented"]["costs"] > met["medicine"]["with"]["costs"], "medicines with a patent cost more"
+    assert met["school"]["with"]["gdpc"] > met["school"]["without"]["gdpc"]
+
+
+def test_a_country_that_is_ready_takes_more_of_the_gain(told):
+    met = told["met"]
+    assert met["robots"]["ready"]["share"] < met["robots"]["with"]["share"] and met["office"]["ready"]["freed"] > met["office"]["with"]["freed"] and met["school"]["ready"]["gdpc"] > met["school"]["with"]["gdpc"]
+
+
+def test_events_stand_in_an_address_and_are_kept_within_the_rules(told):
+    assert told["event_code"] and told["event_bad"] == [None] * 3
+    assert told["event_far"] == {"robots": {"year": 2028, "strength": 1.5, "spread": 20}}
+
+
+def test_every_event_says_what_is_known_and_which_law_is_touched_and_whose_words_it_is(data):
+    held = {a["id"] for a in data["assumptions"]}
+    for e in data["events"]:
+        assert e["review_status"] == "unreviewed" and "Claude Opus 5.6" in e["mark"] and e["assumption"] in held
+        assert all(k["links"] for k in e["known"]) and e["laws"] and e["decide"]
+        assert all(law["url"].startswith("https://lovdata.no/lov/") and "/§" in law["url"] and " " not in law["url"] for law in e["laws"])
+
+
+def test_a_law_is_shown_only_while_its_words_stand_there():
+    """The build has the section: the event leads to it. The words are gone: the law is left out and named. The act is not in the build: the address alone."""
+    class Held:
+        tables = {"document": None, "section": None}
+
+        def rows(self, name):
+            return {"document": [{"id": "law:1"}, {"id": "law:2"}], "section": [{"id": "law:1/4a", "document_id": "law:1", "number": "4 a", "text": "Maskinen kan avgjøre saken."}, {"id": "law:2/1", "document_id": "law:2", "number": "1", "text": "Noe annet."}]}[name]
+
+    laws = [{"document_id": f"law:{n}", "place": place, "quote": "kan avgjøre saken", "title": f"Lov {n}", "why": "Prøve"} for n, place in ((1, "§ 4 a"), (2, "§ 1"), (3, "§ 1"))]
+    kept, changed = step._laws(Held(), [{"id": "e", "laws": laws}])
+    assert [(law["title"], law["section_id"]) for law in kept["e"]] == [("Lov 1", "law:1/4a"), ("Lov 3", None)] and changed == ["Lov 2"]
+    assert kept["e"][0]["url"] == "https://lovdata.no/lov/1/§4a"
+
+
+@pytest.mark.parametrize("wrong", [{"event": "ufo"}, {"known": [{"text": "Uten kilde", "links": []}]}, {"laws": [{"document_id": "law:1", "place": "§ 1"}]}, {"assumption": "finnes-ikke"}, {"year": 2020}, {"also": ["gull"]}, {"review_status": "reviewed"}])
+def test_an_event_that_lacks_a_source_a_law_or_its_mark_stops_the_build(tmp_path, wrong):
+    lines = copy.deepcopy(DRAFTS)
+    next(line for line in lines if line["kind"] == simulator.EVENT).update(wrong)
+    assert failed(built(tmp_path, drafts=lines))
+
+
+def test_a_press_release_read_at_ntb_is_said_to_be_a_copy_there():
+    """AGENTS.md rule 2: a copy published somewhere else names the copy."""
+    links = re.findall(r'"words": "([^"]*)", "url": "https://kommunikasjon\.ntb\.no', json.dumps(DRAFTS, ensure_ascii=False))
+    assert links and all("NTB" in words for words in links)

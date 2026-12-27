@@ -12,6 +12,7 @@ const KEPT = [   // [the names in the browser's storage, without "lovgraf." in f
   [["endringer-vindu", "siste-lovdag"], "hvor langt tilbake du vil se endringer, og hvor nye lovdataene var sist du så på dem"],
   [["arbeidsbenk.", "arbeidsbenk-etat"], "utkast du skriver i en arbeidsbenk, og etaten du har valgt der"],
   [["lab.", "labfelt."], "forsøkene dine i Lovlab: teksten du prøver, vurderingene dine og svar fra KI du har limt inn"],
+  [["sim.ways", "sim.assumptions", "sim.events"], "veiene dine i SIM Norge, antakelsene du har endret, og hendelsene du har lagt inn"],
   [["beslutning."], "beslutninger du har lagret under en sammenligning, med det du skrev om dem"],
   [["ikke-tell"], "at du har bedt om at sidene du åpner, ikke telles"],
 ];

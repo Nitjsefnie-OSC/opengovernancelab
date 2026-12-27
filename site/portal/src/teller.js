@@ -51,7 +51,7 @@ const PAGE_WORDS = {
   "mulige-feil": "Feil i lovverket", "om-dataene": "Om dataene", "om-prosjektet": "Om prosjektet", "outdated-references": "Mulige utdaterte henvisninger", personvern: "Personvern", produksjon: "Hva tjenestene koster å drive",
   regelide: "Tjenester i Regel-IDE", reporting: "Rapportering", screening: "Hva som viser til lover og forskrifter", "screening-doc": "Hva som viser til ett dokument", "screening-forskrift": "Hva som viser til forskrifter",
   "screening-law": "Hva som viser til lover", search: "Søk", section: "En paragraf", "service-area": "Et tjenesteområde", "service-area-kommune": "Et tjenesteområde i én kommune", "service-areas": "Tjenesteområder",
-  "service-type": "En tjeneste", "service-types": "Tjenester", "slik-er-det-bygget": "Slik er det bygget", supervision: "Tilsyn", tilgjengelighet: "Tilgjengelighetserklæring", utforsk: "Utforsk",
+  "service-type": "En tjeneste", "service-types": "Tjenester", simnorge: "SIM Norge", "slik-er-det-bygget": "Slik er det bygget", supervision: "Tilsyn", tilgjengelighet: "Tilgjengelighetserklæring", utforsk: "Utforsk",
   "arbeidsbenk/horing": "Arbeidsbenken for høringer", "arbeidsbenk/skjema": "Arbeidsbenken for skjemaer", "arbeidsbenk/paragraf": "Arbeidsbenken for en paragraf", "arbeidsbenk/stortinget": "Arbeidsbenken for stortingspolitikk",
   "arbeidsbenk/naering": "Arbeidsbenken for næringsrådgivning", "arbeidsbenk/motet": "Arbeidsbenken for kommunalpolitikk", "arbeidsbenk/jurist": "Arbeidsbenken for juss og internkontroll", "arbeidsbenk/departement": "Arbeidsbenken for statlig styring",
 };

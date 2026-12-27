@@ -19,7 +19,6 @@ from ogl_publish.build import Table
 SRC = Path(__file__).resolve().parents[1] / "site" / "portal" / "src"
 NOT_SHOWN = {
     "/v1/documents/{id}/eu-act-mentions": "each single mention, for machines; the document's page shows them per act from /v1/documents/{id}/eu-acts",
-    "/v1/simulator": "SIM Norge's model is on the portal and its page comes in the next pull request; until then the file is for the model's tests and for machines",
     "/v1/lookup": "for machines that have an address or a citation; the page's search answers a reader",
 }
 
@@ -79,7 +78,6 @@ NOT_NAMED = {
     ("ministry_consultation", "status_as_written"): "the site's own word for the state, kept by hand there; the deadline says more",
     ("circular_requirement", "circular_kind"): _ANOTHER,
     ("circular_requirement", "settled_by"): "the model that settled seven of the rows; the page names the two that read every row",
-    ("change_text", "rests_on"): "the ids of the changes a text rests on; the page puts the text at the change, and names the changes of a pattern",
     ("outdated_reference", "set_aside"): "the page's answer leaves out the rows set aside and says so; the reason for each stands in the data (issue #559)",
     ("outdated_reference", "method_version"): _VERSION, ("outdated_reference_check", "reference_id"): _ID,
     ("link_status", "carried_by"): "where the address stands, for the one who mends it; the note stands at the link itself",

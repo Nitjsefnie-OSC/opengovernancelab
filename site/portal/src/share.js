@@ -328,6 +328,7 @@ const MENU_OF = {
   "service-areas": "tjenester",
   "service-type": "tjenester",
   "service-types": "tjenester",
+  simnorge: "simnorge",
   "slik-er-det-bygget": "prosjektet",
   supervision: "kommune",
   tilgjengelighet: "om",
@@ -457,6 +458,7 @@ function route() {
     : name === "service-areas" ? serviceAreasView()
     : name === "service-type" ? serviceTypeView(args[0])
     : name === "service-types" ? serviceTypesView()
+    : name === "simnorge" ? simPage.open(args[0], args.slice(1))
     : name === "slik-er-det-bygget" ? builtView()
     : name === "supervision" ? supervisionView()
     : name === "tilgjengelighet" ? accessibilityView()
@@ -521,6 +523,7 @@ const AREA_OF = {
   "service-areas": "kostnad",
   "service-type": "kommune",
   "service-types": "kommune",
+  simnorge: "lab",
   supervision: "kommune",
 };
 {
