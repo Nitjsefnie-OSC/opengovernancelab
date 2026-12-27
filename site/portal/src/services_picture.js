@@ -59,13 +59,22 @@ const servicePicture = (() => {
     return { spots, lines, columns, r: 3.1, high: y + 2 };
   }
 
+  // What a key does with the areas: Enter and Space choose the area of the service that is pointed at (or the first), and again to let go of it; Page Up and
+  // Page Down go from area to area. Null when the key is not about areas.
+  function areaKey(key, ids, chosen, one) {
+    const at = ids.indexOf(chosen);
+    if (key === "Enter" || key === " ") return one ? serviceClass(one) : chosen || ids[0];
+    if (key === "PageDown") return ids[(at + 1) % ids.length];
+    return key === "PageUp" ? ids[at < 0 ? ids.length - 1 : (at - 1 + ids.length) % ids.length] : null;
+  }
+
   // `chosen` is what the page has narrowed to: a class, or null. `inList(id)` is called when the reader chooses a class.
   function draw(rows, inList) {
     const classes = classesOf(rows), name = id => classes.find(c => c[0] === id), order = [...rows].sort((a, b) => classes.findIndex(c => c[0] === serviceClass(a)) - classes.findIndex(c => c[0] === serviceClass(b)) || serviceRing(a) - serviceRing(b));
     const ways = [wheel(rows), table(rows)], known = new Map(rows.map(t => [t.id, t])); let view = 0, chosen = null, one = null, fits = () => true;
     const nodes = new Map(order.map(t => [t.id, svg("circle", { class: "sv-dot" + (serviceRing(t) === 0 && t.level.includes("fylkeskommune") ? " both" : ""), style: "--c:var(" + SERVICE_GIVERS[serviceRing(t)][2] + ")" }, svg("title", {}, t.label))]));
     const under = svg("g", {}), over = svg("g", {}), ring = svg("circle", { class: "sv-ring", visibility: "hidden" });
-    const drawing = svg("svg", { class: "sv-svg", tabindex: "0", role: "application", "aria-label": "Én prikk for hver tjeneste. Bruk piltastene for å gå fra tjeneste til tjeneste. De samme tjenestene står i listene under." }, under, [...nodes.values()], ring, over);
+    const drawing = svg("svg", { class: "sv-svg", tabindex: "0", role: "application", "aria-label": "Én prikk for hver tjeneste. Bruk piltastene for å gå fra tjeneste til tjeneste, Page Down og Page Up for å gå fra område til område, og Enter for å velge området. De samme tjenestene står i listene under." }, under, [...nodes.values()], ring, over);
     const title = el("h2", { class: "small", id: "tjeneste-bilde" }), sub = el("p", { class: "soft" }), says = el("div", { class: "sv-says", "aria-live": "polite" });
     const buttons = VIEWS.map(([word], i) => el("button", { type: "button", onclick: () => { view = i; lay(); } }, word));
     const words = (x, y, anchor, text, own) => svg("text", { x: x.toFixed(1), y: y.toFixed(1), "text-anchor": anchor, class: own }, text);
@@ -81,7 +90,7 @@ const servicePicture = (() => {
           return words(anchor === "end" ? Math.max(x, room) : anchor === "start" ? Math.min(x, W - room) : x, MID + (out + 9) * up + 5 + up * 6, anchor, name(a.id)[1], a.id === chosen ? "sv-name on" : "sv-name"); }));
       } else {
         under.replaceChildren(...way.lines.filter(l => l.id === chosen).map(l => svg("rect", { class: "sv-on", x: 0, y: l.y, width: W, height: l.high })), ...way.lines.map(l => svg("path", { class: "sv-line", d: "M0 " + l.y + "H" + W })));
-        over.replaceChildren(...SERVICE_GIVERS.map((g, w) => words(way.columns[w][0] - 4, 19, "start", w === 1 ? "Fylke" : g[1], "sv-name on")), ...way.lines.map(l => words(1, l.y + 18, "start", name(l.id)[1], "sv-name on")));
+        over.replaceChildren(...SERVICE_GIVERS.map((g, w) => words(way.columns[w][0] - 4, 19, "start", w === 1 ? "Bare fylke" : g[1], "sv-name on")), ...way.lines.map(l => words(1, l.y + 18, "start", name(l.id)[1], "sv-name on")));
       }
     }
     function mark() {
@@ -91,8 +100,8 @@ const servicePicture = (() => {
     }
     function tell() {
       if (one) { const law = one.legal_basis.find(b => b.in_build), giver = ofState(one) ? providedBy(one) : { kommune: "Kommunen", fylkeskommune: "Fylkeskommunen" }[one.level] || "Kommunen og fylkeskommunen";
-        says.replaceChildren(el("h3", {}, link("service-type/" + enc(one.id), one.label)), el("p", {}, el("strong", {}, giver), " · " + name(serviceClass(one))[2]), one.result || one.purpose ? el("p", {}, el("span", { class: "soft" }, "Skrevet av KI: "), one.result || one.purpose) : "",
-          el("p", {}, law ? ["Loven, valgt av KI: ", link("section/" + enc(law.section_id), docName(law.document_title, law.document_short_title) + " " + sectionName(law.section_number))] : "Vi har ikke funnet en paragraf for den ennå.")); }
+        says.replaceChildren(el("h3", {}, link("service-type/" + enc(one.id), one.label)), el("p", {}, el("strong", {}, giver), " · " + name(serviceClass(one))[2]), one.result || one.purpose ? el("p", {}, el("span", { class: "soft" }, "Skrevet av KI: "), one.result || one.purpose, " ", notReviewed()) : "",
+          el("p", {}, law ? ["Loven, valgt av KI: ", link("section/" + enc(law.section_id), docName(law.document_title, law.document_short_title) + " " + sectionName(law.section_number)), " ", notReviewed()] : "Vi har ikke funnet en paragraf for den ennå.")); }
       else if (chosen) { const own = rows.filter(t => serviceClass(t) === chosen), bodies = [...new Set(own.filter(ofState).map(providedBy))];
         says.replaceChildren(el("h3", {}, name(chosen)[2] + ": " + number(own.length) + (own.length === 1 ? " tjeneste" : " tjenester")), el("p", {}, givenBy(own) || "Vi har ingen på listen ennå."), bodies.length ? el("p", {}, "I staten: " + bodies.slice(0, 5).join(", ") + (bodies.length > 5 ? " og " + number(bodies.length - 5) + " til" : "") + ".") : "",
           el("button", { type: "button", class: "sv-back", onclick: () => choose(null) }, "Vis alle områdene")); }
@@ -112,12 +121,12 @@ const servicePicture = (() => {
       if (view === 1) { const l = way.lines.find(q => y >= q.y && y < q.y + q.high); return l ? choose(l.id) : undefined; }
       if (Math.hypot(x - W / 2, y - MID) < HOLE) return choose(null);
       const angle = Math.atan2(y - MID, x - W / 2) * 180 / Math.PI, a = way.sectors.find(q => [angle, angle + 360].some(d => d >= q.from && d < q.to)); if (a) choose(a.id); });
-    drawing.addEventListener("keydown", event => { const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]; if (event.key === "Escape") return one ? open(null) : choose(null); if (!step) return; event.preventDefault();
+    drawing.addEventListener("keydown", event => { const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]; if (event.key === "Escape") return one ? open(null) : choose(null); const area = areaKey(event.key, classes.map(c => c[0]), chosen, one); if (area) { event.preventDefault(); return choose(area); } if (!step) return; event.preventDefault();
       const here = order.filter(t => nodes.get(t.id).getAttribute("opacity") === "1"), at = here.indexOf(one); if (here.length) open(here[at < 0 ? 0 : (at + step + here.length) % here.length]); });
     lay(); tell();
-    return { node: el("section", { class: "sv-picture not-in-note", "aria-labelledby": "tjeneste-bilde" }, title, el("div", { class: "sv-views", role: "group", "aria-label": "Velg visning" }, buttons), sub, drawing, says),
+    return { node: el("section", { class: "sv-picture not-in-note", "aria-labelledby": "tjeneste-bilde" }, title, el("div", { class: "sv-views", role: "group", "aria-label": "Velg visning" }, buttons), sub, el("p", { class: "sv-mark" }, el("span", { class: "tag draft merke-ki" }, "Laget av KI"), notReviewed()), drawing, says),
       // The page's own search and choice of who gives it dim the dots that do not fit. A search looks in every class.
       show(test, all) { fits = test; if (all && chosen) { chosen = null; ground(); } if (one && !test(one)) one = null; mark(); tell(); return chosen; } };
   }
-  return { draw, wheel, table };
+  return { draw, wheel, table, areaKey };
 })();

@@ -68,3 +68,18 @@ def test_the_page_says_that_the_list_is_not_complete_and_what_the_number_does_no
     page = (ROOT / "site/portal/src/services.js").read_text("utf-8")
     assert all(w in page for w in ("Den er ikke fullstendig, ", "og staten har mange flere tjenester enn disse, ", "så antallet sier ikke hvem som gjør mest."))
     assert "Vi har ikke funnet en paragraf for den ennå." in (ROOT / "site/portal/src/services_picture.js").read_text("utf-8")
+
+
+def test_the_areas_can_be_chosen_with_the_keyboard():
+    ids = ["utdanning", "helse", "familie"]
+    key = lambda name, chosen=None, one=None: run("x => servicePicture.areaKey(x.key, x.ids, x.chosen, x.one)", {"key": name, "ids": ids, "chosen": chosen, "one": one})  # noqa: E731
+    assert key("Enter", one={"field": "Helse og sykdom"}) == "helse" == key(" ", one={"field": "Helse og sykdom"}) and key("Enter") == "utdanning"
+    assert key("Enter", chosen="familie") == "familie"   # chosen again, which lets go of it
+    assert [key("PageDown"), key("PageDown", "utdanning"), key("PageDown", "familie"), key("PageUp"), key("PageUp", "helse")] == ["utdanning", "helse", "utdanning", "familie", "utdanning"]
+    assert key("ArrowRight") is None and key("Tab") is None
+
+
+def test_the_picture_itself_says_that_ai_made_it_and_nobody_has_checked_it():
+    row = {"id": "a", "label": "Barnehageplass", "level": "kommune", "field": "Barnehage", "legal_basis": [], "purpose": "En plass.", "state": None}
+    words = text(render("(rows => servicePicture.draw(rows, () => {}).node)", {"__args": [[row]]}))
+    assert "Laget av KI" in words and "Ikke validert" in words
