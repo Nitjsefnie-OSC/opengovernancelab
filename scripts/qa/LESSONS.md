@@ -454,3 +454,6 @@ For #960 (a change to the citation reader), the tester ran the reader steps over
 
 ## 27 Dec 2026: a PR title can carry the skip mark into the publishing merge
 #958's title ends in "[skip netlify]". GitHub's merge API puts the PR title in the merge commit's message when no `commit_message` is given, and Netlify skips a build when the mark stands anywhere in the head commit's message. So a publishing merge of #958 with only `commit_title` set would not publish. **Check:** for the publishing merge, pass `-f commit_message=` with text that has no mark, and after the merge read `git log -1 --format=%B origin/main` before waiting for Netlify.
+
+## 27 Dec 2026: the feedback form had never posted a report
+No issue had ever carried the `feedback` label. QA's hourly round looked for new feedback and took "none" for quiet readers. In fact the live function refused every report (503 or 502, issue #969), and the page offered GitHub's own form instead. The unit tests passed against a stand-in for GitHub. **Check:** after each publish, probe `/api/feedback` with broken JSON (expect 400 "kunne ikke leses"). Once a week, and after any change to the function or its settings, send one real report and close it. When a count stays at 0 for days, ask whether the pipe works before reading it as "nothing happened".
