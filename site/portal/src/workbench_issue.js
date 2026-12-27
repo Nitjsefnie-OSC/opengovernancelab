@@ -6,7 +6,7 @@ const issueTask = (() => {
   const { LABEL, slug } = workbench, { filled, joined, count } = sectionReport, { matterOf } = ministryIssues, AI = " (forslag fra KI)";
   const fact = (text, refs) => ({ label: LABEL.fact, text, refs }), sum = (text, refs) => ({ label: LABEL.sum, text, refs }), quote = text => "«" + text + "»";
   const isIssue = matter => matter.startsWith(matterOf({ issue: "" })), wayId = w => "w-" + slug(w.what);
-  const LACKS = { audit: "et funn fra Riksrevisjonen", storting: "et åpent vedtak fra Stortinget", money: "kapitler på minst 5 prosent av departementets utgifter", change: "et tall fra SSB med en endring på minst 5 prosent", priority: "et mål i departementets budsjettforslag" };   // the signs, as the thing that was looked for
+  const LACKS = { audit: "et funn fra Riksrevisjonen", storting: "et åpent vedtak fra Stortinget", money: "kapitler som til sammen er minst 5 prosent av departementets utgifter", change: "et tall fra SSB som har endret seg, eller ventes å endre seg, minst 5 prosent", priority: "et mål i departementets budsjettforslag" };   // the signs, as the thing that was looked for
   const BUILT = "Hentet da nettsiden ble bygget";
   const lawUrl = id => "https://lovdata.no/" + (id.startsWith("law:") ? "lov/" : "forskrift/") + id.split(":")[1];
 
