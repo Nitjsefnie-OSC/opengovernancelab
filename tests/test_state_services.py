@@ -130,6 +130,16 @@ def test_the_committed_lines_hold_and_each_body_is_under_a_ministry_or_said_to_b
     assert {x["body"] for x in state} - set(bodies) == {"Domstolene"} and {r["ministry"] for r in bodies.values()} <= set(MINISTRIES)
 
 
+def test_the_figures_in_the_note_the_page_links_to_are_those_of_the_committed_lines():
+    lines = [json.loads(x) for x in (ROOT / "core/publish/drafts/service_types.jsonl").read_text("utf-8").splitlines()]
+    state, note = [x for x in lines if x["kind"] == "state_service"], (ROOT / "docs/lab/2026-12-27-state-services.md").read_text("utf-8")
+    own, fits = [x for x in state if x["reading"] == "own"], [b["fit"] for x in state for b in x["legal_basis"]]
+    assert f"| In the file | {len(fits)} | {fits.count('whole')} | {fits.count('part')} |" in note
+    assert f"{sum(bool(x['legal_basis']) for x in own)} of the {len(own)} new services have a section. The other {sum(bool(x['why_none']) for x in own)} say why" in note
+    assert f"That gave {len(state)} services from {len({x['body'] for x in state})} bodies" in note
+    assert f"For {sum(x['read'] == 'page' for x in state)} of the {len(state)} the AI read the body's page. For {sum(x['read'] == 'title' for x in state)} it read only the title" in note
+
+
 # --- the pages ---------------------------------------------------------------------------------------------------
 
 def test_a_ministry_has_the_services_of_the_bodies_under_it(served):
@@ -150,6 +160,21 @@ def test_the_page_of_a_state_service_says_who_has_it_and_how_far_a_section_reach
     gone = text(render("leftOut", services[GRANT]))
     assert "1 paragraf vises ikke, fordi ordene" in gone and "2 paragrafer vises ikke, fordi de ikke gjelder i dag" in gone
     assert "bare lest tittelen" in text(render("foundBlock", services[PASS])) and "Ikke validert" in text(render("foundBlock", services[TYPE]))
+
+
+@needs_node
+def test_the_first_sentence_counts_the_ministry_the_reader_has_chosen(served):
+    services = services_of(served[0])
+    said = lambda rows, ministry: text(render("(x => el('p', {}, stateLead(...x)))", [rows, ministry]))  # noqa: E731
+    assert "2 tjenester fra 2 statlige virksomheter. " in said([services[GRANT], services[PASS]], "")
+    assert "1 tjeneste fra 1 statlig virksomhet under Arbeids- og inkluderingsdepartementet. " in said([services[GRANT]], "Arbeids- og inkluderingsdepartementet")
+    assert "1 statlig virksomhet som ikke ligger under et departement" in said([services[PASS]], "uten-departement")
+
+
+@needs_node
+def test_the_list_names_the_model_that_checked_the_sections(served):
+    answer = get(served[0], "/v1/service-types")
+    assert "En annen KI-modell (kontrollmodell 2) har kontrollert koblingene" in text(render("listSources", answer))
 
 
 def test_the_plain_pages_say_what_is_counted_and_name_the_body(served):
