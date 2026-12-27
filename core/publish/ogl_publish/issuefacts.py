@@ -12,19 +12,19 @@ import re
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
-OPERATIONS = {"minus": 2, "each": 1, "indexed": 3, "how_many": 2}   # and how many rows each takes: a - b; a by a number; a at the prices of b and not of c; how many b for one a
-NUMBER_WORDS = {2: "to|two", 3: "tre|three", 4: "fire|four", 5: "fem|five", 6: "seks|six", 7: "sju|seven", 8: "åtte|eight", 9: "ni|nine", 10: "ti|ten", 11: "elleve|eleven", 12: "tolv|twelve"}
-THOUSAND = {"milliarder kroner": "millioner kroner"}   # the unit a share of a large sum is told in
+OPERATIONS = {"minus": 2, "each": 1, "indexed": 3, "how_many": 2, "exchanged": 2}   # and how many rows each takes: a - b; a by a number; a at the prices of b and not of c; how many b for one a; a in another money at the rate b
+NUMBER_WORDS = {2: "to|two", 3: "tre|three", 4: "fire|four", 5: "fem|five", 6: "seks|six", 7: "sju|syv|seven", 8: "åtte|eight", 9: "ni|nine", 10: "ti|ten", 11: "elleve|eleven", 12: "tolv|twelve"}
+SCALE = {"kroner": 1, "millioner kroner": 10**6, "milliarder kroner": 10**9}   # units that can be told in each other
 
 
 def letters(text: str) -> str:
     return "".join(re.findall(r"\w", text)).lower()
 
 
-def told(value: float) -> str:
-    """A figure as it is written in Norwegian: at most one decimal, and a space between thousands."""
-    words = f"{value:,.1f}".replace(",", " ").replace(".", ",")
-    return words.removesuffix(",0")
+def told(value: float, decimals: int = 1) -> str:
+    """A figure as it is written in Norwegian: one decimal at most unless the row says more, none from ten thousand, and a space between thousands."""
+    words = f"{value:,.{0 if value >= 10_000 else decimals}f}".replace(",", " ").replace(".", ",")
+    return words.rstrip("0").rstrip(",") if "," in words else words
 
 
 def row_faults(row: Mapping[str, Any]) -> list[str]:
@@ -36,13 +36,23 @@ def row_faults(row: Mapping[str, Any]) -> list[str]:
     out = [f"lacks_{part}" for part in ("quote" if "table" not in row else "data_url", "publisher", "title", "read_on") if not row.get(part)]
     if not str(row.get("url", "")).startswith("https://"):
         out.append("lacks_address")
-    if "value" in row and "table" not in row and (not row.get("unit") or re.sub(r"\D", "", f"{row['value']:.10g}") not in re.sub(r"[\s.,]", "", row.get("quote") or "")):
+    if "value" in row and "table" not in row and (not row.get("unit") or re.sub(r"\D", "", f"{row['value']:.10g}") not in re.sub(r"[\s.,]", "", row.get("quote") or "")
+                             and not _stands(row["value"], row.get("quote") or "")):
         out.append("figure_not_in_quote")
     return out
 
 
-def _stands(number: int, quote: str) -> bool:
+def _stands(number: float, quote: str) -> bool:
     return re.search(rf"(?<![\d,]){number}(?![\d,])", quote) is not None or (number in NUMBER_WORDS and re.search(rf"\b(?:{NUMBER_WORDS[number]})\b", quote.lower()) is not None)
+
+
+def _in(id_: str, value: float, unit: str, wanted: str) -> float:
+    """The value told in another unit of the same kind."""
+    if unit == wanted:
+        return value
+    if unit not in SCALE or wanted not in SCALE:
+        raise ValueError(f"{id_}: {unit} cannot be told in {wanted}")
+    return value * SCALE[unit] / SCALE[wanted]
 
 
 class Facts:
@@ -61,19 +71,17 @@ class Facts:
         (result, unit), units = parts[0], [u for _, u in parts]
         if how["op"] == "each":
             result = result / how["by"]
-        elif units[-1] != units[-2] and not (how["op"] == "how_many" and THOUSAND.get(units[0]) == units[1]):
+        elif how["op"] == "exchanged":
+            result, unit = result * parts[1][0], units[1]
+        elif how["op"] == "how_many":
+            return _in(id_, result, units[0], units[1]) / parts[1][0], row["unit"]
+        elif units[-1] != units[-2]:
             raise ValueError(f"{id_}: {units[-2]} and {units[-1]} cannot be reckoned together")
         elif how["op"] == "minus":
             result -= parts[1][0]
-        elif how["op"] == "indexed":
-            result *= parts[1][0] / parts[2][0]
         else:
-            return result * (1000 if units[0] != units[1] else 1) / parts[1][0], row["unit"]
-        if row["unit"] != unit and THOUSAND.get(unit) == row["unit"]:
-            result, unit = result * 1000, row["unit"]
-        if row["unit"] != unit:
-            raise ValueError(f"{id_}: {unit} cannot be told in {row['unit']}")
-        return result, unit
+            result *= parts[1][0] / parts[2][0]
+        return _in(id_, result, unit, row["unit"]), row["unit"]
 
     def faults(self, ids: Iterable[str]) -> list[str]:
         """Why these rows cannot be shown together (none when they can). What a sum rests on must be shown with it."""
@@ -100,11 +108,11 @@ class Facts:
 
         def figure(i: str) -> str:
             value, unit = self.value(i)
-            return f"{told(value)} {unit}"
+            return f"{told(value, self.rows[i].get('decimals', 0 if self.rows[i].get('reckon', {}).get('op') == 'how_many' else 1))} {unit}"
         def told_how() -> str | None:
             if not how:
                 return None
             of = [figure(i) for i in how["of"]]
-            return {"minus": "{0} minus {1}", "each": "{0} delt på " + str(how.get("by")), "indexed": "{0} ganget med prisveksten, {1} delt på {2}", "how_many": "{0} delt på {1}"}[how["op"]].format(*of)
+            return {"minus": "{0} minus {1}", "each": "{0} delt på " + str(how.get("by")), "indexed": "{0} ganget med prisveksten, {1} delt på {2}", "how_many": "{0} delt på {1}", "exchanged": "{0} ganget med {1}"}[how["op"]].format(*of)
         return {"id": id_, "what": row["what"], "figure": figure(id_) if how or "value" in row else None, "how": told_how(),
                 **{part: row.get(part) for part in ("quote", "note", "publisher", "title", "url", "page")}}

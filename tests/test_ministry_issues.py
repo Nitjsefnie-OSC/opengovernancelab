@@ -177,6 +177,9 @@ def test_how_many_of_one_the_price_of_another_gives_at_todays_prices():
     assert facts.faults(["ramme", "antall", "hver", "nu", "da", "i-dag", "antall-for"]) == []
     assert facts.shown("i-dag")["figure"] == "898,3 millioner kroner" and facts.shown("i-dag")["how"] == "449,1 millioner kroner ganget med prisveksten, 120 (2025 = 100) delt på 60 (2025 = 100)"
     assert facts.shown("antall-for")["figure"] == "27 vogner" and facts.shown("nu")["quote"] is None
+    abroad = Facts([{"id": "pris", "what": "Pris", "value": 5000, "unit": "dollar", "quote": "$3,000 to $5,000", **SAID}, {"id": "kurs", "what": "Kurs", "value": 9.9504, "decimals": 2, **index, "unit": "kroner"},
+                    {"id": "kroner", "what": "I kroner", "reckon": {"op": "exchanged", "of": ["pris", "kurs"]}, "unit": "kroner"}, FACTS[0], FACTS[2], FACTS[3], {"id": "saa-mange", "what": "Antall", "reckon": {"op": "how_many", "of": ["hver", "kroner"]}, "unit": "droner"}], {}.get)
+    assert [(abroad.shown(i)["figure"], abroad.shown(i)["how"]) for i in ("kroner", "saa-mange")] == [("49 752 kroner", "5 000 dollar ganget med 9,95 kroner"), ("9 027 droner", "449,1 millioner kroner delt på 49 752 kroner")]
     with pytest.raises(ValueError):
         Facts([*rows, {"id": "feil", "what": "Feil", "reckon": {"op": "minus", "of": ["ramme", "nu"]}, "unit": "milliarder kroner"}], {}.get).value("feil")
 
