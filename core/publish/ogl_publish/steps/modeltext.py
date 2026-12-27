@@ -11,7 +11,7 @@ The drafts can come in several files, which are read as one.
 model made, and only ``model_text`` may, so a later step cannot take model text past the gate. The exceptions are named
 one by one in ``NOT_THROUGH_THE_GATE``, each with why, and the contract lists the same tables: the tables of the accuracy
 count (issue #198), the decision sheets (issue #464), the kommuner's briefs and the ideas for services (issue #160) and the texts on coming changes (issue #568), which have gates of their own,
-Regel-IDE's catalogue (issue #209), the build bases and their list of solutions (issue #191), the list of services (issue #495),
+Regel-IDE's catalogue and its list of kommune services (issues #209, #866), the build bases and their list of solutions (issue #191), the list of services (issue #495),
 the ties beside a section and those from SSB's counts to services (issue #191), the sections AI found a duty in (issues #327, #375), and what two models read out of
 circulars (issue #152), the readings of DiBK's checklists and the doubts about them (issue #637), the demos (issue #638), the
 possible faults in the rules (issue #697), and what SIM Norge takes for granted. ``MARKS_HELD_BY`` names the hard check that holds the marks of each;
@@ -44,7 +44,7 @@ OTHER_KINDS = {decisionsheet.KIND: decisionsheet.KIND, kommunebrief.KIND: kommun
                "service_type_description": "service_type_description", "service_type_catalogue_service": "service_type_catalogue_service",
                "section_service_tie": "section_service_tie", "service_count_tie": "service_count",
                "budget_tie": "budget_tie", "scenario_law": "scenario_law",
-               circularrequirements.KIND: "circular_requirement", "change_brief": "change_text", "change_pattern": "change_text", READING: READING, DOUBT: DOUBT, "service_prototype": "service_prototype", "rule_fault": "rule_fault", "simulator_assumption": "simulator_assumption"}
+               circularrequirements.KIND: "circular_requirement", "change_brief": "change_text", "change_pattern": "change_text", READING: READING, DOUBT: DOUBT, "service_prototype": "service_prototype", "rule_fault": "rule_fault", "simulator_assumption": "simulator_assumption", "simulator_plan": "simulator_plan", "simulator_event": "simulator_event"}
 
 MODEL_TEXT = Table(
     name="model_text", sources=(INPUT, "law_graph"),
@@ -109,6 +109,7 @@ NOT_THROUGH_THE_GATE: dict[str, str] = {
                            "steps/services.py holds every line and every row unreviewed, with model, version and day.",
     "service_count": "one of SSB's counts tied to a service (issue #191): ids and a few words for who is counted, beside SSB's own name for the figure, "
                      "and no claim about the law. steps/kostrafunctions.py holds every line and every row unreviewed, with model, version and day.",
+    "regelide_kommune_service": "another's published list, made by AI, that names no model (issue #866): held by \"regelide kommune: every service is suggested, unreviewed and says what made it\".",
     "regelide_service": "another's published machine proposal that names no model (issue #209): held by \"regelide: every service is "
                         "suggested, unreviewed and says what made it\"",
     "circular_requirement": "what two models read out of circulars (issue #152): lines of a kind of their own, with the publishers' own words. steps/circularrequirements.py "
@@ -130,6 +131,10 @@ NOT_THROUGH_THE_GATE: dict[str, str] = {
                   "gate refuses, so it has rules of its own, ogl_publish.rulefaults. steps/rulefaults.py looks the words up in the build and holds every row unreviewed, with both models and the day.",
     "simulator_assumption": "what SIM Norge takes for granted where no source has a figure: numbers with what each is and why, and nothing about what the law says. steps/simulator.py holds every row "
                             "unreviewed, with model, version and the AI mark.",
+    "simulator_plan": "a set of choices to try in SIM Norge, with what speaks for and against it in the words of the game. It says nothing about what the law says, and no figure in it is read: the model works "
+                      "out what follows. steps/simulator.py holds every row unreviewed, with model, version and the AI mark.",
+    "simulator_event": "something large that may happen, for SIM Norge: what is known, with a source behind each point, and the questions people must answer. The gate asks for a section behind every claim, and most of "
+                       "these rest on reports. steps/simulator.py looks the words from each law up in the build, leaves a law out when they no longer stand there, and holds every row unreviewed with the AI mark.",
 }
 MARKS_HELD_BY: dict[str, str] = {
     "budget_tie": "budget ties: every pair names the model that made it, is unreviewed and says why",
@@ -148,6 +153,7 @@ MARKS_HELD_BY: dict[str, str] = {
     "change_text": "change texts: every row carries generated_by, review_status unreviewed and the AI mark",
     "duty_service": dutyservices.MARKING,
     "circular_requirement": circularrequirements.MARKING,
+    "regelide_kommune_service": "regelide kommune: every service is suggested, unreviewed and says what made it",
     "regelide_service": "regelide: every service is suggested, unreviewed and says what made it",
     "section_service_tie": "services: every tie from a section through its chapter or document is a draft, and says which model wrote it",
     "service_count": "service counts: every tie from a count to a service is a draft, and says which model wrote it",
@@ -161,6 +167,8 @@ MARKS_HELD_BY: dict[str, str] = {
     "service_type_description": "services: every choice of sentences is a line of the drafts for a service type, once, and says which model made it and when",
     "service_type_catalogue_service": "services: every reading of a registered service is a line of the drafts, once, and says which model made it and when",
     "simulator_assumption": "simulator: every assumption carries generated_by, review_status unreviewed and the AI mark",
+    "simulator_plan": "simulator: every plan carries generated_by, review_status unreviewed and the AI mark",
+    "simulator_event": "simulator: every event carries generated_by, review_status unreviewed and the AI mark",
 }
 
 

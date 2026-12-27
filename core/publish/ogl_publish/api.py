@@ -2108,7 +2108,7 @@ def state_budget(request: Request) -> Answer:
     return Answer(found, (statebudget.TABLE,), statements=STATE_BUDGET_STATEMENTS, caveats=(STATE_BUDGET_IS,))
 
 
-SIMULATOR_TABLES = (simulator.FIGURE, simulator.PEOPLE, simulator.EARLIER_PEOPLE, simulator.FISH, simulator.ASSUMPTION, statebudget.TABLE)
+SIMULATOR_TABLES = (simulator.FIGURE, simulator.PEOPLE, simulator.EARLIER_PEOPLE, simulator.FISH, simulator.ASSUMPTION, simulator.PLAN, simulator.EVENT, statebudget.TABLE)
 SIMULATOR_IS = ("SIM Norge is a model for trying choices and not a forecast. Each figure it starts from is read from the source its row links to, or is this project's arithmetic on such figures, and then says how. What no source has a "
                 "figure for is an assumption: a guess a language model wrote, with its reason, that nobody has validated. The effects of choices rest mostly on assumptions. Amounts are in 2025 prices unless the row says otherwise.")
 SIMULATOR_STATEMENTS = {"link_class": "asserted", "review_status": "unreviewed",
@@ -2205,6 +2205,115 @@ def regelide_services_of(db: sqlite3.Connection, where: str = "", args: tuple[An
 def _has_regelide(db: sqlite3.Connection) -> None:
     if not _has_table(db, "regelide_service"):
         raise ApiError(404, "this build has no services from Regel-IDE")
+
+
+REGELIDE_KOMMUNE_IS = ("A service in Regel-IDE's list of kommune services, and the tie between it and a kommune's form, was made by AI. AI read samples of it; no lawyer has. The list does not "
+                       "name the model. It is neither a public body's register nor this project's own list. A legal basis is set on a section only where the address names exactly one section "
+                       "of a document in the data.")
+FORMS_FOUND_ARE = ("The forms are those Regel-IDE found on the kommune's own site. That none is listed does not say that the kommune has none, and a form may have been moved since. The links are asked once a week, but many kommuner use a form system that lets no program in, and those links are not checked.")
+LOCAL_REGULATIONS_ARE = ("A local regulation is listed as Norsk Lovtidend announced it, from 2001 on, with the legal basis its header states. The list does not say whether it applies today: "
+                         "a later one may have changed or replaced it. It is tied to a kommune of today only where the name and the county are the same, so what was made by a kommune "
+                         "that has since got another name is not there.")
+REGELIDE_KOMMUNE_TABLES = ("regelide_kommune_service", "regelide_kommune_service_basis", "regelide_kommune_form", "regelide_kommune_measure")
+LOCAL_REGULATION_TABLES = ("local_regulation", "local_regulation_basis")
+LOCAL_SHOWN = 20  # of the local regulations made under one section, the newest
+
+
+def regelide_kommune_services_of(db: sqlite3.Connection, section: str | None = None) -> list[dict[str, Any]]:
+    """The services in Regel-IDE's list, or those that name one section, each with its legal bases."""
+    bases: dict[str, list[dict[str, Any]]] = {}
+    for b in db.execute('SELECT b.*, d.title AS document_title, d.short_title AS document_short_title FROM "regelide_kommune_service_basis" AS b LEFT JOIN "document" AS d ON d.id = b.document_id ORDER BY b.service_id, b.ordinal'):
+        bases.setdefault(b["service_id"], []).append({**{f: b[f] for f in ("eli", "ref", "document_id", "document_title", "document_short_title", "section_number", "section_id")}, "in_build": bool(b["in_build"])})
+    where, args = ('WHERE id IN (SELECT service_id FROM "regelide_kommune_service_basis" WHERE section_id = ?)', (section,)) if section else ("", ())
+    return [dict(r, under_law=bool(r["under_law"]), basis_unsure=bool(r["basis_unsure"]), recipients=json.loads(r["recipients"]), legal_basis=bases.get(r["id"], []))
+            for r in map(dict, db.execute(f'SELECT * FROM "regelide_kommune_service" {where} ORDER BY ordinal', args))]
+
+
+def regelide_kommune_of(db: sqlite3.Connection) -> dict[str, Any]:
+    return {"services": regelide_kommune_services_of(db), "measured": [dict(r) for r in db.execute('SELECT what, "right", drawn, measured_on FROM "regelide_kommune_measure" ORDER BY ordinal')]}
+
+
+def service_forms_of(db: sqlite3.Connection, code: str | None = None) -> dict[str, list[dict[str, Any]]]:
+    """The forms found at each kommune (or one), service by service in the list's order."""
+    where, args = ("WHERE f.kommune_code = ?", (code,)) if code else ("", ())
+    found: dict[str, dict[str, dict[str, Any]]] = {}
+    for r in db.execute('SELECT f.*, s.title, s.area, s.under_law FROM "regelide_kommune_form" AS f JOIN "regelide_kommune_service" AS s ON s.id = f.service_id '
+                        f'{where} ORDER BY f.kommune_code, s.ordinal, f.ordinal', args):
+        service = found.setdefault(r["kommune_code"], {}).setdefault(r["service_id"], {"id": r["service_id"], "title": r["title"], "area": r["area"], "under_law": bool(r["under_law"]), "forms": []})
+        service["forms"].append({"name": r["name"], "url": r["url"]})
+    return {kommune: list(services.values()) for kommune, services in found.items()}
+
+
+def _local_rows(db: sqlite3.Connection, where: str, args: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
+    """Local regulations, newest first, each with the links of its legal basis that name something in the data."""
+    rows = [dict(r, changes=len(json.loads(r["changes"])), legal_basis=[]) for r in db.execute(
+        f'SELECT id, dokid, title, short_title, date, published, date_in_force_raw, applies_to, issued_by, kommune_name, kommune_code, changes FROM "local_regulation" {where} ORDER BY date DESC, id DESC', args)]
+    by_id = {r["id"]: r for r in rows}
+    for start in range(0, len(rows), 500):
+        some = [r["id"] for r in rows[start:start + 500]]
+        for b in db.execute('SELECT b.regulation_id, b.document_id, b.section_number, b.section_id, d.title AS document_title, d.short_title AS document_short_title FROM "local_regulation_basis" AS b '
+                            f'JOIN "document" AS d ON d.id = b.document_id WHERE b.regulation_id IN ({", ".join("?" * len(some))}) ORDER BY b.regulation_id, b.ordinal', some):
+            by_id[b["regulation_id"]]["legal_basis"].append({k: b[k] for k in b.keys() if k != "regulation_id"})
+    return rows
+
+
+def local_regulations_of(db: sqlite3.Connection, code: str | None = None) -> dict[str, list[dict[str, Any]]]:
+    """The local regulations of each kommune of today (or of one)."""
+    found: dict[str, list[dict[str, Any]]] = {}
+    for row in _local_rows(db, *(("WHERE kommune_code = ?", (code,)) if code else ("WHERE kommune_code IS NOT NULL",))):
+        found.setdefault(row["kommune_code"], []).append(row)
+    return found
+
+
+def section_local_regulations_of(db: sqlite3.Connection, section: str | None = None) -> dict[str, dict[str, Any]]:
+    """For each section (or one) that local regulations are made under: how many, and the newest of them."""
+    where, args = ("AND b.section_id = ?", (section,)) if section else ("", ())
+    found: dict[str, dict[str, Any]] = {}
+    for r in db.execute('SELECT DISTINCT b.section_id, r.id, r.dokid, r.title, r.date, r.applies_to, r.issued_by, r.kommune_name, r.kommune_code FROM "local_regulation_basis" AS b '
+                        f'JOIN "local_regulation" AS r ON r.id = b.regulation_id WHERE b.section_id IS NOT NULL {where} ORDER BY b.section_id, r.date DESC, r.id DESC', args):
+        own = found.setdefault(r["section_id"], {"total": 0, "newest": []})
+        own["total"] += 1
+        if len(own["newest"]) < LOCAL_SHOWN:
+            own["newest"].append({k: r[k] for k in r.keys() if k != "section_id"})
+    return found
+
+
+def _needs(db: sqlite3.Connection, table: str, what: str) -> None:
+    if not _has_table(db, table):
+        raise ApiError(404, f"this build has no {what}")
+
+
+def regelide_kommune_services(request: Request) -> Answer:
+    """Regel-IDE's list of kommune services (issue #866)."""
+    _needs(request.db, "regelide_kommune_service", "list of kommune services from Regel-IDE")
+    return Answer(regelide_kommune_of(request.db), REGELIDE_KOMMUNE_TABLES, statements=REGELIDE_STATEMENTS, caveats=(REGELIDE_KOMMUNE_IS, CURRENT_LAW_ONLY))
+
+
+def section_regelide_kommune_services(request: Request) -> Answer:
+    request.one("section", request.path_args["id"])
+    _needs(request.db, "regelide_kommune_service", "list of kommune services from Regel-IDE")
+    return Answer(regelide_kommune_services_of(request.db, request.path_args["id"]), REGELIDE_KOMMUNE_TABLES, statements=REGELIDE_STATEMENTS, caveats=(REGELIDE_KOMMUNE_IS,))
+
+
+def kommune_service_forms(request: Request) -> Answer:
+    """The forms Regel-IDE found at one kommune. An empty list says that it found none, not that there is none."""
+    _needs(request.db, "regelide_kommune_form", "list of kommune services from Regel-IDE")
+    code = request.path_args["code"]
+    return Answer(service_forms_of(request.db, code).get(code, []), REGELIDE_KOMMUNE_TABLES, statements=REGELIDE_STATEMENTS, caveats=(FORMS_FOUND_ARE, REGELIDE_KOMMUNE_IS))
+
+
+def kommune_local_regulations(request: Request) -> Answer:
+    """What Norsk Lovtidend has announced of one kommune's regulations since 2001 (issue #276)."""
+    _needs(request.db, "local_regulation", "local regulations")
+    code = request.path_args["code"]
+    return Answer(local_regulations_of(request.db, code).get(code, []), LOCAL_REGULATION_TABLES, statements=ASSERTED, caveats=(LOCAL_REGULATIONS_ARE,))
+
+
+def section_local_regulations(request: Request) -> Answer:
+    request.one("section", request.path_args["id"])
+    _needs(request.db, "local_regulation", "local regulations")
+    found = section_local_regulations_of(request.db, request.path_args["id"]).get(request.path_args["id"], {"total": 0, "newest": []})
+    return Answer(found["newest"], LOCAL_REGULATION_TABLES, page={"total": found["total"], "shown": len(found["newest"])}, statements=ASSERTED, caveats=(LOCAL_REGULATIONS_ARE,))
 
 
 def regelide_services(request: Request) -> Answer:
@@ -4292,6 +4401,13 @@ NORWEGIAN: dict[str, str] = {
                   "modell. Den er verken et offentlig organs register eller prosjektets egen liste. Hver hjemmel er en ELI-adresse hos Lovdata som "
                   "katalogen oppgir. Den er satt på en paragraf her bare der adressen peker på nøyaktig én paragraf i et dokument i dataene, og "
                   "build.notes.regelide teller og lister adressene som ikke gjør det. En hjemmel der paragrafen ikke er i dataene, er ikke dermed opphevet."),
+    REGELIDE_KOMMUNE_IS: ("KI har laget Regel-IDEs liste over kommunetjenester og koblet skjemaene til tjenestene. KI har lest stikkprøver av listen. Ingen jurist har lest den, og den oppgir ikke hvilken "
+                          "modell. Listen er verken et offentlig organs register eller vår egen liste. En hjemmel er satt på en paragraf her bare der adressen peker på nøyaktig én paragraf i "
+                          "dataene våre."),
+    FORMS_FOUND_ARE: ("Skjemaene er de Regel-IDE fant på kommunens egne nettsider. At et skjema ikke står her, betyr ikke at kommunen ikke har det. Et skjema kan også være flyttet siden. Vi sjekker lenkene en gang i uken. Mange kommuner bruker et skjemasystem som ikke slipper programmer inn, så de lenkene er ikke sjekket."),
+    LOCAL_REGULATIONS_ARE: ("Forskriftene står slik Norsk Lovtidend kunngjorde dem, fra 2001, med hjemmelen forskriften selv oppgir. Listen sier ikke hva som gjelder i dag: en nyere forskrift kan ha "
+                            "endret eller erstattet en eldre. En forskrift er koblet til dagens kommune bare når navnet og fylket er det samme. Forskrifter fra en kommune som siden har fått nytt navn, "
+                            "er derfor ikke med."),
     CHANGES_ARE: ("En endring er det Lovdatas filer sier om den: noten under en del av en lov, som nevner lovene som har endret den, og dokumenthodets "
                   "opplysning om hvilken lov eller forskrift som endret dokumentet sist. Notene i forskrifter er ikke lest. Hva en endring gikk ut på, "
                   "står ikke her: filene har loven slik den er nå, ikke slik den var. Ingenting etter datoen for filene er med."),
@@ -4494,6 +4610,9 @@ NORWEGIAN_SHORT: dict[str, str] = {
     PRODUCTION_COMPARED: "Et lavt tall betyr ikke at tjenesten er god, og det er ikke en innsparing.",
     KOMMUNE_IS: "Nøkkeltallene er SSBs egne og sier ikke om økonomien er god; oppsummeringen er skrevet av KI og ikke validert.",
     STATE_GRANTS_ARE: "Beløpene er rammetilskuddet etter Stortingets vedtak; skatt og penger som deles ut i løpet av året, er ikke med.",
+    REGELIDE_KOMMUNE_IS: "KI har laget listen og kontrollert stikkprøver av den, og ingen jurist har lest den.",
+    FORMS_FOUND_ARE: "At et skjema ikke står her, betyr ikke at kommunen ikke har det, og ikke alle lenkene er sjekket.",
+    LOCAL_REGULATIONS_ARE: "Listen viser hva som er kunngjort siden 2001, ikke hva som gjelder i dag.",
     REGELIDE_IS: "Ifølge Regel-IDE selv et maskinelt forslag, kontrollert av KI og ikke av mennesker; ikke et offentlig register.",
 }
 
@@ -4643,6 +4762,11 @@ ROUTES: tuple[Route, ...] = (
     Route("/v1/regelide-services", "Regel-IDE's open service catalogue, each service with the sections it names: a machine proposal, unreviewed",
           regelide_services, (), REGELIDE_TABLES),
     Route("/v1/sections/{id}/regelide-services", "The services in Regel-IDE's catalogue that name a section as legal basis", section_regelide_services, (), REGELIDE_TABLES),
+    Route("/v1/regelide-kommune-services", "Regel-IDE's list of the services kommuner give, each with the sections it names, and how often its own samples were right: made by AI, unreviewed (issue #866)",
+          regelide_kommune_services, (), REGELIDE_KOMMUNE_TABLES),
+    Route("/v1/sections/{id}/regelide-kommune-services", "The services in Regel-IDE's list of kommune services that name a section", section_regelide_kommune_services, (), REGELIDE_KOMMUNE_TABLES),
+    Route("/v1/sections/{id}/local-regulations", "How many local regulations since 2001 name a section as their legal basis, and the newest of them, from Norsk Lovtidend avd. II (issue #276)",
+          section_local_regulations, (), LOCAL_REGULATION_TABLES),
     Route("/v1/service-areas", "Service areas the project has linked to a section, with users and cost from SSB's KOSTRA: unreviewed links (value cases 1 and 6, a draft)",
           service_areas, (), SERVICE_TABLES),
     Route("/v1/service-areas/{id}", "One service area: the sections it is linked from and its lines of cost", service_area, (), SERVICE_TABLES),
@@ -4656,6 +4780,8 @@ ROUTES: tuple[Route, ...] = (
           kommuner, (), SIDE_BY_SIDE_TABLES),
     Route("/v1/kommuner/{code}", "One kommune as a whole: SSB's key figures of its economy beside the country's, and its residents today and projected",
           kommune, (), KOMMUNE_TABLES),
+    Route("/v1/kommuner/{code}/service-forms", "The forms Regel-IDE found on one kommune's own site, by service: tied by AI, unreviewed (issue #866)", kommune_service_forms, (), REGELIDE_KOMMUNE_TABLES),
+    Route("/v1/kommuner/{code}/local-regulations", "One kommune's regulations as Norsk Lovtidend avd. II announced them since 2001, newest first (issue #276)", kommune_local_regulations, (), LOCAL_REGULATION_TABLES),
     Route("/v1/scenario-laws", "The choices in the simulator, each with the sections it touches and how: an AI model's ties, unreviewed", scenario_laws, (), ("scenario_choice", "scenario_law")),
     Route("/v1/budget-ties", "Which posts of the state budget pay for what a law, a chapter of it or a section is about: an AI model's pairs, unreviewed", budget_ties, (), ("budget_tie",)),
     Route("/v1/topics", "The topics a member of a kommunestyre can choose: SSB's key figures for the country and for kommuner of each size, the laws, and what a language model asks and proposes, "

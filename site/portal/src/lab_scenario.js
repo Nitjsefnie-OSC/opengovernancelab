@@ -32,6 +32,8 @@ const labScenario = (() => {
     }
     return { known, unknown };
   }
+  // The simulator plays plans for the country, and turns down a code with a choice it does not know or a wrong number of terms. Such a code gets no link.
+  const TERMS = 8, playable = (code, unknown) => code.world === "n" && !unknown.length && code.asked.every(a => [1, TERMS].includes(a.values.length));
   const sectionsIn = (rows, group) => new Set(rows.flatMap(c => c.laws).filter(l => l.law_group === group).map(l => l.section_id)).size;
   // The simulator's own numbers, and said to be so: where it starts is a premise, not a measured figure. A difference from today has no start to show.
   function valueWords(c) {
@@ -79,8 +81,8 @@ const labScenario = (() => {
       given && known.length ? [el("p", { class: "lead" }, summary(known))] : given && !unknown.length ? el("p", {}, "Scenarioet er likt dagens kurs i simulatoren, så det er ingen endring å se på.") : null,
       first ? el("p", { class: "soft" }, "KI har lest hvilke paragrafer valgene berører (" + first.generated_by.model + " " + first.generated_by.version + ", " + day(first.written_on) + "). ", notReviewed(), " Listen er ikke komplett. Tallene for valgene er simulatorens egne, ikke målte tall.") : null,
       given ? known.map(c => choiceBox(c, kept)) : null,
-      given && known.length ? el("p", {}, link("lab/scenario", "Velg noe annet")) : startPage(choices));
+      given && known.length ? el("p", {}, link("lab/scenario", "Velg noe annet"), playable(given, unknown) ? [" · ", link("simnorge/" + enc(code), "Se hvordan det går i SIM Norge")] : null) : startPage(choices));
     foot(body);
   }
-  return { read, touched, summary, valueWords, open };
+  return { read, touched, summary, valueWords, playable, open };
 })();

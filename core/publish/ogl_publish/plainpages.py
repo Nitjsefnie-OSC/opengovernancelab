@@ -95,6 +95,8 @@ SOURCE_PAGES = [
     ("kudos", "Kudos (DFØ)", "https://kudos.dfo.no/"),
     ("eurlex", "EUR-Lex", "https://eur-lex.europa.eu/"),
     ("dibk", "DiBK, sjekklister for byggesak", "https://sjekkliste-bygg.ft.dibk.no/"),
+    ("regel-ide-kommune", "Regel-IDE, kommunetjenester", "https://finnuro.github.io/regel-ide/kommunetjenester/"),
+    ("regel-ide", "Regel-IDE, tjenestekatalog", "https://finnuro.github.io/regel-ide/katalog/tjenester/"),
     ("domstol", "Høyesterett", "https://www.domstol.no/no/hoyesterett/avgjorelser/"),
     ("klimaservicesenter", "Norsk klimaservicesenter", "https://klimaservicesenter.no/kss/klimaprofiler/kommunevise-klimaprofiler"),
     ("dsb-kommuneundersokelsen", "DSB, Kommuneundersøkelsen", "https://www.dsb.no/ros-og-beredskap/kommuner/kommuneundersokelsen/"),
@@ -525,6 +527,24 @@ def _headings(outside: list[dict[str, Any]]) -> str:
     return "; ".join(said) + (f"; og {number(len(outside) - NAMED)} til i datafilen" if len(outside) > NAMED else "")
 
 
+# What Lovdata's pack of regulations holds, by the first part of its document id; core.js has the same words, and a test holds both alike.
+REGULATION_KINDS = {"SF": ("forskrift", "forskrifter"), "DEL": ("delegering eller ikraftsetting", "delegeringer og ikraftsettinger"),
+                    "INS": ("instruks eller lignende", "instrukser og lignende"), "STV": ("stortingsvedtak", "stortingsvedtak")}
+REGULATIONS_HOLD = "Forskrifter telles her som alle dokumenter i Lovdatas fil for sentrale forskrifter. Den fila har også delegeringer, ikraftsettinger, instrukser og stortingsvedtak."
+
+
+def regulation_kinds(held: dict[str, int]) -> str:
+    """Each kind with its count: the four, then any other prefix under its own name, so that they add up to every document listed."""
+    def words(prefix: str) -> tuple[str, str]:
+        if prefix in REGULATION_KINDS:
+            return REGULATION_KINDS[prefix]
+        rest = f"merket {prefix} i Lovdatas dokumentnummer" if prefix else "uten dokumentnummer fra Lovdata"
+        return f"dokument {rest}", f"dokumenter {rest}"
+    keys = [*REGULATION_KINDS, *sorted(k for k in held if k not in REGULATION_KINDS)]
+    said = [f"{number(held.get(k, 0))} {words(k)[held.get(k, 0) != 1]}" for k in keys]
+    return ", ".join(said[:-1]) + " og " + said[-1]
+
+
 def _lists_of_documents(pages: _Pages, documents: list[list[Any]]) -> None:
     letters: dict[str, list[tuple[str, list[Any]]]] = defaultdict(list)
     years: dict[str, list[tuple[str, list[Any]]]] = defaultdict(list)
@@ -546,7 +566,12 @@ def _lists_of_documents(pages: _Pages, documents: list[list[Any]]) -> None:
         for k in shown:
             here = f"{one}-{ascii_name[k]}.html"
             pages.write(here, f"{plural}: {k.upper() if len(k) == 1 else k}", [ul(item(here, name, d) for name, d in sorted(groups[k], key=lambda e: (e[0].lower(), e[1][0])))], ["section"])
-        pages.write(f"{one}.html", f"{plural} {words}", [p(f"{number(sum(map(len, groups.values())))} {one} i Lovdatas åpne filer. Hver har en egen side med teksten; de uten paragrafer står samlet for hvert år."),
+        total = number(sum(map(len, groups.values())))
+        held = (pages.build.get("notes", {}).get("law_graph") or {}).get("regulations_by_dokid")  # a build from before issue #570 does not say
+        lead = (f"{total} {one} i Lovdatas åpne filer. Hver har en egen side med teksten; de uten paragrafer står samlet for hvert år." if one == "lover" else
+                f"{total} dokumenter i Lovdatas åpne fil for sentrale forskrifter{': ' + escape(regulation_kinds(held)) if held else ''}. "
+                "Listene under har alle sammen. Hvert dokument har en egen side med teksten; de uten paragrafer står samlet for hvert år.")
+        pages.write(f"{one}.html", f"{plural} {words}", [p(lead),
                     ul(pages.to(f"{one}.html", f"{one}-{ascii_name[k]}.html", k.upper() if len(k) == 1 else k) + f" ({number(len(groups[k]))})" for k in shown)], ["section"], "lover", ["documents.json"])
 
 
@@ -648,6 +673,9 @@ STOPPED = {
 }
 
 
+LOCAL_ON_PAGE = 40  # the newest local regulations on a kommune's page; the view in the portal has them all
+
+
 def _meetings(whole: dict[str, Any], name: str) -> list[str]:
     """The kommune's political meetings (issue #822), or in words that programs are turned away. Days are as they stood when the calendar was read."""
     rows = whole.get("meetings") or []
@@ -662,6 +690,28 @@ def _meetings(whole: dict[str, Any], name: str) -> list[str]:
     coming, held = [m for m in rows if m["kind"] == "coming"], [m for m in rows if m["kind"] == "held" and m["matters"]]
     return [f'<h2 id="moter">Politiske møter i {escape(name)}</h2>', p(f"Lest i kommunens egen møtekalender {rows[0]['read_on']}. Møter kan være flyttet siden. Et program velger hvilke saker som vises {DRAFT}."),
             *([p("Neste møter:"), ul([line(m) for m in coming])] if coming else []), *([p("Nylig behandlet:"), ul([line(m) for m in held])] if held else [])]
+
+
+def _local(pages: _Pages, here: str, code: str, name: str) -> list[str]:
+    """The forms Regel-IDE found at the kommune and what Norsk Lovtidend has announced of its regulations, as localservices.js shows them (issues #276, #866)."""
+    build = pages.build
+    if not build.get("has_regelide_kommune") and not build.get("has_local_regulations"):
+        return []
+    own = pages.data(f"kommune_local/{code}.json", {"service_forms": [], "local_regulations": []})
+    services, rules, body = own["service_forms"], own["local_regulations"], []
+    if build.get("has_regelide_kommune"):
+        body += ['<h2 id="skjemaer">Skjemaer</h2>',
+                 p(f'Skjemaer på kommunens egne nettsider, slik <a href="https://finnuro.github.io/regel-ide/kommunetjenester/">Regel-IDE</a> fant dem. KI har koblet hvert skjema til en tjeneste {DRAFT}. At et skjema ikke står her, betyr ikke at kommunen ikke har det.')
+                 if services else p("Vi har ingen lenker til skjemaer fra kommunen. Det betyr ikke at kommunen ikke har noen."),
+                 ul(f"Forslag fra KI {DRAFT}: {escape(s['title'])}: " + ", ".join(pages.web(f["url"], f["name"]) for f in s["forms"]) for s in services) if services else ""]
+    if build.get("has_local_regulations"):
+        newest = rules[:LOCAL_ON_PAGE]
+        more = f" Her er de {number(len(newest))} nyeste." if len(rules) > len(newest) else ""
+        body += ['<h2 id="lokale-forskrifter">Lokale forskrifter</h2>',
+                 p(f"Norsk Lovtidend har kunngjort {number(len(rules))} forskrifter fra {escape(name)} siden 2001, også endringer.{more} Listen viser ikke hva som gjelder i dag.")
+                 if rules else p("Vi fant ingen forskrifter fra kommunen i Norsk Lovtidend siden 2001, med det navnet kommunen har i dag."),
+                 ul((f'<a href="https://lovdata.no/dokument/{escape(r["dokid"])}">{escape(r["title"])}</a>' if re.fullmatch(r"LTII/forskrift/[\d-]+", r["dokid"] or "") else escape(r["title"])) + f", {day(r['date'])}" for r in newest) if rules else ""]
+    return body
 
 
 def _preparedness(pages: _Pages, here: str, outlook: list[dict[str, Any]], name: str) -> list[str]:
@@ -858,6 +908,7 @@ def _kommuner(pages: _Pages, areas: list[dict[str, Any]], figures: dict[str, lis
             *_preparedness(pages, here, whole.get("outlook") or [], names[code]),
             *_climate(pages, here, whole.get("outlook") or [], names[code]),
             *_health(whole.get("outlook") or [], names[code]),
+            *_local(pages, here, code, names[code]),
             *blocks], ["service_area_kommune", *(["kommune"] if whole else []), *(["service_production_kommune"] if own else [])], f"kommune/{code}", ["service_areas.json", "service_area_forecasts.json", *([f"kommune/{code}.json"] if whole else []), *([f"service_production/{code[:2]}.json"] if own else [])])
     for area, line in lines:
         here, rows = f"kostnad/{slug(line['id'])}.html", sorted(figures.get(line["id"], []), key=lambda r: (r["region_name"].lower(), r["region_code"]))
@@ -984,7 +1035,7 @@ def _ministries(pages: _Pages) -> None:
         words = pages.to(listing, ministry_file(name), name) if name in files else escape(name)
         return words + f": {number(r['laws'])} lover og {number(r['regulations'])} forskrifter" + (f". [{KI_STATEMENTS[head['kind']]}] {escape(head['text'])} ({escape(head['mark'])})" if head else "")
     pages.write(listing, "Departementer", [
-        p("Hvert departement med statsbudsjettet, hvem tjenestene er for, hva Riksrevisjonen har funnet, og ideer til forbedring.") if files else p("Vi fikk ikke hentet budsjettet, brukertallene, årsverkene eller rapportene fra Riksrevisjonen da siden ble bygget."), ul(map(said, rows))], ["ministries"], "departementer", ["ministries.json"])
+        p("Hvert departement med statsbudsjettet, hvem tjenestene er for, hva Riksrevisjonen har funnet, og ideer til forbedring.") if files else p("Vi fikk ikke hentet budsjettet, brukertallene, årsverkene eller rapportene fra Riksrevisjonen da siden ble bygget."), p(REGULATIONS_HOLD), ul(map(said, rows))], ["ministries"], "departementer", ["ministries.json"])
     for name, file in files.items():
         here = ministry_file(name)
         heard = [f for f in ("hearings.json",) if (pages.out / "data" / f).is_file()]

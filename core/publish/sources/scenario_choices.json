@@ -46,11 +46,11 @@
     2,
     2,
     2,
-    1,
-    1,
-    1,
-    1,
-    1
+    1.4,
+    1.4,
+    1.4,
+    1.4,
+    1.4
    ],
    "shown": null
   },
@@ -60,7 +60,7 @@
    "title": "Kutt i utslipp",
    "unit": "% i året",
    "goal": "environment",
-   "today": 2,
+   "today": 3.2,
    "least": 0,
    "most": 8,
    "course": null,

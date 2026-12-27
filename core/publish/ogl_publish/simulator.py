@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 from urllib.parse import urlsplit
@@ -22,8 +23,9 @@ from . import statebudget
 from .modeltext import day_nb
 
 BASE, LAST = 2026, 2060                          # 1 January of each
-FIGURE, PEOPLE, EARLIER_PEOPLE, FISH, ASSUMPTION = "simulator_figure", "simulator_people", "simulator_earlier", "simulator_fish", "simulator_assumption"
+FIGURE, PEOPLE, EARLIER_PEOPLE, FISH, ASSUMPTION, PLAN = "simulator_figure", "simulator_people", "simulator_earlier", "simulator_fish", "simulator_assumption", "simulator_plan"
 READ, RECKONED, KNOWN = "read", "reckoned", "known"
+EVENT = "simulator_event"                        # something large that may happen, which the reader puts in a year
 FISH_AGES = 13
 MOST_AGE = 105
 WEATHER = (1995, 2025)                           # the years SSB has both rivers and grain for without a gap
@@ -55,9 +57,10 @@ BUDGET_GROUPS = {"kom": "Kommuner og fylker", "pens": "Alderspensjon", "sick": "
                  "road": "Vei og bane", "rest": "Resten av staten", "oil": "Olje og gass, inn i oljefondet"}
 
 INCOME_TITLES = {group: title for group, title, _ in statebudget.GROUPS}
-# What a single number rests on. The words are the page's: a figure or an estimate that is published and linked, no change from today, or nothing but a guess.
-RESTS_ON = {"source": "satt etter kilden", "today": "som i dag", "judgement": "ingen kilde – skjønn"}
-_JSON = {"links", "series", "residents", "weight", "mature", "caught", "start", "young", "quotas", "rule", "young_next", "error", "values", "generated_by"}
+# What a single number rests on. The words are the page's: a figure or an estimate that is published and linked, one reckoned from such figures, no change from today,
+# a rule of the game that no source can have, or nothing but a guess.
+RESTS_ON = {"source": "satt etter kilden", "reckoned": "regnet ut fra kilder", "today": "som i dag", "choice": "et valg i spillet", "judgement": "ingen kilde – skjønn"}
+_JSON = {"links", "series", "residents", "weight", "mature", "caught", "start", "young", "quotas", "rule", "young_next", "error", "values", "generated_by", "known", "laws", "decide", "also"}
 
 
 class Missing(ValueError):
@@ -308,10 +311,58 @@ def assumption_faults(lines: Iterable[Mapping[str, Any]]) -> list[str]:
                 found.append(f"{key}: no number, or no words for what it is")
             if held.get("rests_on") not in RESTS_ON:
                 found.append(f"{key}: does not say what it rests on")
-            if held.get("rests_on") == "source" and not line.get("links"):
+            if held.get("rests_on") in ("source", "reckoned") and not (line.get("links") or held.get("links")):
                 found.append(f"{key}: rests on a source the assumption does not link to")
+            if held.get("rests_on") == "reckoned" and not held.get("how"):
+                found.append(f"{key}: does not say how it is reckoned")
+            if isinstance(held.get("value"), (int, float)) and not held.get("low", held["value"]) <= held["value"] <= held.get("high", held["value"]):
+                found.append(f"{key}: outside its own range")
+        links = [*line.get("links", []), *(link for held in line.get("values", []) for link in held.get("links", []))]
+        found += [f"{name}: a link without words or address" for link in links if not (link.get("words") and str(link.get("url")).startswith("https://"))]
+        found += [f"{name}: a link to a site's front page and not to the page itself" for link in links if not urlsplit(str(link.get("url"))).path.strip("/")]
+    return found
+
+
+# A set of choices as one line of text, the same in an address, in a plan and in Lovlab: n1:pension=0.5_1_1.5_2_2.5_3_3_3,oil=1. One number holds for all eight terms.
+CODE = re.compile(r"n1:[a-zA-Z]+=-?\d+(\.\d+)?((_-?\d+(\.\d+)?){7})?(,[a-zA-Z]+=-?\d+(\.\d+)?((_-?\d+(\.\d+)?){7})?)*")
+PLANS_ABOUT = ("player", "way")      # a whole plan one can play against, or one way to answer a question
+
+
+def plan_faults(lines: Iterable[Mapping[str, Any]], assumed: Iterable[str]) -> list[str]:
+    choices, found = {key.removeprefix("start_") for key in assumed if key.startswith("start_")}, []
+    for line in lines:
+        name = str(line.get("id"))
+        if not (line.get("title") and line.get("text")) or line.get("about") not in PLANS_ABOUT or (line["about"] == "way") != bool(line.get("question")):
+            found.append(f"{name}: no title or reason, or a way without the question it answers")
+        code = str(line.get("code"))
+        if not CODE.fullmatch(code):
+            found.append(f"{name}: not a set of choices the model can read")
+        else:
+            found += [f"{name}: {key} is no choice in the model" for key in (part.split("=")[0] for part in code.removeprefix("n1:").split(",")) if key not in choices]
         found += [f"{name}: a link without words or address" for link in line.get("links", []) if not (link.get("words") and str(link.get("url")).startswith("https://"))]
-        found += [f"{name}: a link to a site's front page and not to the page itself" for link in line.get("links", []) if not urlsplit(str(link.get("url"))).path.strip("/")]
+    return found
+
+
+EVENTS = ("robots", "office", "energy", "medicine", "school", "prices")      # what the model can reckon with (EVENTS in sim_model.js)
+
+
+def event_faults(lines: Iterable[Mapping[str, Any]], assumptions: Iterable[Mapping[str, Any]], choices: Iterable[str]) -> list[str]:
+    """What is wrong with the "what if" events, in words. Each says what is known, with sources, who gains and loses, what must be decided and which law is touched, in the law's own words."""
+    held, known, found, seen = {str(a.get("id")) for a in assumptions}, set(choices), [], set()
+    for line in lines:
+        name = str(line.get("id"))
+        if line.get("event") not in EVENTS or line["event"] in seen:
+            found.append(f"{name}: no event the model has, or one that is there twice")
+        seen.add(line.get("event"))
+        if not all(line.get(k) for k in ("title", "question", "gains", "loses", "decide", "known", "laws")):
+            found.append(f"{name}: lacks a title, a question, who gains or loses, what to decide, what is known or a law")
+        if line.get("assumption") not in held:
+            found.append(f"{name}: names no assumption with its numbers")
+        if not (isinstance(line.get("year"), int) and BASE + 2 <= line["year"] < LAST and isinstance(line.get("spread"), int) and 1 <= line["spread"] <= 20):
+            found.append(f"{name}: a year or a time to spread the model cannot use")
+        found += [f"{name}: {key} is no choice in the model" for key in line.get("also", []) if key not in known]
+        found += [f"{name}: something is said to be known without a source" for k in line.get("known", []) if not (k.get("text") and k.get("links") and all(x.get("words") and str(x.get("url")).startswith("https://") for x in k["links"]))]
+        found += [f"{name}: a law without its place, its words or why it matters" for law in line.get("laws", []) if not (all(law.get(k) for k in ("place", "quote", "title", "why")) and str(law.get("document_id")).startswith("law:"))]
     return found
 
 
@@ -333,6 +384,6 @@ def of(rows_of: Callable[[str], list[dict[str, Any]] | None], budget: Mapping[st
         "ages": {"start": at(BASE, "residents"), "lives": [at(y, "lives_on")[:-1] for y in years], "moves": [at(y, "moves")[:-1] for y in years], "births": births},
         "weather": {k: list(series[k].values()) for k in ("water", "grain")}, "oil": {"forecast": list(series["oil_forecast"].values())},
         "fish": {r["stock"]: {k: v for k, v in r.items() if k != "stock"} for r in held(FISH)}, "budget": {"left_over_kroner": parts["left_over_kroner"], "groups": [{"id": k, "title": BUDGET_GROUPS.get(k) or INCOME_TITLES[k], "before": before, "now": now} for k, (before, now) in parts["groups"].items()]}, "earlier": {str(r["year"]): r["residents"] for r in held(EARLIER_PEOPLE)},
-        "figures": figures, "assumptions": held(ASSUMPTION),
+        "figures": figures, "assumptions": held(ASSUMPTION), "plans": held(PLAN), "events": held(EVENT),
         "projection": {"residents": sum(at(LAST, "residents")), "without_moves": sum(at(LAST, "without_moves"))},
     }

@@ -1,0 +1,209 @@
+"""The page SIM Norge, drawn in a browser from the real starting figures: what it says first, and that it keeps figure, model, assumption and AI proposal apart."""
+
+from __future__ import annotations
+
+import functools
+import html
+import json
+import os
+import re
+import shutil
+import subprocess
+import threading
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+from ogl_publish.export import export
+from ogl_publish.store import load
+
+from test_simulator import DRAFTS, ROOT, built
+
+CHROME = next(filter(None, map(shutil.which, ("google-chrome", "chromium", "chromium-browser", "chrome"))), None)
+SRC = ROOT / "site" / "portal" / "src"
+VIEW = (SRC / "sim_view.js").read_text("utf-8")
+RUN = """<iframe id="f" style="width:1200px;height:900px;border:0" src="index.html#simnorge"></iframe><pre id="out"></pre><script>
+const wait = ms => new Promise(r => setTimeout(r, ms)), f = document.getElementById("f"), d = () => f.contentDocument, words = n => n ? n.textContent.replace(/\\s+/g, " ") : null;
+(async () => {
+  const until = async of => { for (let i = 0; i < 200 && !of(); i++) await wait(50); return of(); };
+  await until(() => d() && d().querySelector(".sim-chart path")); const out = {}, sim = d().querySelector(".sim"), press = n => { n.click(); return wait(300); };
+  const top = sim.cloneNode(true); top.querySelectorAll("details > :not(summary)").forEach(n => n.remove()); out.first = words(top).slice(0, 1600);   // as it stands before anything is opened
+  out.all = words(sim); const over = () => d().documentElement.scrollWidth - d().documentElement.clientWidth; out.wide = over(); out.at = f.contentWindow.location.hash;
+  await press(d().querySelectorAll(".sim-question button")[1]); out.tried = [f.contentWindow.location.hash, words(d().querySelector("#sim-spill [role=status]"))];
+  const tax = d().getElementById("sim-tax"); tax.value = 99; tax.dispatchEvent(new Event("input", { bubbles: true })); await wait(400); out.taxed = f.contentWindow.location.hash; out.rules = [[...d().querySelectorAll(".sim-rules")].find(a => a.textContent.includes("veien din")).getAttribute("href"), [...d().querySelectorAll(".sim-question tbody tr")].filter(r => !r.querySelector(".sim-rules")).length];
+  await press([...d().querySelectorAll(".sim button")].find(b => b.textContent === "Lag en ny vei herfra")); out.paths = d().querySelectorAll('[aria-label="Veiene dine"] button').length;
+  const what = () => d().getElementById("sim-hva-om"), other = [...what().querySelectorAll(".sim-row button")].find(b => b.textContent.startsWith("KI finner")); out.what = []; for (const i of [0, 1, 2, 3, 4, 5]) { await press(what().querySelectorAll(".sim-row button")[i]); out.what.push(words(what())); }
+  await press([...what().querySelectorAll(".sim-row button")].find(b => b.textContent === other.textContent)); await press([...what().querySelectorAll("button")].find(b => b.textContent === "Legg hendelsen inn i spillet")); out.placed = [f.contentWindow.location.hash, words(d().querySelector(".sim-placed")), d().querySelectorAll(".sim-chart .sim-event").length, d().querySelectorAll(".sim-chart .sim-l-without").length];
+  await press([...d().querySelectorAll(".sim-placed button")].at(-1)); out.gone = f.contentWindow.location.hash;
+  const field = d().getElementById("sim-a-fund_return"), said = () => words(d().querySelector("#sim-antakelser [role=status]")), set = v => { field.value = v; field.dispatchEvent(new Event("change", { bubbles: true })); return wait(500); };
+  out.fields = d().querySelectorAll("#sim-antakelser .sim-fields input").length; out.groups = [...d().querySelectorAll("#sim-antakelser .sim-assumed")].map(words); await set("4"); out.changed = [said(), words(sim), f.contentWindow.location.hash]; await set(""); out.refused = [said(), field.value];
+  // Every table and drawing with the model's results, and whether the words that they rest on guesses stand in the same part of the page.
+  const from = n => { for (let up = n.parentElement; up && !up.classList.contains("sim"); up = up.parentElement) if (up.matches(".sim > section, .sim-see, .sim-two > div")) return words(up).includes("KI-antakelser, ikke validert"); return false; };
+  out.unmarked = [...d().querySelectorAll(".sim table, .sim-chart, .sim-scene")].filter(n => !from(n)).map(n => words(n).slice(0, 80));
+  await press(what().querySelectorAll(".sim-row button")[0]); const care = () => words(what().querySelector(".sim-if tbody tr")), share = d().getElementById("sim-a-event_robot_care"), earlier = care();
+  share.value = 40; share.dispatchEvent(new Event("change", { bubbles: true })); await wait(500); out.guess = [earlier, care(), words(what().querySelector(".sim-facts")).includes("endret av deg")];
+  out.if_heads = [...what().querySelectorAll(".sim-if thead th")].map(words);
+  const land = [...d().querySelectorAll(".sim-controls details, .sim-two details")].find(n => words(n.querySelector("summary")) === "Verden utenfor Norge"), world = () => words(land);
+  const again = () => [...d().querySelectorAll(".sim-two details")].find(n => words(n.querySelector("summary")) === "Verden utenfor Norge"), oil = () => d().getElementById("sim-w-oilPrice").value;
+  out.world = [world()]; await press([...land.querySelectorAll("button")].find(b => b.textContent === "Lav oljepris")); out.world.push(oil()); const low = d().getElementById("sim-a-world_oil_low");
+  low.value = 55; low.dispatchEvent(new Event("change", { bubbles: true })); await wait(500); out.world.push(oil(), words(again())); await press([...again().querySelectorAll("button")].find(b => b.textContent === "Som ventet")); out.world.push(oil());
+  out.points = [...d().querySelectorAll(".sim > section")].filter(n => /av 100 poeng|Poeng fra 0 til 100/.test(words(n))).map(words);
+  out.tables = [...d().querySelectorAll(".sim table")].map(t => [...t.querySelectorAll("thead th")].map(h => h.textContent));
+  out.tablet = []; for (const w of [768, 900, 1024]) { f.style.width = w + "px"; await wait(300); out.tablet.push(over()); } f.style.width = "375px"; await wait(400); out.narrow = over();
+  f.contentWindow.location.hash = "simnorge/n1:tull"; await wait(900); out.bad = words(d().querySelector(".sim .error"));
+  document.getElementById("out").textContent = JSON.stringify(out);
+})();
+</script>"""
+
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, *args) -> None:
+        pass
+
+
+@pytest.fixture(scope="module")
+def drawn(tmp_path_factory) -> dict:
+    if CHROME is None and not os.environ.get("CI"):
+        pytest.skip("Chrome or Chromium is needed to draw the page")
+    folder = tmp_path_factory.mktemp("sim")
+    export(load(built(folder).write(folder / "builds"), folder / "served"), folder / "dist", ROOT / "site" / "portal")
+    (folder / "dist" / "run.html").write_text(RUN, "utf-8")
+    server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(folder / "dist")))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        done = subprocess.run([CHROME, "--headless", "--no-sandbox", "--disable-gpu", "--no-proxy-server", f"--user-data-dir={folder / 'profile'}", "--virtual-time-budget=30000", "--dump-dom",
+                               f"http://127.0.0.1:{server.server_port}/run.html"], capture_output=True, text=True, timeout=120)
+    finally:
+        server.shutdown()
+    return json.loads(html.unescape(re.search(r'<pre id="out">(.*?)</pre>', done.stdout, re.S).group(1)))
+
+
+@pytest.fixture(scope="module")
+def assumptions() -> list[dict]:
+    return [line for line in DRAFTS if line["kind"] == "simulator_assumption"]
+
+
+def test_the_page_opens_with_what_happens_when_how_much_and_what_must_be_chosen(drawn):
+    first = drawn["first"]
+    assert "ikke en prognose" in first and first.index("Hva skjer hvis vi fortsetter som i dag?") < first.index("Dette må Norge velge")
+    assert re.search(r"27,\d prosent av alt arbeid i 2060, mot 20,\d prosent i 2026", first) and re.search(r"Fra 20\d\d mangler det penger hvert år", first) and "Hvem skal gjøre arbeidet i helse og omsorg?" in first
+
+
+def test_figure_model_assumption_and_proposal_are_told_apart_in_words(drawn):
+    page = drawn["all"]
+    for mark in ("Regnet ut av modellen", "Fra kilden", "Forslag fra KI", "Antakelse foreslått av KI", "Bygger på KI-antakelser, ikke validert", "ingen kilde – skjønn", "Ikke validert", "Fasit modellen måles mot", "Claude Opus 5.6"):
+        assert mark in page, mark
+    assert "NaN" not in page and "undefined" not in page and "Infinity" not in page
+    assert "Hvis KI ikke leverer" in page   # what a proposal rests on is said beside it
+
+
+def test_every_assumption_can_be_seen_and_changed_before_the_first_result(drawn, assumptions):
+    """The ruling on PR 860, points 1, 4 and 5."""
+    assert drawn["fields"] == sum(len(a["values"]) for a in assumptions) and drawn["first"].index("Se og endre antakelsene") < drawn["first"].index("Hva skjer hvis vi fortsetter som i dag?")
+    assert len(drawn["groups"]) == len(assumptions) and all("Antakelse foreslått av KI" in g and "Ikke validert" in g and "Claude Opus 5.6" in g for g in drawn["groups"])
+    said, page, address = drawn["changed"]
+    assert "KI foreslo 3." in said and "noen endret av deg" in page and address.endswith("/a:fund_return=4"), "the address says what the result rests on"
+    assert not re.search(r"I 2060 mangler det 4,\d prosent", page), "the first result is worked out again"
+    assert drawn["refused"] == ["Modellen kan ikke regne med det tallet. Det gamle står.", "4"]
+
+
+def test_no_table_has_both_adopted_budgets_and_the_models_results(drawn):
+    assert ["2026", "2027", "Endring", "Andel i 2027"] in drawn["tables"] and not any({"2026", "2027"} & set(heads) and any("vei" in h or "kurs" in h for h in heads) for heads in drawn["tables"])
+
+
+def test_a_choice_changes_the_path_and_the_address_and_never_leaves_the_rules(drawn):
+    assert drawn["at"] == "#simnorge" and drawn["tried"][0].startswith("#simnorge/n1:pension=") and "lagt til" in drawn["tried"][1]
+    assert "tax=2," in drawn["taxed"] and drawn["paths"] == 2   # two per cent is the most one term can raise it
+
+
+def test_each_event_shows_sources_guesses_and_judgement_apart_and_what_must_be_decided(drawn):
+    assert len(drawn["what"]) == 6
+    for text in drawn["what"]:
+        for words in ("Ingen vet om eller når den kommer", "Dette sier kildene", "Fra kilden", "Dette antar KI", "KIs vurdering", "Dette må mennesker avgjøre", "Lover som må leses på nytt", "Ikke validert", "Regnet ut av modellen"):
+            assert words in text, words
+
+
+def test_an_event_put_in_the_game_stands_on_the_timeline_in_the_chart_and_in_the_address(drawn):
+    address, line, marks, without = drawn["placed"]
+    assert "/e:medicine=2035_1_12" in address and "2035: KI finner nye medisiner" in line and marks == without == 1
+    assert "/e:" not in drawn["gone"]
+
+
+def test_the_ready_made_worlds_are_assumptions_marked_where_they_stand(drawn):
+    before, low, changed, after, back = drawn["world"]
+    row = next(r for r in DRAFTS if r["id"] == "simulator-verdener")
+    model = row["generated_by"]["model"] + " " + row["generated_by"]["version"]
+    assert "Antakelse foreslått av KI" in before and "Ikke validert" in before and model in before and "2026" in before
+    assert "Oljepris: 40 dollar fatet (ingen kilde – skjønn)" in before and before.count("ingen kilde – skjønn") == 3 and before.count("et valg i spillet") == 3
+    assert low == "40" and changed == "55" and "Oljepris: 55 dollar fatet (endret av deg)" in after and back == "70", "a changed number moves the world the reader stands in"
+
+
+def test_no_world_is_written_into_the_page():
+    assert not re.search(r"(oilPrice|trade|growth|heat|ai|births|ret): ?[\d.]", VIEW)
+
+
+def test_every_table_of_points_says_that_an_ai_decided_them(drawn):
+    row = next(r for r in DRAFTS if r["id"] == "simulator-malene")
+    says = f"KI ({row['generated_by']['model']} {row['generated_by']['version']}, "
+    assert len(drawn["points"]) == 2, "the goals, and the reader against the AIs"
+    for section in drawn["points"]:
+        assert says in section and "2026) har bestemt hvordan poengene gis. De er et valg, og ikke et mål på hva som er riktig. Ikke validert" in section
+
+
+def test_an_event_on_the_timeline_is_said_to_be_imagined_there_too(drawn):
+    assert "Tenkt hendelse på tidslinjen: " in " ".join(map(str, drawn["placed"]))
+
+
+def test_every_result_says_in_its_own_part_of_the_page_that_it_rests_on_guesses(drawn):
+    """Condition 5 of the ruling on PR 860. What is not a result: the adopted budgets, the figures with a source, and the assumptions themselves."""
+    assert not [t for t in drawn["unmarked"] if not t.startswith(("Utgifter, milliarder kroner20262027", "Inntekter, milliarder kroner20262027", "TallVerdi"))], drawn["unmarked"]
+    assert drawn["if_heads"] == ["Uten", "Med", "Med, og landet er klart"], "an event's table has the model's figures and no measured ones"
+
+
+def test_the_guesses_behind_an_event_can_be_changed_like_every_other(drawn):
+    """Condition 4."""
+    before, after, told = drawn["guess"]
+    assert before != after and told
+
+
+def test_a_path_and_every_alternative_open_their_rules_in_lovlab_with_the_same_code(drawn):
+    href, without = drawn["rules"]
+    assert href == "#lab/scenario/" + drawn["taxed"].split("/", 1)[1] and not without
+
+
+def test_lovlab_knows_every_choice_with_the_same_range_and_start():
+    """The two share one code. A choice Lovlab does not know, or knows with another range, would be left out of the scenario there."""
+    numbers = {k: v["value"] for r in DRAFTS if r["kind"] == "simulator_assumption" for k, v in ((v["key"], v) for v in r["values"])}
+    theirs = {c["choice"]: c for c in json.loads((ROOT / "core" / "publish" / "sources" / "scenario_choices.json").read_text("utf-8"))["choices"] if c["world"] == "n"}
+    ours = {k.removeprefix("start_") for k in numbers if k.startswith("start_") and "most_" + k.removeprefix("start_") in numbers}
+    assert ours == set(theirs)
+    assert not [(k, t["today"], t["least"], t["most"]) for k, t in theirs.items() if (t["today"], t["least"], t["most"]) != (numbers["start_" + k], numbers["least_" + k], numbers["most_" + k])]
+    course = {k: [numbers["start_" + k]] * 3 + [numbers["later_" + k]] * 5 for k in ours if "later_" + k in numbers}
+    assert numbers["later_from"] == 2038 and {k: t["course"] for k, t in theirs.items() if t.get("course")} == course, "today's course, period by period"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is needed to run Lovlab's own reader")
+def test_lovlabs_own_reader_knows_every_choice_in_every_plan():
+    plans = [r["code"] for r in DRAFTS if r["kind"] == "simulator_plan"]
+    choices = [{**c, "laws": []} for c in json.loads((ROOT / "core" / "publish" / "sources" / "scenario_choices.json").read_text("utf-8"))["choices"]]
+    run = f"const lab = new Function('number', {json.dumps((SRC / 'lab_scenario.js').read_text('utf-8') + '; return labScenario;')})(String); console.log(JSON.stringify({json.dumps(plans)}.map(c => lab.touched(lab.read(c), {json.dumps(choices)})).map(t => [t.known.length, t.unknown])))"
+    read = json.loads(subprocess.run(["node", "-"], input=run, capture_output=True, text=True, check=True).stdout)
+    assert len(read) == len(plans) > 10 and not [(code, unknown) for code, (known, unknown) in zip(plans, read) if unknown or not known]
+
+
+def test_an_address_that_is_no_path_says_so(drawn):
+    assert "ikke en vei vi kan lese" in drawn["bad"]
+
+
+def test_the_page_is_no_wider_than_the_screen(drawn):
+    assert drawn["wide"] == 0 and drawn["narrow"] == 0 and drawn["tablet"] == [0, 0, 0]
+
+
+def test_a_plan_without_its_mark_is_not_drawn_and_no_measure_or_choice_lacks_words():
+    assert 'p.plan && p.generated_by && p.review_status === "unreviewed"' in VIEW
+    model = (SRC / "sim_model.js").read_text("utf-8")
+    levers = re.findall(r"(\w+): [\d.]", model[model.index("const STEPS = {"):model.index("  // What if:")])
+    named = re.findall(r'^    (\w+): \["', VIEW[VIEW.index("const CHOICES"):VIEW.index("const GROUPS")], re.M)
+    grouped = re.findall(r'"(\w+)"', " ".join(re.findall(r'", (\[[^\]]*\])', VIEW[VIEW.index("const GROUPS"):VIEW.index("const OUTSIDE")])))
+    assert sorted(levers) == sorted(named) == sorted(grouped)

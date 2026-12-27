@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import re
+import urllib.parse
 from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
@@ -105,9 +106,9 @@ NAMED: dict[tuple[str, str], str] = {
     ("data/farekart/*.json", "names"): _ON_MAP,
     ("data/kommuner.json", "region_name"): _KOMMUNE,
     ("data/service_areas.json", "region_name"): _KOMMUNE,
-    ("table local_regulation", "kommune_name"): "a kommune, by the name Norsk Lovtidend's header gives it in \"Gjelder for\"",
     ("table service_production_kommune", "region_name"): _KOMMUNE,
     ("data/service_production/*.json", "region_name"): _KOMMUNE,
+    ("table local_regulation", "kommune_name"): "a kommune, by the name Norsk Lovtidend's header gives it in \"Gjelder for\"",
     ("table section_kostra_indicator_kommune", "region_name"): _KOMMUNE,
     ("data/section_kostra_indicators.json", "region_name"): _KOMMUNE,
     ("table rundskriv_comment", "comment"): _COMMENT,
@@ -118,6 +119,10 @@ NAMED: dict[tuple[str, str], str] = {
     ("data/explore.json", "name"): "a law, a regulation or a service type",
     ("data/pyramid.json", "name"): "a law, a regulation, a published guidance document, a service type, a form, or a broad group such as pupils or kommuner",
     ("data/pyramid.json", "owner_name"): _BODY,
+    ("table regelide_kommune_form", "name"): "a form on a kommune's own site, by the name the link to it has",
+    ("data/kommune_local/*.json", "name"): "a form on a kommune's own site, by the name the link to it has",
+    ("data/kommune_local/*.json", "kommune_name"): "a kommune, by the name Norsk Lovtidend's header gives it in \"Gjelder for\"",
+    ("data/section_local/*.json", "kommune_name"): "a kommune, by the name Norsk Lovtidend's header gives it in \"Gjelder for\"",
     ("table regelide_service", "name"): _AUTHORITY,
     ("data/regelide_services.json", "name"): _AUTHORITY,
     ("table checklist_point", "name"): _POINT,
@@ -232,7 +237,10 @@ def _text_faults(place: str, text: str) -> Iterator[str]:
     # What was found is not repeated in the message: a build's log is read by more people than the file.
     if any(is_national_id(m) for m in ELEVEN_DIGITS.findall(text)):
         yield f"{place}: holds a number with the check digits of a national id"
-    if place not in ADDRESSES and "@" in text and _EMAIL.search(text):
+    plain = text
+    for _ in range(3 if "%" in text else 0):   # an e-mail address in a link stands as "name%40kommune.no", and once more encoded where a link is inside a link
+        plain = urllib.parse.unquote(plain)
+    if place not in ADDRESSES and "@" in plain and _EMAIL.search(plain):
         yield f"{place}: holds an e-mail address"
 
 
@@ -289,7 +297,7 @@ def table_faults(table: Any, rows: Iterable[Mapping[str, Any]], sources: Iterabl
 
 def place_of(relative: str) -> str:
     """The name one kind of exported file has here: ``data/doc/law-2005-06-17-64.json`` is ``data/doc/*.json``."""
-    for folder, prefix in (("data/doc/", ""), ("data/kommune/", ""), ("data/service_production/", ""), ("data/kostra_functions/", ""), ("data/kommune_topics/", ""), ("data/farekart/", ""), ("data/outside_text/", ""), ("data/section_versions/", ""), ("data/earlier_law/", ""), ("data/search/", "w-"), ("data/search/", "s-"), ("data/search/", "o-"), ("data/search/", "t-"), ("data/topics/", "")):
+    for folder, prefix in (("data/doc/", ""), ("data/kommune/", ""), ("data/kommune_local/", ""), ("data/section_local/", ""), ("data/service_production/", ""), ("data/kostra_functions/", ""), ("data/kommune_topics/", ""), ("data/farekart/", ""), ("data/outside_text/", ""), ("data/section_versions/", ""), ("data/earlier_law/", ""), ("data/search/", "w-"), ("data/search/", "s-"), ("data/search/", "o-"), ("data/search/", "t-"), ("data/topics/", "")):
         if relative.startswith(folder + prefix) and relative.endswith(".json"):
             return f"{folder}{prefix}*.json"
     for folder in ("les/dokument/", "les/tjeneste/", "les/skjemaer/"):

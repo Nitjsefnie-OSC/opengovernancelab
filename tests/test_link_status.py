@@ -72,6 +72,22 @@ def test_only_404_and_410_are_dead_and_every_other_answer_has_its_own_word(answe
     assert (record["verdict"], record["http_status"]) == (verdict, status)
 
 
+@pytest.mark.parametrize("answer, verdict", [(200, "ok"), (400, "unclear"), (404, "unclear"), (403, "refused"), (500, "error"), (None, "error")])
+def test_a_page_that_is_the_same_for_every_form_is_settled_by_what_its_script_asks(answer, verdict):
+    """skjema.no answers 200 with an empty page for a form that does not exist: that alone is no yes (issue #866)."""
+    form, api = "https://skjema.no/loppa/701660", "https://api.skjema.no/loppa/cultures/701660"
+    record, web = ask(form, {form: page(""), **({api: Reply(answer, {})} if answer else {})})
+    assert record["verdict"] == verdict and web.asked[-1] == ("GET", api)
+    closed, web = ask(form, {form: page(""), api: Reply(200, {}), "https://api.skjema.no/robots.txt": Reply(200, {}, b"User-agent: *\nDisallow: /")})
+    assert closed["verdict"] == "refused" and ("GET", api) not in web.asked
+    login = "https://skjema.no/loppa/confirmprivacylogin?shortname=701660"
+    assert ask(login, {login: page("")})[0]["verdict"] == "unclear"
+
+
+def test_the_page_of_a_form_supplier_that_says_the_form_is_not_there_is_not_ok():
+    assert ask(A, {A: page("Kan ikke finne skjemaet Skjemaet finnes ikke")})[0]["verdict"] == "unclear"
+
+
 def test_a_page_that_only_has_the_words_of_an_error_page_in_a_script_is_not_dead():
     record, _ = ask(A, {A: Reply(200, HTML, b"<title>Skjema</title><script>const t = 'Page not found'</script><p>Velkommen</p>")})
     assert record["verdict"] == "ok" and record["page_title"] == "Skjema"
@@ -360,6 +376,9 @@ def test_every_outside_link_of_the_export_is_collected_with_the_page_that_carrie
     assert links[A].carried_by[0] == {"file": "data/forms.json", "field": "web_address", "id": "form:1", "page": "#form/form:1"}
     assert links["https://ut.example.no/side"].carried_by == [{"file": "data/doc/law-2001-01-01-1.json", "field": "refers_to", "id": "law:2001-01-01-1", "page": "#document/law:2001-01-01-1"}]
     assert links["https://register.example.no/1"].forms == []
+    (dist / "data" / "kommune_local").mkdir()
+    (dist / "data" / "kommune_local" / "1820.json").write_text(json.dumps({"service_forms": [{"id": "s", "forms": [{"url": "https://form.example.no/1"}]}]}), "utf-8")
+    assert outsidelinks.collect(dist)["https://form.example.no/1"].carried_by[0]["page"] == "#kommune-lokalt/1820"
 
 
 def test_an_address_the_page_builds_itself_is_in_the_list_as_a_reader_would_open_it(dist):
