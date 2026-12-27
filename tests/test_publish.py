@@ -21,7 +21,7 @@ from ogl_publish.__main__ import DRAFTS_LICENCE
 from ogl_publish.api import MINISTRIES_ARE, MINISTRY_DUTIES_ARE, ROUTES, Api, _laws_of_areas, openapi
 from ogl_publish.build import NOT_PROTECTED, OPEN_DOCUMENTS, PUBLIC_STATEMENTS, Build, BuildFailed, Input, licence_stated, publish
 from ogl_publish.portal import page as portal_page
-from ogl_publish.steps import buildbasis, changedsections, changes, comingchanges, duties, euacts, forms, hearings, kommunesources, kor, lawcases, lawgraph, localregulations, moreduties, origin, pendingbills, regelide, regelidekommune, reporting, rulepower, rundskrivcomments, screening, servicecosts, serviceproduction, services, supervision, topics
+from ogl_publish.steps import buildbasis, changedsections, changes, comingchanges, duties, euacts, euchanges, forms, hearings, kommunesources, kor, lawcases, lawgraph, legalsources, localregulations, moreduties, origin, pendingbills, regelide, regelidekommune, reporting, rulepower, rundskrivcomments, screening, servicecosts, serviceproduction, services, supervision, topics
 from ogl_publish.store import load, open_readonly
 from ogl_publish.tables import Column, Table, TableError, write_table
 
@@ -485,6 +485,20 @@ def write_regelide(folder: Path, catalogue: dict | None = None) -> Path:
     return folder / "regelide_services.manifest.json"
 
 
+def eu_act(celex: str, title: str, changes=(), decisions=(), kind: str = "regulation", parliament: bool = False, end: str | None = None, adopted: str = "2026-03-02") -> dict:
+    page = "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:"
+    return {"id": f"celex:{celex}", "celex": celex, "document_url": page + celex, "document_title": title, "kind": kind, "adopted": adopted, "end_of_validity": end, "by_parliament_and_council": parliament,
+            "changes": [{"celex": c, "how": how} for c, how in changes], "decisions": [{"celex": d, "decided": "2026-06-12", "title": None, "url": page + d} for d in decisions], "passages": [],
+            "provenance": {"retrieved_at": "2026-12-27T00:00:00Z"}}
+
+
+EU_NEW_ACTS = [   # the packs' files say that LAW carries out 32009L0103 and that REG carries out 32008R1331
+    eu_act("32026L0101", "Directive (EU) 2026/101 of the European Parliament and of the Council of 2 March 2026 amending Directive 2009/103/EC on trials (Text with EEA relevance)", [("32009L0103", "amends")],
+           kind="directive", parliament=True),
+    eu_act("32026R0102", "Commission Implementing Regulation (EU) 2026/102 of 3 March 2026 on forms for trials", [("32008R1331", "repeals")], ["22026D0011"], adopted="2026-03-03", end="2030-01-01"),
+]
+
+
 # Regel-IDE's list of kommune services (issue #866), cut down to the shape of the published files, on the small law here.
 REGELIDE_KOMMUNE_COMMIT = "2f13f259a3f79addb7e60433ba91f0f9202ed41d"
 REGELIDE_KOMMUNE_LIST = {
@@ -531,6 +545,7 @@ def make_build(tmp_path: Path, graph: dict | None = None, drafts: list[dict] | N
     (tmp_path / "law_origin.jsonl").write_text("".join(json.dumps(o) + "\n" for o in ORIGINS), "utf-8")
     (tmp_path / "form_links.jsonl").write_text("".join(json.dumps(link) + "\n" for link in FORM_LINKS), "utf-8")
     (tmp_path / "law_cases.jsonl").write_text("".join(json.dumps(c) + "\n" for c in LAW_CASES), "utf-8")
+    (tmp_path / "eu_new_acts.jsonl").write_text("".join(json.dumps(r) + "\n" for r in EU_NEW_ACTS), "utf-8")
     for name, rows in ((hearings.HEARINGS, STORTING_HEARINGS), (hearings.CONSULTATIONS, MINISTRY)):
         (tmp_path / f"{name}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), "utf-8")
     (tmp_path / "area_links.jsonl").write_text("".join(json.dumps(c) + "\n" for c in AREA_LINKS), "utf-8")
@@ -559,6 +574,8 @@ def make_build(tmp_path: Path, graph: dict | None = None, drafts: list[dict] | N
                          sha256_covers=lawcases.COVERS),
                    *(Input(name=name, path=str(tmp_path / f"{name}.jsonl"), **terms, content_sha256=hearings.records_sha256(tmp_path / f"{name}.jsonl"), sha256_covers=hearings.COVERS)
                      for name, terms in ((hearings.HEARINGS, STORTINGET), (hearings.CONSULTATIONS, REGJERINGEN))),
+                   Input(name=euchanges.INPUT, path=str(tmp_path / "eu_new_acts.jsonl"), source="eurlex", licence="CC0-1.0", licence_verified=True, attribution="Den europeiske unions publikasjonskontor",
+                         content_sha256=legalsources.records_sha256(tmp_path / "eu_new_acts.jsonl"), sha256_covers=euchanges.COVERS),
                    Input(name="service_area_links", path=str(tmp_path / "area_links.jsonl"), **lovdata),
                    Input(name="kommune_service_costs", path=str(tmp_path / "kommune_costs.jsonl"), **SSB, content_sha256=servicecosts.records_sha256(tmp_path / "kommune_costs.jsonl"),
                          sha256_covers=servicecosts.COVERS),
@@ -597,6 +614,7 @@ def make_build(tmp_path: Path, graph: dict | None = None, drafts: list[dict] | N
     kor.run(build, {})
     hearings.run(build, {})
     pendingbills.run(build, {})
+    euchanges.run(build, {"fewest_eu_new_acts": 1})
     rundskrivcomments.run(build, {"fewest_rundskriv_comments": 1})
     buildbasis.run(build, {})
     comingchanges.run(build, {})
@@ -796,6 +814,8 @@ def test_every_route_answers_with_the_envelope(api: Api):
                     assert entry["source"] == "regjeringen.no" and entry["licence"] is None and entry["licence_verified"] is False
                 elif entry["input"] in ("storting_law_cases", "storting_hearings"):   # Stortinget's data service states NLOD in its terms
                     assert entry["source"] == "stortinget" and entry["licence"] == "NLOD" and entry["licence_verified"] is True
+                elif entry["input"] == "eu_new_acts":   # the Publications Office's legal notice for Cellar, which the endpoint answers from
+                    assert entry["source"] == "eurlex" and entry["licence"] == "CC0-1.0" and entry["licence_verified"] is True
                 elif entry["input"] == "regelide":   # Regel-IDE states NLOD 2.0 in the catalogue's own data
                     assert entry["source"] == regelide.SOURCE and entry["licence"] == "NLOD-2.0" and entry["licence_verified"] is True
                     assert entry["attribution"] == "Kilde: Regel-IDE, åpen tjenestekatalog"
@@ -978,7 +998,7 @@ def test_the_build_id_covers_what_the_build_says_about_its_inputs(tmp_path: Path
     not_verified = make_build(tmp_path / "b", licence_verified=False).write(root)
     other_date = make_build(tmp_path / "c", retrieved_at="2026-12-19").write(root)
     assert len({verified, not_verified, other_date}) == 3
-    assert all(i["licence_verified"] is False for i in json.loads((not_verified / "build.json").read_text())["inputs"] if i["source"] not in ("stortinget", "ssb-kostra", "fdk", "brreg-kor", regelidekommune.SOURCE, regelide.SOURCE))   # the tests state Stortinget's and KOR's licences apart
+    assert all(i["licence_verified"] is False for i in json.loads((not_verified / "build.json").read_text())["inputs"] if i["source"] not in ("stortinget", "ssb-kostra", "fdk", "brreg-kor", "eurlex", regelidekommune.SOURCE, regelide.SOURCE))   # the tests state Stortinget's and KOR's licences apart
     assert json.loads((other_date / "build.json").read_text())["inputs"][0]["retrieved_at"] == "2026-12-19"
 
 
@@ -2719,3 +2739,13 @@ def test_two_parts_of_the_text_under_one_heading_share_its_address_and_two_headi
     assert make_build(tmp_path, graph).checks and all(c["passed"] for c in make_build(tmp_path, graph).checks)
     second["source_anchor"] = "vedlegg-2"
     assert ["the address of a text" in c["check"] for c in make_build(tmp_path, graph).checks if not c["passed"]] == [True]
+
+
+def test_a_new_eu_act_is_tied_to_the_documents_that_carry_out_what_it_changes(api: Api):
+    body = get(api, "/v1/eu-changes")
+    second, first = body["data"]["acts"]   # the newest first
+    assert (first["designation"], first["subject"], first["state"], first["documents"]) == ("Direktiv (EU) 2026/101", "amending Directive 2009/103/EC on trials", "no_decision", [LAW])
+    assert (second["designation"], second["state"], second["documents"], second["end_of_validity"]) == ("Gjennomføringsforordning (EU) 2026/102", "decision", [REG], "2030-01-01")
+    assert second["changes"] == [{"celex": "32008R1331", "how": "repeals", "documents": [REG]}] and second["decisions"][0]["celex"] == "22026D0011"
+    assert set(body["data"]["documents"]) == {LAW, REG} and all(r["review_status"] == "unreviewed" for r in (first, second))
+    assert {p["input"] for p in body["provenance"]} >= {"eu_new_acts"} and len(body["caveats"]) == 3

@@ -756,6 +756,29 @@ PENDING_BILLS_READING = ("Whether a bill may concern kommuner is this project's 
                          "names of laws where its readers marked at least ten sections that may put a duty on a kommune. The bill itself is not read, and nobody has reviewed the marks. A bill without a mark can "
                          "still concern kommuner.")
 PENDING_BILL_TABLES = ("pending_bill", "storting_case")
+EU_CHANGES_ARE = ("An act here was adopted by the EU in the last three years, the EU's own data mark it as relevant for the EEA, and no law or central regulation in this build names it. It is here because "
+                  "it was adopted by the European Parliament and the Council, or because it amends or repeals an EU act that a Norwegian document says it carries out. The Commission's detailed rules that do neither are left out.")
+EU_CHANGES_STATE = ("Whether an act is part of the EEA Agreement is not said. The EEA Joint Committee's decisions are published months after they are made, so an act without a decision can have one, and a decision that "
+                    "names an act does not always take it in. A Norwegian law or regulation can carry an act out without naming it by a link.")
+EU_CHANGES_TIE = ("That a Norwegian law or regulation is touched is this project's own joining: the EU says which act is changed, and the Norwegian document says it carries that act out. Nobody has reviewed it, "
+                  "and it does not say that the Norwegian document has to be changed.")
+EU_CHANGES_STATEMENTS = {"link_class": "derived", "review_status": "unreviewed", "statement_status": "asserted", "derivation": "stated_by_the_source", "meaning": "the act, its day and what it changes are the EU's own data; the tie to a Norwegian document is this project's joining, unreviewed"}
+
+
+def eu_changes_of(db: sqlite3.Connection) -> dict[str, Any]:
+    """The EU's newest acts that no Norwegian document names, the newest first, each with the Norwegian documents behind the acts it changes."""
+    rows = [{**{k: r[k] for k in ("celex", "state", "designation", "subject", "title", "kind", "adopted", "end_of_validity", "url", "review_status")},
+             **{k: json.loads(r[k]) for k in ("changes", "documents", "decisions")}, **{k: bool(r[k]) for k in ("by_parliament_and_council", "may_concern_kommuner")}}
+            for r in db.execute('SELECT * FROM "eu_change" ORDER BY adopted DESC, celex DESC')]
+    names = {d["id"]: d["short_title"] or d["title"] or d["id"] for d in db.execute('SELECT id, title, short_title FROM "document"')}
+    return {"acts": rows, "documents": {d: names[d] for d in sorted({d for r in rows for d in r["documents"]})}}
+
+
+def eu_changes(request: Request) -> Answer:
+    """EU acts on their way to Norway: adopted, marked as relevant for the EEA, and not named by a Norwegian law or regulation yet."""
+    if not _has_table(request.db, "eu_change"):
+        raise ApiError(404, "this build has no list of new EU acts")
+    return Answer(eu_changes_of(request.db), ("eu_change",), statements=EU_CHANGES_STATEMENTS, caveats=(EU_CHANGES_ARE, EU_CHANGES_STATE, EU_CHANGES_TIE))
 
 
 def pending_bills_of(db: sqlite3.Connection) -> dict[str, Any]:
@@ -4263,6 +4286,12 @@ NORWEGIAN: dict[str, str] = {
                        "til liste, og navn på lover der prosjektets lesere har merket minst ti paragrafer som kan gi kommuner en plikt. Ingen har gått gjennom det, og det er ikke "
                        "målt hvor ofte det stemmer. Titler er korte: en høring uten treff kan likevel angå kommuner. "
                        "Departementenes høringer fra en lagret liste har ingen omtale, så der er bare tittelen lest."),
+    EU_CHANGES_ARE: ("En rettsakt her er vedtatt i EU de siste tre årene, EUs egne data merker den som relevant for EØS, og ingen lov eller sentral forskrift i dataene våre lenker til den. Den står her fordi den er "
+                     "vedtatt av Europaparlamentet og Rådet, eller fordi den endrer eller opphever en EU-rettsakt som en norsk lov eller forskrift sier at den gjennomfører. EU-kommisjonens detaljregler som ikke gjør noen av delene, er ikke med."),
+    EU_CHANGES_STATE: ("Vi sier ikke om en rettsakt er en del av EØS-avtalen. EØS-komiteens beslutninger blir publisert måneder etter at de er tatt, så en rettsakt uten beslutning kan ha fått en, og en beslutning som "
+                       "nevner en rettsakt, tar den ikke alltid inn. En norsk lov eller forskrift kan også gjennomføre en rettsakt uten å lenke til den."),
+    EU_CHANGES_TIE: ("At en norsk lov eller forskrift er berørt, er vår egen kobling: EU sier hvilken rettsakt som endres, og det norske dokumentet sier at det gjennomfører den. Ingen har validert koblingen, "
+                     "og den sier ikke at det norske dokumentet må endres."),
     PENDING_BILLS_ARE: ("Et lovforslag her er en sak Stortinget kaller en lovsak og ikke har merket som ferdig, i den nyeste sesjonen som er lest, eller en det har gjort ferdig med et lovvedtak som "
                         "ingen lov i filene fra Norsk Lovtidend nevner ennå. Tittelen, dokumentene og datoene er Stortingets egne; en dato som ikke er kommet, er en Stortinget har planlagt, og den kan "
                         "flyttes. Forslag om å endre Grunnloven, og forslag fra representanter som ber regjeringen komme med et lovforslag, er ikke lovsaker hos Stortinget og er "
@@ -4506,6 +4535,9 @@ NORWEGIAN_SHORT: dict[str, str] = {
     HEARINGS_ARE: "Høringene er fra Stortinget og, når nettstedet tillater det, regjeringen.no; departementenes frister krever en liste lagret for hånd.",
     HEARINGS_READING: "Merket «kan angå kommuner» er prosjektets egen leting etter ord, ikke validert, og en høring uten merket kan også gjelde.",
     LAW_CASES_ARE: "Bare sesjonene som er lest, er med; voteringer er bare tall, uten hvem som stemte hva.",
+    EU_CHANGES_ARE: "EU har selv merket EU-reglene som relevante for EØS, og ingen norsk lov eller forskrift lenker til dem.",
+    EU_CHANGES_STATE: "Vi sier ikke om en EU-regel er tatt inn i EØS-avtalen; beslutningene om det blir publisert måneder etterpå.",
+    EU_CHANGES_TIE: "Hvilken norsk lov eller forskrift en EU-regel berører, er vår egen kobling, ikke validert.",
     PENDING_BILLS_ARE: "Lovforslagene er Stortingets lovsaker som ikke er ferdige; at et forslag står her, sier ikke at det blir vedtatt.",
     PENDING_BILLS_READING: "Merket «kan angå kommuner» er vår egen leting etter ord i tittelen, ikke validert.",
     SERVICE_AREAS_ARE: "Koblingen fra paragraf til tjenesteområde er prosjektets utkast, som ingen fagkyndig har gått gjennom.",
@@ -4766,6 +4798,8 @@ ROUTES: tuple[Route, ...] = (
           ("storting_case_decision", "storting_case", "storting_vote", "storting_hearing")),
     Route("/v1/hearings", "Hearings of Stortinget's committees by deadline and the ministries' newest consultations, with what may concern kommuner (value case 8, issue #162)", hearings, (),
           ("storting_hearing", "ministry_consultation")),
+    Route("/v1/eu-changes", "EU acts of the last three years on their way to Norway: marked as relevant for the EEA and not named by a Norwegian document yet, with the laws and regulations they touch", eu_changes, (),
+          ("eu_change",)),
     Route("/v1/pending-bills", "The bills Stortinget has not finished, with their documents and dates, and those it has passed that no announced act names yet, with what may concern kommuner", pending_bills, (),
           PENDING_BILL_TABLES),
     Route("/v1/documents/{id}/who-can-change", "Which body can change a law or a regulation, with the sentences of its legal basis that say so, found by a program and unreviewed (issue #593)",
