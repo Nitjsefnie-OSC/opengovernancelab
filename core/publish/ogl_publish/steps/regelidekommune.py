@@ -5,8 +5,9 @@ on the section of this build it names, by the same exact rule as ``regelide.plac
 
 - **It is a machine's work.** AI made the list and AI checked samples of it. Every service and every form is ``suggested`` and
   ``unreviewed``, says what made it, and a hard check holds it there. The list does not name the model.
-- **It stands beside this project's own list of services** and is not mixed with it. That a service of each names the same section
-  does not say that they are the same service.
+- **These tables hold the list as its source has it.** The reader meets it in the one list of services: ``steps/servicesources.py``, which
+  runs after this, adds each entry to ``service_type``. That two entries name the same section does not say that they are the same
+  service; a line of the drafts says so, for each entry.
 - **A kommune without a form is not said to lack one.** The forms are those Regel-IDE found on the kommune's own site.
 - **Regel-IDE's own measures** of its samples are a table, so that the page quotes them from the source.
 """

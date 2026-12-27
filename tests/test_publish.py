@@ -217,6 +217,15 @@ def link_lines() -> list[dict]:
     return [{"id": f"link-{n}", "kind": "service_type_catalogue_service", **MADE, "catalogue_service": name, "title_as_read": "Som lest", **entry} for n, (name, entry) in enumerate(READINGS.items())]
 
 
+def source_line(entry: str, title: str, reading: str, service: str, part_of: str | None = None, **more) -> dict:
+    """The line of the drafts that says which service an entry of Regel-IDE's list is (issue #866)."""
+    return {"id": f"source-regelide-kommune-{entry}", "kind": "service_type_source", **MADE, "source": "regelide_kommune", "source_id": f"service:regelide-kommune:{entry}", "title_as_read": title, "reading": reading,
+            "service_type": service, "part_of": part_of, **more}
+
+
+SOURCE_LINES = (source_line("prove-plass", "Plass til prøving", "in", TYPE), source_line("tl-legat", "Legat", "own", "service_type:legat"))
+
+
 def type_line(record: dict) -> dict:
     """The line of the drafts a record is made of (issue #495)."""
     return {"id": "service-type-" + record["id"].removeprefix("service_type:"), "kind": "service_type", "written_on": record["drafted"], "generated_by": record["generated_by"], "review_status": "unreviewed",
@@ -227,7 +236,7 @@ def type_line(record: dict) -> dict:
 def write_types(folder: Path, types: list[dict], drafts: tuple[dict, ...] = ()) -> None:
     """The service types with their sections looked up, and the file of drafts they come from, with other drafts after them."""
     (folder / "service_types.jsonl").write_text("".join(json.dumps(c) + "\n" for c in ({k: v for k, v in t.items() if k != "description"} for t in types)), "utf-8")
-    (folder / "drafts.jsonl").write_text("".join(json.dumps(d) + "\n" for d in (*map(type_line, types), *(q for t in types for q in quotes_line(t)), *link_lines(), *drafts)), "utf-8")
+    (folder / "drafts.jsonl").write_text("".join(json.dumps(d) + "\n" for d in (*map(type_line, types), *(q for t in types for q in quotes_line(t)), *link_lines(), *SOURCE_LINES, *drafts)), "utf-8")
 
 
 SERVICE_TYPES = [
@@ -604,10 +613,10 @@ def make_build(tmp_path: Path, graph: dict | None = None, drafts: list[dict] | N
     servicecosts.run(build, {})
     kommunesources.run(build, {})
     topics.run(build, {})
+    regelidekommune.run(build, {})
     services.run(build, {})
     serviceproduction.run(build, {})
     regelide.run(build, {})
-    regelidekommune.run(build, {})
     duties.run(build, {})
     moreduties.run(build, {})
     reporting.run(build, {})
@@ -1400,12 +1409,12 @@ def test_a_service_type_comes_with_the_sections_it_is_read_from_and_says_it_is_a
     body = get(api, f"/v1/service-types/{TYPE}")
     data = body["data"]
     assert (data["label"], data["level"], data["recipients"], data["kostra_functions"], data["service_area_id"]) == ("Prøving for barn", "kommune", "Barn fra ett år", ["201"], AREA)
-    assert [(b["role"], b["section_id"], b["section_number"], b["in_build"]) for b in data["legal_basis"]] == [("right", S2, "2", True), ("duty", S1, "1", True)]
+    assert [(b["role"], b["section_id"], b["section_number"], b["in_build"]) for b in data["legal_basis"]] == [("right", S2, "2", True), ("duty", S1, "1", True), ("named", None, None, False)]
     # drafted by an AI session and reviewed by nobody: the row, the answer and the caveat all say so; no reviewer is named anywhere
     assert (data["link_class"], data["review_status"], data["proposed_by"]) == ("curated", "unreviewed", "builder session (AI)") and "reviewed_by" not in data
-    assert body["statements"]["review_status"] == "unreviewed" and "drafted by an AI session" in body["caveats"][0] and "not complete" in body["caveats"][0]
+    assert body["statements"]["review_status"] == "unreviewed" and "written down by a language model" in body["caveats"][0] and "not complete" in body["caveats"][0]
     assert [t["id"] for t in get(api, f"/v1/sections/{S2}/service-types")["data"]] == [TYPE] and get(api, f"/v1/sections/{R1}/service-types")["data"] == []
-    assert [t["id"] for t in get(api, "/v1/service-types")["data"]] == [TYPE_GONE, TYPE]
+    assert [t["id"] for t in get(api, "/v1/service-types")["data"]] == [TYPE_GONE, "service_type:legat", TYPE]
 
 
 def reasoning_draft(key: str, *claims: tuple[str, list[str]], **more) -> dict:
@@ -1510,7 +1519,7 @@ def test_a_service_type_that_is_not_a_marked_line_of_the_drafts_stops_the_build(
         build.tables.pop(table.name)
     lines = [type_line(r) for r in SERVICE_TYPES]
     change(lines)
-    lines += [*(q for r in SERVICE_TYPES for q in quotes_line(r)), *link_lines()]
+    lines += [*(q for r in SERVICE_TYPES for q in quotes_line(r)), *link_lines(), *SOURCE_LINES]
     (tmp_path / "drafts.jsonl").write_text("".join(json.dumps(line) + "\n" for line in lines), "utf-8")
     services.run(build, {})
     modeltext.guard(build, {})
@@ -1582,9 +1591,10 @@ def test_every_answer_with_a_service_type_says_which_model_wrote_it_and_when(api
     rows = [get(api, f"/v1/service-types/{TYPE}")["data"], *get(api, "/v1/service-types")["data"], *get(api, f"/v1/sections/{S2}/service-types")["data"],
             *(t for a in get(api, "/v1/service-areas")["data"] for t in a["service_types"]), *(t for s in get(api, "/v1/catalogue-services")["data"] for t in s["service_types"]),
             *(n for n in get(api, "/v1/explore")["data"]["nodes"] if n["t"] == "service")]
-    assert len(rows) >= 7 and all((r["generated_by"], r["drafted"]) == (by, "2026-12-19") for r in rows)
+    assert len(rows) >= 7 and {(r["generated_by"]["model"], r["drafted"]) for r in rows} == {("testmodell", "2026-12-19"), ("Regel-IDE", "2026-12-25")}
+    assert all(r["generated_by"] == by for r in rows if r["id"] != "service_type:legat")   # the one only Regel-IDE has carries its maker
     built = get(api, "/v1/build-basis")["data"]["services"] + [get(api, f"/v1/service-types/{TYPE_GONE}/build-basis")["data"]]
-    assert all((r["service_type_generated_by"], r["service_type_drafted"]) == (by, "2026-12-19") for r in built)
+    assert all((r["service_type_generated_by"], r["service_type_drafted"]) == (by, "2026-12-19") for r in built if r.get("id") != "service_type:legat")
     assert "er skrevet av KI (testmodell 1, 19.12.2026). Ikke validert." in built[-1]["brief"]
     assert "model_drafts" in {p["input"] for p in get(api, f"/v1/service-types/{TYPE}")["provenance"]}
 
@@ -1645,7 +1655,7 @@ def test_a_service_type_lists_every_section_of_the_chapters_its_sections_stand_i
     folder = make_build(tmp_path, graph).write(tmp_path / "builds")
     api = Api(load(folder, tmp_path / "served"))
     body = get(api, f"/v1/service-types/{TYPE}")
-    assert [b["chapter_id"] for b in body["data"]["legal_basis"]] == ["chapter:2001-01-01-1:kapittel-1"] * 2
+    assert [b["chapter_id"] for b in body["data"]["legal_basis"]] == ["chapter:2001-01-01-1:kapittel-1"] * 2 + [None]
     chapters = body["data"]["chapters"]
     assert [(c["id"], c["document_id"], c["number"], c["title"], c["outside_chapters"]) for c in chapters] == [("chapter:2001-01-01-1:kapittel-1", LAW, "1", "Innledning", False)]   # once, and not chapter 2
     assert [(s["id"], s["number"], s["title"], s["basis_roles"]) for s in chapters[0]["sections"]] == [
@@ -1759,7 +1769,7 @@ def test_the_catalogues_services_come_as_registered_with_no_legal_basis_made_up_
     assert body["page"]["services"] == 5 and body["page"]["stating_a_legal_basis"] == 1 and body["page"]["bodies"] == 3
     assert "en.person" not in json.dumps(body) and "contact" not in json.dumps(body["data"])   # contact points are not read
     assert [r["id"] for r in get(api, "/v1/catalogue-services", "authority=Pr%C3%B8vingsetaten")["data"]] == ["service:altinn:prove"]
-    assert [(e["input"], e["licence_verified"]) for e in body["provenance"]] == [("catalogue_services", False), ("model_drafts", False), ("service_types", True)]   # the ties are the project's
+    assert [(e["input"], e["licence_verified"]) for e in body["provenance"]] == [("catalogue_services", False), ("model_drafts", False), ("regelide_kommune", True), ("service_types", True)]   # the ties are the project's
 
 
 def test_a_service_a_kommune_has_registered_reaches_the_sections_through_its_service_type(tmp_path: Path):
@@ -1815,7 +1825,7 @@ def test_the_portal_says_beside_a_registered_service_that_the_tie_is_not_validat
 def test_a_service_type_or_a_catalogue_service_that_does_not_fit_stops_the_build(tmp_path: Path, types: list, catalogue: list, check: str):
     build = make_build(tmp_path)
     build.checks.clear()
-    for name in ("service_type", "service_type_basis", "service_type_description", "catalogue_service", "service_type_catalogue_service", "section_service_tie"):
+    for name in ("service_type", "service_type_source", "service_type_basis", "service_type_description", "catalogue_service", "service_type_catalogue_service", "section_service_tie"):
         build.tables.pop(name)
     write_types(tmp_path, types)
     (tmp_path / "catalogue.jsonl").write_text("".join(json.dumps(c) + "\n" for c in catalogue), "utf-8")
@@ -1840,7 +1850,7 @@ def test_a_section_comes_with_the_service_area_the_project_linked_it_to_and_the_
     assert (with_users["residents"], with_users["net_kroner_per_resident"]) == (50, 21000)
     assert (without["users"], without["users_label"], without["net_kroner_per_user"], without["residents"]) == (None, None, None, None)
     assert "not for the section" in body["caveats"][1] and "not reviewed" not in body["caveats"][1] and "No person who" in body["caveats"][0]
-    assert [(e["input"], e["licence_verified"]) for e in body["provenance"]] == [("kommune_service_costs", False), ("model_drafts", False), ("service_area_links", True), ("service_types", True)]  # the area's description is from the service types
+    assert [(e["input"], e["licence_verified"]) for e in body["provenance"]] == [("kommune_service_costs", False), ("model_drafts", False), ("regelide_kommune", True), ("service_area_links", True), ("service_types", True)]  # the area's description is from the service types
     assert get(api, f"/v1/sections/{R1}/service-areas")["data"] == []   # nearly every section has none
 
 
@@ -1967,7 +1977,7 @@ def test_a_service_areas_linked_section_is_one_its_service_types_are_read_from_o
     """Issue #225: the hard check that holds the two curated files together."""
     build = make_build(tmp_path)
     build.checks.clear()
-    for name in ("service_area_link", "service_area_cost", "service_area_cost_kommune", "service_area_forecast_kommune", "kommune_key_figure", "kommune_buildings", "kommune_population", "service_type", "service_type_basis", "service_type_description", "catalogue_service", "service_type_catalogue_service", "section_service_tie"):
+    for name in ("service_area_link", "service_area_cost", "service_area_cost_kommune", "service_area_forecast_kommune", "kommune_key_figure", "kommune_buildings", "kommune_population", "service_type", "service_type_source", "service_type_basis", "service_type_description", "catalogue_service", "service_type_catalogue_service", "section_service_tie"):
         build.tables.pop(name)
     (tmp_path / "area_links.jsonl").write_text("".join(json.dumps(c) + "\n" for c in [dict(AREA_LINKS[0], outside_service_types=reason), AREA_LINKS[1]]), "utf-8")
     write_types(tmp_path, [type_record(TYPE, "Prøving for barn", bases)])

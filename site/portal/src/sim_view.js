@@ -256,7 +256,7 @@ const simPage = (() => {
       part.setYear(); fill(part.scene, scene(a));
       fill(part.luck, st.seed ? "Framtid nummer " + st.seed + " for «" + mine().name + "». " + (met.length ? "Dette har skjedd: " + met.slice(-3).join(". ") + "." : "Ingen dårlige år så langt.") : "«" + mine().name + "» uten hell og uhell. Trekk en framtid for å se tørre år, dårlige avlinger og fall på børsen.");
       fill(part.placed, placed().length ? [placed().length > 1 ? "Tenkte hendelser på tidslinjen: " : "Tenkt hendelse på tidslinjen: ", placed().map((e, i) => [i ? ", " : "", el("strong", {}, String(st.world.events[e.event].year)), ": " + e.title]), ". ", el("button", { type: "button", onclick: () => { st.world = { ...st.world, events: {} }; refresh(); whatIf(); status.textContent = "Hendelsene er tatt bort."; } }, "Ta bort alle")] : null);
-      chart(); budget();
+      chart(); budget(); if (part.people) part.people.show(path, st.year);
     }
 
     // ---- the choices ---------------------------------------------------------------------------------------------------------------------------
@@ -421,11 +421,17 @@ const simPage = (() => {
       const page = el("div", { class: "sim" }, el("div", { class: "sim-hero" }, el("p", { class: "overline" }, "SIM Norge"), el("h1", { class: "small" }, "Styr Norge til 2060"), (data.floor || []).length ? simLayers("landet") : null, el("p", { class: "lead" }, "Du velger, og modellen viser hva som kan følge av valgene. Resultatene bygger på antakelser fra KI som ingen har validert, og er ikke en prognose. ", toPlay("Gå rett til spillet")), bad ? el("p", { class: "error" }, "Lenken inneholdt ikke en vei vi kan lese. Du ser dagens kurs.") : null,
           simLand.part({ course: () => course, start: START, words: placeWords, toPlay, worked })),
         el("section", {}, assumptions()), el("section", {}, el("h2", {}, "Hva skjer hvis vi fortsetter som i dag?"), part.summary), el("section", {}, part.questions), eventRows.length ? el("section", { id: "sim-hva-om" }, el("h2", {}, "Hva om noe stort skjer?"), el("p", {}, "Velg en hendelse, og bestem når den kommer og hvor stor den blir. Da ser du hva den kan gjøre med landet, og hva vi må bestemme før den kommer."), part.whatIf) : null, part.play,
+        part.folk = el("div"),
         el("section", {}, el("h2", {}, "Hvordan går det med målene?"), el("p", {}, worked(), " De tre perspektivene er de samme som i resten av portalen. "), pointsBy(), part.goals),
         el("section", {}, el("h2", {}, "Du mot KI-ene"), el("p", {}, worked(), " Alle veiene møter de samme framtidene. Ingen KI kjører mens du spiller: planene er laget på forhånd."), pointsBy(), part.board),
         el("section", {}, el("h2", {}, "Statsbudsjettet"), part.budget), el("section", {}, grounds()), caveats(body));
       return page;
-    }, start() { width = drawing.clientWidth; refresh(); } };
+    }, start() {
+      width = drawing.clientWidth; refresh();
+      // The services come after the game: they are a list of their own, and a build may lack it.
+      api("/service-use").then(b => { if (!part.folk.isConnected) return; part.people = simPeople.part({ services: b.data.services, nf, worked, sourced }); part.folk.append(part.people.node); part.people.start(); part.people.show(shown(), st.year); })
+        .catch(error => { if (error && error.failed && part.folk.isConnected) part.folk.append(notFetched("tjenestene og hvem som bruker dem", () => route())); });
+    } };
   }
 
   return { async open(code, more) {

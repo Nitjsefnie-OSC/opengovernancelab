@@ -62,6 +62,12 @@ A thread that read laws and agency pages for the service overview handed over a 
 
 `fix` is given only when the right words are known. When the body has to choose, leave it null and say in `fix_nb` what the choice is. Never write that a law is repealed because it is not in the packs. Do not name a private person, and do not single out kommuner that repeat a fault made elsewhere: the finding belongs to the text where it began.
 
+## The picture at the top, 27 December 2026
+
+The owner asked for a picture of the kinds of errors, how serious they are and what they can lead to, saw three drafts and chose a triangle: one dot for each open finding, those that can give a wrong answer at the top (issue #941). It is drawn from the list, so it needs no upkeep.
+
+What can go wrong is a field of its own, `harm`, on the findings that can give a wrong answer. One model sorted the first 42 from what each line says in `why_nb`, and nobody has gone through it. When you add a finding with `weight` 1, fill in `harm`, or leave it out if you do not know: the page then says how many are not sorted.
+
 ## The weekly check
 
 Once a week a scheduled AI session does this:

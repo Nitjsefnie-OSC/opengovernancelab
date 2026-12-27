@@ -81,18 +81,19 @@ const pyramidPerspectives = (() => {
   const open = (t, words) => el("button", { type: "button", class: "lnk", "data-pt": themes.indexOf(t) }, words);
   function panel(view) {
     const p = data.list[view];
-    return [el("h3", { id: "xp-pname", tabindex: "-1" }, p.name), el("p", {}, p.asks), brief(p.brief), el("h2", {}, "Temaene"),
+    return [el("h2", { id: "xp-pname", tabindex: "-1" }, p.name), el("p", {}, p.asks), brief(p.brief), el("h2", {}, "Temaene"),
       el("ul", { class: "pthemes" }, themesOf(view).map(t => el("li", {}, open(t, t.name), t.figures.length ? el("ul", {}, t.figures.map(figure)) : null, t.gap ? el("p", { class: "xnote" }, t.gap) : null))), LINES(),
       el("p", { class: "xnote" }, "Fakta: tallene er SSBs. Regnet ut av oss: tall som er lagt sammen eller delt, og det står ved tallet. KI: analysen, forslagene og hvilke lover som hører til.")];
   }
   function themePanel(i, under, ministryOf) {
     const t = themes[i], ties = [...t.ties].sort((a, b) => under(b.node) - under(a.node) || a.node - b.node), held = [...new Set(ties.map(tie => ministryOf(tie.node)))];
-    return [el("p", { class: "kind" }, el("button", { type: "button", class: "lnk", "data-pv": t.of }, data.list[t.of].name)), el("h3", { id: "xp-pname", tabindex: "-1" }, t.name),
+    return [el("p", { class: "kind" }, el("button", { type: "button", class: "lnk", "data-pv": t.of }, data.list[t.of].name)), el("h2", { id: "xp-pname", tabindex: "-1" }, t.name),
       el("ul", { class: "pthemes" }, t.figures.map(figure)), t.gap ? el("p", { class: "xnote" }, t.gap) : null, LINES(),
       ties.length ? [el("h2", {}, `Lovene som bærer temaet (${count(ties.length)}) `, notReviewed()), held.length > 1 ? el("p", {}, `De ligger hos ${count(held.length)} departementer: ${held.join(", ")}.`) : null, marked(),
         el("ul", { class: "plist" }, ties.map(tie => el("li", {}, el("button", { type: "button", "data-pn": tie.node }, tie.n.name), el("p", { class: "gwords" }, "«" + tie.words + "» ", el("a", { href: "#section/" + enc(tie.section) }, sectionLabel(tie.number))))))] : null];
   }
   // What the first panel says of them, before one is chosen.
   const doors = () => data ? el("section", { class: "pdoors" }, el("h2", {}, "Se landet på tre måter"), el("ul", {}, data.list.map((p, i) => el("li", {}, el("button", { type: "button", class: "btn", "data-pv": i }, p.name), el("p", {}, p.asks))))) : null;
-  return { read, layout, draw, hit, at, nodesOf, panel, themePanel, doors, viewOf: i => themes[i].of, get list() { return places(); }, get there() { return !!data; } };
+  return { read, layout, draw, hit, at, nodesOf, panel, themePanel, doors, viewOf: i => themes[i].of, themeAt: id => { const [view, own] = id.split("."); return themes.findIndex(t => data.list[t.of].id === view && t.id === own); }, themeId: i => data.list[themes[i].of].id + "." + themes[i].id, themeName: i => themes[i].name,
+    nodesAt(sel) { const view = sel.kind === "syn" ? at(sel.id) : -1, theme = sel.kind === "tema" ? this.themeAt(sel.id) : -1; return view >= 0 ? nodesOf(view, -1) : theme >= 0 ? nodesOf(themes[theme].of, theme) : new Set(); }, get list() { return places(); }, get there() { return !!data; } };
 })();

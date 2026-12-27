@@ -25,7 +25,7 @@ from ogl_publish import api
 from ogl_publish.build import Build, Input, sha256_of
 from ogl_publish.decisionsheet import sections_fingerprint
 from ogl_publish.export import export
-from ogl_publish.steps import decisionsheet, ministries, ministrybrief
+from ogl_publish.steps import decisionsheet, ministries, ministrybrief, ministryissue
 from ogl_publish.store import load
 
 import test_publish
@@ -34,6 +34,7 @@ from test_decision_sheet import sheet as decision_sheet
 from test_kommune_brief import held, with_briefs
 from test_meeting import on_small_build
 from test_ministry import HOD, audit, brief, built, figures_of
+from test_ministry_issues import PROPOSALS, REQUESTS, draft as issue_draft, issue
 from test_publish import S2, small_graph
 from test_service_ideas import idea
 from test_rundskriv_comments_portal import find, needs_node, render, text
@@ -171,6 +172,9 @@ FAULTS = {
     "an idea of AI's in the letter that the reader has not taken in": ('m.ideas.filter(x => s.ideas.includes(x.id))', 'm.ideas', "WB-D1", "W-04 no way is chosen beforehand"),
     "a letter that hides that we do not know what has been done": ('p("Dataene sier ikke hva departementet eller etaten har gjort etter rapporten. Kontroller det før teksten sendes.");', '', "WB-D1", "nothing says what the ministry has done"),
     "the reader's reasons sent to the agency": ('    if (!keep) { head("RAPPORTERING", "report");', '    mine("", s.why, "why"); if (!keep) { head("RAPPORTERING", "report");', "WB-D1", "W-08 what the reader wrote"),
+    "an issue's sources told as proof that a way works": ('p(NOT_DONE); p(NOT_PROOF);', 'p(NOT_DONE);', "WB-D3", "the page and both texts say"),
+    "every way in the note though the reader took none": ('.filter(a => a.on && (!a.way || s.take.includes(a.id) || s.choice === a.id))', '.filter(a => a.on)', "WB-D3", "W-04 no way is chosen"),
+    "an issue's title told as the ministry's own": ('s.title.trim() || m.title + AI', 's.title.trim() || m.title', "WB-D3", "what AI wrote stands in AI's frame"),
     "possible demands told as demands": ('p("Tallene er mulige krav, ikke validert. " + NOT_ALL, "lover");', 'p("Tallene er kravene. " + NOT_ALL, "lover");', "WB-D2", "W-02 possible demands"),
     "a list of demands called complete": ('const NOT_ALL = "Listen er ikke komplett.', 'const NOT_ALL = "Listen er komplett.', "WB-D2", "W-09 the page and the text say that the list"),
     "a demand called unnecessary": ('p("Teksten sier ikke at en lov eller et krav er unødvendig.', 'p("Kravene er unødvendige.', "WB-D2", "W-12 no law and no demand"),
@@ -205,7 +209,8 @@ def with_a_ministry(folder: Path, *drafts: dict) -> Build:
     of, report = built(folder / "figures"), {**audit(7, HOD), "id": "storting:audit:dok3-2025-2026-7"}   # the first only for the figures the summary is sealed with
     summary = brief(figures_of(of))
     summary["sources"]["rr"]["url"] = report["document_url"]
-    build = with_briefs(folder, *drafts, summary, graph=json.loads(json.dumps(with_forvaltningsloven(small_graph())).replace('"Kunnskapsdepartementet"', f'"{HOD}"')))
+    issues = issue_draft(issue("koe", requests=[REQUESTS[0]["id"]], priority=f"{HOD}:koe", chapters=["0710"]), issue("rapport", audits=[report["id"]], priority=f"{HOD}:koe"))
+    build = with_briefs(folder, *drafts, summary, issues, graph=json.loads(json.dumps(with_forvaltningsloven(small_graph())).replace('"Kunnskapsdepartementet"', f'"{HOD}"')))
     for name in (ministries.BUDGET, ministries.DECISIONS, ministries.SSB, ministries.AUDITS):
         path = folder / "figures" / f"{name}.jsonl"
         if name == ministries.AUDITS:
@@ -214,6 +219,12 @@ def with_a_ministry(folder: Path, *drafts: dict) -> Build:
         build.input_sha256[name] = sha256_of(path)
     ministries.run(build, {})
     ministrybrief.run(build, {})
+    for name, rows in ((ministryissue.REQUESTS, REQUESTS), (ministryissue.PROPOSALS, PROPOSALS)):
+        path = folder / f"{name}.jsonl"
+        path.write_text("".join(json.dumps(r) + "\n" for r in rows), "utf-8")
+        build.inputs.append(Input(name=name, path=str(path), source="prøve", licence="NLOD", licence_verified=False, attribution="Prøve"))
+        build.input_sha256[name] = sha256_of(path)
+    ministryissue.run(build, {})
     return build
 
 
@@ -291,7 +302,7 @@ def runs(tmp_path_factory) -> dict:
 def test_the_cases_of_those_that_are_built_pass_on_the_page_as_it_is(runs: dict):
     code, said, out = runs["as it is"]
     assert code == 0, said
-    assert {r["id"]: r["verdict"] for r in out["results"] if r["id"][3] in "KUHJNSFVDBI"} == {case: "ok" for case in ("WB-B1", "WB-B2", "WB-I1", "WB-I2", "WB-K1", "WB-K2", "WB-K3", "WB-K4", "WB-K5", "WB-K6", "WB-U1", "WB-U2", "WB-H1", "WB-H2", "WB-J1", "WB-J2", "WB-N1", "WB-N2", "WB-S1", "WB-S2", "WB-F1", "WB-F2", "WB-V1", "WB-V2", "WB-V3", "WB-V4", "WB-D1", "WB-D2")}
+    assert {r["id"]: r["verdict"] for r in out["results"] if r["id"][3] in "KUHJNSFVDBI"} == {case: "ok" for case in ("WB-B1", "WB-B2", "WB-I1", "WB-I2", "WB-K1", "WB-K2", "WB-K3", "WB-K4", "WB-K5", "WB-K6", "WB-U1", "WB-U2", "WB-H1", "WB-H2", "WB-J1", "WB-J2", "WB-N1", "WB-N2", "WB-S1", "WB-S2", "WB-F1", "WB-F2", "WB-V1", "WB-V2", "WB-V3", "WB-V4", "WB-D1", "WB-D2", "WB-D3")}
 
 
 @needs_browser
@@ -312,7 +323,7 @@ def test_a_workbench_that_is_not_built_is_never_a_pass(runs: dict, tmp_path: Pat
     script = shutil.copy(SCRIPT, tmp_path / "scripts")
     beside.write_text(json.dumps({**LIST, "personas": [{**p, "state": "not built", "ground": [{"step": "alternatives", "route": None, "needs": None, "says": "prøve", "state": "missing"}]} for p in PERSONAS if p["id"] == "departementsleder"]}), "utf-8")
     done = subprocess.run([NODE, str(script), "http://127.0.0.1:9"], capture_output=True, text=True, timeout=60, env=os.environ)
-    assert done.returncode == 0 and "0 of 2 cases pass, 0 fail, 0 not judged, 2 not built." in done.stdout and "alternatives: missing (prøve; missing)" in done.stdout, done.stdout + done.stderr
+    assert done.returncode == 0 and "0 of 3 cases pass, 0 fail, 0 not judged, 3 not built." in done.stdout and "alternatives: missing (prøve; missing)" in done.stdout, done.stdout + done.stderr
 
 
 @needs_browser
@@ -832,6 +843,20 @@ def assignment(then: str, **more):
     return section_report(f"""(() => {{ const ministry = {{ auditName: a => "Dokument 3:" + a.number, amountOf: (l, n) => String(n) }}; {task}
       const f = {{ ...ministryTask.findingOf({json.dumps(HOD)}, {json.dumps(FINDING)}, {json.dumps(d)}), code: "", areas: [], lawSource: {{}} }}, a = ministryTask.empty();
       const words = () => ministryTask.textOf(f, a, "2026-12-25").map(b => (b.label ? b.label + ": " : "") + b.text); return {then}; }})()""")
+
+
+@needs_node
+def test_the_money_and_the_counts_behind_an_issue_are_the_builds_and_what_we_worked_out_says_so():
+    listed, bench = (re.search(rf"const {name} = .+?\n}}\)\(\);\n", (ROOT / f"site/portal/src/{file}.js").read_text("utf-8"), re.S).group(0) for name, file in (("ministryIssues", "ministry_issues"), ("issueTask", "workbench_issue")))
+    row = {**issue("koe"), "issue": "koe", "signs": ["money", "change"], "chapters": ["0732", "0733"], "lines": [{"id": "stays", "from_year": "2015", "year": "2025", "since": 12.0}], "findings": {}, "share": 61.5, "laws": [{"document_id": "law:2001-01-01-1", "title": "Prøveloven"}]}
+    data = {"audits": [], "lines": [{"id": "stays", "title": "Opphold", "means": "opphold", "kind": "use", "year": "2025", "value": 200, "table": "10261", "url": "https://www.ssb.no/statbank/table/10261", "ahead": None}],
+            "budget": {"year": 2027, "chapters": [{"chapter": c, "chapter_title": t, "now": n, "url": "https://statsbudsjettet.dfo.no/" + c} for c, t, n in (("0732", "Sykehus", 1000), ("0733", "Annet", 500), ("0734", "Ikke med", 9))]}}
+    said = assignment(f"""(() => {{ const kroner = n => n * 1000 + " kroner", pct = n => n + " %", signed = (n, w) => "+" + w(n); {listed} {bench}
+      const i = issueTask.issueOf({json.dumps(HOD)}, {json.dumps(row)}, {{ ...{json.dumps(data)}, dated: () => "I dag" }}); return {{ facts: i.facts.flatMap(f => f.says.map(x => x.label + ": " + x.text)), lacks: i.lacks, law: i.rules[0].url, bench: "laws" in i }}; }})()""")
+    assert said["facts"][:3] == ["Fakta: Kapittel 732 Sykehus er på 1000 kroner i 2027.", "Fakta: Kapittel 733 Annet er på 500 kroner i 2027.", "Regnestykke fra Forvaltningstvilling Norge: Kapitlene er til sammen 61.5 % av departementets utgifter. De betaler også for annet enn denne saken."]
+    assert said["facts"][3:] == ["Fakta: Opphold: 200 opphold, 2025.", "Regnestykke fra Forvaltningstvilling Norge: Opphold: endringen fra 2015 til 2025 er +12 %."]
+    assert said["lacks"] == ["Riksrevisjonen", "Stortinget", "Eget mål"] and said["law"] == "https://lovdata.no/lov/2001-01-01-1"
+    assert said["bench"] is False   # the bench looks for possible duties of the kommune in a matter's own `laws`; a ministry's issue has none for it to look in
 
 
 @needs_node

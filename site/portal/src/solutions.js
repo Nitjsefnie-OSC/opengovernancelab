@@ -61,7 +61,7 @@ async function solutionsView() {
     list.replaceChildren(...(seen.length ? seen.map(r => el("li", {}, el("div", { class: "solservice" }, el("h3", {}, link("service-type/" + enc(r.t.id), r.t.label)), r.t.recipients ? el("p", { class: "soft" }, "For: " + r.t.recipients) : null), types.map(k => solutionCell(r.list, k)))) : [el("li", {}, "Ingen løsninger passer.")]));
     if (words && without.length) fold.open = true;   // a search that finds a service shows it
     noneHead.textContent = "Ingen løsning funnet ennå (" + number(without.length) + ")";
-    empty.replaceChildren(...[...without].sort((a, b) => law.includes(b) - law.includes(a)).map(r => el("li", {}, link("service-type/" + enc(r.t.id), r.t.label), law.includes(r) ? null : el("span", { class: "tag" }, "ingen rett eller plikt funnet i loven"))));
+    empty.replaceChildren(...[...without].sort((a, b) => law.includes(b) - law.includes(a)).map(r => el("li", {}, link("service-type/" + enc(r.t.id), r.t.label), law.includes(r) ? null : el("span", { class: "tag" }, namedOnly(r.t.legal_basis.map(b => b.role)) ? "hjemmel ifølge Regel-IDE" : "ingen rett eller plikt funnet i loven"))));
   };
   field.addEventListener("input", () => { text = field.value; draw(); });
   draw();

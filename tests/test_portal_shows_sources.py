@@ -18,7 +18,6 @@ from ogl_publish.build import Table
 
 SRC = Path(__file__).resolve().parents[1] / "site" / "portal" / "src"
 NOT_SHOWN = {
-    "/v1/service-use": "the data comes first: the view in SIM Norge that shows it is the next pull request of issue #933, and takes this line out",
     "/v1/documents/{id}/eu-act-mentions": "each single mention, for machines; the document's page shows them per act from /v1/documents/{id}/eu-acts",
     "/v1/lookup": "for machines that have an address or a citation; the page's search answers a reader",
 }
@@ -28,8 +27,8 @@ _ID = "an id or a file name that ties rows together, for machines"
 _VERSION = "which version of this project's reader made the row; the build is stopped when it is not the version that was measured"
 _ANOTHER = "the page shows the same fact from another column or from the answer that joins it"
 NOT_NAMED = {
-    **dict.fromkeys((("service_cost", "kroner_for_one"), ("service_cost", "users_that_year"), ("service_use", "age_from"), ("service_use", "age_to"), ("work_hours", "hours_a_week"), ("work_hours", "million_hours")),
-                    "waits for the view in SIM Norge, the next pull request of issue #933"),
+    ("service_cost", "users_that_year"): "the cost for one is the sum divided by these, and the page shows the cost for one with its year",
+    **dict.fromkeys((("work_hours", "hours_a_week"), ("work_hours", "million_hours")), "waits for a view of the freed hours in SIM Norge (issue #933)"),
     ("topic_figure", "topic_id"): _ID, ("topic_figure_kommune", "topic_id"): _ID, ("topic_figure_kommune", "figure_id"): _ID, ("topic_figure_size", "figure_id"): _ID,
     **{("topic_figure", name): "SSB's code for the figure: it is in the link to the figure at SSB, which the page has beside it" for name in ("contents_code",)},
     ("topic_figure", "own_arithmetic"): "divided_by says the same and how, and the page shows that",
@@ -78,7 +77,7 @@ NOT_NAMED = {
     ("accuracy_figure", "value_case"): _ANOTHER,
     ("accuracy_reference", "by_range"): "how the text wrote the reference; the page names the section it lands on",
     ("accuracy_link", "stated_document"): _ANOTHER, ("accuracy_link", "stated_numbers"): _ANOTHER,
-    ("service_type", "reasoning_text_id"): _ID, ("outside_text", "source_anchor"): _ID, ("more_duty", "method_version"): _VERSION,
+    ("service_type_source", "source_id"): _ID, ("outside_text", "source_anchor"): _ID, ("more_duty", "method_version"): _VERSION,
     ("outside_text", "lovdata_url_built_by"): "says who put the address together, for machines",
     ("storting_hearing", "state_as_written"): "Stortinget's own word for the state; the page says what the deadline shows",
     ("ministry_consultation", "status_as_written"): "the site's own word for the state, kept by hand there; the deadline says more",
