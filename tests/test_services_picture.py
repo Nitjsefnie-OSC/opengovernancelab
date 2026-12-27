@@ -1,0 +1,70 @@
+"""The services in one picture on "Tjenester" (issue #943): one dot for each service, in one of twelve classes, by who gives it."""
+
+from __future__ import annotations
+
+import json
+import math
+from itertools import combinations
+from pathlib import Path
+
+import pytest
+
+from test_rundskriv_comments_portal import needs_node, render, text
+
+ROOT = Path(__file__).resolve().parents[1]
+DRAFTS = ROOT / "core" / "publish" / "drafts" / "service_types.jsonl"
+pytestmark = needs_node
+
+
+def run(code: str, *given):
+    return json.loads(text(render(f"((...given) => el('p', {{}}, JSON.stringify(({code})(...given))))", {"__args": list(given)})))
+
+
+def listed() -> list[dict]:
+    """The services the drafts put in a field, as the page gets them: what places a dot, and no more."""
+    lines = [json.loads(x) for x in DRAFTS.read_text("utf-8").splitlines() if x.strip()]
+    level = {x["id"].replace("service-type-", "service_type:"): x["level"] for x in lines if x["kind"] == "service_type"}
+    rows = [{"id": s, "level": level.get(s, "kommune"), "field": x["field_nb"]} for x in lines if x["kind"] == "service_type_field" for s in x["service_types"]]
+    return rows + [{"id": x["service_type"], "level": "stat", "field": x["field_nb"]} for x in lines if x["kind"] == "state_service" and x["reading"] == "own"]
+
+
+def test_every_field_of_the_list_is_in_one_class():
+    """A field nobody has placed would put its services under "Andre tjenester", where few look."""
+    held = [field for *_, fields in run("() => SERVICE_CLASSES") for field in fields]
+    assert len(held) == len(set(held)) and set(held) == {r["field"] for r in listed()}
+    assert run("t => serviceClass(t)", {"field": "Et nytt område"}) == "andre" == run("t => serviceClass(t)", {"field": None})
+    assert len(run("rows => classesOf(rows)", listed())) == 12 and len(run("rows => classesOf(rows)", [{"field": None}])) == 13
+
+
+def test_a_service_two_of_them_give_is_counted_with_both_and_drawn_once():
+    rows = [{"id": "a", "level": "kommune og fylkeskommune", "field": "Barnehage"}, {"id": "b", "level": "stat", "field": "Barnehage"}, {"id": "c", "level": "fylkeskommune", "field": "Barnehage"}]
+    assert run("rows => givenBy(rows)", rows) == "kommunen 1 · fylkeskommunen 2 · staten 1"
+    assert run("rows => rows.map(serviceRing)", rows) == [0, 2, 1]
+
+
+@pytest.mark.parametrize("way", ["wheel", "table"])
+def test_each_service_has_one_dot_of_its_own(way):
+    rows = listed()
+    spots, r, high = run(f"rows => {{ const w = servicePicture.{way}(rows); return [[...w.spots], w.r, w.high]; }}", rows)
+    assert len(rows) > 500 and [i for i, _ in spots] and {i for i, _ in spots} == {x["id"] for x in rows} and len(spots) == len(rows)
+    assert min(math.dist(a, b) for (_, a), (_, b) in combinations(spots, 2)) >= 2 * r
+    assert all(r <= x <= 500 - r and r <= y <= high - r for _, (x, y) in spots) and r > 2
+
+
+def test_the_wheel_has_the_kommune_nearest_and_the_state_outermost():
+    rows = listed()
+    spots, rings = run("rows => { const w = servicePicture.wheel(rows); return [[...w.spots], w.rings]; }", rows)
+    ring = dict(zip([r["id"] for r in rows], run("rows => rows.map(serviceRing)", rows)))
+    far = {w: [math.dist((250, 212), spot) for i, spot in spots if ring[i] == w] for w in (0, 1, 2)}
+    assert max(far[0]) < rings[0] < min(far[1]) and max(far[1]) < rings[1] < min(far[2]) and max(far[2]) < rings[2]
+
+
+def test_a_build_with_few_services_or_none_from_the_state_is_drawn_too():
+    for rows in ([], [{"id": "a", "level": "kommune", "field": "Barnehage"}], [r for r in listed() if r["level"] != "stat"]):
+        assert run("rows => servicePicture.wheel(rows).spots.size + servicePicture.table(rows).spots.size", rows) == 2 * len(rows)
+
+
+def test_the_page_says_that_the_list_is_not_complete_and_what_the_number_does_not_say():
+    page = (ROOT / "site/portal/src/services.js").read_text("utf-8")
+    assert "Den er ikke fullstendig, så antallet sier ikke hvem som gjør mest." in page
+    assert "Vi har ikke funnet en paragraf for den ennå." in (ROOT / "site/portal/src/services_picture.js").read_text("utf-8")
