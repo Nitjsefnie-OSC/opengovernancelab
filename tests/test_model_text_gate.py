@@ -194,11 +194,34 @@ def test_the_words_of_a_citation_end_where_its_number_does(sources: Sources):
     assert read("Etter prøveloven § 1 a) skal kommunen sikre prøving.") == [("prøveloven § 1", ("1",))]
 
 
-def test_only_the_words_of_a_citation_reach_past_the_letter(sources: Sources):
-    """The place a reader goes on from is where it was, so nothing is tied that was not tied before (issue #384)."""
+def test_the_reading_goes_on_from_after_the_letter(sources: Sources):
+    """What stands after "§ 1 a" is read: a law named there, and a section joined with a comma (issue #681)."""
+    def read(text: str) -> list[tuple[str, tuple[str, ...], bool, bool]]:
+        return [(m.text, m.numbers, m.named, m.readable) for m in sources.mentions(text) if m.numbers]
+
     text = "kravet i prøveloven § 1 a står omtalt"
     [found] = sources.mentions(text)
-    assert text[found.start:found.end] == "prøveloven § 1" and found.text == "prøveloven § 1 a"
+    assert text[found.start:found.end] == found.text == "prøveloven § 1 a"
+    assert read("Departementet foreslår en ny § 1 a i prøveloven.") == [("§ 1 a i prøveloven", ("1a",), True, True)]
+    assert read("Departementet foreslår en ny § 4 A-2 i prøveloven.") == [("§ 4 A-2 i prøveloven", ("4a-2",), True, True)]
+    assert read("Etter prøveloven § 1 a , § 2 a og § 4 gjelder dette.") == [("prøveloven § 1 a", ("1a",), True, True), ("§ 2 a", ("2a",), False, True), ("§ 4", ("4",), False, True)]
+    # "a)" is a point in a list and not a letter of the number: the reading stops before it, as it did.
+    assert read("Etter prøveloven § 1 a) i delingsloven") == [("prøveloven § 1", ("1",), True, True)]
+
+
+@pytest.mark.parametrize("text", [
+    # The ministry's remarks in the bill at Kudos (b613a63f-a75a-4ce2-a4ce-bb9561ebb232): § 3-1 a of the proposal, and no section of a law in force.
+    "Det gjelder blant annet reglene i § 3-1 (§ 3-1 a i lovforslaget) og § 12-2.",
+    # Innst. 334 L (2011–2012): the penal code of 1902 is not in the build, and nothing beside the number says which law it is.
+    "foreslår departementet å endre straffelova 1902 § 152 a i samsvar med straffelova 2005 § 142 med enkelte tilpassingar.",
+])
+def test_a_letter_does_not_make_a_place_easier_to_read_than_one_without(sources: Sources, text: str):
+    """The few places that became unreadable in issue #681 are read as the same words without the letter always were."""
+    def readable(words: str) -> list[bool]:
+        return [m.readable for m in sources.mentions(words) if m.numbers]
+
+    without = text.replace("§ 3-1 a", "§ 3-1").replace("§ 152 a", "§ 152")
+    assert text != without and readable(text) == readable(without) and False in readable(text)
 
 
 def test_a_long_run_of_parts_is_read_in_a_moment():

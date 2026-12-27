@@ -1,12 +1,14 @@
 """Draw the sample for the test of the links from rundskriv and veiledere to sections, and count it (issue #152).
 
-    python core/ontology/lab/run_guidance_links_test.py draw GRAPH.json LAWS.tar.bz2 REGULATIONS.tar.bz2 udir_guidance.jsonl --out DIR
+    python core/ontology/lab/run_guidance_links_test.py draw GRAPH.json LAWS.tar.bz2 REGULATIONS.tar.bz2 udir_guidance.jsonl \
+        --more bill_remarks.jsonl --more court_decisions.jsonl --out DIR
     python core/ontology/lab/run_guidance_links_test.py count [--record YYYY-MM-DD]
 
 ``draw`` ties the pages to the sections of the build made from the graph and the packs (about a minute and a half), writes the ids
 to ``guidance_links_test/sample.json`` when that file is not there, else checks that the draw is the same, and writes
 ``guidance_links_sample.jsonl`` for the readers into ``DIR``: the passage around each place and the text of the section, in an
-order that does not show the group. ``count`` prints the figures from the labels. The draw and the question are described in
+order that does not show the group. ``--more`` names other documents that the ``newly_tied`` places are drawn from beside Udir's,
+which have none of them. ``count`` prints the figures from the labels. The draw and the question are described in
 ``guidance_links_test/README.md``.
 """
 
@@ -15,6 +17,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 from collections.abc import Mapping
 from pathlib import Path
@@ -29,8 +32,11 @@ from ogl_publish.citedin import METHOD, METHOD_VERSION, Linker  # noqa: E402
 
 HERE = Path(__file__).with_name("guidance_links_test")
 SALT = f"guidance-links-test-{METHOD_VERSION}|"
-SIZES = {1: {"tied": 60, "too_old": 20}, 2: {"tied": 40, "newly_tied": 20, "too_old": 20}, 3: {"tied": 40, "newly_refused": 20}}[METHOD_VERSION]
-NEW_REASONS = ("regulation_under_the_law", "section_repealed")  # why version 3 refuses places that version 2 tied
+SIZES = {1: {"tied": 60, "too_old": 20}, 2: {"tied": 40, "newly_tied": 20, "too_old": 20}, 3: {"tied": 40, "newly_refused": 20},
+         4: {"tied": 40, "newly_tied": 20}}[METHOD_VERSION]
+# What version 4 reads and version 3 did not: the words go on past a letter that stands after a space, to a joined section or to
+# the law ("§ 14 a og § 15", "§ 14 a i barnehageloven"). After "§§" version 3 read them too.
+NEWLY_READ = re.compile(r"(?<!§)§\s*\d+(?:-\d+)*\s(?![iå](?!\w))[a-zæøå](?:-\d+)?(?![\w-]).*(?:§|\s(?:i|av)\s)", re.IGNORECASE | re.DOTALL)
 
 
 def order(key: str) -> str:
@@ -38,16 +44,18 @@ def order(key: str) -> str:
 
 
 def places(linker: Linker, pages: list[Mapping[str, Any]], names: Mapping[str, str]) -> dict[str, dict[str, Any]]:
-    """Every section a page is tied to, and every one it is not tied to for its age: ``{page id | section id: place}``."""
+    """Every section a page is tied to, and every one it is not tied to: ``{page id | section id: place}``."""
     found: dict[str, dict[str, Any]] = {}
     for page in pages:
         linker.refused.clear()
-        rows = [(r["section_id"], r["cited_as"], r["heading"], "tied") for r in linker.tie(page["passages"], page["last_changed"], names)]
-        rows += [(section, words, heading, "newly_refused" if reason in NEW_REASONS else "too_old") for reason, section, words, heading in linker.refused]
+        passages = [{"anchor": None, **p} for p in page["passages"]]  # a bill's have a page in the file and no anchor
+        rows = [(r["section_id"], r["cited_as"], r["heading"], "newly_tied" if NEWLY_READ.search(r["cited_as"]) else "tied")
+                for r in linker.tie(passages, page.get("last_changed") or page["published"], names)]
+        rows += [(section, words, heading, "refused") for _, section, words, heading in linker.refused]
         for section, words, heading, group in rows:
-            around = next(p["text"] for p in page["passages"] if words in p["text"] and p["heading"] == heading)
+            around = next(p["text"] for p in passages if words in " ".join(p["text"].split()) and p["heading"] == heading)
             found.setdefault(f"{page['id']}|{section}", {"group": group, "section": section, "words": words, "passage": around, "page": page["page_url"],
-                                                         "document": page["document_title"], "page_last_changed": page["last_changed"]})
+                                                         "document": page["document_title"], "page_last_changed": page.get("last_changed") or page["published"]})
     return found
 
 
@@ -67,12 +75,17 @@ def _linker(graph: Path, laws: Path, regulations: Path) -> Linker:
     return Linker(build.rows("document"), build.rows("section"), build.rows("section_change"))
 
 
+def _records(path: Path) -> list[dict[str, Any]]:
+    return [record for line in path.read_text("utf-8").splitlines() if (record := json.loads(line)).get("passages")]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
     drawing = commands.add_parser("draw")
     for name in ("graph", "laws", "regulations", "pages"):
         drawing.add_argument(name, type=Path)
+    drawing.add_argument("--more", type=Path, action="append", default=[], help="other documents, for the newly tied places alone")
     drawing.add_argument("--out", type=Path, required=True)
     commands.add_parser("count").add_argument("--record", metavar="YYYY-MM-DD")
     args = parser.parse_args(argv)
@@ -81,7 +94,9 @@ def main(argv: list[str] | None = None) -> int:
         from ogl_publish.steps.rundskrivcomments import UDIR
 
         linker = _linker(args.graph, args.laws, args.regulations)
-        found = places(linker, [json.loads(line) for line in args.pages.read_text("utf-8").splitlines()], UDIR.names)
+        found = places(linker, _records(args.pages), UDIR.names)
+        for path_of_more in args.more:
+            found |= {key: place for key, place in places(linker, _records(path_of_more), {}).items() if place["group"] == "newly_tied"}
         sample = draw(found)
         if not path.exists():
             path.write_text(json.dumps(sample, ensure_ascii=False, indent=1) + "\n", "utf-8")
