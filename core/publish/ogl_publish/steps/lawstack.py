@@ -35,8 +35,14 @@ START = "2001-01-01"   # the first day of the open packs of Norsk Lovtidend
 HOW = ("announced", "wording", "added", "today", "carried", "typical")
 LEAST_MEASURED = 0.6   # of the changes; 0.72 on 27 December 2026
 _ISO = re.compile(r"\d{4}-\d{2}-\d{2}")
-_NOT_ITS_OWN = re.compile(r"\bendring(?:er|ar)? (?:i|av|til)\b|^(?:mellombels |midlertidig )?lov\s+(?:om |av |til )?(?:\w+ )?(?:endring|endr\.|endre)|oppheving|opphevelse|opphev|ikraft|i kraft|iverksett", re.IGNORECASE)
-_FOR_A_TIME = re.compile(r"midlertidig|mellombels|tidsbegrens|covid|korona|lønnsnemnd|(?:19|20)\d\d\.?$|budsjett", re.IGNORECASE)
+# An act that only changes, repeals or starts others says so in its first words. "Lov om fastsetjing og endring av kommunegrenser" and "Lov om endring av
+# juridisk kjønn" are laws of their own, so "endring av" counts only first, and only when what is changed is a law.
+_CHANGES_OTHERS = re.compile(r"^(?:(?:mellombels|midlertidig) )?(?:endringslov\b|(?:lov )?(?:om |av |til )?(?:(?:visse|nokre|enkelte|midlertidige|mellombelse) )?"
+                             r"(?:(?:endring(?:er|ar)|forandring(?:er|ar)?|brigde|tillegg og endring(?:er|ar)) |(?:endring|endr\.|endre) (?:i |(?:av|til) .*(?:lov|nr\.))|(?:oppheving|opphevelse|ophævelse|opphevning) av ))", re.IGNORECASE)
+_STARTS_OTHERS = re.compile(r"ikraftt?r|ikraftset|ikraftsett|ikrafttræd|i kraft|iverksett", re.IGNORECASE)
+_FOR_A_TIME = re.compile(r"midlertidig|mellombels|tidsbegrens|lønnsnemndbehandling|lønnsnemnd.*tvisten\b|som følge av utbrudd|konsekvenser av utbrudd", re.IGNORECASE)
+MONTHS = ("januar", "februar", "mars", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "desember")
+_AFTER_THE_NAME = re.compile(r"\s(?:vert|blir|skal|er) opp?hev|\s(?:opp?heve[sr]|opp?hevast|opph[øæ]ves|opphører)\b|\s(?:med virkning|frå same|fra samme|når|§)|(?<!\d)[.;](?:\s|$)|,? (?:samt|og|og i) (?:lov|midlertidig|forskrift|i lov)|, lov\b|\s(?:med seinare|med senere|slik)\b", re.IGNORECASE)
 _ADDED = re.compile(r"\W*(?:Paragrafen )?(?:tilføyd|tilføyes|føyd)", re.IGNORECASE)
 _NAMED = re.compile(r"(\d{1,2})\.? (\w{3,9})\.? (\d{4}) nr\.? ?(\d+)")
 
@@ -45,7 +51,7 @@ LAW_SHEET = Table(
     description="A law that has applied at some time since 1 January 2001: one sheet in the stack of laws. Not acts that only change others, and not those made for a time only.",
     key=("law_id",), indexes=(("from_date",), ("to_date",)),
     columns=(
-        Column("law_id", nullable=False), Column("title", description="null for a law whose text is not in the open packs"),
+        Column("law_id", nullable=False), Column("title", description="for a law whose text is not in the open packs, what the act that repeals it calls it; null where it does not"),
         Column("from_date", nullable=False, description="the first day in force by Lovdata's field, or the day it was adopted where the field gives no day"),
         Column("to_date", description="the day it was repealed, by the act that says so; null for a law that applies"),
         Column("has_text", "integer", nullable=False, description="0 for a law announced before 2001 and repealed since: the open packs do not have it"),
@@ -83,7 +89,21 @@ def first_day(raw: str | None, law_id: str) -> str:
 
 
 def is_a_law(title: str | None) -> bool:
-    return bool(title) and not _NOT_ITS_OWN.search(title[:80]) and not _FOR_A_TIME.search(title)
+    """Not an act that only changes, repeals or starts others, and not one made for a time only."""
+    return bool(title) and not _CHANGES_OTHERS.search(title) and not _STARTS_OTHERS.search(title[:80]) and not _FOR_A_TIME.search(title)
+
+
+def named_in(words: str, law: str) -> str | None:
+    """What the act that repeals a law calls it: the words after its day and number, "om verdipapirbørs (børsloven)". None when they are not there."""
+    year, month, day, number = law.split(":")[1].split("-")
+    numbered = rf"(?:nr\.? ?|nummer ){number}\b\.?,? " if number != "0" else ""
+    said = re.search(rf"\b0?{int(day)}\.? {MONTHS[int(month) - 1]}\.? {year},? {numbered}((?:om|um|angående|angaaende|vedkommende|vedrørende|inneholdende|indeholdende) .+)", words, re.IGNORECASE)
+    if not said:
+        return None
+    title = _AFTER_THE_NAME.split(said[1], maxsplit=1)[0].strip(" ,.:;–-")
+    title = re.sub(r"[\s–-]+opp?hev\w*$", "", title)
+    title += "." if re.search(r"\b(?:m\.?m|m\.v|o\.a|m\.fl)$", title) else ""
+    return "Lov " + title[0].lower() + title[1:] if len(title) > 4 else None
 
 
 def added_by(note: str, act: str) -> bool:
@@ -132,11 +152,14 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     laws = {r["id"]: r for r in build.rows("document") if r["kind"] == "law"}
     last = max((r["in_force_as_of"] for r in laws.values() if r["in_force_as_of"]), default=START)
     ended: dict[str, str] = {}
+    called: dict[str, str] = {}
     for line in Path(build.input("repeals").path).read_text("utf-8").splitlines():
         r = json.loads(line) if line.strip() else {}
         if str(r.get("document", "")).startswith("law:") and r["document"] not in laws:
             day = first_day(r.get("date_in_force_raw"), r["act"])
             ended[r["document"]] = min(day, ended.get(r["document"], day))
+            if name := named_in(r.get("words") or "", r["document"]):
+                called[r["document"]] = max(name, called.get(r["document"], ""), key=len)
     said: dict[tuple[str, str], dict[str, list[tuple[str, int]]]] = defaultdict(lambda: defaultdict(list))
     for act, r in records.items():
         for law, number, what, n in r["wordings"]:
@@ -147,7 +170,7 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
             sections[s["document_id"]].append(s)
     notes: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
     for r in build.rows("section_change"):
-        if r["role"] == CHANGED and r["document_id"] in laws and str(r["act_id"] or "").startswith("law:"):
+        if r["role"] == CHANGED and r["document_id"] in laws and r["act_id"]:   # the Constitution is changed by decisions announced as regulations
             notes[r["section_id"]].append(r)
 
     sheets: list[dict[str, Any]] = []
@@ -191,12 +214,19 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
                 held.append({"law_id": law, "section": number, "to_date": day, "lengths": [[begins, max(1, length), how]]})
                 count["taken_out"] += 1
         rows += [{**h, "ordinal": i} for i, h in enumerate(held)]
+    twice: set[tuple[str, ...]] = set()
     for law, day in sorted(ended.items()):
         r = records.get(law)
         begins = first_day(r["date_in_force_raw"], law) if r else law.split(":")[1][:10]
-        if day < START or r and (not is_a_law(r["title"]) or begins >= day):
+        title = r["title"] if r else called.get(law)
+        if day < START or r and begins >= day or not is_a_law(title or "Lov"):   # one whose name the repeal does not say is kept
             continue
-        sheet(law, r["title"] if r else None, begins, min(day, last), 1 if r else 0)
+        same = (title or law, law.rsplit("-", 1)[1])   # two repeals can give one law two dates, one of them wrong: the same name and number in the same year is one law
+        if not r and (law.split(":")[1][:4], *same) in twice:
+            count["named_twice"] += 1
+            continue
+        twice.add((law.split(":")[1][:4], *same))
+        sheet(law, title, begins, min(day, last), 1 if r else 0)
         rows += [{"law_id": law, "ordinal": i, "section": number, "to_date": None, "lengths": [[begins, n, "announced"]]} for i, (number, n) in enumerate(r["sections"] if r else ())]
     known = {s["law_id"] for s in sheets}
     no_end = sorted(law for law, r in records.items() if law not in laws and law not in ended and is_a_law(r["title"]))
@@ -215,7 +245,7 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     share = count["measured"] / count["changes"] if count["changes"] else 1.0
     build.check("law stack: most changes have a measured length", share >= LEAST_MEASURED, f"{share:.2f} of {count['changes']}")
     build.notes["law_stack"] = {"from": START, "to": last, "laws": len(sheets), "laws_that_apply": sum(not s["to_date"] for s in sheets), "laws_repealed": sum(bool(s["to_date"]) for s in sheets), "laws_without_text": sum(not s["has_text"] for s in sheets),
-                                "sections": len(rows), "changes": count["changes"], "changes_with_a_measured_length": count["measured"], "sections_taken_out": count["taken_out"], "laws_gone_with_no_repeal_found": len(no_end)}
+                                "sections": len(rows), "changes": count["changes"], "changes_with_a_measured_length": count["measured"], "sections_taken_out": count["taken_out"], "laws_gone_with_no_repeal_found": len(no_end), "laws_named_with_two_dates": count["named_twice"]}
 
 
 def compact(sheets: Iterable[Mapping[str, Any]], sections: Iterable[Mapping[str, Any]], day: Any) -> list[list[Any]]:

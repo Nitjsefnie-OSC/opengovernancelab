@@ -17,7 +17,7 @@ const lawStack = (() => {
   // The file's short lists as laws with sections; each law also gets its whole length and its number of sections after each change.
   function read(data) {
     const first = Date.parse(data.from), today = Math.round((Date.parse(data.to) - first) / DAY);
-    const name = (id, title) => { if (title) return title.split(" – ")[0].trim().replace(/\.$/, ""); const [y, m, d, n] = id.split(":")[1].split("-").map(Number); return "Lov " + d + ". " + MONTH_NAMES[m - 1] + " " + y + " nr. " + n; };
+    const name = (id, title) => { if (title) return title.split(" – ")[0].trim().replace(/([^.][^.])\.$/, "$1"); const [y, m, d, n] = id.split(":")[1].split("-").map(Number); return "Lov " + d + ". " + MONTH_NAMES[m - 1] + " " + y + " nr. " + n; };
     const laws = data.laws.map(([id, title, start, end, sections], i) => {
       const law = { i, id, name: name(id, title), start, end: end === null ? FAR : end, known: Boolean(sections), y: null, sections: (sections || []).map(([number, gone, ...pairs]) => ({ number, end: gone === null ? FAR : gone, days: pairs.filter((_, j) => j % 2 === 0), sizes: pairs.filter((_, j) => j % 2) })) };
       const days = new Set([start]); for (const s of law.sections) { for (const d of s.days) days.add(d); if (s.end < FAR) days.add(s.end); }
@@ -26,22 +26,23 @@ const lawStack = (() => {
     });
     // One change is one law on one day, with the sections it touched.
     const changes = laws.flatMap(law => { const by = new Map(), add = (day, k) => { if (!by.has(day)) by.set(day, []); by.get(day).push(k); }; law.sections.forEach((s, k) => { for (const d of s.days) if (d > law.start && d >= 0) add(d, k); if (s.end < FAR) add(s.end, k); }); return [...by].map(([day, touched]) => ({ day, law, touched, at: day + (law.i * 37 % 90) / 100 })); }).sort((a, b) => a.at - b.at);
-    // How long is a law we have no text for? Between what is usual for a law from before 2001 that still applies, and the average of those. Laws gone with no repeal found: as large a share as among those we have the text of.
-    const old = laws.filter(l => l.known && l.start < 0 && l.end === FAR), gone = laws.filter(l => l.known && l.end < FAR), lost = (data.counts && data.counts.laws_gone_with_no_repeal_found || 0) / Math.max(1, gone.length);
+    // How long is a law we have no text for? Between what is usual for a law from before 2001 that still applies, and the average of those.
+    const old = laws.filter(l => l.known && l.start < 0 && l.end === FAR), gone = laws.filter(l => l.known && l.end < FAR);
     const range = f => { const a = middle(old.map(l => f(l, -0.5))), b = mean(old.map(l => f(l, -0.5))); return [Math.min(a, b), clamp(mean(gone.map(l => f(l, l.end - 1))), Math.min(a, b), Math.max(a, b)), Math.max(a, b)]; };
     const unknown = { counts: range(many), sizes: range(size) }; for (const l of laws) if (!l.known) { l.days = [l.start]; l.sizes = [unknown.sizes[1]]; l.counts = [0]; }
-    return { laws, changes, first, today, unknown, lost, old, gone, fresh: laws.filter(l => l.start >= 0).sort((a, b) => a.start - b.start), left: laws.filter(l => l.end < FAR).sort((a, b) => a.end - b.end), widest: Math.max(1, ...laws.flatMap(l => l.sizes)), measured: data.counts ? data.counts.changes_with_a_measured_length / data.counts.changes : null };
+    return { laws, changes, first, today, unknown, old, gone, fresh: laws.filter(l => l.start >= 0).sort((a, b) => a.start - b.start), left: laws.filter(l => l.end < FAR).sort((a, b) => a.end - b.end), widest: Math.max(1, ...laws.flatMap(l => l.sizes)), measured: data.counts ? data.counts.changes_with_a_measured_length / data.counts.changes : null };
   }
 
-  // The three counts on a day, each as [at least, in between, at most].
+  // The three counts on a day, each as [at least, in between, at most]. The laws are those found; how many were not is not known, and the page says so in words.
   function totals(model, x) {
     let laws = 0, dark = 0, counts = 0, sizes = 0; for (const l of model.laws) if (alive(l, x)) { laws++; if (!l.known) dark++; else { counts += many(l, x); sizes += size(l, x); } }
-    return [[laws, laws, laws + Math.round(dark * model.lost)], model.unknown.counts.map(n => counts + dark * n), model.unknown.sizes.map(n => (sizes + dark * n) / PAGE)];
+    return [[laws, laws, laws], model.unknown.counts.map(n => counts + dark * n), model.unknown.sizes.map(n => (sizes + dark * n) / PAGE)];
   }
   const rounded = ([least, mid, most], i) => i && most - least >= 1 ? "ca. " + number(Math.round(mid / (i === 1 ? 100 : 50)) * (i === 1 ? 100 : 50)) : number(Math.round(i ? mid : least));
-  function moved(now, then, since) {
+  // `most`: the count at the start is the least it can have been, so that a rise is the most it can be.
+  function moved(now, then, since, most = false) {
     const all = [0, 1, 2].map(k => Math.round((now[k] / then[k] - 1) * 100)), a = Math.min(...all), b = Math.max(...all);
-    return b - a < 3 ? minus(all[1]) + " % siden " + since : minus(a) + " til " + minus(b) + " %";
+    return most && a > 0 ? "opptil " + minus(b) + " %" : b - a < 3 ? minus(all[1]) + " % siden " + since : minus(a) + " til " + minus(b) + " %";
   }
 
   const dated = (model, x) => { const d = new Date(model.first + Math.floor(x) * DAY); return d.getUTCDate() + ". " + MONTH_NAMES[d.getUTCMonth()] + " " + d.getUTCFullYear(); }, yearOf = (model, x) => new Date(model.first + Math.floor(x) * DAY).getUTCFullYear();
@@ -50,29 +51,29 @@ const lawStack = (() => {
     if (!law.known) return [el("p", { class: "lp-t" }, law.name), el("p", {}, "Opphevet " + dated(model, law.end) + "."), el("p", { class: "soft" }, "Vi har ikke teksten. Loven var borte før den kunne hentes åpent, og bredden er bare et anslag.")];
     const at = Math.max(from - 0.5, law.start), a = size(law, at), b = size(law, x), n = sum(model.changes, c => c.law === law && c.day >= from && c.day <= x ? 1 : 0), pc = Math.round((b / a - 1) * 100);
     return [el("p", { class: "lp-t" }, law.name), el("p", {}, sectionsOf(many(law, x)) + ", " + pages(b) + "."), law.start >= from ? el("p", {}, "Ny " + dated(model, law.start) + ".") : null,
-      el("p", {}, (n ? "Endret " + number(n) + (n === 1 ? " gang" : " ganger") : "Ikke endret") + " i perioden." + (n ? pc ? " Teksten er " + number(Math.abs(pc)) + " % " + (pc > 0 ? "lengre." : "kortere.") : " Teksten er omtrent like lang." : "")),
+      el("p", {}, (n ? "Endret " + number(n) + (n === 1 ? " gang" : " ganger") : "Vi fant ingen endring") + " i perioden." + (n ? pc ? " Teksten vi har målt, er " + number(Math.abs(pc)) + " % " + (pc > 0 ? "lengre." : "kortere.") : " Vi har ikke målt noen endring i lengden." : "")),
       law.end === FAR ? el("p", {}, link("document/" + enc(law.id), "Åpne loven")) : el("p", {}, "Opphevet " + dated(model, law.end) + ".")].filter(Boolean);
   }
 
   // What the stack shows, in words and counted from the same rows. The same laws at both ends is the only comparison of length that needs no range.
   function facts(model) {
     const a = sum(model.old, l => size(l, -0.5)), b = sum(model.old, l => size(l, model.today)), n = sum(model.old, l => many(l, -0.5)), m = sum(model.old, l => many(l, model.today)), then = totals(model, -0.5)[0], now = totals(model, model.today)[0][0];
-    return { now, then: [then[0], then[2]], fresh: model.fresh.length, left: model.left.length, same: model.old.length, text: Math.round((b / a - 1) * 100), sections: Math.round((m / n - 1) * 100), changes: model.changes.length };
+    return { now, then: then[0], fresh: model.fresh.length, left: model.left.length, same: model.old.length, text: Math.round((b / a - 1) * 100), sections: Math.round((m / n - 1) * 100), changes: model.changes.length };
   }
-  const summary = f => el("p", { class: "ls-lead" }, "Begge deler. Siden 2001 er " + number(f.fresh) + " lover kommet til, og " + number(f.left) + " er opphevet. De " + number(f.same) + " lovene som har vært i kraft hele tiden, " + (f.text > 0 ? "er blitt " + number(f.text) + " % lengre." : "er ikke blitt lengre."));
+  const summary = f => el("p", { class: "ls-lead" }, "Siden 2001 er " + number(f.fresh) + " lover kommet til, og minst " + number(f.left) + " er opphevet. De " + number(f.same) + " lovene som har vært i kraft hele tiden, " + (f.text > 0 ? "er blitt " + number(f.text) + " % lengre." : "er ikke blitt lengre."));
   const years = model => { const all = new Map(); for (let y = 2001; y <= yearOf(model, model.today); y++) all.set(y, [0, 0, 0]); model.fresh.forEach(l => all.get(yearOf(model, l.start))[0]++); model.left.forEach(l => all.get(yearOf(model, l.end))[1]++); model.changes.forEach(c => all.get(yearOf(model, c.day))[2]++); return [...all].map(([y, n]) => [y, ...n]).reverse(); };
   const grown = model => model.old.map(l => ({ law: l, more: size(l, model.today) - size(l, -0.5), pc: Math.round((size(l, model.today) / Math.max(1, size(l, -0.5)) - 1) * 100) })).filter(g => g.more >= PAGE).sort((a, b) => b.more - a.more).slice(0, 10);
 
   function words(model) {
     const f = facts(model), dark = model.laws.filter(l => !l.known).length, table = (label, heads, rows) => el("div", { class: "scroll", tabindex: "0", role: "region", "aria-label": label }, el("table", {}, el("thead", {}, el("tr", {}, heads.map((h, i) => el("th", { scope: "col", class: i ? "num" : null }, h)))), el("tbody", {}, rows)));
     return el("div", { class: "ls-words" },
-      el("ul", { class: "ls-facts" }, [[number(f.now) + " lover", "nå. I 2001 var det mellom " + number(f.then[0]) + " og " + number(f.then[1]) + "."], [minus(f.text) + " % tekst", "i de " + number(f.same) + " lovene som har vært i kraft hele tiden siden 2001. De har " + minus(f.sections) + " % paragrafer."], [number(f.changes) + " endringer", "talt én gang for hver lov og dag"]].map(([b, s]) => el("li", {}, el("strong", {}, b), " ", el("span", {}, s)))),
+      el("ul", { class: "ls-facts" }, [[number(f.now) + " lover", "nå. I 2001 var det minst " + number(f.then) + "."], [minus(f.text) + " % tekst", "i de " + number(f.same) + " lovene som har vært i kraft hele tiden siden 2001. De har " + minus(f.sections) + " % paragrafer."], [number(f.changes) + " endringer", "talt én gang for hver lov og dag"]].map(([b, s]) => el("li", {}, el("strong", {}, b), " ", el("span", {}, s)))),
       el("details", {}, el("summary", {}, "Lovene som har fått mest ny tekst"), table("Lovene som har fått mest ny tekst", ["Lov", "Flere sider", "Lengre"], grown(model).map(g => el("tr", {}, el("th", { scope: "row" }, link("document/" + enc(g.law.id), g.law.name)), el("td", { class: "num" }, number(Math.round(g.more / PAGE))), el("td", { class: "num" }, minus(g.pc) + " %"))))),
       el("details", {}, el("summary", {}, "Tallene år for år"), table("Tallene år for år", ["År", "Nye", "Opphevet", "Endringer"], years(model).map(([y, ...n]) => el("tr", {}, el("th", { scope: "row" }, String(y)), n.map(v => el("td", { class: "num" }, number(v))))))),
       el("details", {}, el("summary", {}, "Hvor sikkert er dette?"), el("ul", {},
         model.measured ? el("li", {}, "Vi har målt den nye teksten i " + number(Math.round(model.measured * 100)) + " prosent av endringene i paragrafer. For resten vet vi at paragrafen ble endret, men ikke hvor mye lengre den ble. Da vokser den ikke her.") : null,
         el("li", {}, number(dark) + " lover fra før 2001 er opphevet siden, og vi har ikke teksten. De er tegnet stripete. Tallene for paragrafer og sider er derfor et anslag, og det lyse feltet rundt linjen viser hvor mye de kan ta feil."),
-        el("li", {}, "Vi finner ikke alltid vedtaket som opphevet en lov. Derfor kan det ha vært noen flere lover i de første årene enn stabelen viser."), el("li", {}, "En side er regnet som " + number(PAGE) + " tegn."),
+        el("li", {}, "Vi finner ikke alltid vedtaket som opphevet en lov. Derfor kan det ha vært flere lover i de første årene enn stabelen viser, og da har antallet økt mindre."), el("li", {}, "En side er regnet som " + number(PAGE) + " tegn."),
         el("li", {}, "Bildet sier ikke om lovene er en byrde. Mer tekst kan også gjøre en lov tydeligere.")),
         el("p", { class: "soft" }, "Kilder: Lovdatas åpne filer og Norsk Lovtidend, lest av et program. ", notReviewed())));
   }
@@ -91,7 +92,7 @@ const lawStack = (() => {
   function run(node, model) {
     const { laws, changes, fresh, left, today } = model, still = () => matchMedia("(prefers-reduced-motion: reduce)").matches, dayOf = (y, m) => Math.round((Date.UTC(y, m, 1) - model.first) / DAY);
     const canvas = el("canvas", { tabindex: "0", role: "application", "aria-label": "Stabelen av lover, den lengste nederst. Ett ark er én lov. Bruk pil opp og ned for å gå fra lov til lov, og mellomrom for å spille av. De samme tallene står i tabellene under." });
-    const strip = el("canvas", { "aria-hidden": "true" }), slider = el("input", { type: "range", step: "30", min: "0", max: String(today + 1), "aria-label": "Dagen som vises" }), play = el("button", { type: "button", class: "ls-play" }, "Spill av"), when = el("p", { class: "ls-now" }), tip = el("div", { class: "ls-tip", "aria-live": "polite", hidden: "" });
+    const strip = el("canvas", { "aria-hidden": "true" }), slider = el("input", { type: "range", min: "0", max: String(today + 1), "aria-label": "Dagen som vises" }), play = el("button", { type: "button", class: "ls-play" }, "Spill av"), when = el("p", { class: "ls-now" }), tip = el("div", { class: "ls-tip", "aria-live": "polite", hidden: "" });
     const periods = PERIODS.map(([words, n]) => ({ n, from: n ? today - Math.round(n * 365.25) + 1 : 0, node: el("button", { type: "button" }, words) }));
     const count = COUNTS.map(([words, token]) => { const line = attrs => svg("path", { fill: "none", "vector-effect": "non-scaling-stroke", ...attrs }), c = { value: el("b"), more: el("span"), base: line({ class: "ls-base" }), band: line({ style: "fill:var(" + token + ")", class: "ls-band" }), line: line({ style: "stroke:var(" + token + ")", "stroke-width": 2 }), dot: line({ style: "stroke:var(" + token + ")", "stroke-width": 7, "stroke-linecap": "round" }), rest: svg("rect", { class: "ls-cover", y: -6, height: 56 }) };
       c.node = el("div", {}, el("p", {}, c.value, el("span", {}, words), c.more), svg("svg", { viewBox: "0 0 160 44", preserveAspectRatio: "none", "aria-hidden": "true" }, c.base, c.band, c.line, c.rest, c.dot)); return c; });
@@ -178,13 +179,13 @@ const lawStack = (() => {
         count.forEach((c, i) => { const points = k => all.map((q, j) => (j / STEPS * SVG_W).toFixed(1) + " " + trend.y(q[i][k], i)), shows = i ? 1 : 0; c.line.setAttribute("d", "M" + points(shows).join("L")); c.band.setAttribute("d", "M" + points(2).join("L") + "L" + points(0).reverse().join("L") + "Z"); c.base.setAttribute("d", "M0 " + trend.y(zero[i][1], i) + "H" + SVG_W); });
       }
       const now = totals(model, x), at = clamp((x - from) / (until - from), 0, 1) * SVG_W, since = yearOf(model, from);
-      count.forEach((c, i) => { c.value.textContent = rounded(now[i], i); c.rest.setAttribute("x", at.toFixed(1)); c.rest.setAttribute("width", String(SVG_W + 1 - at)); c.dot.setAttribute("d", "M" + at.toFixed(1) + " " + trend.y(now[i][i ? 1 : 0], i) + "h.01"); c.more.textContent = x - from < 5 ? "\u00a0" : moved(now[i], trend.zero[i], since); });
+      count.forEach((c, i) => { c.value.textContent = rounded(now[i], i); c.rest.setAttribute("x", at.toFixed(1)); c.rest.setAttribute("width", String(SVG_W + 1 - at)); c.dot.setAttribute("d", "M" + at.toFixed(1) + " " + trend.y(now[i][i ? 1 : 0], i) + "h.01"); c.more.textContent = x - from < 5 ? "\u00a0" : moved(now[i], trend.zero[i], since, !i && laws.some(l => !l.known && alive(l, from))); });
     }
     function say() {
       const x = Math.min(t, today + 0.9), date = dated(model, x), focus = pin || hover; counts(x); when.textContent = date; slider.value = String(t); slider.setAttribute("aria-valuetext", date);
       const now = focus ? [focus.i, Math.floor(x / 20), from].join() : ""; if (now === told) return; told = now; tip.hidden = !focus; if (focus) tip.replaceChildren(...sayLaw(model, focus, from, x));
     }
-    const mark = () => { play.textContent = playing ? "Pause" : t >= until - 1 || t <= from ? "Spill av" : "Fortsett"; for (const p of periods) p.node.setAttribute("aria-pressed", String(p.from === from)); slider.min = String(from); };
+    const mark = () => { play.textContent = playing ? "Pause" : t >= until - 1 || t <= from ? "Spill av" : "Fortsett"; for (const p of periods) p.node.setAttribute("aria-pressed", String(p.from === from)); slider.min = String(from); slider.step = String((until - from) / 300); };
     function draw(now) {
       frame = 0; if (!canvas.isConnected) { away(); return; } if (node.hidden || !W) return; const spent = clamp(now - before, 0, 60); before = now;
       if (playing) { t += (until - from) * spent / 1000 / clamp((until - from) / 365 * 1.9, 16, 48); if (t >= until) { t = until; playing = false; mark(); } }
