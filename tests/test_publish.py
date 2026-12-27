@@ -10,6 +10,7 @@ import sqlite3
 import subprocess
 import sys
 import tarfile
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
 
@@ -2053,6 +2054,34 @@ def test_a_case_that_does_not_fit_stops_the_build(tmp_path: Path, change: dict, 
     except TableError:
         return   # a row that does not fit the table stops the build before the checks
     assert [c["check"] for c in build.checks if not c["passed"] and check in c["check"]], [c for c in build.checks if not c["passed"]]
+
+
+def test_law_cases_are_dated_the_day_stortinget_was_read_and_not_by_an_event(tmp_path: Path):
+    """Issue #971: a planned entry into force (LOVIKRAFT 2030-01-01) was given as the day the data is from."""
+    build = make_build(tmp_path)
+    for name in ("storting_case", "storting_case_decision", "storting_vote"):
+        build.tables.pop(name)
+    planned = dict(LAW_CASES[0], events=[*LAW_CASES[0]["events"], {"code": "LOVIKRAFT", "date": "2030-01-01", "step_name": "Lov"}])
+    (tmp_path / "law_cases.jsonl").write_text(json.dumps(planned) + "\n", "utf-8")
+    lawcases.run(build, {})
+    assert build.input(lawcases.INPUT).as_of == "2026-12-20"
+    assert build.rows("storting_case")[0]["last_event"] == "2030-01-01"  # the event itself stays as Stortinget gives it
+
+
+@pytest.mark.parametrize("term, said", [("as_of", "2030-01-01"), ("retrieved_at", "2030-01-01T00:00:00Z"),
+                                        ("as_of", "laws 2026-12-16T02:31:31Z; regulations 2030-01-01T02:31:43Z"), ("as_of", "2030")])
+def test_an_input_dated_after_the_build_day_stops_the_build(tmp_path: Path, term: str, said: str):
+    build = make_build(tmp_path)
+    build.state(lawcases.INPUT, **{term: said})
+    with pytest.raises(BuildFailed, match="after the day of the build"):
+        build.write(tmp_path / "out")
+
+
+def test_an_input_dated_today_passes(tmp_path: Path):
+    now = datetime.now(timezone.utc)
+    build = make_build(tmp_path)
+    build.state(lawcases.INPUT, as_of=now.strftime("%Y"), retrieved_at=now.strftime("%Y-%m-%dT%H:%M:%SZ"))
+    build.write(tmp_path / "out")
 
 
 def test_a_law_decision_that_became_two_laws_carries_both(tmp_path: Path):

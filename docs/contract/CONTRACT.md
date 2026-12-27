@@ -1140,6 +1140,8 @@ The draft's single flat object is not what the code writes. Record the shape bel
 - **Derived records say when their inputs were fetched.** `kommune_user_groups` and `kommune_service_costs` keep `sources` (table ids) and add `source_details`: per SSB table `table`, `link` (`https://www.ssb.no/statbank/table/{number}`), `retrieved_at` and `table_updated` (when SSB last changed the table). Curated group links have no source fetch; they carry the legal basis they rest on.
 - **DFØ replaces its file in place every month**, so `source_url` there names the address and not the content. The checksum in the manifest is what identifies the file that was read.
 
+**The two dates of a build's input are never ahead of the build.** `as_of` is when the source last changed the data, where it says so, and `retrieved_at` is when it was read. For `storting_law_cases` both are the day Stortinget was read (issue #971): an event of a case can be a planned entry into force years ahead, and that is no date of the data. A hard check stops a build where an input's `as_of` or `retrieved_at` is after the build day.
+
 ```json
 {
   "source": "fdk",
