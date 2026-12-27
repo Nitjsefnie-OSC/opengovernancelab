@@ -44,6 +44,7 @@ _FOR_A_TIME = re.compile(r"midlertidig|mellombels|tidsbegrens|lønnsnemndbehandl
 MONTHS = ("januar", "februar", "mars", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "desember")
 _AFTER_THE_NAME = re.compile(r"\s(?:vert|blir|skal|er) opp?hev|\s(?:opp?heve[sr]|opp?hevast|opph[øæ]ves|opphører)\b|\s(?:med virkning|frå same|fra samme|når|§)|(?<!\d)[.;](?:\s|$)|,? (?:samt|og|og i) (?:lov|midlertidig|forskrift|i lov)|, lov\b|\s(?:med seinare|med senere|slik)\b", re.IGNORECASE)
 _ADDED = re.compile(r"\W*(?:Paragrafen )?(?:tilføyd|tilføyes|føyd)", re.IGNORECASE)
+_DECREED = re.compile(rf"\b(\d{{1,2}})\.? ({'|'.join(MONTHS)}) (\d{{4}}) nr\.? ?(\d+)", re.IGNORECASE)
 _NAMED = re.compile(r"(\d{1,2})\.? (\w{3,9})\.? (\d{4}) nr\.? ?(\d+)")
 
 LAW_SHEET = Table(
@@ -54,6 +55,8 @@ LAW_SHEET = Table(
         Column("law_id", nullable=False), Column("title", description="for a law whose text is not in the open packs, what the act that repeals it calls it; null where it does not"),
         Column("from_date", nullable=False, description="the first day in force by Lovdata's field, or the day it was adopted where the field gives no day"),
         Column("to_date", description="the day it was repealed, by the act that says so; null for a law that applies"),
+        Column("repealed_by", description="the act that repeals it; null for a law that applies"),
+        Column("to_is_sure", "integer", description="1 when the day is known: the act or the decree that starts it gives one day. 0 when the act began to apply in parts (to_date is then the last of the days) or no day was found (to_date is then the day the act was adopted)"),
         Column("has_text", "integer", nullable=False, description="0 for a law announced before 2001 and repealed since: the open packs do not have it"),
     ))
 LAW_SHEET_SECTION = Table(
@@ -86,6 +89,25 @@ def records_sha256(path: Path) -> str:
 def first_day(raw: str | None, law_id: str) -> str:
     days = _ISO.findall(raw or "")
     return min(days) if days else law_id.split(":")[1][:10]
+
+
+class Commencement:
+    """The day an act began to apply. Most acts say "Kongen bestemmer", and the day is then in a decree in Norsk Lovtidend (``in_force_decrees``)."""
+
+    def __init__(self, decrees: Iterable[Mapping[str, Any]]) -> None:
+        self.days: dict[str, set[str]] = defaultdict(set)
+        for d in decrees:
+            for act in d["laws"] if d["kind"] == "decree" else ():
+                year, month, day, number = act.split(":")[1].split("-")
+                first = _DECREED.search(d["title"] or "")   # a decree on several acts names each; one that only mentions the act says nothing of it
+                if not first or (int(first[1]), MONTHS.index(first[2].lower()) + 1, first[3], first[4]) == (int(day), int(month), year, number):
+                    self.days[act] |= {x for x in d["dates"] if x >= act.split(":")[1][:10]}
+
+    def of(self, act: str, raw: str | None) -> tuple[list[str], bool]:
+        """The days in order, and whether there is one and it is sure. With no day known, the day the act was adopted."""
+        days = sorted(set(_ISO.findall(raw or "")) | self.days.get(act, set()))   # an act can begin in part on the day it names, and the rest by a decree
+        adopted = act.split(":")[1][:10]
+        return (days, len(days) == 1) if days else ([adopted], (raw or "").strip(" .").lower() in ("straks", "straks."))
 
 
 def is_a_law(title: str | None) -> bool:
@@ -151,13 +173,18 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     records = {r["law"]: r for line in Path(build.input(INPUT).path).read_text("utf-8").splitlines() if line.strip() for r in [json.loads(line)]}
     laws = {r["id"]: r for r in build.rows("document") if r["kind"] == "law"}
     last = max((r["in_force_as_of"] for r in laws.values() if r["in_force_as_of"]), default=START)
-    ended: dict[str, str] = {}
+    decrees = next((i.path for i in build.inputs if i.name == "in_force_decrees"), None)
+    starts = Commencement(json.loads(line) for line in Path(decrees).read_text("utf-8").splitlines() if line.strip()) if decrees else Commencement(())
+    ended: dict[str, tuple[bool, str, str]] = {}
     called: dict[str, str] = {}
     for line in Path(build.input("repeals").path).read_text("utf-8").splitlines():
         r = json.loads(line) if line.strip() else {}
         if str(r.get("document", "")).startswith("law:") and r["document"] not in laws:
-            day = first_day(r.get("date_in_force_raw"), r["act"])
-            ended[r["document"]] = min(day, ended.get(r["document"], day))
+            days, sure = starts.of(r["act"], r.get("date_in_force_raw"))
+            found = (not sure, days[-1], r["act"])
+            had = ended.get(r["document"], found)
+            # A sure day goes before one that is not. Two acts with a sure day each do not agree: the last is taken, and it is not sure.
+            ended[r["document"]] = min(found, had) if found[0] != had[0] or found[1] == had[1] else (True, *max(found, had)[1:])
             if name := named_in(r.get("words") or "", r["document"]):
                 called[r["document"]] = max(name, called.get(r["document"], ""), key=len)
     said: dict[tuple[str, str], dict[str, list[tuple[str, int]]]] = defaultdict(lambda: defaultdict(list))
@@ -165,9 +192,10 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
         for law, number, what, n in r["wordings"]:
             said[law, number][act].append((what, n))
     sections: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
+    gone_since: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
     for s in build.rows("section"):
-        if s["document_id"] in laws and s["status"] != "repealed":
-            sections[s["document_id"]].append(s)
+        if s["document_id"] in laws:
+            (gone_since if s["status"] == "repealed" else sections)[s["document_id"]].append(s)
     notes: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
     for r in build.rows("section_change"):
         if r["role"] == CHANGED and r["document_id"] in laws and r["act_id"]:   # the Constitution is changed by decisions announced as regulations
@@ -177,8 +205,20 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     rows: list[dict[str, Any]] = []
     count: Counter[str] = Counter()
 
-    def sheet(law: str, title: str | None, begins: str, ends: str | None, text: int) -> None:
-        sheets.append({"law_id": law, "title": title, "from_date": begins, "to_date": ends, "has_text": text})
+    def sheet(law: str, title: str | None, begins: str, ends: str | None, text: int, by: str | None = None, sure: bool | None = None) -> None:
+        sheets.append({"law_id": law, "title": title, "from_date": begins, "to_date": ends, "repealed_by": by, "to_is_sure": None if sure is None else int(sure), "has_text": text})
+
+    def changes_of(section: str) -> tuple[list[tuple[str, str]], str | None]:
+        """The changes from 2001 on by the notes under a section, as (day, act) in order, and the day it was put in when a note says so."""
+        events, added_on = {}, None
+        for r in notes[section]:
+            days = days_of(r["act_id"], [r["note"] or ""])
+            day = min(days) if days else starts.of(r["act_id"], None)[0][0]
+            if START <= day <= last:
+                events[day, r["act_id"]] = True
+                if added_by(r["note"] or "", r["act_id"]):
+                    added_on = day
+        return sorted(events), added_on
 
     for law, d in sorted(laws.items()):
         if not is_a_law(d["title"]) or d["in_force_state"] == "not_in_force":
@@ -190,43 +230,55 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
         announced = {number: n for number, n in records[law]["sections"]} if law in records else {}
         held, seen = [], set()
         for s in sorted(sections[law], key=lambda s: s["ordinal"]):
-            number, now, events, added_on = number_key(s["number"]), max(1, len(s["text"] or "")), {}, None
-            for r in notes[s["id"]]:
-                days = days_of(r["act_id"], [r["note"] or ""])
-                day = min(days) if days else r["act_id"].split(":")[1][:10]
-                if START <= day <= last:
-                    events[day, r["act_id"]] = True
-                    if added_by(r["note"] or "", r["act_id"]):
-                        added_on = day
-            made, measured = lengths_of(now, sorted(events), said.get((law, number), {}) if number not in seen else {}, begins, announced.get(number) if number not in seen else None, added_on)
+            number, now, (events, added_on) = number_key(s["number"]), max(1, len(s["text"] or "")), changes_of(s["id"])
+            made, measured = lengths_of(now, events, said.get((law, number), {}) if number not in seen else {}, begins, announced.get(number) if number not in seen else None, added_on)
             count["changes"] += len(events)
             count["measured"] += measured
             seen.add(number)
             held.append({"law_id": law, "section": number, "to_date": None, "lengths": made})
         middle = int(median(h["lengths"][-1][1] for h in held)) if held else 300
+
+        def was(number: str, before: Iterable[str]) -> tuple[int, str]:
+            """How long a section was when it was taken out: its last whole wording, else as it was announced, else the middle length in the law."""
+            wordings = [n for act in sorted(before) for what, n in said.get((law, number), {}).get(act, ()) if what == "whole"]
+            return (max(1, wordings[-1]), "wording") if wordings else (max(1, announced[number]), "announced") if number in announced else (middle, "typical")
+
+        for s in sorted(gone_since[law], key=lambda s: s["ordinal"]):   # the section stands in the law with a note that says when it was repealed
+            number, (events, added_on) = number_key(s["number"]), changes_of(s["id"])
+            if not events or events[-1][0] <= begins:
+                continue   # gone before 2001, before the law began, or on a day no note says
+            length, how = was(number, [act for _, act in events[:-1]])
+            made, _ = lengths_of(length, events[:-1], said.get((law, number), {}), begins, announced.get(number), added_on)
+            made = [[day, n, how if h == "today" else h] for day, n, h in made if day < events[-1][0]]
+            seen.add(number)
+            if made:
+                held.append({"law_id": law, "section": number, "to_date": events[-1][0], "lengths": made})
+                count["taken_out"] += 1
         for (other, number), by_act in said.items():   # what was taken out of a law that still applies
             if other != law or number in seen:
                 continue
             gone = sorted(act for act, does in by_act.items() if any(what == "gone" for what, _ in does))
-            if gone and begins <= (day := first_day(records[gone[-1]]["date_in_force_raw"], gone[-1])) <= last:
-                wordings = [n for act in sorted(by_act) if act < gone[-1] for what, n in by_act[act] if what == "whole"]
-                length, how = (wordings[-1], "wording") if wordings else (announced[number], "announced") if number in announced else (middle, "typical")
+            if gone and begins <= (day := starts.of(gone[-1], records[gone[-1]]["date_in_force_raw"])[0][-1]) <= last:
+                length, how = was(number, [act for act in by_act if act < gone[-1]])
                 held.append({"law_id": law, "section": number, "to_date": day, "lengths": [[begins, max(1, length), how]]})
                 count["taken_out"] += 1
         rows += [{**h, "ordinal": i} for i, h in enumerate(held)]
     twice: set[tuple[str, ...]] = set()
-    for law, day in sorted(ended.items()):
+    for law, (unsure, day, by) in sorted(ended.items()):
         r = records.get(law)
-        begins = first_day(r["date_in_force_raw"], law) if r else law.split(":")[1][:10]
+        begins = starts.of(law, r["date_in_force_raw"])[0][0] if r else law.split(":")[1][:10]
         title = r["title"] if r else called.get(law)
         if day < START or r and begins >= day or not is_a_law(title or "Lov"):   # one whose name the repeal does not say is kept
+            continue
+        if not title and law.endswith("-0") and any(other != law and other.rsplit("-", 1)[0] == law.rsplit("-", 1)[0] and ended[other][2] == by for other in ended):
+            count["named_twice"] += 1   # "fengselsloven av 12. desember 1958" is the law of that day the same act also names by its number
             continue
         same = (title or law, law.rsplit("-", 1)[1])   # two repeals can give one law two dates, one of them wrong: the same name and number in the same year is one law
         if not r and (law.split(":")[1][:4], *same) in twice:
             count["named_twice"] += 1
             continue
         twice.add((law.split(":")[1][:4], *same))
-        sheet(law, title, begins, min(day, last), 1 if r else 0)
+        sheet(law, title, begins, min(day, last), 1 if r else 0, by, not unsure and day <= last)
         rows += [{"law_id": law, "ordinal": i, "section": number, "to_date": None, "lengths": [[begins, n, "announced"]]} for i, (number, n) in enumerate(r["sections"] if r else ())]
     known = {s["law_id"] for s in sheets}
     no_end = sorted(law for law, r in records.items() if law not in laws and law not in ended and is_a_law(r["title"]))
@@ -245,12 +297,13 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     share = count["measured"] / count["changes"] if count["changes"] else 1.0
     build.check("law stack: most changes have a measured length", share >= LEAST_MEASURED, f"{share:.2f} of {count['changes']}")
     build.notes["law_stack"] = {"from": START, "to": last, "laws": len(sheets), "laws_that_apply": sum(not s["to_date"] for s in sheets), "laws_repealed": sum(bool(s["to_date"]) for s in sheets), "laws_without_text": sum(not s["has_text"] for s in sheets),
-                                "sections": len(rows), "changes": count["changes"], "changes_with_a_measured_length": count["measured"], "sections_taken_out": count["taken_out"], "laws_gone_with_no_repeal_found": len(no_end), "laws_named_with_two_dates": count["named_twice"]}
+                                "sections": len(rows), "changes": count["changes"], "changes_with_a_measured_length": count["measured"], "sections_taken_out": count["taken_out"], "laws_gone_with_no_repeal_found": len(no_end), "laws_named_twice": count["named_twice"], "laws_repealed_on_a_sure_day": sum(s["to_is_sure"] or 0 for s in sheets)}
 
 
 def compact(sheets: Iterable[Mapping[str, Any]], sections: Iterable[Mapping[str, Any]], day: Any) -> list[list[Any]]:
-    """[[law_id, title, from, to, [[section, to, day, characters, day, characters, …]]]] with days counted from 1 January 2001: about a tenth of the size of the rows."""
+    """[[law_id, title, from, to, [[section, to, day, characters, day, characters, …]]]] with days counted from 1 January 2001: about a tenth of the size of the rows. A repealed law whose last day is not sure has the day the repealing act was adopted at the end."""
     held: dict[str, list[list[Any]]] = defaultdict(list)
     for r in sections:
         held[r["law_id"]].append([r["section"], day(r["to_date"]), *(v for d, n, _ in r["lengths"] for v in (day(d), n))])
-    return [[s["law_id"], s["title"], day(s["from_date"]), day(s["to_date"]), held[s["law_id"]] if s["has_text"] else None] for s in sheets]
+    return [[s["law_id"], s["title"], day(s["from_date"]), day(s["to_date"]), held[s["law_id"]] if s["has_text"] else None,
+             *([s["repealed_by"].split(":")[1][:10]] if s["to_is_sure"] == 0 else [])] for s in sheets]

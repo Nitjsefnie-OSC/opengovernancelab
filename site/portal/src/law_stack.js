@@ -18,8 +18,8 @@ const lawStack = (() => {
   function read(data) {
     const first = Date.parse(data.from), today = Math.round((Date.parse(data.to) - first) / DAY);
     const name = (id, title) => { if (title) return title.split(" – ")[0].trim().replace(/([^.][^.])\.$/, "$1"); const [y, m, d, n] = id.split(":")[1].split("-").map(Number); return "Lov " + d + ". " + MONTH_NAMES[m - 1] + " " + y + " nr. " + n; };
-    const laws = data.laws.map(([id, title, start, end, sections], i) => {
-      const law = { i, id, name: name(id, title), start, end: end === null ? FAR : end, known: Boolean(sections), y: null, sections: (sections || []).map(([number, gone, ...pairs]) => ({ number, end: gone === null ? FAR : gone, days: pairs.filter((_, j) => j % 2 === 0), sizes: pairs.filter((_, j) => j % 2) })) };
+    const laws = data.laws.map(([id, title, start, end, sections, decided], i) => {
+      const law = { i, id, name: name(id, title), start, end: end === null ? FAR : end, known: Boolean(sections), decided: decided ? Math.round((Date.parse(decided) - first) / DAY) : null, y: null, sections: (sections || []).map(([number, gone, ...pairs]) => ({ number, end: gone === null ? FAR : gone, days: pairs.filter((_, j) => j % 2 === 0), sizes: pairs.filter((_, j) => j % 2) })) };
       const days = new Set([start]); for (const s of law.sections) { for (const d of s.days) days.add(d); if (s.end < FAR) days.add(s.end); }
       law.days = [...days].filter(d => d >= start).sort((a, b) => a - b); law.sizes = law.days.map(d => sum(law.sections, s => long(s, d))); law.counts = law.days.map(d => sum(law.sections, s => long(s, d) ? 1 : 0));
       return law;
@@ -47,12 +47,14 @@ const lawStack = (() => {
 
   const dated = (model, x) => { const d = new Date(model.first + Math.floor(x) * DAY); return d.getUTCDate() + ". " + MONTH_NAMES[d.getUTCMonth()] + " " + d.getUTCFullYear(); }, yearOf = (model, x) => new Date(model.first + Math.floor(x) * DAY).getUTCFullYear();
   const pages = n => { const p = Math.round(n / PAGE); return p < 1 ? "under én side tekst" : p === 1 ? "1 side tekst" : number(p) + " sider tekst"; }, sectionsOf = n => number(n) + (n === 1 ? " paragraf" : " paragrafer");
+  // The day a law went is said only when it is sure. Else the reader is told the day of the act that repealed it, and that the last day is not known.
+  const went = (model, law) => el("p", {}, law.decided === null ? "Opphevet " + dated(model, law.end) + "." : "Opphevet ved vedtak av " + dated(model, law.decided) + ". Vi vet ikke sikkert hvilken dag den sluttet å gjelde.");
   function sayLaw(model, law, from, x) {
-    if (!law.known) return [el("p", { class: "lp-t" }, law.name), el("p", {}, "Opphevet " + dated(model, law.end) + "."), el("p", { class: "soft" }, "Vi har ikke teksten. Loven var borte før den kunne hentes åpent, og bredden er bare et anslag.")];
+    if (!law.known) return [el("p", { class: "lp-t" }, law.name), went(model, law), el("p", { class: "soft" }, "Vi har ikke teksten. Loven var borte før den kunne hentes åpent, og bredden er bare et anslag.")];
     const at = Math.max(from - 0.5, law.start), a = size(law, at), b = size(law, x), n = sum(model.changes, c => c.law === law && c.day >= from && c.day <= x ? 1 : 0), pc = Math.round((b / a - 1) * 100);
     return [el("p", { class: "lp-t" }, law.name), el("p", {}, sectionsOf(many(law, x)) + ", " + pages(b) + "."), law.start >= from ? el("p", {}, "Ny " + dated(model, law.start) + ".") : null,
       el("p", {}, (n ? "Endret " + number(n) + (n === 1 ? " gang" : " ganger") : "Vi fant ingen endring") + " i perioden." + (n ? pc ? " Teksten vi har målt, er " + number(Math.abs(pc)) + " % " + (pc > 0 ? "lengre." : "kortere.") : " Vi har ikke målt noen endring i lengden." : "")),
-      law.end === FAR ? el("p", {}, link("document/" + enc(law.id), "Åpne loven")) : el("p", {}, "Opphevet " + dated(model, law.end) + ".")].filter(Boolean);
+      law.end === FAR ? el("p", {}, link("document/" + enc(law.id), "Åpne loven")) : went(model, law)].filter(Boolean);
   }
 
   // What the stack shows, in words and counted from the same rows. The same laws at both ends is the only comparison of length that needs no range.
@@ -73,7 +75,7 @@ const lawStack = (() => {
       el("details", {}, el("summary", {}, "Hvor sikkert er dette?"), el("ul", {},
         model.measured ? el("li", {}, "Vi har målt den nye teksten i " + number(Math.round(model.measured * 100)) + " prosent av endringene i paragrafer. For resten vet vi at paragrafen ble endret, men ikke hvor mye lengre den ble. Da vokser den ikke her.") : null,
         el("li", {}, number(dark) + " lover fra før 2001 er opphevet siden, og vi har ikke teksten. De er tegnet stripete. Tallene for paragrafer og sider er derfor et anslag, og det lyse feltet rundt linjen viser hvor mye de kan ta feil."),
-        el("li", {}, "Vi finner ikke alltid vedtaket som opphevet en lov. Derfor kan det ha vært flere lover i de første årene enn stabelen viser, og da har antallet økt mindre."), el("li", {}, "En side er regnet som " + number(PAGE) + " tegn."),
+        el("li", {}, "For " + number(model.left.filter(l => l.decided !== null).length) + " av de opphevede lovene vet vi ikke sikkert hvilken dag de sluttet å gjelde. De tas ut av stabelen den siste dagen vi kjenner for vedtaket som opphevet dem."), el("li", {}, "Vi finner ikke alltid vedtaket som opphevet en lov. Derfor kan det ha vært flere lover i de første årene enn stabelen viser, og da har antallet økt mindre."), el("li", {}, "En side er regnet som " + number(PAGE) + " tegn."),
         el("li", {}, "Bildet sier ikke om lovene er en byrde. Mer tekst kan også gjøre en lov tydeligere.")),
         el("p", { class: "soft" }, "Kilder: Lovdatas åpne filer og Norsk Lovtidend, lest av et program. ", notReviewed())));
   }
