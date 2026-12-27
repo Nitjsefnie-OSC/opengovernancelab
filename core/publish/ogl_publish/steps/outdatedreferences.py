@@ -335,7 +335,7 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     documents, sections = {r["id"]: r for r in build.rows("document")}, {r["id"]: r for r in build.rows("section")}
     files, unread = [], 0
     for name in PACKS:
-        for found in Kept.from_environment(f"outdated-references-{name.replace('_', '-')}", [Path(__file__)]).each(_members(Path(build.input(name).path)), read_file):
+        for found in Kept.from_environment(f"outdated-references-{name.replace('_', '-')}", [Path(__file__)]).each_on_all_cores(_members(Path(build.input(name).path)), read_file):
             if found is None:
                 unread += 1
             # Two files can give one document (the Constitution in bokmål and nynorsk). The one the graph was made from is read.
