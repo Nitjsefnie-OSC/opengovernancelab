@@ -15,8 +15,9 @@ from ogl_publish.export import export
 from ogl_publish.kommunebrief import fingerprint
 from ogl_publish.rolebrief import KIND, ROLES
 from ogl_publish.steps import rolebrief as step
-from ogl_publish.steps.modeltext import MARKS_HELD_BY
+from ogl_publish.steps.modeltext import MARKS_HELD_BY, guard
 from ogl_publish.store import load
+from test_bill_remarks import failed
 from test_kommune_brief import with_briefs
 from test_portal_start import STAND_IN
 from test_publish import get, make_build
@@ -75,6 +76,14 @@ def test_what_the_gate_stops(tmp_path: Path, section: dict):
     for n, (reason, change) in enumerate(cases.items()):
         build = held(tmp_path / str(n), brief(section, **change))
         assert not build.rows(KIND) and build.notes[KIND]["refused"][0]["reasons"] == [reason]
+
+
+def test_a_change_after_the_brief_was_written_is_told_in_its_mark(tmp_path: Path, section: dict):
+    build = held(tmp_path, brief(section, edited_on="2026-12-26"))
+    guard(build, {})
+    assert failed(build) == []   # the step reads the mark again, and stopped the build of 27 Dec 2026 because it knew only the first day
+    (row,) = build.rows(KIND)
+    assert (row["written_on"], row["edited_on"]) == ("2026-12-24", "2026-12-26") and row["mark"] == "Oppsummert av KI (Prøvemodell 1, 24.12.2026), endret av KI 26.12.2026. Ikke validert."
 
 
 def test_a_brief_may_propose_to_move_money_between_budgets(tmp_path: Path, section: dict):

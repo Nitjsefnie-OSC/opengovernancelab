@@ -9,7 +9,7 @@ from pathlib import Path
 
 from ogl_ontology.checklists import POINTS_FILE
 
-from .build import NOT_PROTECTED, OPEN_DOCUMENTS, PUBLIC_STATEMENTS, Build, BuildFailed, Input, publish
+from .build import NOT_PROTECTED, OPEN_DOCUMENTS, PUBLIC_STATEMENTS, SHORT_QUOTES, Build, BuildFailed, Input, publish
 from .store import load
 
 KOR = "Kilde: Brønnøysundregistrene, Kommunalt rapporteringsregister"
@@ -56,6 +56,7 @@ def _build(args: argparse.Namespace) -> int:
         kostrafunctions,
         kostraindicators,
         kostraparts,
+        labcases,
         lawcases,
         lawgraph,
         linkstatus,
@@ -63,6 +64,7 @@ def _build(args: argparse.Namespace) -> int:
         markings,
         ministries,
         ministrybrief,
+        ministryissue,
         modeltext,
         moreduties,
         origin,
@@ -233,6 +235,12 @@ def _build(args: argparse.Namespace) -> int:
     if args.storting_audits:   # a public body's own report, published by Stortinget: open content
         inputs.append(Input(name=ministries.REPORTS, path=str(ministries.REPORTS_FILE), source="stortinget-reports", licence=None, licence_verified=False, reuse_basis=OPEN_DOCUMENTS,
                             attribution="Kilde: Riksrevisjonen, rapportene slik Stortinget har publisert dem.", retrieved_at=max(r["read_on"] for r in publishedguidance.rows_of(ministries.REPORTS_FILE))))
+    if args.storting_audits and args.state_budget and args.state_services and args.model_drafts:   # what a ministry's issues rest on beside its figures (scripts/ministry_priorities.py)
+        for name, path, source, licence, attribution in (
+                (ministryissue.REQUESTS, ministryissue.REQUESTS_FILE, "stortinget", "NLOD", STORTINGET),
+                (ministryissue.PROPOSALS, ministryissue.PROPOSALS_FILE, "regjeringen-kudos", None, "Kilde: departementenes budsjettforslag (Prop. 1 S), lest i Kudos hos DFØ.")):
+            inputs.append(Input(name=name, path=str(path), source=source, licence=licence, licence_verified=bool(licence), reuse_basis=None if licence else OPEN_DOCUMENTS,
+                                attribution=attribution, retrieved_at=max(r["read_on"] for r in publishedguidance.rows_of(path))))
     if args.state_budget or args.state_services or args.storting_audits:
         steps.append(ministries.run)
     if args.state_services and not args.model_drafts:
@@ -336,7 +344,7 @@ def _build(args: argparse.Namespace) -> int:
         steps.append(rundskrivcomments.run)  # one table for all of them
     if args.storting_hearings:
         inputs.append(Input(name=hearings.HEARINGS, path=str(args.storting_hearings), source="stortinget", licence="NLOD", licence_verified=True, attribution=STORTINGET,
-                            content_sha256=hearings.records_sha256(args.storting_hearings), sha256_covers=hearings.COVERS))
+                            retrieved_at=hearings.read_on(args.storting_hearings), content_sha256=hearings.records_sha256(args.storting_hearings), sha256_covers=hearings.COVERS))
         # An empty file is a night the feed did not answer: the build then has no such table, and the page says so.
         if args.ministry_consultations and args.ministry_consultations.stat().st_size:
             # regjeringen.no states no licence for text, so none is marked as verified (rule 6). The owner said yes to this feed on 22 December 2026.
@@ -374,6 +382,8 @@ def _build(args: argparse.Namespace) -> int:
         steps.append(perspectives.run)  # after the law graph; SSB's figures come from an input
         inputs.append(Input(name=scenariolaws.CHOICES, path=str(scenariolaws.FILE), source=scenariolaws.SOURCE, licence="Apache-2.0", licence_verified=False, attribution=scenariolaws.ATTRIBUTION))
         steps.append(scenariolaws.run)  # after the law graph, which its words are looked up in
+        inputs.append(Input(name=labcases.SOURCES, path=str(labcases.FILE), source=labcases.SOURCE, licence=None, licence_verified=False, reuse_basis=SHORT_QUOTES, attribution=labcases.ATTRIBUTION))
+        steps.append(labcases.run)  # after the law graph, which its words are looked up in
         steps.append(decisionsheet.run)  # after the steps with figures: a sheet takes its figures from their tables
         from .steps import circularrequirements
 
@@ -405,6 +415,7 @@ def _build(args: argparse.Namespace) -> int:
     if args.model_drafts:
         steps.append(countrybrief.run)  # after every step that finds a duty, a reporting duty or a circular's requirement: it adds them up
         steps.append(ministrybrief.run)
+        steps.append(ministryissue.run)  # after the ministries, whose figures and findings it ties each issue to
     if args.service_types:
         steps.append(buildbasis.run)  # after services, KOSTRA functions and rundskriv: it counts what each service has
     if args.graph_accuracy:

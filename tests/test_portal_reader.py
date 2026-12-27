@@ -420,9 +420,9 @@ def test_the_lab_and_the_page_for_a_kommune_say_what_they_are_and_work_nothing_o
     """What can be read from the source: both views are routed, the lab's percent is the reader's own, and a lower
     figure is not called a saving. The drafts are marked, and a card says when a part of it is out."""
     page = portal_page(ROOT / "site" / "portal")
-    assert 'name === "lab" ? (args[0] === "scenario" ? labScenario.open(args[1]) : args[0] === "felt" ? labField.open(args[1]) : args.length ? labView(args[0], args.slice(1)) : labHome())' in page and 'name === "kommune" ? kommuneView(args[0])' in page
+    assert 'name === "lab" ? (args[0] === "scenario" ? labScenario.open(args[1]) : args[0] === "felt" ? labField.open(args[1]) : args[0] === "sak" ? labCase.open(args[1]) : args.length ? labView(args[0], args.slice(1)) : labHome())' in page and 'name === "kommune" ? kommuneView(args[0])' in page
     assert 'link("lab/" + enc(s.id), "Prøv en endring i lovlaben")' in page                       # the way in from a section's page
-    assert "Laben regner ikke ut hva en lovendring vil bety, og den foreslår ingen endring." in page
+    assert "Laben regner ikke ut hva en lovendring vil bety. Den viser hva noen må se på. Forslagene i den er skrevet av KI og er ikke validert" in page and "foreslår ingen endring" not in page
     assert "Prosenten er din egen. Dataene sier ikke om en endring i paragrafen endrer kostnaden, eller med hvor mye." in page
     assert "ikke paragrafen, og et lavere tall er ikke en innsparing noen har funnet." in page
     assert '"aria-pressed"' in page and 'role: "status"' in page

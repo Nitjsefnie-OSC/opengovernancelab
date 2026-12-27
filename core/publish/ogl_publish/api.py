@@ -31,7 +31,7 @@ from ogl_ontology.ids.citation import chapter_key, chapter_number, cite_names, m
 
 from . import VERSION, citedin, country, countrybrief, ssbexact
 from . import ministry as ministry_figures
-from . import ministrybrief, simulator, statebudget
+from . import ministrybrief, ministryissue, simulator, statebudget
 from .rulefaults import STATES as RULE_FAULT_STATES
 from .rulepower import passes_on
 from .steps import stategrants
@@ -295,7 +295,10 @@ MINISTRY_AUDITS_ARE = ("The findings are Riksrevisjonen's own words, as the cont
                        "The page does not say what the ministry has done since. The yearly reports (Dokument 1, 3:1 and 3:2) are not read, and an audit the committee has not dealt with is listed without findings.")
 MINISTRY_BRIEF_IS = ("The summary and the ideas are written by a language model from these figures and from named public sources, and nobody has reviewed them: each statement says whether it is a fact, an analysis or a "
                      "proposal, and names what it rests on.")
-_MINISTRY_SAID = ((MINISTRY_BUDGET_IS, "ministry_budget"), (MINISTRY_LINES_ARE, "ministry_line"), (MINISTRY_STAFF_IS, "ministry_staff"), (MINISTRY_AUDITS_ARE, "ministry_audit"), (MINISTRY_BRIEF_IS, ministrybrief.KIND))
+MINISTRY_ISSUES_ARE = ("The issues are chosen by a language model, which also wrote why each matters and the ways to solve it, and tied each to its sources; nobody has reviewed them. The order is a program's count of five signs: "
+                       "Riksrevisjonen has found it, Stortinget has asked for something, its chapters hold at least 5 per cent of the spending, a count has moved at least 5 per cent, or the ministry's own budget proposal takes it up. "
+                       "With as many signs, the one with the largest amount comes first. A sign says who has pointed at an issue, not how much it matters, and a chapter pays for other things too. What has been done since is not known here.")
+_MINISTRY_SAID = ((MINISTRY_BUDGET_IS, "ministry_budget"), (MINISTRY_LINES_ARE, "ministry_line"), (MINISTRY_STAFF_IS, "ministry_staff"), (MINISTRY_AUDITS_ARE, "ministry_audit"), (MINISTRY_BRIEF_IS, ministrybrief.KIND), (MINISTRY_ISSUES_ARE, ministryissue.TABLE))
 
 
 def ministry_caveats(db: sqlite3.Connection) -> tuple[str, ...]:
@@ -303,19 +306,27 @@ def ministry_caveats(db: sqlite3.Connection) -> tuple[str, ...]:
 
 
 def ministry_tables(db: sqlite3.Connection) -> tuple[str, ...]:
-    return ("document", *(t for t in ("duty_candidate", *ministry_figures.TABLES, ministrybrief.KIND) if _has_table(db, t)))
+    return ("document", *(t for t in ("duty_candidate", *ministry_figures.TABLES, ministrybrief.KIND, ministryissue.TABLE) if _has_table(db, t)))
 
 
-MINISTRY_PARTS = ("budget", "staff", "lines", "audits", "brief")
+MINISTRY_PARTS = ("budget", "staff", "lines", "audits", "brief", "issues")
+
+
+def _issues(db: sqlite3.Connection) -> dict[str, list[dict[str, Any]]]:
+    """The issues of each ministry in their order, those the page lists and then those it only names."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    for r in db.execute(f'SELECT * FROM "{ministryissue.TABLE}" ORDER BY ministry, position') if _has_table(db, ministryissue.TABLE) else ():
+        out.setdefault(r["ministry"], []).append({k: json.loads(r[k]) if k in ministryissue.LISTS and r[k] is not None else bool(r[k]) if k == "listed" else r[k] for k in r.keys() if k != "ministry"})
+    return out
 
 
 def ministry_pages(db: sqlite3.Connection) -> dict[str, dict[str, Any]]:
-    """What a ministry's page shows beside its laws (issue #634), by ministry: budget, staff, lines, audits and the brief a model wrote. A part the build lacks is None."""
+    """What a ministry's page shows beside its laws (issue #634), by ministry: budget, staff, lines, audits, the brief a model wrote, and the issues to look at first. A part the build lacks is None."""
     rows = ministry_figures.rows_of(db)
-    briefs = {r["ministry"]: {f: r[f] if f in ("written_on", "review_status", "mark") else json.loads(r[f]) for f in (*_BRIEF, *ministrybrief.MORE)} | {"edited_on": r["edited_on"]}
+    briefs = {r["ministry"]: {f: r[f] if f in _BRIEF_AS_IT_IS else json.loads(r[f]) for f in (*_BRIEF, *ministrybrief.MORE)}
               for r in db.execute(f'SELECT * FROM "{ministrybrief.KIND}"')} if _has_table(db, ministrybrief.KIND) else {}
-    held = {name: rows(name) for name in ministry_figures.TABLES}   # read once for all sixteen
-    return {m: {**ministry_figures.landing_of(held.get, m), "brief": briefs.get(m)} for m in ministry_figures.MINISTRIES}
+    held, issues = {name: rows(name) for name in ministry_figures.TABLES}, _issues(db)   # read once for all sixteen
+    return {m: {**ministry_figures.landing_of(held.get, m), "brief": briefs.get(m), "issues": issues.get(m)} for m in ministry_figures.MINISTRIES}
 
 
 def ministry_in_short(page: Mapping[str, Any] | None) -> dict[str, Any]:
@@ -1368,7 +1379,8 @@ STATE_GRANTS_ARE = ("The amounts are the ministry's own (KDD), in 1,000 kroner, 
                     "The proposal is the government's of October. The ministry then found an error in it, and the correction is a line of its own. What the state hands out during the year is not in the amounts. "
                     "The grant is not compared with this year's, since tasks and tax may have changed.")
 KOMMUNE_TABLES = ("kommune_key_figure", "kommune_population", "kommune_buildings", "kommune_earlier_number", "kommune_brief", "kommune_outlook_measure", "kommune_outlook_figure", "kommune_outlook_tie", "robek_register", "robek_kommune", "state_grant_year", "state_grant_kommune", "kommune_source", "kommune_meeting")
-_BRIEF = ("written_on", "generated_by", "review_status", "mark", "headline", "summary", "changes", "patterns", "decisions", "unsure", "facts")
+_BRIEF_AS_IT_IS = ("written_on", "edited_on", "review_status", "mark")   # not JSON in the table
+_BRIEF = ("written_on", "edited_on", "generated_by", "review_status", "mark", "headline", "summary", "changes", "patterns", "decisions", "unsure", "facts")
 KOMMUNE_STATEMENTS = {"link_class": "asserted", "review_status": None, "meaning": "figures as SSB gives them; ages are added together to groups by this project. The brief is a language model's and carries its own mark"}
 
 
@@ -1396,7 +1408,7 @@ def kommuner_of(db: sqlite3.Connection, code: str | None = None) -> dict[str, di
     if _has_table(db, "kommune_brief"):
         for row in db.execute(f'SELECT * FROM "kommune_brief" {where} ORDER BY region_code', args):
             if row["region_code"] in found:
-                found[row["region_code"]]["brief"] = {**{f: row[f] if f in ("written_on", "review_status", "mark") else json.loads(row[f]) for f in _BRIEF},
+                found[row["region_code"]]["brief"] = {**{f: row[f] if f in _BRIEF_AS_IT_IS else json.loads(row[f]) for f in _BRIEF},
                                                       "council_unread": json.loads(row["council_unread"]) if row["council_unread"] else None}
     if _has_table(db, "kommune_outlook_figure"):
         ties: dict[str, list[dict[str, Any]]] = {}
@@ -1474,7 +1486,7 @@ def country_caveats(db: sqlite3.Connection) -> tuple[str, ...]:
 def country_of(db: sqlite3.Connection) -> dict[str, Any]:
     """The whole country: what ``ogl_publish.country`` adds up, and the summary a model wrote of it, or None."""
     row = db.execute(f'SELECT * FROM "{countrybrief.KIND}"').fetchone() if _has_table(db, countrybrief.KIND) else None
-    brief = {f: row[f] if f in ("written_on", "review_status", "mark") else json.loads(row[f]) for f in _BRIEF} if row else None
+    brief = {f: row[f] if f in _BRIEF_AS_IT_IS else json.loads(row[f]) for f in _BRIEF} if row else None
     refused = (manifest_of(db)["notes"].get(countrybrief.KIND) or {}).get("refused")
     return {"brief": brief, "brief_left_out": bool(refused) and brief is None, **country.country_of(country.rows_of(db))}
 
@@ -2640,7 +2652,7 @@ ROLE_BRIEFS_SAY = {"link_class": "suggested", "review_status": "unreviewed", "me
 
 def role_briefs_of(db: sqlite3.Connection) -> list[dict[str, Any]]:
     """The brief of each role, by the role's name."""
-    return [{"role": r["role"], **{f: r[f] if f in ("written_on", "review_status", "mark") else json.loads(r[f]) for f in _BRIEF}} for r in db.execute('SELECT * FROM "role_brief" ORDER BY role')]
+    return [{"role": r["role"], **{f: r[f] if f in _BRIEF_AS_IT_IS else json.loads(r[f]) for f in _BRIEF}} for r in db.execute('SELECT * FROM "role_brief" ORDER BY role')]
 
 
 def role_briefs(request: Request) -> Answer:
@@ -2850,6 +2862,9 @@ BUDGET_TIES_ARE = ("An AI model paired laws, chapters of laws and sections with 
                    "Most laws have no pair, which does not mean that they cost nothing. A pair is left out when the newest budget has given the post another title.")
 SCENARIO_LAWS_ARE = ("The choices are the simulator's. An AI model read which sections a choice touches, and whether the law must change, may have to, allows it today, leaves it to the Storting each year, or is bound by an international agreement. "
                      "The ties are unreviewed and not complete: a section that is not named can still be touched, in a law or a regulation. No legal advice.")
+LAB_CASES_ARE = ("A case in Lovlab is written by an AI model before the build: what the rules protect today, which of them it would change to reach a goal, the new words, and the ways to go. It is unreviewed and no lawyer has read it. "
+                 "The words of the sections are looked up in this build; the words of published reports were copied on the day that stands beside them. It is a proposal and no legal advice. People decide.")
+LAB_CASE_STATEMENTS = {"link_class": "curated", "review_status": "unreviewed", "meaning": "a reading and a proposal made by an AI model; generated_by names it"}
 SCENARIO_LAW_STATEMENTS = {"link_class": "curated", "review_status": "unreviewed", "meaning": "ties between a choice in the simulator and a section, made by an AI model; generated_by names it"}
 BUDGET_TIE_STATEMENTS = {"link_class": "curated", "review_status": "unreviewed", "meaning": "pairs of law and state budget made by an AI model; generated_by names it"}
 
@@ -2863,6 +2878,25 @@ def budget_ties(request: Request) -> Answer:
     if not _has_table(request.db, "budget_tie"):
         raise ApiError(404, "this build has no pairs of law and state budget")
     return Answer(budget_ties_of(request.db), ("budget_tie",), statements=BUDGET_TIE_STATEMENTS, caveats=(BUDGET_TIES_ARE,))
+
+
+def lab_cases_of(db: sqlite3.Connection) -> list[dict[str, Any]]:
+    """Each case in Lovlab with its sections, in the order they are written."""
+    def opened(row: dict[str, Any], names: Iterable[str]) -> dict[str, Any]:
+        return {**row, **{k: json.loads(row[k]) if row[k] else None for k in names}}
+
+    sections: dict[str, list[dict[str, Any]]] = {}
+    for row in map(dict, db.execute('SELECT c.*, s.number AS section_number, s.title AS section_title, d.title AS document_title, d.short_title AS document_short_title, d.kind AS document_kind, d.in_force_state '
+                                    'FROM "lab_case_section" c JOIN "section" s ON s.id = c.section_id JOIN "document" d ON d.id = c.document_id ORDER BY c.ordinal')):
+        sections.setdefault(row["case"], []).append({k: v for k, v in opened(row, ("change", "generated_by")).items() if k not in ("case", "ordinal")})
+    return [{**opened(row, ("summary", "decisions", "notice", "weighing", "ways", "path", "missing", "quoted", "generated_by")), "laws": sections.get(row["case"], [])} for row in map(dict, db.execute('SELECT * FROM "lab_case" ORDER BY "case"'))]
+
+
+def lab_cases(request: Request) -> Answer:
+    """The cases in Lovlab: one goal, the sections that decide it today, and what an AI model proposes to change."""
+    if not _has_table(request.db, "lab_case"):
+        raise ApiError(404, "this build has no cases for Lovlab")
+    return Answer(lab_cases_of(request.db), ("lab_case", "lab_case_section", "section", "document"), statements=LAB_CASE_STATEMENTS, caveats=(LAB_CASES_ARE,))
 
 
 def scenario_laws_of(db: sqlite3.Connection) -> list[dict[str, Any]]:
@@ -4756,8 +4790,8 @@ ROUTES: tuple[Route, ...] = (
           ("document", "in_force_decree")),
     Route("/v1/ministries", "The ministries Lovdata's headers name, each with its laws and regulations, how many have a section that may put a duty on a kommune (unreviewed candidates), and its budget, staff and audits in short",
           ministries, (), ("document", "duty_candidate", *ministry_figures.TABLES, ministrybrief.KIND)),
-    Route("/v1/ministries/{name}", "One ministry: its state budget, its staff, the people its services are for and what the ages alone will bring, what Riksrevisjonen found, an AI summary, and its laws and regulations",
-          ministry, (), ("document", "duty_candidate", *ministry_figures.TABLES, ministrybrief.KIND, "in_force_decree")),
+    Route("/v1/ministries/{name}", "One ministry: its state budget, its staff, the people its services are for and what the ages alone will bring, what Riksrevisjonen found, an AI summary, the issues to look at first, and its laws and regulations",
+          ministry, (), ("document", "duty_candidate", *ministry_figures.TABLES, ministrybrief.KIND, ministryissue.TABLE, "in_force_decree")),
     Route("/v1/simulator", "What SIM Norge starts from: figures with their sources, residents by age, fish, weather, the state budget by what drives it, and every assumption an AI wrote", simulated, (), SIMULATOR_TABLES),
     Route("/v1/state-budget", "The state budget by chapter and post, spending and income, for this year and the next, with the sums per ministry and per source of income", state_budget, (), (statebudget.TABLE,)),
     Route("/v1/documents/{id}", "One law or regulation", document,
@@ -4919,6 +4953,7 @@ ROUTES: tuple[Route, ...] = (
           kommune, (), KOMMUNE_TABLES),
     Route("/v1/kommuner/{code}/service-forms", "The forms Regel-IDE found on one kommune's own site, by service: tied by AI, unreviewed (issue #866)", kommune_service_forms, (), REGELIDE_KOMMUNE_TABLES),
     Route("/v1/kommuner/{code}/local-regulations", "One kommune's regulations as Norsk Lovtidend avd. II announced them since 2001, newest first (issue #276)", kommune_local_regulations, (), LOCAL_REGULATION_TABLES),
+    Route("/v1/lab-cases", "The cases in Lovlab: one goal, the sections that decide it today, and what an AI model proposes to change, unreviewed", lab_cases, (), ("lab_case", "lab_case_section")),
     Route("/v1/scenario-laws", "The choices in the simulator, each with the sections it touches and how: an AI model's ties, unreviewed", scenario_laws, (), ("scenario_choice", "scenario_law")),
     Route("/v1/budget-ties", "Which posts of the state budget pay for what a law, a chapter of it or a section is about: an AI model's pairs, unreviewed", budget_ties, (), ("budget_tie",)),
     Route("/v1/topics", "The topics a member of a kommunestyre can choose: SSB's key figures for the country and for kommuner of each size, the laws, and what a language model asks and proposes, "

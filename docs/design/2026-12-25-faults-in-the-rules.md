@@ -42,6 +42,18 @@ Lexifina publishes 66 faults in Norwegian rules in [an open list](https://global
 
 The 14 name Lexifina in the note under the finding. A fifteenth was found while checking: two EU acts that stand twice in one list.
 
+## Found while mapping state services, 27 December 2026
+
+A thread that read laws and agency pages for the service overview handed over a list of possible faults, none of them checked. Each was read again in Lovdata's packs of the same day, or on the page itself. A second model then tried to prove the ones left wrong.
+
+| Result | Findings |
+| --- | --- |
+| Added. Some were found while checking: when a section gets new subsections, other rules go on citing the old numbers | 26 |
+| On our list already | 4 |
+| In the list of outdated references already, so not added here one by one | references to the old acts on education, registers and vehicles |
+| Not a fault as we read it: "bidragsfogden" (still a legal term), references to a benefit granted under a repealed act, a tax group still in use until the end of 2026, a page that says "as a rule" | 4 |
+| Right today, wrong from 1 January 2027 if left as it is: Kartverket's page on document duty. To be read again after New Year | 1 |
+
 ## Add a finding
 
 1. `python scripts/rule_faults.py template > finding.json`, and fill it in: the source's own words, the exact place, what it does not fit with, what is wrong, why it matters, and the correction.
