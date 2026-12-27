@@ -13,7 +13,9 @@ the gate reads a draft that was written earlier, and checks it against the docum
 4. A section or a law named in the words of a claim is one the claim cites. A source the build does not hold (a court
    decision, a proposition, a web address) cannot be checked, so a claim that names one is refused.
 5. A ledd that a citation or a claim names ("§ 8 tredje ledd") is one the section has.
-6. When the question rests on something the build contradicts, the draft corrects it or declines. The correction the
+6. Where a citation gives the version of the text the model read (``text_version``), the section still has that text. A draft
+   that tells what one section says today is left out when the section is changed, until it is written again.
+7. When the question rests on something the build contradicts, the draft corrects it or declines. The correction the
    reader sees first is written by this module from the build, never by the model.
 
 **What the gate cannot see.** It reads names, numbers, quotes and a few words for repeal. It does not know whether a
@@ -36,6 +38,7 @@ from typing import Any
 
 from ogl_ontology.ids.citation import citation_names, match_names, name_key, other_spellings, read_places, section_numbers
 from ogl_ontology.ids.legal import law_graph_id, parse_document_ref, section_at, section_number
+from ogl_ontology.services.compliance import fingerprint
 
 from .inforce import read as read_in_force
 
@@ -45,7 +48,7 @@ OUTCOMES = ("answered", "premise_corrected", "declined")
 REVIEW_STATUS = "unreviewed"
 DRAFT_FIELDS = {"id", "kind", "question", "written_on", "generated_by", "review_status", "outcome", "claims"}
 CLAIM_FIELDS = {"text", "citations"}
-CITATION_FIELDS = {"citation", "section_id", "quote"}
+CITATION_FIELDS = {"citation", "section_id", "quote", "text_version"}
 # The states Lovdata's field leaves open: the text may be cited, and the row says that the data does not settle it.
 OPEN_STATES = {
     "in_force_in_part": "Bare deler av loven eller forskriften er i kraft, og dataene sier ikke hvilke. Den siterte paragrafen kan høre til delen som ikke er i kraft ennå.",
@@ -511,6 +514,8 @@ def check_claim(claim: Any, sources: Sources, day: str) -> tuple[dict[str, Any] 
                          "in_force_state": state, "in_force_note": OPEN_STATES.get(state or "")})
         if _lacks_ledd(_with_signs(citation.get("citation") or ""), own):
             reasons.append("ledd_not_in_section")
+        if "text_version" in citation and any(fingerprint(s["text"] or "") != citation["text_version"] for s in own):
+            reasons.append("section_changed_since_written")
         if "quote" in citation and not _stands_in(citation["quote"], own):
             reasons.append("quote_not_in_section")
     text = claim["text"]

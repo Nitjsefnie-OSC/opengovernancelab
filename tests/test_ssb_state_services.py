@@ -10,13 +10,13 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from public_services.http import SourceError
-from ssb_pxweb import country_figures, simulation, state_services
+from ssb_pxweb import country_figures, service_use, simulation, state_services
 from ssb_pxweb.__main__ import MINISTRIES, STATE_FILE, run_state_services
 
 UNITS = {"0": "Staten i alt", **{f"{n:02}.01.00": f"Prøve{n}departementet med underliggende enheter" for n in range(1, MINISTRIES + 1)}, "01.01.01": "En etat", "17.02.00": "Noe annet"}
 AGES = [f"{n:03}" for n in range(105)] + ["105+"]
 EVERY = {"StatligEnhet": list(UNITS), "Alder": AGES, "BygnType": ["01", "02"], "Byggeareal": ["01", "02", "03"], "Tid": ["2026", "2027"]}
-YEARS = {"top(10)": ["2024", "2025"], "top(11)": ["2025", "2026"], **{f"from({y})": ["2025", "2026"] for y in (1991, 1995, 2010)}, "top(41)": [f"2025K{q}" for q in range(1, 5)]}
+YEARS = {"top(10)": ["2024", "2025"], "top(11)": ["2025", "2026"], **{f"from({y})": ["2025", "2026"] for y in (1970, 1991, 1995, 2010)}, "top(41)": [f"2025K{q}" for q in range(1, 5)]}
 
 
 def ssb(url: str, missing: str | None = None) -> dict:
@@ -93,3 +93,38 @@ def test_a_figure_that_comes_back_split_stops_the_run():
     line = {"boliger": {k: v for k, v in country_figures.FIGURES["boliger"].items() if k != "adds"}}
     with pytest.raises(SourceError, match="split by BygnType"):
         country_figures.read("2026-12-26T12:00:00Z", ssb, line)
+
+
+def test_who_uses_the_services_is_in_the_same_file_by_age_and_a_group_ssb_lacks_is_a_difference(tmp_path: Path):
+    """Issue #933."""
+    manifest = run_state_services(tmp_path, "2026-12-27T12:00:00Z", ssb)
+    records = {r["id"]: r for r in map(json.loads, (tmp_path / STATE_FILE).read_text("utf-8").splitlines())}
+    groups = sum(len(line["ages"]) for line in service_use.USERS.values())
+    assert manifest["service_use"] == groups + len(service_use.COSTS) + len(service_use.INDUSTRIES) + 1 and manifest["service_use_failed"] is None and set(service_use.USERS) == set(service_use.COSTS)
+    young = records["ssb:service-use:child_welfare:18-24"]
+    assert young["less"] == "F000-017" and young["years"] == {"2024": 102 - 100, "2025": 103 - 101}, "0 to 24 without 0 to 17"
+    assert records["ssb:service-use:school:6-6"]["cell"]["KOKtrinn0000"] == ["01"] and records["ssb:service-use:after_school:6-9"]["less"] is None
+    assert (records["ssb:service-use:hospital:90-"]["age_from"], records["ssb:service-use:hospital:90-"]["age_to"]) == (90, None)
+    assert records["ssb:service-cost:kindergarten"]["years"] == {"2024": (100 + 102 + 104) * 1000, "2025": (101 + 103 + 105) * 1000}, "three functions, in kroner"
+    assert records["ssb:service-cost:hospital"]["years"]["2024"] == 100 * 1_000_000 and len(records["ssb:industry-hours:pub2X85"]["years"]) == 2
+
+
+def test_a_table_only_the_services_need_takes_nothing_else_with_it_and_a_gap_is_never_nought(tmp_path: Path):
+    def changed(url: str) -> dict:
+        if "/10814/" in url:
+            raise SourceError("SSB table 10814: gone")
+        return ssb(url)
+    manifest = run_state_services(tmp_path, "2026-12-27T12:00:00Z", changed)
+    assert manifest["ok"] and manifest["service_use_failed"] == "SSB table 10814: gone" and manifest["service_use"] == 0 and manifest["simulation_figures"] == len(simulation.FIGURES)
+
+    def one_gone(url: str) -> dict:
+        answer = ssb(url)
+        return {**answer, "value": [None, *answer["value"][1:]]}
+    assert service_use.costs("2026-12-27T12:00:00Z", one_gone, {"school": service_use.COSTS["school"]})[0]["years"] == {"2024": None, "2025": (101 + 103 + 105) * 1000}
+    assert [r["years"]["2024"] for r in service_use.users("2026-12-27T12:00:00Z", one_gone, {"child_welfare": service_use.USERS["child_welfare"]})] == [None, None], "nothing can be taken from a figure that is not there"
+
+
+def test_users_that_come_back_split_by_something_else_stop_the_run():
+    line = {**service_use.USERS["kindergarten"], "select": {"Region": ["0", "31"]}}
+    with pytest.raises(SourceError, match="split by Region"):
+        service_use.users("2026-12-27T12:00:00Z", ssb, {"kindergarten": line})

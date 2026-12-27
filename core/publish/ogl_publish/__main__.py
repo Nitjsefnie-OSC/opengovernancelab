@@ -86,6 +86,7 @@ def _build(args: argparse.Namespace) -> int:
         serviceideas,
         serviceproduction,
         services,
+        serviceuse,
         simulator,
         stategrants,
         supervision,
@@ -414,6 +415,8 @@ def _build(args: argparse.Namespace) -> int:
             steps.append(simulator.run)  # after the ministries, which put the state budget in its table
         steps.append(prototypes.run)  # after services: a demo is of a service type
         steps.append(rulefaults.run)  # after the law graph, which the words of every finding are looked up in
+    if args.state_services:
+        steps.append(serviceuse.run)  # who uses the services, by age: SSB's figures travel in the same file as the ministries'
     if args.duties:
         steps.append(moreduties.run)  # the word rules read the law graph; the sections a model found come with the drafts
     if args.duties and args.service_types:
