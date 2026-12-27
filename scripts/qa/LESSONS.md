@@ -425,3 +425,6 @@ The production deploy of f49c75a (the #873 merge) ran from 06:12 to 06:30 UTC an
 ## 27 Dec 2026: the retry, and a merge body that would have skipped it
 #902's title held "[skip netlify]". GitHub puts the PR title in a merge commit's body, and Netlify reads the whole message, so a merge meant to build would have been skipped without a word. `merge_batch.sh` now drops the mark from the body of a merge meant to build. **Check:** after a merge meant to build, read the commit's whole message, and confirm that Netlify shows a deploy "building" within 2 minutes. The retry built in 786 s (it took 18 min 10 s before #901 and #902).
 Also: one desk run on the live site saw "api is not defined" twice at 1920 px; a second run of the same seven pages saw none. Watch for it: if it comes again, find the route and the load order.
+
+## 27 Dec 2026: two PRs on netlify_build.sh merged cleanly but broke the slices tests run
+#904 merged with main after #902 without a conflict, and test_build_script and test_portal_data passed. But test_kartverket and test_earlier_law cut a slice of the script and run it, and the slice now ended in an `else` with no `fi`. QA's chain caught it before the merge. **Check:** for any change to `scripts/netlify_build.sh`, run every test that reads that file (`grep -l netlify_build.sh tests/*.py`), not just test_build_script.
