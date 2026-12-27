@@ -3489,7 +3489,7 @@ GUIDANCE_IS = ("A row with no comment is a page of a public body's rundskriv or 
                "publisher_link is the publisher's own link to the section, cited_in_text is a citation in the page's text that a program found and no "
                "person has reviewed. Only citations that name their law are read, so a document may deal with the section and not be here. A page last "
                "changed before the law took effect, or before the section got its number, is not tied to it; notes under regulations are not read, so "
-               "for a regulation a changed number is not seen. In a drawn sample of Udir's documents two AI readers found 38 of 40 ties right. What kind of document it is does not say whether it is binding. "
+               "for a regulation a changed number is not seen. In a drawn sample of Udir's documents two AI readers found 40 of 40 ties right; in the sample before, of an earlier version of the program, 38 of 40. What kind of document it is does not say whether it is binding. "
                "quote is a passage of the page that names the section, in the body's own words and whole sentences; an empty quote means that none could be shown so, not that the page says nothing.")
 COMMENTS_AND_GUIDANCE = {"link_class": "mixed", "review_status": "unreviewed", "method": f"{citedin.METHOD}, version {citedin.METHOD_VERSION}",
                          "meaning": "the documents and comments are the publishers' own; link_class on each row says whether the publisher (asserted) or this project's program "
@@ -4413,7 +4413,7 @@ NORWEGIAN: dict[str, str] = {
                   "utgiverens egen lenke til paragrafen, eller fra en henvisning i teksten som et program har funnet og ingen har kontrollert. Bare "
                   "henvisninger som nevner loven ved navn, er lest, så et dokument kan handle om paragrafen uten å stå her. En side som sist ble endret før loven "
                   "trådte i kraft, eller før paragrafen fikk nummeret sitt, er ikke koblet til den. Noter under forskrifter er ikke lest, så for en forskrift er et "
-                  "endret nummer ikke fanget opp. I en trukket prøve fra Udirs dokumenter fant to KI-lesere 38 av 40 koblinger riktige. Hva slags dokument det er, sier ikke om det er bindende. "
+                  "endret nummer ikke fanget opp. I en trukket prøve fra Udirs dokumenter fant to KI-lesere 40 av 40 koblinger riktige. I prøven før, av en eldre utgave av programmet, var det 38 av 40. Hva slags dokument det er, sier ikke om det er bindende. "
                   "Sitatet er et avsnitt på siden som nevner paragrafen, med organets egne ord og i hele setninger. Er det ikke noe sitat, kunne ingen setning vises slik; det betyr ikke at siden ikke sier noe."),
     EXPLORE_IS: ("Tvillingen viser et utsnitt av bygget som ett bilde: prosjektets utkast til tjenestetyper, paragrafene hver av dem bygger på, lovene "
                  "paragrafene står i, forskriftene som sier at de er gitt med hjemmel i en av disse paragrafene, henvisningene fra én av disse lovene til en "
