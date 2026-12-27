@@ -538,7 +538,7 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
             "places_not_in_this_build": sorted(ties_gone)},
         "catalogue_services": len(service_rows), "catalogue_services_that_state_a_legal_basis": sum(1 for r in service_rows if r["legal_bases_stated"]),
         "catalogue_bodies": len({r["authority_name"] for r in service_rows if r["authority_name"]}),
-        "catalogue_services_left_out": {"services": len(unnamed), "by_reason": {NO_BODY_NAME: len(unnamed)} if unnamed else {},
+        "catalogue_services_left_out": {"services": len(unnamed), "reason": NO_BODY_NAME,
                                         "ids": sorted(r["id"] for r in unnamed),
                                         "organisation_numbers": sorted({a["id"] for r in unnamed for a in r.get("competent_authority") or [] if a.get("id_scheme") == "no-orgnr" and a.get("id")})},
         "what_is_not_here": "a full list of the services of kommuner; review by a person who knows the field; a legal basis for a catalogue service that states none; "

@@ -1785,7 +1785,7 @@ def test_an_entry_the_catalogue_names_no_body_for_is_left_out_and_counted(tmp_pa
     assert {nameless["id"], nobody["id"]}.isdisjoint(r["id"] for r in body["data"])
     assert body["page"]["services"] == 5 and body["page"]["bodies"] == 3
     note = build.notes["services"]
-    assert note["catalogue_services_left_out"] == {"services": 2, "by_reason": {"no_body_name": 2}, "ids": ["service:altinn:acn-test", "service:altinn:nobody"],
+    assert note["catalogue_services_left_out"] == {"services": 2, "reason": "no_body_name", "ids": ["service:altinn:acn-test", "service:altinn:nobody"],
                                                    "organisation_numbers": ["492037605"]}
     assert (note["catalogue_services"], note["catalogue_bodies"]) == (5, 3)
 
