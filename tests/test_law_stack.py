@@ -36,6 +36,12 @@ def test_the_new_words_are_counted_for_the_law_and_the_section_they_belong_to():
     assert {number: n for _, number, _, n in lengths.wordings(markup)}["3-2"] == len("Nytt") and lengths.wordings("<main><section><p>§ 1 skal lyde:</p><p>Ord</p></section></main>") == []   # no law is named, so nothing is guessed
 
 
+def test_a_repeal_with_a_later_day_for_some_sections_is_noticed():
+    said = "Fra samme tidspunkt trer opphevingen av lov 9. juni 1903 nr. 7 om Statskontrol med Skibes Sjødygtighed m.v. § 4 første ledd bokstav a, § 5 og §§ 17 til 23 i kraft."
+    whole = "Fra den tid loven trer i kraft oppheves følgende lover: lov 9. juni 1903 nr. 7 om Statskontrol med Skibes Sjødygtighed m.v. Opphevingen av lov 9. juni 1903 nr. 7 trer i kraft straks, og lov 1. juni 1990 nr. 2 § 3 trer i kraft."
+    assert lengths.kept_back(f"<main><p>{said}</p></main>") == ["law:1903-06-09-7"] and lengths.kept_back(f"<main><p>{whole}</p></main>") == []
+
+
 # --- the step ---
 
 def test_the_length_is_worked_out_from_today_and_back():
@@ -116,7 +122,7 @@ def record(ident, title, begins, sections=(), wordings=()):
 def built(tmp_path):
     section = {"id": "s1", "document_id": A, "number": "§ 1", "ordinal": 1, "status": "in_force", "text": "x" * 200}
     note = {"document_id": A, "section_id": "s1", "act_id": "law:2012-06-22-48", "role": "amending_act", "note": "Endret ved lov 22 juni 2012 nr. 48 (i kraft 1 juli 2012)."}
-    build = Built(tmp_path, [record("law:2012-06-22-48", "Lov om endringer i A", "2012-07-01", wordings=[[A, "1", "whole", 200], [A, "2", "gone", 0]]), record("law:2011-06-24-9", "Lov om endringer i A", "2011-07-01", wordings=[[A, "1", "whole", 150]]), record(GONE, "Borteloven", "2004-01-01", [["1", 70]]), record("law:2005-01-01-1", "Glemtloven", "2005-01-01")],
+    build = Built(tmp_path, [record("law:2012-06-22-48", "Lov om endringer i A", "2012-07-01", wordings=[[A, "1", "whole", 200], [A, "2", "gone", 0]]), record("law:2011-06-24-9", "Lov om endringer i A", "2011-07-01", wordings=[[A, "1", "whole", 150]]), record(GONE, "Borteloven", "2004-01-01", [["1", 70]]), record("law:2005-01-01-1", "Glemtloven", "2005-01-01"), {**record("law:2007-02-16-9", "Lov om endringer i sjøloven", "2007-07-01"), "kept_back": ["law:1903-06-09-7"]}],
                   [{"document": GONE, "act": "law:2015-01-01-1", "date_in_force_raw": "2015-02-01"}, {"document": OLD, "act": "law:2009-01-01-1", "date_in_force_raw": "2009-03-01", "words": "Lov 13. juni 1980 nr. 24 om ligningsforvaltning (ligningsloven) oppheves."},
                    {"document": "law:1980-12-06-24", "act": "law:2010-01-01-1", "date_in_force_raw": "2010-03-01", "words": "Lov 6. desember 1980 nr. 24 om ligningsforvaltning (ligningsloven) oppheves."},
                    {"document": "law:1997-06-19-64", "act": "law:2010-01-01-1", "date_in_force_raw": "2010-03-01", "words": "Lov 19. juni 1997 nr. 64 om endringer i lov om barnehager oppheves."},
@@ -124,6 +130,8 @@ def built(tmp_path):
                    {"document": "law:1958-12-12-0", "act": "law:2001-05-18-21", "date_in_force_raw": "Kongen bestemmer.", "words": "Fra samme tidspunkt oppheves fengselsloven av 12. desember 1958."},
                    {"document": "law:1902-05-22-10", "act": "law:2009-06-19-74", "date_in_force_raw": "2009-07-01", "words": "Straffeloven oppheves."}, {"document": "law:1902-05-22-10", "act": "law:2015-06-19-65", "date_in_force_raw": "2015-07-01", "words": "Straffeloven oppheves."},
                    {"document": "law:1902-05-22-10", "act": "law:2016-06-19-65", "date_in_force_raw": "2016-07-01", "words": "Straffeloven oppheves."},
+                   {"document": "law:1983-06-03-40", "act": "forskrift:2008-12-12-1355", "date_in_force_raw": "2009-01-01", "words": "Lov 3. juni 1983 nr. 40 om saltvannsfiske m.v. oppheves fra samme tid med unntak av § 4 siste ledd."},
+                   {"document": "law:1903-06-09-7", "act": "law:2007-02-16-9", "date_in_force_raw": "2007-07-01", "words": "lov 9. juni 1903 nr. 7 om Statskontrol med Skibes Sjødygtighed m.v."},
                    {"document": "law:1969-06-13-24", "act": "forskrift:2005-12-16-1479", "date_in_force_raw": "2006-01-01", "words": "Lov 13. juni 1969 nr. 24 om grunnskolen – opphevd"}],
                   document=[law("law:1814-05-17-0", "Grunnlov", "1814-05-17"), law(A, "A-loven", "2000-01-01"), law(NEXT, "Nesteloven", None, "not_in_force"), law("law:2012-06-22-48", "Lov om endringer i A", "2012-07-01")], section_change=[note, {**note, "act_id": "law:2011-06-24-9", "note": "Endret ved lov 24 juni 2011 nr. 9 (i kraft 1 juli 2011)."}, {"document_id": "law:1814-05-17-0", "section_id": "g1", "act_id": "forskrift:2014-05-09-613", "role": "amending_act", "note": "Endret ved grunnlovsvedtak 6 mai 2014 kunngjort ved res. 9 mai 2014 nr. 613."}])
     build.given["section"] = [section, {**section, "id": "g1", "document_id": "law:1814-05-17-0"}, {**section, "id": "s9", "number": "§ 9", "ordinal": 9, "status": "repealed", "text": ""}, {**section, "id": "s8", "number": "§ 8", "ordinal": 8, "status": "repealed", "text": ""}]
@@ -135,14 +143,15 @@ def built(tmp_path):
 def test_a_law_is_one_sheet_with_the_day_it_came_and_the_day_it_went(built):
     assert {s["law_id"]: s["title"] for s in built.made["law_sheet"]}[OLD] == "Lov om ligningsforvaltning (ligningsloven)" and built.notes["law_stack"]["laws_named_twice"] == 2   # the act that changed another is no sheet
     assert {s["law_id"]: (s["from_date"], s["to_date"], s["has_text"]) for s in built.made["law_sheet"]} == {"law:1814-05-17-0": ("1814-05-17", None, 1), A: ("2000-01-01", None, 1), GONE: ("2004-01-01", "2015-02-01", 1), OLD: ("1980-06-13", "2009-03-01", 0),
-                                                                                                       "law:1958-12-12-7": ("1958-12-12", "2001-05-18", 0), "law:1902-05-22-10": ("1902-05-22", "2016-07-01", 0)}   # one prison act, though it is named in two ways
+                                                                                                       "law:1958-12-12-7": ("1958-12-12", "2001-05-18", 0), "law:1902-05-22-10": ("1902-05-22", "2016-07-01", 0), "law:1983-06-03-40": ("1983-06-03", "2009-01-01", 0), "law:1903-06-09-7": ("1903-06-09", "2007-07-01", 0)}   # one prison act, though it is named in two ways
     assert {s["law_id"]: (s["to_is_sure"], s["repealed_by"]) for s in built.made["law_sheet"] if s["to_date"]} == {
-        GONE: (1, "law:2015-01-01-1"), OLD: (1, "law:2009-01-01-1"), "law:1958-12-12-7": (0, "law:2001-05-18-21"), "law:1902-05-22-10": (0, "law:2016-06-19-65")}   # three acts with a day each do not agree; a line in a list that says a law was repealed before is no repeal
+        GONE: (1, "law:2015-01-01-1"), OLD: (1, "law:2009-01-01-1"), "law:1958-12-12-7": (0, "law:2001-05-18-21"), "law:1902-05-22-10": (0, "law:2016-06-19-65"),
+        "law:1983-06-03-40": (0, "forskrift:2008-12-12-1355"), "law:1903-06-09-7": (0, "law:2007-02-16-9")}   # three acts with a day each do not agree; a line in a list that says a law was repealed before is no repeal
     rows = {(r["law_id"], r["section"]): r for r in built.made["law_sheet_section"]}
     assert rows[A, "1"]["lengths"][-1] == ["2012-07-01", 200, "today"] and rows[A, "2"]["to_date"] == "2012-07-01" and rows[A, "2"]["lengths"][0][2] == "typical" and rows[GONE, "1"]["lengths"] == [["2004-01-01", 70, "announced"]]
     assert rows[A, "9"]["to_date"] == "2014-01-01" and rows[A, "9"]["lengths"] == [["2000-01-01", 200, "typical"]] and (A, "8") not in rows   # repealed since 2001 by its note, and before
     assert [c[0] for c in rows["law:1814-05-17-0", "1"]["lengths"]] == ["1814-05-17", "2014-05-09"]   # the Constitution is changed by decisions announced as regulations
-    assert built.failed == [] and built.notes["law_stack"]["laws_gone_with_no_repeal_found"] == 1 and built.notes["law_stack"]["laws_without_text"] == 3   # the one with no repeal found is counted, and given no day
+    assert built.failed == [] and built.notes["law_stack"]["laws_gone_with_no_repeal_found"] == 1 and built.notes["law_stack"]["laws_without_text"] == 5   # the one with no repeal found is counted, and given no day
 
 
 def test_the_file_counts_days_and_is_null_where_the_text_is_unknown(built):

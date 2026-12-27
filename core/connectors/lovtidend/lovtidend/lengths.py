@@ -9,6 +9,8 @@ One record for each law file in the packs, amending acts included:
   or sentence), ``part`` (a part has a new wording; how much it replaced is not said), ``cut`` (a part is repealed) or
   ``gone`` (the section is repealed). ``characters`` is the length of the new words.
 
+- ``kept_back``: the laws it repeals where some sections have a day of their own.
+
 A line the reader does not know gives nothing, so a missing record says only that no such line was read.
 """
 
@@ -26,6 +28,7 @@ _HEADING = re.compile(r"<h\d.*?</h\d>", re.DOTALL)
 _SECTION = re.compile(r'<article class="legalArticle"[^>]*data-name="(§[^"]*)"[^>]*>(.*?)(?=<article class="legalArticle"|<section class="section"|</section>|</main>)', re.DOTALL)
 _BLOCK = re.compile(r"<(article|h\d|li|p)\b[^>]*>(.*?)(?=<(?:article|h\d|li|p|section)\b|</main>|$)", re.DOTALL)
 _LAW = re.compile(rf"\b(\d{{1,2}})\.? ({'|'.join(MONTHS)}) (\d{{4}}) nr\.? ?(\d+)", re.IGNORECASE)
+_KEPT = re.compile(rf"\bopphev(?:ingen|inga|elsen) av (?:lov )?(?:av )?(\d{{1,2}})\.? ({'|'.join(MONTHS)}) (\d{{4}}) nr\.? ?(\d+)(?:(?!\blov \d).){{0,200}}?§+ ?\d(?:(?!\blov \d).){{0,120}}? i kraft\b", re.IGNORECASE)
 _NAMES_A_LAW = re.compile(r"endring|endres|endrast|gjøres|vert det gjort", re.IGNORECASE)
 _LAW_FIRST = re.compile(r"^(?:I\s+)?(?:lov|\d{1,3}\.)\s", re.IGNORECASE)
 _LINE = re.compile(r"^(?:(?P<new>Ny|Nye|Nytt|Nåværende)\s+)?§+\s*(?P<number>[\dA-Za-z]+(?:[-–][\dA-Za-z]+)*(?:\s?[a-zæøå](?![a-zæøå]))?)\s*(?P<rest>.*?)\s*"
@@ -83,5 +86,10 @@ def wordings(markup: str) -> list[list[Any]]:
     return out
 
 
+def kept_back(markup: str) -> list[str]:
+    """The laws an act repeals with a day of its own for some of the sections: "Fra samme tidspunkt trer opphevingen av lov 9. juni 1903 nr. 7 … § 5 og §§ 17 til 23 i kraft"."""
+    return sorted({f"law:{m[3]}-{MONTHS.index(m[2].lower()) + 1:02d}-{int(m[1]):02d}-{int(m[4])}" for m in _KEPT.finditer(text_of(markup))})
+
+
 def read_act(law: str, title: str | None, in_force: str | None, markup: str) -> dict[str, Any]:
-    return {"type": "law_lengths", "law": law, "title": title, "date_in_force_raw": in_force, "sections": own_sections(markup), "wordings": wordings(markup)}
+    return {"type": "law_lengths", "law": law, "title": title, "date_in_force_raw": in_force, "sections": own_sections(markup), "wordings": wordings(markup), "kept_back": kept_back(markup)}

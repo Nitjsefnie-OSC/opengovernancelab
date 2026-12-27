@@ -46,6 +46,7 @@ _AFTER_THE_NAME = re.compile(r"\s(?:vert|blir|skal|er) opp?hev|\s(?:opp?heve[sr]
 _ADDED = re.compile(r"\W*(?:Paragrafen )?(?:tilføyd|tilføyes|føyd)", re.IGNORECASE)
 _DECREED = re.compile(rf"\b(\d{{1,2}})\.? ({'|'.join(MONTHS)}) (\d{{4}}) nr\.? ?(\d+)", re.IGNORECASE)
 _WAS_GONE = re.compile(r"\s[–-]\s*opp?hev\w*\W*$", re.IGNORECASE)
+_BUT_NOT = re.compile(r"opp?hev.*\b(?:med unn?tak av|unntatt|med unnatak av|bortsett fr[aå]) (?:§|kap)", re.IGNORECASE)
 _NAMED = re.compile(r"(\d{1,2})\.? (\w{3,9})\.? (\d{4}) nr\.? ?(\d+)")
 
 LAW_SHEET = Table(
@@ -182,6 +183,7 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     last = max((r["in_force_as_of"] for r in laws.values() if r["in_force_as_of"]), default=START)
     starts = Commencement(json.loads(line) for line in Path(build.input("in_force_decrees").path).read_text("utf-8").splitlines() if line.strip())
     said_gone: dict[str, set[tuple[str, bool, str]]] = defaultdict(set)
+    kept: set[str] = set()
     ended: dict[str, tuple[bool, str, str]] = {}
     called: dict[str, str] = {}
     for line in Path(build.input("repeals").path).read_text("utf-8").splitlines():
@@ -189,13 +191,15 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
         # "Lov om grunnskolen – opphevd" in a list of laws says that it was repealed before, and is not the repeal.
         if str(r.get("document", "")).startswith("law:") and r["document"] not in laws and not _WAS_GONE.search(r.get("words") or ""):
             days, sure = starts.of(r["act"], r.get("date_in_force_raw"))
+            if _BUT_NOT.search(r.get("words") or "") or r["document"] in (records.get(r["act"]) or {}).get("kept_back", ()):
+                kept.add(r["document"])   # a part of the law applied longer than the rest, whatever another act says
             said_gone[r["document"]].add((days[-1], sure, r["act"]))
             if name := named_in(r.get("words") or "", r["document"]):
                 called[r["document"]] = max(name, called.get(r["document"], ""), key=len)
     for document, found in said_gone.items():   # a sure day goes before one that is not. Acts with a sure day each that do not agree: the last is taken, and it is not sure
         surely = [f for f in found if f[1]]
         day, _, act = min(surely, key=lambda f: (f[0], f[2])) if surely and len({f[0] for f in surely}) == 1 else max(surely or found, key=lambda f: (f[0], f[2]))
-        ended[document] = (len({f[0] for f in surely}) != 1, day, act)
+        ended[document] = (len({f[0] for f in surely}) != 1 or document in kept, day, act)
     said: dict[tuple[str, str], dict[str, list[tuple[str, int]]]] = defaultdict(lambda: defaultdict(list))
     for act, r in records.items():
         for law, number, what, n in r["wordings"]:
