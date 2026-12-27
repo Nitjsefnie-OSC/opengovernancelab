@@ -159,7 +159,8 @@ const lawChanges = (() => {
     const scopes = [["alle", "alle endringer"], ["kommune", "kan angå kommuner"]].map(([key, words], i) => [i ? " · " : "", key === scope ? el("strong", { "aria-current": "true" }, words) : link(address(key, area), words)]);
     const table = areaTable(s, given, scope, area, chosen, own);
     visit("Lovendringer");
-    show(trailBar(), el("p", { class: "overline" }, "Lovendringer" + (chosen ? " for " + chosen.name : "") + (here ? " · " + here : "")), el("h1", { class: "small" }, kommune ? "Hvilke lovendringer må kommunen forberede seg på?" : "Hva endres i lovene, og når?"),
+    const picture = lawPicture.part(s, kommune);
+    show(trailBar(), el("div", { class: "le-top" }, el("div", { class: "le-head" }, el("p", { class: "overline" }, "Lovendringer" + (chosen ? " for " + chosen.name : "") + (here ? " · " + here : "")), el("h1", { class: "small" }, kommune ? "Hvilke lovendringer må kommunen forberede seg på?" : "Hva endres i lovene, og når?"),
       unknown ? el("p", { role: "status" }, "Vi fant ingen kommune med nummer " + unknown + ". Under står det som kan angå alle kommuner.") : null,
       el("p", { class: "lead" }, covers, when.onBiggest === 1 ? "Neste vedtatte endring har datoen " + inWords(when.days[0]) + ". " : when.biggest ? "Flest endringer har datoen " + inWords(when.biggest) + ": " + number(when.onBiggest) + " i lover og forskrifter. " : null,
         there(billsBody) ? (s.bills.length ? number(s.bills.length) : "Ingen") + " lovforslag" + ending + (here && kommune ? "," : "") + " er til behandling i Stortinget. " : null,
@@ -167,7 +168,7 @@ const lawChanges = (() => {
       el("ol", { class: "le-steps", "aria-label": "Fra nærmest til lengst unna" }, step(0, comingBody, s.dated.length, "Trer i kraft", when.days.length ? "neste dato " + day(when.days[0]) : "ingen datoer"), step(1, comingBody, s.undated.length, "Vedtatt uten dato", "datoen er ikke bestemt"),
         step(2, billsBody, s.bills.length, "I Stortinget", nextBill ? "neste dato " + day(nextBill.next.date) : "til behandling"), step(3, hearingsBody, s.open.length, "På høring", s.open.length ? "første frist " + day(hearingEnd(s.open[0])) : "ingen åpne frister"), euBody ? step(4, euBody, s.eu.length, "På vei fra EU", "ikke funnet i norske regler") : null),
       el("p", { class: "le-say not-in-note" }, el("a", { class: "le-button", href: "#horinger" + (kommune ? "/kommune" : "") }, "Si din mening om et forslag"), " ", el("span", { class: "soft" }, "Alle kan svare på en høring.")),
-      el("p", {}, el("strong", {}, "Vis: "), scopes, area ? [" · ", link(address(scope), "alle områder")] : null), choices(scope, area, chosen, kommuner, given.areas),
+      el("p", {}, el("strong", {}, "Vis: "), scopes, area ? [" · ", link(address(scope), "alle områder")] : null), choices(scope, area, chosen, kommuner, given.areas)), picture && picture.node),
       lostNames ? notFetched("kommunene og tjenesteområdene", () => route()) : null, lostCost ? notFetched("alle beløpene for " + chosen.name, () => route()) : null, ki, kommune ? table : null, severalPart(several(s), kommune || area),
       section(0, "Trer i kraft (" + number(s.dated.length) + ")", lost(comingBody, "endringene med dato", "Dette bygget har ingen liste over vedtatte endringer."), there(comingBody) ? [none(s.dated, "Ingen endringer med dato"),
         s.dated.length ? el("p", { class: "soft" }, "Vedtatt, med en dato som ikke er kommet. " + (kommune ? "Lover står før forskrifter." : "De som kan gi kommunen en plikt, står først, så lover, så forskrifter.")) : null, when.nodes,
@@ -184,6 +185,7 @@ const lawChanges = (() => {
       kommune ? null : table, el("p", {}, el("strong", {}, "Allerede endret: "), link("changes", "sist endrede lover og forskrifter"), " · ", link("changed-sections", "endrede paragrafer")),
       caveats(joined([comingBody, billsBody, hearingsBody, euBody])));
     const ok = bodies.filter(there); foot(ok[0], ...ok.slice(1));
+    if (picture && typeof IntersectionObserver !== "undefined") lawPicture.start(picture);
   }
   // The caveats of the lists as one, so that the box says each once.
   function joined(bodies) {

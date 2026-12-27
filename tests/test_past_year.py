@@ -1,0 +1,132 @@
+"""What changed in the last twelve months, and the picture of it at the top of "Lovendringer" (issue #945)."""
+
+from __future__ import annotations
+
+import json
+import shutil
+
+import pytest
+from ogl_publish.steps import pastyear
+from test_portal_coming_changes import entry
+from test_portal_law_changes import AREA, LAW, act, bill, consultation, drawn
+from test_rundskriv_comments_portal import find, render, text
+
+LAW_ID, REG, NEW, OLD, GRUNNLOV = "law:2001-01-01-1", "forskrift:2002-02-02-2", "forskrift:2026-03-03-3", "forskrift:1999-01-01-9", "law:1814-05-17-0"
+needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="node is needed to run the page's own code")
+
+
+class Small:
+    """As much of a build as the step reads."""
+
+    def __init__(self, **rows):
+        self.given = {"document": [], "document_change": [], "section_change": [], "eu_act_mention": [], **rows}
+        self.tables, self.notes, self.failed = self.given, {}, []
+
+    def rows(self, name):
+        return self.given[name]
+
+    def add(self, table, rows):
+        self.table, self.out = table, rows
+
+    def check_none(self, name, offending):
+        if offending:
+            self.failed.append(name)
+
+
+def document(ident: str, own: str = "2001-01-01", as_of: str = "2026-12-27") -> dict:
+    return {"id": ident, "kind": ident.split(":")[0], "in_force_as_of": as_of, "date_in_force_raw": own}
+
+
+def made(**rows) -> tuple[Small, list[tuple]]:
+    build = Small(**rows)
+    pastyear.run(build, {})
+    return build, [(r["date"], r["document_id"], r["came_from"], r["is_new"], r["read_from"]) for r in build.out]
+
+
+def test_the_twelve_months_end_on_the_day_of_the_pack_and_hold_no_day_outside():
+    assert pastyear.a_year_before("2026-12-27") == "2025-12-28" and pastyear.a_year_before("2028-02-29") == "2027-03-01" and pastyear.a_year_before("2027-02-28") == "2026-03-01"
+    header = [{"document_id": REG, "act_id": f"forskrift:{day}-{n}", "from_date": None, "in_force": day} for n, day in enumerate(("2025-12-27", "2025-12-28", "2026-12-27", "2026-12-28"), 1)]
+    build, rows = made(document=[document(REG)], document_change=header)
+    assert [r[0] for r in rows] == ["2025-12-28", "2026-12-27"] and build.failed == [] and build.notes["past_year"]["from"] == "2025-12-28"
+
+
+def test_a_day_is_taken_only_from_the_acts_own_bracket():
+    note = "Endret ved lover 19 juni 2026 nr. 48 (i kraft 1 juli 2026 iflg. res. 19 juni 2026 nr. 900), 20 juni 2025 nr. 5 (i kraft 1 jan 2026), 3 mars 2026 nr. 7."
+    assert pastyear.days_of("law:2026-06-19-48", [note]) == {"2026-07-01"} and pastyear.days_of("law:2025-06-20-5", [note]) == {"2026-01-01"}
+    assert pastyear.days_of("law:2026-03-03-7", [note]) == set() and pastyear.days_of("law:2026-06-19-4", [note]) == set()   # nr. 4 is not nr. 48
+    changes = [{"document_id": LAW_ID, "act_id": a, "note": note} for a in ("law:2026-06-19-48", "law:2025-06-20-5", "law:2026-03-03-7")]
+    build, rows = made(document=[document(LAW_ID)], section_change=changes)
+    assert rows == [("2026-01-01", LAW_ID, "storting", 0, "note"), ("2026-07-01", LAW_ID, "storting", 0, "note")] and build.notes["past_year"]["acts_of_the_year_without_a_day"] == 1
+
+
+def test_where_a_change_came_from_is_said_only_as_far_as_it_is_known():
+    """The EU is named for a new regulation that carries out an EU act, never for a change in an older one. Grunnloven is changed by Stortinget, though Lovdata numbers the act as a regulation."""
+    mention = [{"document_id": d, "relation": "carries_out", "basis": "header_eea_reference"} for d in (NEW, REG)]
+    header = [{"document_id": REG, "act_id": "forskrift:2026-05-05-5", "from_date": None, "in_force": "2026-05-05"}, {"document_id": GRUNNLOV, "act_id": "forskrift:2026-06-06-6", "from_date": None, "in_force": "2026-06-06"}]
+    build, rows = made(document=[document(REG), document(NEW, "2026-03-03, 2026-09-01"), document(OLD, "1999-01-01, 2026-04-04"), document(GRUNNLOV, "1814-05-17")], document_change=header, eu_act_mention=mention)
+    assert rows == [("2026-03-03", NEW, "eu", 1, "own_day"), ("2026-05-05", REG, "ministry", 0, "header"), ("2026-06-06", GRUNNLOV, "storting", 0, "header")] and build.failed == []
+
+
+def test_a_build_without_a_day_for_its_pack_has_an_empty_list():
+    build, rows = made(document=[document(REG, as_of=None)])
+    assert rows == [] and build.failed == [] and build.notes["past_year"]["to"] is None
+
+
+# ---- the picture ----
+
+def sort_and(code: str, **given) -> object:
+    whole = {"coming": [], "bills": [], "hearings": {"storting_hearings": [], "ministry_consultations": given.pop("sent", [])}, "areas": [AREA], "types": [], "eu": {"acts": given.pop("eu", []), "documents": {}}, **given}
+    return json.loads(text(render(f"(a => {{ const s = lawChanges.sorted(a, 'alle', null, {4_102_488_000_000}), out = ({code})(s); return el('p', {{}}, JSON.stringify(out)); }})", whole)))
+
+
+@needs_node
+def test_every_row_of_the_steps_is_one_dot_with_its_source_and_where_it_lands():
+    rows = {"coming": [entry(date="2100-02-02"), entry(date=None, kind="forskrift", document_id=REG)], "bills": [bill("c:1", laws=[LAW], events=("2100-03-01",))], "sent": [consultation("a", "2100-01-05")], "eu": [act("1", (REG,)), act("2")]}
+    dots = sort_and("s => lawPicture.dots(s).map(d => [d.step, d.from, d.date, d.lands])", **rows)
+    lands = LAW["document_id"]
+    assert dots == [["dated", "storting", "2100-02-02", [entry()["document_id"]]], ["undated", "ministry", None, [REG]], ["bills", "storting", "2100-03-01", [lands]], ["open", "ministry", "2100-01-05", []], ["eu", "eu", None, [REG]], ["eu", "eu", None, []]]
+
+
+@needs_node
+def test_the_calendar_has_seven_columns_at_most_and_loses_no_day():
+    days = ["2100-01-02", *["2100-07-01"] * 9, "2100-02-10", "2100-04-20", "2100-08-08", "2100-11-11", "2101-02-02", "2101-06-06", "2102-01-01", "2109-01-01"]
+    columns = sort_and("s => lawPicture.columns(lawPicture.dots(s), s.today).map(c => [c.name, c.up.length, c.down.length])", coming=[entry(date=d) for d in days], sent=[consultation("a", "2100-02-05")])
+    assert len(columns) <= 7 and sum(c[1] for c in columns) == len(days) and sum(c[2] for c in columns) == 1
+    assert columns[0] == ["2.1.", 1, 0] and ["1.7.", 9, 0] in columns and columns[-1][0] == "senere"
+    assert sort_and("s => lawPicture.columns(lawPicture.dots(s), s.today)") == []
+
+
+@needs_node
+def test_the_last_year_stands_month_by_month_with_no_dot_on_another():
+    rows = [{"date": f"2026-{m:02d}-01"} for m, n in ((1, 480), (2, 3), (12, 40)) for _ in range(n)]
+    found = json.loads(text(render("(rows => el('p', {}, JSON.stringify(((m) => [m.cols.map(c => [c.name, c.rows.length]), rows.map(r => r.stack)])(lawPicture.months(rows)))))", {"__args": [rows]})))
+    assert found[0] == [["jan", 480], ["feb", 3], ["des", 40]] and len({(round(x, 2), round(y, 2)) for x, y in found[1]}) == len(rows)
+    assert all(10 <= x <= 550 and 60 <= y <= 450 for x, y in found[1])
+
+
+@needs_node
+def test_the_panel_never_says_more_than_is_known_of_where_a_change_lands():
+    names = "id => ({'forskrift:2002-02-02-2': {name: 'Prøveforskriften'}, 'law:2001-01-01-1': {name: 'Prøveloven'}})[id]"
+    said = sort_and(f"s => lawPicture.dots(s).map(d => {{ const walk = n => typeof n === 'string' ? n : n.nodeType === 3 ? n.text : n.children.map(walk).join(''); return lawPicture.sayDot(d, {names}).map(walk).join(' '); }})",
+                    coming=[entry(date="2100-02-02", document_id=REG)], bills=[bill("c:1", laws=[LAW]), bill("c:2")], sent=[consultation("a", "2100-01-05")], eu=[act("1", (REG,))])
+    change, named, unnamed, sent, eu = said
+    assert "Lander i: Prøveforskriften." in change and "Ikke validert" not in change
+    assert "Nevner: Prøveloven. Vi vet ikke om noe blir endret." in named and "Ikke validert" in named and "Vi vet ikke ennå hvor den lander." in unnamed
+    assert "så vi vet ikke hvor den lander. Den kommer fra Kunnskapsdepartementet." in sent and "frist 5. januar 2100" in sent
+    assert "Kan berøre: Prøveforskriften. Et mulig sted, ikke et sikkert" in eu and "Ikke validert" in eu
+
+
+@needs_node
+def test_the_picture_is_on_the_page_with_the_counts_of_the_steps_and_gone_when_nothing_waits():
+    page = drawn(bills=[bill("c:1", laws=[LAW], may_concern_kommuner=True)], sent=[consultation("a", "2100-01-05")])
+    assert "PyramideKalender" in page and "Departementene 1" in page and "Stortinget 1" in page and "Kan angå kommuner 1" in page
+    assert "PyramideKalender" not in drawn()
+
+
+@needs_node
+def test_a_rule_says_when_it_was_changed_last_and_what_waits_for_it():
+    rule = {"id": REG, "t": "forskrift", "name": "Prøveforskriften", "past": [{"date": "2026-01-01", "is_new": True}, {"date": "2026-05-05", "is_new": False}]}
+    said = text(render("(n => el('div', {}, lawPicture.sayRule(n, 2)))", {"__args": [rule]}))
+    assert "Endret 5. mai 2026." in said and "Kjent med 2 endringer det siste året." in said and "2 endringer og forslag venter" in said
+    assert "Vi fant ingen endring det siste året." in text(render("(n => el('div', {}, lawPicture.sayRule(n, 0)))", {"__args": [{**rule, "past": []}]}))
+    assert find(render("(n => el('div', {}, lawPicture.sayRule(n, 0)))", {"__args": [rule]}), "a")[0]["attrs"]["href"].startswith("#document/")

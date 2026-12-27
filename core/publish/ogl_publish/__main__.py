@@ -35,6 +35,7 @@ def _build(args: argparse.Namespace) -> int:
         budgetties,
         buildbasis,
         changedsections,
+        pastyear,
         changes,
         changetexts,
         comingchanges,
@@ -437,6 +438,7 @@ def _build(args: argparse.Namespace) -> int:
     if args.model_drafts:
         steps.append(changetexts.run)  # after the changes it writes about
     steps.append(rulepower.run)  # who the basis of each regulation lets make it
+    steps.append(pastyear.run)  # what changed in the last twelve months, and where each change came from
     steps.append(changedsections.run)  # after forms, services and duties: it counts what rests on a changed section
     steps.append(screening.run)  # last: it counts what the steps before it made
     steps.append(modeltext.guard)  # reads the tables of every step: no model text goes past the gate
