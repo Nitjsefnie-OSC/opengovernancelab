@@ -44,6 +44,7 @@ const code = [
   "ki.js",
   "explorer.js",
   "faults.js",
+  "faults_picture.js",
   "power.js",
   "services.js",
   "localservices.js",

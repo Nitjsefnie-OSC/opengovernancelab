@@ -187,6 +187,65 @@ def test_the_page_and_the_ordinary_pages_use_the_same_words():
     assert dict(re.findall(r'(\w+): \["([^"]+)"', first("FAULT_TYPES"))) == plainpages.FAULT_TYPE and set(plainpages.FAULT_TYPE) == set(rulefaults.TYPES)
     for name, words in (("FAULT_WEIGHTS", {str(k): v for k, v in plainpages.FAULT_WEIGHT.items()}), ("FAULT_BASES", plainpages.FAULT_BASIS), ("FAULT_STATES", plainpages.FAULT_STATE)):
         assert dict(re.findall(r'(\w+): "([^"]+)"', first(name))) == words
+    picture = (ROOT / "site/portal/src/faults_picture.js").read_text("utf-8")
+    harms = dict(re.findall(r'(\w+): \["([^"]+)"', re.search(r"const FAULT_HARMS = \{(.*?)\};", picture, re.DOTALL)[1]))
+    assert harms == plainpages.FAULT_HARM and tuple(harms) == rulefaults.HARMS
+
+
+# ---- the picture at the top of the page (issue #941) ----
+
+HARM = {"kind": "money", "sorted_on": "2026-12-27", "generated_by": {"model": "Prøvemodell", "version": "1"}}
+
+
+def many(counts: dict[tuple[int, str], int], **more) -> list[dict]:
+    """Rows as the page has them: so many of each weight and type."""
+    return [{"id": f"rule-fault-{w}{t}{n}", "weight": w, "type": t, "basis": "text_shows", "state": "open", "source_kind": "law", "title": "Prøveloven", "place": f"§ {n}", "wrong_nb": "Galt.", "why_nb": "Derfor.", "mentions_kommune": n == 0, "harm": None, **more}
+            for (w, t), size in counts.items() for n in range(size)]
+
+
+@needs_node
+@pytest.mark.parametrize("counts", [{(1, "henvisning"): 25, (1, "instruks"): 15, (2, "henvisning"): 300, (2, "navn"): 64, (3, "navn"): 300, (3, "ordlyd"): 252}, {(1, "tall"): 1}, {(3, "navn"): 5}, {(1, "tall"): 3, (3, "navn"): 2000}])
+def test_the_triangle_has_one_dot_for_each_fault_none_on_top_of_another_and_the_serious_ones_highest(counts):
+    rows = many(counts)
+    drawn = json.loads(text(render("(rows => el('p', {}, JSON.stringify(faultDots(rows))))", {"__args": [rows]})))
+    dots = drawn["dots"]
+    assert sorted(d["row"]["id"] for d in dots) == sorted(r["id"] for r in rows) and len({(round(d["x"], 2), round(d["y"], 2)) for d in dots}) == len(rows)
+    assert all(d["r"] <= d["x"] <= drawn["width"] - d["r"] and d["r"] <= d["y"] <= drawn["height"] for d in dots)
+    heights = {w: [d["y"] for d in dots if d["row"]["weight"] == w] for w in (1, 2, 3)}
+    present = [w for w in (1, 2, 3) if heights[w]]
+    assert all(max(heights[a]) < min(heights[b]) for a, b in zip(present, present[1:])) and all(drawn["levels"][str(w)]["count"] == len(heights[w]) for w in (1, 2, 3))
+
+
+@needs_node
+def test_the_picture_gives_its_numbers_in_words_and_says_what_ai_has_judged():
+    rows = [*many({(1, "tall"): 2}, harm=HARM), *many({(1, "logikk"): 1, (3, "navn"): 4})]
+    picture = render("faultPicture", {"__args": [rows, None]})
+    said, buttons = text(picture), [text(b) for b in find(picture, "button")]
+    assert "7 mulige feil, én prikk for hver" in said and {"3Kan gi feil svar", "4Bør ryddes", "Tall 2", "Navn på organ 4", "2Feil beløp"} <= set(buttons) and not any("Sender leseren feil" in b for b in buttons)
+    assert "1 er ikke sortert ennå." in said and "er vurdert av KI (Prøvemodell 1, 27.12.2026). Ikke validert" in said
+    nobody = text(render("faultPicture", {"__args": [many({(1, "logikk"): 1}), None]}))
+    assert "Hva kan gå galt" not in nobody and "Hvor alvorlig en feil er, er vurdert av KI. Ikke validert" in nobody
+    assert find(picture, "svg")[0]["attrs"]["aria-label"].startswith("Trekant med én prikk")
+
+
+@needs_node
+def test_what_can_go_wrong_is_marked_as_ais_wherever_it_stands(tmp_path, words):
+    build = built(tmp_path, finding(words, harm=HARM))
+    (row,) = build.rows("rule_fault")
+    assert failed(build) == [] and row["harm"] == HARM and build.notes["rule_fault"]["can_give_a_wrong_answer_and_not_sorted"] == []
+    assert "Hva kan gå galt, sortert av KI (Prøvemodell 1, 27.12.2026): Feil beløp." in text(render("faultCard", {"__args": [row]}))
+    export(load(build.write(tmp_path / "builds"), tmp_path / "served"), tmp_path / "dist", ROOT / "site" / "portal")
+    assert "Hva kan gå galt, sortert av KI (Prøvemodell 1, 27.12.2026): Feil beløp." in (tmp_path / "dist/les/mulige-feil.html").read_text("utf-8")
+
+
+def test_a_finding_nobody_has_sorted_never_stops_the_build(tmp_path, words):
+    build = built(tmp_path, finding(words))
+    assert failed(build) == [] and build.rows("rule_fault")[0]["harm"] is None and len(build.notes["rule_fault"]["can_give_a_wrong_answer_and_not_sorted"]) == 1
+
+
+@pytest.mark.parametrize("change", [{"harm": {**HARM, "kind": "død"}}, {"harm": {**HARM, "generated_by": {}}}, {"harm": {**HARM, "sorted_on": "i går"}}, {"harm": HARM, "weight": 2}])
+def test_what_can_go_wrong_without_its_marks_or_on_a_lesser_fault_is_not_let_in(words, change):
+    assert rulefaults.shape_faults(finding(words, **change)) == ["harm"]
 
 
 # ---- the list itself, and the script that keeps it ----
