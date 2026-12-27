@@ -127,7 +127,7 @@ def _of_references(build: Build, rows: list[dict[str, Any]]) -> dict[str, Any]:
         if row["type"] == "henvisning" and row["section_id"]:
             faults[row["section_id"]].append(row)
     references = build.rows(OUTDATED)
-    ties = [{"reference_id": r["id"], "fault_id": f["id"]} for r in references for f in faults[r["section_id"]] if is_about(f["quote"], r["words"], r["citation"])]
+    ties = [{"reference_id": r["id"], "fault_id": f["id"]} for r in references for f in faults[r["section_id"]] if is_about(f, r["words"], r["citation"])]
     build.add(replace(OUTDATED_REFERENCE_FAULT, sources=sources_of(build, RULE_FAULT, KIND)), ties)
     tied = {t["reference_id"] for t in ties}
     left = [r for r in references if not r["set_aside"]]

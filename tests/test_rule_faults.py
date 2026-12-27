@@ -328,16 +328,30 @@ def test_a_source_outside_the_packs_is_listed_for_reading_by_hand_with_its_age(w
     ("Først dette. Søknaden følger loven § 3", "Søknaden følger loven § 3 og gebyret", "loven § 3", True),        # each reaches further than the other
     ("Klagen følger loven § 3 og fristen", "Søknaden følger loven § 3 og gebyret i forskriften.", "loven § 3", False),   # the same provision, cited in another sentence
     ("loven § 3 ikke, men loven § 3 her", "Bruk loven § 3 ikke, men loven § 3 her.", "loven § 3", True),
+    ("Unntaket i § 6 annet ledd og § 6 a gjelder", "Unntaket i § 6 annet ledd og § 6 a gjelder ikke.", "§ 6 a", True),     # "§ 6 a" begins in "§ 6 annet ledd" too
+    ("reglene i § 6 a gjelder", "Unntaket i § 6 annet ledd og reglene i § 6 a gjelder ikke.", "§ 6 a", True),
     ("Søknaden følger loven", "Søknaden følger loven § 3 og gebyret", "loven § 3", False),
     ("Søknaden", "Søknaden", "", False),
 ])
 def test_a_finding_is_about_a_reference_only_when_it_has_that_very_citation(quote, words, citation, same):
-    assert rulefaults.is_about(quote, words, citation) is same
+    assert rulefaults.is_about({"quote": quote, "fix": None, "wrong_nb": "Noe er galt."}, words, citation) is same
+
+
+@pytest.mark.parametrize("citation, change, wrong, same", [
+    ("forskrift av 27. november 1991 nr. 757", "§ 6-47-25", "Paragrafene fikk nye numre. § 6-47-25 handler nå om noe annet.", False),   # the quote holds it, and nothing is said of it
+    ("§ 6-47-25", "§ 6-47-25", "Paragrafene fikk nye numre.", True),
+    ("skatteloven § 6-47-25", "§ 6-47-25 første ledd", "Paragrafene fikk nye numre.", True),                      # the words to change reach further than the citation
+    ("skatteloven § 6-47-25", "avtaler", "Dagens § 6-47-25 handler om noe annet.", True),                             # the analysis names the section
+    ("skatteloven § 6-47-25", "avtaler", "Dagens § 6-47-2 handler om noe annet.", False),
+])
+def test_a_second_citation_in_the_quote_that_nothing_is_wrong_with_is_not_tied(citation, change, wrong, same):
+    text = "For avtaler etter forskrift av 27. november 1991 nr. 757 gjelder skatteloven § 6-47-25 første ledd."
+    assert rulefaults.is_about({"quote": text, "fix": {"from": change, "to": "x"}, "wrong_nb": wrong}, text, citation) is same
 
 
 def reference(said: dict, n: int, **change) -> dict:
     return {"id": "outdated:" + str(n) * 20, "document_id": LAW, "section_id": S1, "kind": "document_not_in_packs", "cited_document_id": "law:1983-03-04-3", "cited_section_id": None, "cited_paths": ["lov/1983-03-04-3"],
-            "citation": said["quote"].split()[1], "words": "Før det. " + said["quote"] + " og mer.", "links": 1, "evidence": None, "lovdata_footnotes": [], "set_aside": None, "mentions_kommune": False, "in_sample": False,
+            "citation": " ".join(said["quote"].split()[:2]), "words": "Før det. " + said["quote"] + " og mer.", "links": 1, "evidence": None, "lovdata_footnotes": [], "set_aside": None, "mentions_kommune": False, "in_sample": False,
             "method": outdatedreferences.METHOD, "method_version": 1, "review_status": "unreviewed", **change}
 
 
@@ -348,7 +362,7 @@ def tied(tmp_path_factory, words):
     build = make_build(tmp, drafts=[*TIES, finding(words), finding(words, type="ordlyd"), shut])
     build.inputs.append(Input(name=outdatedreferences.INPUT, path=str(ROOT / "LICENSE"), **LOVTIDEND))
     build.input_sha256[outdatedreferences.INPUT] = "0" * 64
-    build.add(outdatedreferences.OUTDATED_REFERENCE, [reference(words, 1), reference(words, 2, words="En annen setning med " + words["quote"].split()[1] + " i.")])
+    build.add(outdatedreferences.OUTDATED_REFERENCE, [reference(words, 1), reference(words, 2, words="En annen setning med " + " ".join(words["quote"].split()[:2]) + " i.")])
     step.run(build, {})
     assert failed(build) == []
     database = load(build.write(tmp / "builds"), tmp / "served")
