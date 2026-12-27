@@ -25,7 +25,7 @@ const issueTask = (() => {
     return [...audits, ...asked, ...own, ...money, ...moved];
   }
   function issueOf(name, row, d) {
-    const facts = factsOf(name, row, d), laws = row.laws.map(l => ({ publisher: "Lovdata", title: docName("", l.title), url: lawUrl(l.document_id), date: d.stands })), all = [...facts.flatMap(f => f.says.flatMap(x => x.refs)), ...laws];
+    const facts = factsOf(name, row, d), laws = row.laws.map(l => ({ publisher: "Lovdata", title: docName("", l.title), url: lawUrl(l.document_id), date: d.dated(l.document_id) })), all = [...facts.flatMap(f => f.says.flatMap(x => x.refs)), ...laws];
     return { name, row, title: row.title, facts, rules: laws, refs: all.filter((r, i) => all.findIndex(o => o.url === r.url && o.title === r.title) === i), ways: row.ways.map(w => ({ ...w, id: wayId(w) })), rule: d.rule || null,
       lacks: ministryIssues.SIGNS.filter(([key]) => !row.signs.includes(key)).map(s => s[1]) };
   }
@@ -77,8 +77,8 @@ async function ministryIssueBench(name, matter) {
   if (!body) return ministryChoose("Vi fant ikke departementet i adressen.");
   const T = issueTask, row = (body.data.issues || []).find(r => T.matterOf(r) === matter && kiMarked(r));
   if (!row) return ministryMatters(name, "Vi fant ikke saken i adressen.");
-  const dated = lawDated(body.build), as = (body.build.law_data_as_of || {}).laws, rule = await quotedRule(MINISTRY_RULES.letter, dated), takes = [];
-  const m = { ...T.issueOf(name, row, { ...body.data, rule, stands: as ? "Slik loven sto i Lovdatas åpne data " + day(as.slice(0, 10)) : "Vi vet ikke hvilken dag loven ble hentet" }), code: "", areas: [], duties: null, lawSource: {} };
+  const dated = lawDated(body.build), rule = await quotedRule(MINISTRY_RULES.letter, dated), takes = [];
+  const m = { ...T.issueOf(name, row, { ...body.data, rule, dated }), code: "", areas: [], duties: null, lawSource: {} };
   const choice = sectionChoice(s => T.alternativesOf(m, s), "Hva vil dere gjøre?", ""), form = ministryForm(ui => { for (const t of takes) t.hidden = ui.s.kind !== ministryTask.NOTE; });
   const parts = ui => {
     const { field, tick, ownPart, statement } = ui, asked = form.draw(ui), of = (part, label, k, size = 2) => field(label, () => ui.s[part][k], v => { ui.s[part][k] = v; }, part === "own" ? "alt-own" : "alt-keep", size);
