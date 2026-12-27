@@ -37,6 +37,7 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/budget_ties.json      which posts of the state budget pay for what a law or a section is about, an AI model's pairs, for the money in Lovlab
     data/pyramid.json          every law and regulation with what stands under it, by layer and ministry, for the pyramid in Utforsk
     data/state_budget.json     the state budget by chapter and post, spending and income, this year and the next; only when the build has it
+    data/service_use.json      the users of eleven public services by age, what one costs, and the hours worked since 1970; only when the build has them
     data/simulator.json        what SIM Norge starts from: figures with their sources, and every assumption an AI wrote; only when the build has it
     data/catalogue_services.json  the services registered in Felles datakatalog
     data/regelide_kommune.json    Regel-IDE's list of kommune services with the sections each names (made by AI, unreviewed)
@@ -103,7 +104,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from . import address, api, buildbasis, consequence, earlierlaw, ministry, outsidelinks, plainpages, privacy, pyramid, sectionhistory, simulator, statebudget
+from . import address, api, buildbasis, consequence, earlierlaw, ministry, outsidelinks, plainpages, privacy, pyramid, sectionhistory, serviceuse, simulator, statebudget
 from .store import manifest_of, open_readonly
 
 MAX_FILE_BYTES = 15 * 1024 * 1024  # for every file of the folder; the largest today is about 3 MB
@@ -562,6 +563,9 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
     simulated = simulator.of(ministry.rows_of(db), budget)
     if simulated:
         writer.write("data/simulator.json", simulated)
+    used = serviceuse.of(ministry.rows_of(db))
+    if used:
+        writer.write("data/service_use.json", used)
 
     # --- what the build has for building each service, and the brief for a team or an AI agent (only when the build has them) ---
     has_build_basis = api._has_table(db, "service_build_basis")
@@ -835,6 +839,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         **({"scenario_laws": [api.SCENARIO_LAWS_ARE]} if api._has_table(db, "scenario_choice") else {}),
         **({"budget_ties": [api.BUDGET_TIES_ARE]} if api._has_table(db, "budget_tie") else {}),
         **({"state_budget": [api.STATE_BUDGET_IS]} if budget else {}),
+        **({"service_use": [api.SERVICE_USE_IS]} if used else {}),
         **({"simulator": [api.SIMULATOR_IS, api.STATE_BUDGET_IS]} if simulated else {}),
         "pyramid": [api.PYRAMID_IS, *([api.MINISTRY_BUDGET_IS] if "ministry_budget" in pyramid.tables(db) else []), *([api.STATE_BUDGET_IS] if budget else []), *([api.PYRAMID_GROUPS_ARE] if "group_tie" in pyramid.tables(db) else []), *([api.PERSPECTIVES_ARE] if "perspective_figure" in pyramid.tables(db) else []), api.SERVICE_TYPES_ARE, api.CURRENT_LAW_ONLY],
         "section_comments": ([*api.comments_say(db)[1], *comments_not_read] if has_comments else []),
@@ -906,6 +911,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                        "explore": provenance(*api.EXPLORE_TABLES),
                        "pyramid": provenance(*pyramid.tables(db)),
                        **({"state_budget": provenance(statebudget.TABLE)} if budget else {}),
+                       **({"service_use": provenance(*api.SERVICE_USE_TABLES)} if used else {}),
                        **({"simulator": provenance(*api.SIMULATOR_TABLES)} if simulated else {}),
                        **({"lab_cases": provenance("lab_case", "lab_case_section", "section", "document")} if api._has_table(db, "lab_case") else {}),
                        **({"scenario_laws": provenance("scenario_choice", "scenario_law", "section", "document")} if api._has_table(db, "scenario_choice") else {}),
@@ -977,7 +983,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                        "catalogue_services": api.CATALOGUE_STATEMENTS, "regelide_services": api.REGELIDE_STATEMENTS, "regelide_kommune_services": api.REGELIDE_STATEMENTS, "regelide_kommune_section": api.REGELIDE_STATEMENTS, "kommune_service_forms": api.REGELIDE_STATEMENTS, "local_regulations": api.ASSERTED, "regelide_section": api.REGELIDE_STATEMENTS, "kostra_function": api.KOSTRA_STATEMENTS, "decision_sheets": api.DECISION_SHEETS_SAY, "meeting_steps": api.MEETING_STEPS_SAY, "document_who_can_change": api.WHO_CAN_CHANGE_SAY, "role_briefs": api.ROLE_BRIEFS_SAY, "service_ideas": api.SERVICE_IDEAS_SAY, "change_alternatives": api.CHANGE_ALTERNATIVES_SAY, "background_texts": api.BACKGROUND_TEXTS_SAY, "hazard_texts": api.HAZARD_TEXTS_SAY, "notice_texts": api.NOTICE_TEXTS_SAY, "ministry_texts": api.MINISTRY_TEXTS_SAY, "area_texts": api.AREA_TEXTS_SAY, "kostra_functions": api.KOSTRA_STATEMENTS, "link_status": api.LINKS_STATEMENTS, "section_kostra_indicators": api.KOSTRA_INDICATOR_STATEMENTS, "changed_sections": api.CHANGED_STATEMENTS, "document_changed_sections": api.CHANGED_STATEMENTS, "coming_changes": api.COMING_STATEMENTS, "document_coming_changes": api.COMING_STATEMENTS,
                        "accuracy": api.ACCURACY_STATEMENTS, "building_checklists": api.CHECKLIST_STATEMENTS, "section_checklist_points": api.CHECKLIST_STATEMENTS, "service_prototypes": api.PROTOTYPE_STATEMENTS, "form_previews": api.ASSERTED,
                        "topics": api.TOPIC_STATEMENTS, "topic_kommuner": api.TOPIC_STATEMENTS, "kommune_topics": api.TOPIC_STATEMENTS, "service_production": api.PRODUCTION_STATEMENTS, "service_production_kommune": api.PRODUCTION_STATEMENTS, "service_area_kommuner": api.COUNTED_FROM_SSB, "service_area_kommune": api.FORECAST_STATEMENTS, "kommune": api.KOMMUNE_STATEMENTS, "kommuner": api.COUNTED_FROM_SSB, "screening": api.COUNTED, "document_screening": api.COUNTED, "forms": api.FORMS_STATEMENTS, "forms_list": api.FORMS_STATEMENTS, "form": api.FORMS_STATEMENTS,
-                       "forms_outside": api.FORMS_STATEMENTS, "form_links": api.FORMS_STATEMENTS, "explore": api.EXPLORE_STATEMENTS, "pyramid": api.PYRAMID_STATEMENTS, "state_budget": api.STATE_BUDGET_STATEMENTS, "budget_ties": api.BUDGET_TIE_STATEMENTS, "lab_cases": api.LAB_CASE_STATEMENTS, "scenario_laws": api.SCENARIO_LAW_STATEMENTS, "simulator": api.SIMULATOR_STATEMENTS,
+                       "forms_outside": api.FORMS_STATEMENTS, "form_links": api.FORMS_STATEMENTS, "explore": api.EXPLORE_STATEMENTS, "pyramid": api.PYRAMID_STATEMENTS, "state_budget": api.STATE_BUDGET_STATEMENTS, "budget_ties": api.BUDGET_TIE_STATEMENTS, "lab_cases": api.LAB_CASE_STATEMENTS, "scenario_laws": api.SCENARIO_LAW_STATEMENTS, "simulator": api.SIMULATOR_STATEMENTS, "service_use": api.SERVICE_USE_STATEMENTS,
                        "ministries": api.MINISTRY_STATEMENTS,
                        "country": api.COUNTRY_STATEMENTS,
                        "section_comments": api.comments_say(db)[0] if has_comments else api.ASSERTED, "section_court_decisions": api.FOUND_BY_CITATION, "section_preparatory_works": api.FOUND_BY_ACT, "section_bill_remarks": api.FOUND_BY_HEADING, "circular_requirements": api.FOUND_BY_TWO_MODELS,
