@@ -6,6 +6,7 @@ const issueTask = (() => {
   const { LABEL, slug } = workbench, { filled, joined, count } = sectionReport, { matterOf } = ministryIssues, AI = " (forslag fra KI)";
   const fact = (text, refs) => ({ label: LABEL.fact, text, refs }), sum = (text, refs) => ({ label: LABEL.sum, text, refs }), quote = text => "«" + text + "»";
   const isIssue = matter => matter.startsWith(matterOf({ issue: "" })), wayId = w => "w-" + slug(w.what);
+  const LACKS = { audit: "et funn fra Riksrevisjonen", storting: "et åpent vedtak fra Stortinget", money: "kapitler på minst 5 prosent av departementets utgifter", change: "et tall fra SSB med en endring på minst 5 prosent", priority: "et mål i departementets budsjettforslag" };   // the signs, as the thing that was looked for
   const BUILT = "Hentet da nettsiden ble bygget";
   const lawUrl = id => "https://lovdata.no/" + (id.startsWith("law:") ? "lov/" : "forskrift/") + id.split(":")[1];
 
@@ -27,7 +28,7 @@ const issueTask = (() => {
   function issueOf(name, row, d) {
     const facts = factsOf(name, row, d), laws = row.laws.map(l => ({ publisher: "Lovdata", title: docName("", l.title), url: lawUrl(l.document_id), date: d.dated(l.document_id) })), all = [...facts.flatMap(f => f.says.flatMap(x => x.refs)), ...laws];
     return { name, row, title: row.title, facts, rules: laws, refs: all.filter((r, i) => all.findIndex(o => o.url === r.url && o.title === r.title) === i), ways: row.ways.map(w => ({ ...w, id: wayId(w) })), rule: d.rule || null,
-      lacks: ministryIssues.SIGNS.filter(([key]) => !row.signs.includes(key)).map(s => s[1]) };
+      lacks: ministryIssues.SIGNS.filter(([key]) => !row.signs.includes(key)).map(([key]) => LACKS[key]) };
   }
   const empty = () => ({ v: 1, kind: ministryTask.NOTE, title: "", agency: "", skip: [], take: [], same: { gives: "", costs: "" }, own: { title: "", gives: "", costs: "" }, goal: "", measure: "", task: "", report: "", choice: "", why: "" });
   // All the ways can be chosen; those in the note are the ones the reader has taken in, and the one that is chosen.
@@ -85,12 +86,12 @@ async function ministryIssueBench(name, matter) {
     const held = (f, i) => el("li", {}, f.says.map(x => statement(x, "div")), f.audit ? el("div", { class: "soft" }, link(ministryAt(name, ministryTask.keyOf(f.audit)), "Lag et oppdrag om hele rapporten")) : null,
       tick("Ta med i teksten", () => !ui.s.skip.includes(f.id), on => { ui.s.skip = on ? ui.s.skip.filter(x => x !== f.id) : [...ui.s.skip, f.id]; }, f.id, "Ta med i teksten: opplysning " + (i + 1)));
     const way = w => { const take = tick("Ta med i notatet", () => ui.s.take.includes(w.id), on => { ui.s.take = on ? [...ui.s.take, w.id] : ui.s.take.filter(x => x !== w.id); }, "alt-" + w.id, "Ta med i notatet: " + w.what); takes.push(take);
-      return el("article", { class: "wb-alt" }, kiBlock("proposal", { ...row, mark: null }, { about: "til en måte å løse saken på" }, el("h3", {}, w.what), el("p", { class: "ki-field" }, w.field), el("p", {}, el("strong", {}, "For: "), w.gives), el("p", {}, el("strong", {}, "Mot: "), w.costs), el("p", {}, workbench.sourcesOf(m.refs))), take); };
+      return el("article", { class: "wb-alt" }, kiBlock("proposal", { ...row, mark: null }, { about: "til forslaget «" + w.what.replace(/\.$/, "") + "»" }, el("h3", {}, w.what), el("p", { class: "ki-field" }, w.field), el("p", {}, el("strong", {}, "For: "), w.gives), el("p", {}, el("strong", {}, "Mot: "), w.costs), el("p", {}, workbench.sourcesOf(m.refs))), take); };
     return [
       [kiBlock("analysis", { ...row, mark: null }, { about: "om saken" }, el("p", {}, row.why), el("p", {}, workbench.sourcesOf(m.refs))), el("p", { class: "note" }, T.NOT_DONE), m.rule ? el("ul", { class: "wb-facts" }, statement(m.rule)) : null, asked.what,
         ownPart("tittel", field("Egen tittel, hvis dere vil bytte ut den fra KI", () => ui.s.title, v => { ui.s.title = v; }, "saken", 0))],
       [el("h3", {}, "Dette sier kildene"), el("p", { class: "soft" }, "KI har koblet kildene til saken. Ingen har kontrollert koblingen. Ta ut det som ikke passer."), el("ul", { class: "wb-facts" }, m.facts.map(held)),
-        m.lacks.length ? el("p", { class: "soft" }, "Ikke funnet for denne saken: " + m.lacks.map(x => x.toLowerCase().replace(/^(riksrevisjonen|stortinget)$/, w => w[0].toUpperCase() + w.slice(1))).join(", ") + ".") : null,
+        m.lacks.length ? el("p", { class: "soft" }, "Dette har vi ikke funnet for saken: " + joined(m.lacks) + ".") : null,
         row.laws.length ? [el("h3", {}, "Lover og regler saken gjelder"), el("p", { class: "soft" }, "KI har valgt dem. Listen er ikke komplett."), el("ul", {}, row.laws.map(l => el("li", {}, link("document/" + enc(l.document_id), docName("", l.title)))))] : null],
       [el("p", { class: "note" }, T.NOT_PROOF), el("p", {}, "Rekkefølgen er ikke en rangering. Ingen er valgt på forhånd."),
         el("article", { class: "wb-alt" }, el("h3", {}, "Fortsette som i dag"), el("p", {}, "KI har ikke skrevet hva som taler for å fortsette som i dag. Det må dere vurdere selv."), ownPart("fortsette som i dag", of("same", "Hva taler for å fortsette som i dag?", "gives"), of("same", "Hva taler mot å fortsette som i dag?", "costs"))), m.ways.map(way),
