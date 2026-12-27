@@ -63,6 +63,7 @@ const code = [
   "country.js",
   "kept.js",
   "meeting.js",
+  "ministry_issues.js",
   "ministry.js",
   "production.js",
   "kostra.js",
