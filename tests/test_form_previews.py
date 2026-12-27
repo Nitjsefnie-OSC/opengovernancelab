@@ -79,6 +79,18 @@ def test_a_run_that_finds_almost_nothing_says_that_it_failed(tmp_path: Path):
     assert forms.run(tmp_path / "s.jsonl", None, tmp_path / "out", lambda address: None, "2026-12-27T09:00:00Z")["failures"] == ["too_few_definitions"]
 
 
+def test_one_app_with_a_malformed_definition_does_not_cost_the_others_theirs(tmp_path: Path, monkeypatch):
+    def broken(app, get):
+        if app == "nfk/broken":
+            raise TypeError("a list where an object belongs")
+        return {"id": app, "app": app, "fields": 1, "pages": []}
+    monkeypatch.setattr(forms, "read_app", broken)
+    monkeypatch.setattr(forms, "wanted", lambda services, register: {"nfk/broken": {}, "nfk/klage": {}})
+    (tmp_path / "s.jsonl").write_text("", "utf-8")
+    manifest = forms.run(tmp_path / "s.jsonl", None, tmp_path / "out", answer, "2026-12-27T09:00:00Z")
+    assert manifest["ok"] and manifest["not_answering"] == ["nfk/broken"] and manifest["definitions"] == 1
+
+
 def with_preview(build, folder: Path, record: dict | None = None):
     """The build with one form drawn from its definition."""
     path = folder / "forms_in_altinn.jsonl"
@@ -145,3 +157,19 @@ def test_a_solution_with_a_preview_is_a_button_and_one_without_is_a_link_that_sa
                                                   *({"type": "system", "title": f"S{i}", "by": "KS", "open": True} for i in range(5))]]})
     assert "Ingen forhåndsvisning" in text(groups) and [a["attrs"]["href"] for a in find(groups, "a")] == ["https://data.norge.no/2"]
     assert len(find(groups, "button")) == 5 and "Systemer (5)" in text(groups) and "Vis 2 til" in text(groups)
+
+
+@needs_node
+def test_a_copied_note_keeps_the_name_of_a_solution_and_who_it_is_from():
+    chip = render("solutionChip", {"type": "form", "title": "Klage", "by": "Brønnøy kommune", "open": True})
+    assert text(chip).replace(" ,", ",").split() == ["Klage,", "Brønnøy", "kommune"]
+    share = (Path(__file__).resolve().parents[1] / "site/portal/src/share.js").read_text("utf-8")
+    assert share.count('"thead th button, .openline, .chip"') == 2   # a button is left out of a note, but not these
+
+
+@needs_node
+def test_a_line_of_the_catalogue_has_one_place_for_each_type_and_says_where_none_is_found():
+    form = {"type": "form", "title": "Klage", "by": "Brønnøy kommune", "open": True}
+    cells = [text(render("solutionCell", {"__args": [[form], kind]})) for kind in ("prototype", "form", "system")]
+    assert "Klage" in cells[1] and "Ingen funnet" not in cells[1]
+    assert "Prototype" in cells[0] and "Ingen funnet" in cells[0] and "System" in cells[2] and "Ingen funnet" in cells[2]

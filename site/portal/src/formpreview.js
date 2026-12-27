@@ -25,7 +25,10 @@ function openPopup(kind, title, content, wide) {
   const box = el("dialog", { id: "popup", class: wide ? "wide" : null, "aria-labelledby": "popup-title" }, el("div", { class: "popup-head" }, el("div", {}, el("p", { class: "overline" }, kind), el("h2", { id: "popup-title", class: "small" }, title)), close), inside);
   const leave = () => box.close();   // a link inside that leads to another view of the portal closes it
   window.addEventListener("hashchange", leave);
-  box.addEventListener("close", () => { window.removeEventListener("hashchange", leave); box.remove(); });
+  // Back closes it, as a person on a phone expects: it has its own step in the browser's history, and closing it another way takes the step back.
+  if (!(history.state && history.state.popup)) history.pushState({ popup: true }, "");
+  window.addEventListener("popstate", leave);
+  box.addEventListener("close", () => { window.removeEventListener("hashchange", leave); window.removeEventListener("popstate", leave); box.remove(); if (history.state && history.state.popup) history.back(); });
   box.addEventListener("click", event => { if (event.target === box) box.close(); });   // a press outside it
   document.body.append(box);
   box.showModal();
@@ -51,7 +54,7 @@ async function openFormPreview(id, title, owner) {
     };
     draw();
     popup.fill(el("p", {}, el("span", { class: "tag warn" }, "Forhåndsvisning, ikke det ekte skjemaet"), el("span", { class: "soft" }, "Kan ikke fylles ut eller sendes. Tegnet fra definisjonen " + (owner || "eieren") + " har publisert i Altinn, hentet " + day(p.retrieved_at.slice(0, 10)) + ". "
-      + number(p.page_count) + (p.page_count === 1 ? " side, " : " sider, ") + number(p.field_count) + " felt.")), previewLinks(p),
+      + number(p.page_count) + (p.page_count === 1 ? " side, " : " sider, ") + number(p.field_count) + " felt. Utregninger, og reglene for når et felt vises, er ikke med.")), previewLinks(p),
       pages.length > 1 ? el("div", { class: "fp-steps" }, back, choose, next, where) : null, body);
   };
   await load();
@@ -61,7 +64,8 @@ function openDemoPreview(d) {
   const frame = el("iframe", { src: d.path, title: "Prototypen " + d.title_nb, class: "popup-frame" });
   const { box } = openPopup("Prototype", d.title_nb, [el("p", {}, el("strong", {}, DEMO_WARNING)), demoMark(d), el("p", { class: "actions" }, el("a", { href: d.path }, "Åpne prototypen i eget vindu"), link("service-type/" + enc(d.service_type_id), "Se tjenesten den er laget for")),
     frame], true);
-  frame.addEventListener("load", () => {   // a link in the demo that leads back to the portal opens there, not inside the frame
+  frame.addEventListener("load", () => {
+    frame.contentDocument.addEventListener("keydown", event => { if (event.key === "Escape") box.close(); });   // a key pressed in the frame is not passed up   // a link in the demo that leads back to the portal opens there, not inside the frame
     const at = frame.contentWindow.location;
     if (at.protocol.startsWith("http") && !at.pathname.includes(d.path)) { box.close(); location.href = at.href; }
   });

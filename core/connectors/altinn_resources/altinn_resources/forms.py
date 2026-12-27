@@ -103,7 +103,7 @@ def run(services: Path, register: Path | None, out: Path, get: Fetch = fetch, re
     def one(app: str) -> dict[str, Any] | None:
         try:
             return read_app(app, get)
-        except (OSError, TimeoutError):
+        except Exception:  # noqa: BLE001  one app that does not answer, or whose definition is malformed, does not cost the others theirs
             lost.append(app)
             return None
 
