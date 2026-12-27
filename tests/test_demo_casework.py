@@ -54,6 +54,13 @@ def test_every_page_says_who_did_not_make_it_and_where_to_report_an_error(folder
     assert "Skrevet av KI (Claude Opus 5.6)" in page and "Ikke validert" in page
 
 
+def test_every_analysis_point_on_the_overview_has_its_source_or_counts_the_cases_above():
+    code = (SHARED / "app.js").read_text("utf-8")
+    part = code[code.index("<h3>Analyse: tre ting"):code.index("<h3>Forslag: tre veier")]
+    points = re.findall(r"<li>(.+?)</li>", part, re.S)
+    assert len(points) == 3 and all("${L(" in point or "${all.length}" in point for point in points)
+
+
 @needs_node
 @each_service
 def test_every_way_through_a_case_gives_a_whole_letter_and_rules_that_exist(folder: Path):

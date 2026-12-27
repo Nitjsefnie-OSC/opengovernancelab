@@ -43,11 +43,12 @@
   }
   /* What the five say together. Written by AI before the build; each point links to the rule it rests on. */
   function summary() {
-    const of = (slug) => services.find((s) => s.slug === slug), L = (slug) => links(of(slug), of(slug).auto.rules);
+    const of = (slug) => services.find((s) => s.slug === slug), L = (...slugs) => slugs.map((slug) => links(of(slug), of(slug).auto.rules)).join(" ");
+    const all = services.flatMap((s) => s.cases.map((c) => run(s, c.facts).status)), n = (status) => all.filter((x) => x === status).length;
     return `<section class="ki" aria-label="Analyse og forslag fra KI, ikke validert">${kiHead("Analyse og forslag fra KI")}<div class="kb"><h3>Analyse: tre ting som går igjen</h3><ul>
-      <li>Det er sjelden regningen som stopper en sak. Det er et papir som mangler, eller én vurdering et menneske må gjøre. Systemet kan si fra om begge deler samme dag.</li>
-      <li>Der avgjørelser kan tas automatisk i dag, har staten fått en egen regel om det. Kommunene har ikke en slik regel for de tre tjenestene her.</li>
-      <li>Et ja kan komme fort uten et menneske. Et nei bør alltid leses av et menneske først. Det siste er vårt valg, ikke et krav vi har funnet i loven.</li></ul>
+      <li>Av de ${all.length} oppdiktede sakene over stopper ${n("missing")} fordi noe mangler, og ${n("ask")} fordi et menneske må vurdere noe. ${n("refused")} får nei på et fast krav. Sakene er laget for å vise dette, så tallene sier ikke noe om ekte saker.</li>
+      <li>Der avgjørelser kan tas automatisk i dag, har staten fått en egen regel om det. Vi har ikke funnet en slik regel for de tre tjenestene til kommuner og fylkeskommuner her.<br>Staten: ${L("dagpenger", "statsborgerskap")}<br>Kommuner og fylkeskommuner: ${L("skoleskyss", "byggesak", "sosialhjelp")}</li>
+      <li>I dagpenger og statsborgerskap kan et klart ja komme uten et menneske. ${L("dagpenger", "statsborgerskap")}<br>Et nei bør alltid leses av et menneske først. Det er vårt valg, ikke et krav vi har funnet i loven.</li></ul>
       <h3>Forslag: tre veier, og hva som må bestemmes</h3><div class="cols">
       <div><strong>Gi skoleskyss en egen regel</strong><p>Departementet kan åpne for automatisk ja når avstanden er lang nok, slik det alt er gjort for betaling i SFO.</p><p><b>For:</b> Familien får svar med en gang. <b>Mot:</b> Målefeil i kartet blir vanskeligere å oppdage.</p>${L("skoleskyss")}</div>
       <div><strong>Gi enkle byggesaker en egen regel</strong><p>Bygg som følger planen, og som naboene ikke har merknader til, kan få automatisk ja.</p><p><b>For:</b> Folk slipper å vente på en sak ingen er uenig i. <b>Mot:</b> Kommunen skal også vurdere hvordan bygget ser ut.</p>${L("byggesak")}</div>
