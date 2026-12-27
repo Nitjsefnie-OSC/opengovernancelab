@@ -224,6 +224,8 @@ def main(argv: list[str]) -> int:
         whole.append(("/hazard-texts", {}))
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'model_text'").fetchone() and db.execute("SELECT 1 FROM \"model_text\" WHERE id LIKE 'assignment-%'").fetchone():
         whole.append(("/ministry-texts", {}))
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'model_text'").fetchone() and db.execute("SELECT 1 FROM \"model_text\" WHERE id LIKE 'firm-%'").fetchone():
+        whole.append(("/area-texts", {}))
     with_links = bool(db.execute("SELECT 1 FROM sqlite_master WHERE name = 'link_status'").fetchone())
     if with_links:
         requests += [("/link-status", {"limit": 200}), ("/link-status", {"verdict": "noted", "limit": 200}), ("/link-status", {"verdict": "refused", "limit": 200})]

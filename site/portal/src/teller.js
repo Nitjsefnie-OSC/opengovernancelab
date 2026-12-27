@@ -8,7 +8,7 @@
 // from one where the reader has said no on the page "Personvern".
 const NO_COUNT = "ikke-tell", LIVE_SITE = "forvaltningstvilling.no";
 const KOMMUNE_PAGES = ["arbeidsbenk", "farekart", "folkevalgt", "kommune", "krav", "lovendringer", "produksjon", "service-area-kommune"];   // those whose address can hold a kommune's number
-const COUNTED_PARTS = { "for": Object.keys(ROLES), arbeidsbenk: ["horing", "skjema", "paragraf", "stortinget", "naering", "motet", "jurist", "departement"] };
+const COUNTED_PARTS = { "for": Object.keys(ROLES), arbeidsbenk: ["horing", "skjema", "paragraf", "stortinget", "naering", "motet", "jurist", "departement", "bedrift", "innbygger"] };
 const teller = (() => {
   const told = new Set();   // each page once while the site is open, so that going back and forth is not many views
   let waiting = [], used = false;
@@ -54,6 +54,7 @@ const PAGE_WORDS = {
   "service-type": "En tjeneste", "service-types": "Tjenester", simnorge: "SIM Norge", "slik-er-det-bygget": "Slik er det bygget", supervision: "Tilsyn", tilgjengelighet: "Tilgjengelighetserklæring", utforsk: "Utforsk",
   "arbeidsbenk/horing": "Arbeidsbenken for høringer", "arbeidsbenk/skjema": "Arbeidsbenken for skjemaer", "arbeidsbenk/paragraf": "Arbeidsbenken for en paragraf", "arbeidsbenk/stortinget": "Arbeidsbenken for stortingspolitikk",
   "arbeidsbenk/naering": "Arbeidsbenken for næringsrådgivning", "arbeidsbenk/motet": "Arbeidsbenken for kommunalpolitikk", "arbeidsbenk/jurist": "Arbeidsbenken for juss og internkontroll", "arbeidsbenk/departement": "Arbeidsbenken for statlig styring",
+  "arbeidsbenk/bedrift": "Arbeidsbenken for bedriftsledelse", "arbeidsbenk/innbygger": "Arbeidsbenken for rettigheter og tjenester",
 };
 const pageWords = page => page.startsWith("for/") && ROLES[page.slice(4)] ? "Startsiden for " + ROLES[page.slice(4)].name.toLowerCase() : PAGE_WORDS[page] || page;
 const weekWords = period => "uke " + Number(period.slice(6)) + " i " + period.slice(0, 4);

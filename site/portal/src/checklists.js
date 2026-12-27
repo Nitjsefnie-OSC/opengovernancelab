@@ -35,10 +35,21 @@ function partOfPlace(words, number) {
   const at = number ? words.indexOf(number) : -1, rest = at < 0 ? words : words.slice(at + number.length).trim();
   return rest ? " (" + rest + ")" : "";
 }
+// Where a link on a legal basis goes, when that is another place than the one the words name: "pbl. § 6-4" with a link to SAK10 § 6-4. It is the owner's own
+// link, so it is shown beside the words (issue #717). Null when the link agrees with the words, or goes to a page this cannot read a place from.
+const LINKED_LAWS = [["SAK10", /dibk\.no\/(?:byggeregler|regelverk)\/sak\/(?:\d+\/)*(\d+-\d+)/], ["TEK17", /dibk\.no\/.*tek17\/(?:\d+\/)*(\d+-\d+)/], ["pbl.", /lovdata\.no\/lov\/2008-06-27-71\/§(\d+-\d+)/]];
+function linkedPlace(b) {
+  const link = decodeURI(b.link || ""), said = b.as_written.replace(/(\d)\.(\d)/g, "$1-$2").toLowerCase(), found = LINKED_LAWS.map(([law, at]) => [law, at.exec(link)]).find(x => x[1]);
+  if (!found) return null;
+  const [law, [, number]] = found, code = x => x.toLowerCase().replace(".", ""), named = LINKED_LAWS.map(x => code(x[0])).filter(x => said.includes(x));
+  return (!named.length || named.includes(code(law))) && new RegExp("(^|\\D)" + number + "(?!\\d)").test(said) ? null : law + " § " + number;
+}
 function checklistDoubt(p, d) {   // the publisher's words, the law's words, KI's analysis and KI's proposal, each under its own name
   const at = s => link("section/" + enc(s.section_id), sectionLabel(s.section_number, s.section_title) + " i " + lawOf(s));
+  const basis = p.basis.find(b => b.as_written === d.basis_as_written && b.link), other = basis && linkedPlace(basis);
   return el("li", {}, el("strong", {}, p.number + " " + p.name),
-    el("p", {}, "Punktet og hjemmelen er skrevet av " + p.owner_name + (p.basis.length > 1 ? ". En av hjemlene er: " : ". Hjemmelen er: ") + d.basis_as_written + "."),
+    el("p", {}, "Punktet og hjemmelen er skrevet av " + p.owner_name + (p.basis.length > 1 ? ". En av hjemlene er: " : ". Hjemmelen er: "), basis ? outside(basis.link, d.basis_as_written) : d.basis_as_written, ".",
+      other ? " Lenken der går til " + other + "." : null),
     el("p", {}, kiTag("analyse"), "KI mener: " + d.why_nb),
     d.section ? el("p", {}, el("strong", { class: "proof-mark proof-law" }, PROOF.law), ": ", quoted(d.quote), " ", at(d.section), ".") : null,   // the section's own words, which the build looked up
     el("p", {}, kiTag("forslag"), d.should_be ? ["KI foreslår: ", d.should_be_section ? [at(d.should_be_section), partOfPlace(d.should_be, d.should_be_section.section_number)] : d.should_be, "."] : "KI har ikke funnet et sted som passer bedre."));
@@ -89,8 +100,8 @@ function checklistNode(data, id) {
   const own = points.length - [...others.values()].reduce((a, b) => a + b, 0), lost = points.flatMap(p => p.readings).filter(r => ["not_in_build", "no_text", "no_such_ledd"].includes(r.state)).length;
   const node = el("section", { class: "group", id: "sjekklister" }, el("h2", {}, "Sjekklister for byggesak"),
     CHECKLIST_SERVICES[id] ? el("p", { class: "lead" }, CHECKLIST_SERVICES[id]) : null,
-    el("p", {}, "Direktoratet for byggkvalitet (DiBK) har " + number(own) + " punkter i sine nasjonale sjekklister for byggesak." + (others.size ? " Listene har også punkter fra " + andList([...others].map(([name, n]) => name + " (" + number(n) + ")")) + "." : "")
-      + " " + number(cited) + " av de " + number(points.length) + " punktene oppgir en hjemmel." + (lost ? " " + number(lost) + (lost === 1 ? " sted" : " steder") + " de viser til, finnes ikke eller er tomt i teksten vi har." : "")),
+    el("p", {}, "Direktoratet for byggkvalitet (DiBK) har " + number(own) + " punkter i sine nasjonale sjekklister for byggesak." + (others.size ? " Listene har også " + andList([...others].map(([name, n], i) => number(n) + (i ? "" : n === 1 ? " punkt" : " punkter") + " fra " + name)) + "." : "")
+      + " " + number(cited) + " av de " + number(points.length) + " punktene oppgir en hjemmel." + (lost ? " " + number(lost) + (lost === 1 ? " sted de viser til, finnes ikke eller er tomt" : " steder de viser til, finnes ikke eller er tomme") + " i teksten vi har." : "")),
     asked ? el("p", {}, kiTag("analyse"), "KI stiller spørsmål ved " + number(asked) + (asked === 1 ? " hjemmel" : " hjemler") + ": Stedet ser ut til å handle om noe annet enn det punktet spør om. ", notReviewed()) : null,
     checklistDoubts(points, "om hjemlene i sjekklistene for byggesak", "sjekklister-ki"),
     el("h3", {}, "Alle sjekkpunktene (" + number(points.length) + ")"),

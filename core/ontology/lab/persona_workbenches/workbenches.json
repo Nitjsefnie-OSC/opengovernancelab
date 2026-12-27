@@ -1063,7 +1063,7 @@
    "name": "Bedriftsledelse",
    "area": "Næringsliv",
    "issue_number": 851,
-   "state": "not built",
+   "state": "built",
    "key_issue": "Duties come from many agencies, and nobody in a small firm has the job of seeing them together.",
    "evidence": [
     {
@@ -1159,7 +1159,7 @@
    "name": "Rettigheter og tjenester",
    "area": "Innbyggere",
    "issue_number": 851,
-   "state": "not built",
+   "state": "built",
    "key_issue": "The law gives a right to guidance, reasons and a new look at a decision, and few use it.",
    "evidence": [
     {
@@ -1247,7 +1247,7 @@
    "missing": [
     {
      "what": "Rules on complaints that are special for one service, such as Nav's benefits",
-     "today": "the page gives the general rules and says that the decision itself names where to complain",
+     "today": "the page uses the time limit of pasient- og brukerrettighetsloven where the right rests on it, says to follow the earliest day where the letter gives another, and leaves out services with rules of their own",
      "issue": null
     }
    ]
