@@ -28,7 +28,7 @@ function kommuneSigns(h) {
   if (!h.may_concern_kommuner) return list;
   const cited = h.cited_by || [];   // the summaries of kommuner that take this consultation up: AI made the link, and the row says so
   if (cited.length) parts.push(["KI har tatt den med i oppsummeringen av ", cited.slice(0, 3).map((c, i) => [i ? (i === Math.min(cited.length, 3) - 1 && cited.length <= 3 ? " og " : ", ") : "", link("kommune/" + enc(c.region_code), c.kommune || c.region_code)]),
-    cited.length > 3 ? " og " + number(cited.length - 3) + (cited.length === 4 ? " kommune til" : " kommuner til") : null, " (" + aiWrote(cited.map(c => ({ generated_by: c.generated_by, drafted: c.written_on }))) + ")"]);
+    cited.length > 3 ? " og " + number(cited.length - 3) + (cited.length === 4 ? " kommune til" : " kommuner til") : null, " (" + [...new Set(cited.map(kiMade))].join("; ") + ")"]);
   return [el("div", { class: "soft" }, el("strong", {}, "Kan angå kommuner"), " ", notReviewed(), " ",
     parts.length ? [parts.map((p, i) => [i ? "; " : "", p]), ".", h.service_words.length ? " Tjenestelisten er skrevet av KI (" + aiWrote(h.service_words) + ")." : null] : "teksten nevner en lov med mange mulige kommuneplikter."), list];
 }
