@@ -314,6 +314,9 @@
   .task p { margin: 0; max-width: none; } .task .go { font-weight: 500; } .task .limits { font-size: .86rem; color: var(--soft); margin-top: 4px; }
   .tag { display:inline-block; font-size:.8rem; font-weight: 500; padding: 2px 9px; border:1px solid var(--line); border-radius: 4px; color: var(--wait); background: var(--waitbg); margin-right: 6px; white-space: nowrap; align-self: flex-start; }
   a:not(.tag) + .tag { margin-left: 8px; }
+  /* A tag longer than its line breaks and does not widen the page (issue #792). In running text a tag that fits stays on one line, as before;
+     a tag in a table cell or a flex row is left as it is, since there the break would also squeeze short tags. */
+  p > .tag, div > .tag, span > .tag, li > .tag { white-space: normal; }
   .tag.ok { color: var(--ok); background: var(--okbg); border-color: var(--okline); }
   .tag.draft { color: var(--info); background: var(--infobg); border-color: var(--infoline); }
   .tag.strong { color: var(--ink); border-color: var(--ink); background: transparent; }
