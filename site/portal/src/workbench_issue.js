@@ -14,7 +14,7 @@ const issueTask = (() => {
   function factsOf(name, row, m) {
     const at = Object.fromEntries((m.lines || []).map(l => [l.id, l])), paid = m.budget ? m.budget.chapters.filter(c => row.chapters.includes(c.chapter)) : [];
     const paper = (p, who) => ({ publisher: who, title: p.title + ", side " + p.page + " i PDF-en", url: p.url, date: "Lest i Kudos (DFØ)" });
-    const audits = (m.audits || []).filter(a => row.audits.includes(a.id) && a.conclusions.length).map(a => ({ id: "a-" + a.id.split(":").pop(), audit: a, says: [fact("Riksrevisjonen fant: " + quote(a.conclusions[row.findings[a.id] || 0]),
+    const audits = (m.audits || []).filter(a => row.audits.includes(a.id) && a.conclusions.length).map(a => ({ id: "a-" + a.id.split(":").pop(), audit: a, says: [fact("Riksrevisjonen fant: " + [a.conclusions[row.findings[a.id] || 0]].flatMap(c => [c.text, ...c.items]).map(quote).join(" "),
       [{ publisher: "Stortinget", title: "Innstillingen om " + ministry.auditName(a) + ", «" + a.title + "»", url: a.recommendation_url || a.case_url || a.document_url, date: BUILT }])] }));
     const asked = row.requests.map(r => ({ id: "r-" + slug(r.id), says: [fact("Stortinget har bedt om dette: " + quote(r.text), [{ publisher: "Stortinget", title: "Vedtak " + r.number + " (" + r.session.replace("-", "–") + ")", url: r.url, date: "Vedtatt " + day(r.decided) }]),
       r.unfinished ? fact(r.unfinished.ministry + " skriver i budsjettforslaget at arbeidet ikke er ferdig.", [paper(r.unfinished, r.unfinished.ministry)]) : null].filter(Boolean) }));

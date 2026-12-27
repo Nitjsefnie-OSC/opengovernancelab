@@ -29,6 +29,7 @@ from test_plain_pages import ki_lines_without_a_source, ssb_tables_without_a_lin
 from test_portal_reader import run_reader
 from test_publish import AI_DRAFT, REASONS, get, make_build, small_graph
 from test_rundskriv_comments_portal import find, needs_node, render, text
+from test_rundskriv_comments_portal import find, needs_node, render, text
 
 ROOT = Path(__file__).resolve().parents[1]
 DRAFTS = ROOT / "core" / "publish" / "drafts" / "model_drafts.jsonl"
@@ -76,11 +77,43 @@ def audit(number: int, *of: str, grades: tuple[str, ...] = ("kritikkverdig",), r
     """``own`` gives a ministry other grades than the audit as a whole has."""
     return {"id": f"storting:audit:{number}", "number": number, "session": "2025-2026", "title": f"Prøve {number}", "yearly": yearly, "read": read, "ministries": list(of), "ministries_from": "findings" if of else None,
             "overall": overall, "grades": list(grades) if read else [], "grades_of": [{"ministry": m, "grades": (own or {}).get(m, list(grades)), "sentences": [0] if (own or {}).get(m, grades) else []} for m in of] if read else [],
-            "graded_sentences": [{"text": "Det er slik det er sagt at", "items": ["køen er lang", "ingen har oversikt."]}] if read else [], "conclusions": ["Ventetiden er for lang."] if read else [], "advice": [{"kind": "item", "text": "følge med på ventetiden"}] if read else [],
+            "graded_sentences": [{"text": "Det er slik det er sagt at", "items": ["køen er lang", "ingen har oversikt."]}] if read else [], "conclusions": [{"text": "Ventetiden er for lang.", "items": []}] if read else [], "advice": [{"kind": "item", "text": "følge med på ventetiden", "items": []}] if read else [],
             "document_url": f"https://www.stortinget.no/dok3-{number}.pdf", "case_url": f"https://www.stortinget.no/sak/{number}", "recommendation_url": f"https://data.stortinget.no/{number}" if read or yearly else None}
 
 
 AUDITS = [audit(7, HOD), audit(8, HOD, AID, grades=("sterkt kritikkverdig",), own={AID: []}), audit(9, read=False), audit(2, read=False, yearly=True)]
+
+
+# --- a finding with a list of its own (issue #707) ----------------------------------------------------------------------
+
+# Dokument 3:14 (2023–2024): the point as the committee's recommendation has it (the same words as in test_stortinget_audits).
+RAIL = {"text": "Det er kritikkverdig at", "items": ["det i fleire år har vore rapportert om dårleg måloppnåing og auka omfang av forseinkingar og innstillingar utan at Samferdselsdepartementet har gjennomført tilstrekkelege tiltak for å nå måla",
+                                                    "jernbaneinfrastrukturen er dårleg halden ved like og manglar fornying", "aktørane og bruken av verkemiddel har vore for dårleg samordna",
+                                                    "dei økonomiske insentiva i for liten grad har bidrege til å førebyggje driftsavvik"]}
+SD = "Samferdselsdepartementet"
+RAIL_AUDIT = {**audit(14, SD), "title": "Jernbanen", "overall": None, "graded_sentences": [], "other_graded_sentences": [], "conclusions": [RAIL], "advice": [{"kind": "item", **RAIL}]}
+
+
+@needs_node
+def test_the_portal_draws_a_point_with_its_own_list_as_a_list_in_a_list():
+    box = render("((name, audits) => ministry.auditsPart(name, audits))", {"__args": [SD, [RAIL_AUDIT]]})
+    inner = [[text(x) for x in find(u, "li")] for u in find(box, "ul")]
+    assert inner.count(RAIL["items"]) == 2, "the finding and the advice"
+    assert not any(RAIL["items"][1] + " " + RAIL["items"][2] in text(x) for x in find(box, "li") if not find(x, "ul"))
+
+
+@needs_node
+def test_the_quoted_finding_closes_its_marks_after_the_last_point():
+    said = render("(p => el('div', {}, ministry.said(p)))", {"__args": [RAIL]})
+    assert text(said).startswith("«Det er kritikkverdig at") and [text(x) for x in find(said, "li")] == [*RAIL["items"][:-1], RAIL["items"][-1] + "»"]
+
+
+def test_the_plain_page_draws_a_point_with_its_own_list_as_a_list_in_a_list():
+    want = "Det er kritikkverdig at<ul>" + "".join(f"<li>{x}</li>" for x in RAIL["items"]) + "</ul>"
+    said = plainpages._point(RAIL)
+    assert " ".join(said.split()).replace("> <", "><") == want
+    assert "".join(plainpages._advice([{"kind": "item", **RAIL}])).count("<ul>") == 2
+    assert plainpages._said(RAIL).startswith("«Det er kritikkverdig at") and f"{RAIL['items'][-1]}»</li>" in plainpages._said(RAIL)
 
 
 # --- the arithmetic ----------------------------------------------------------------------------------------------

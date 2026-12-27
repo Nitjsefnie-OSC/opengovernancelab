@@ -101,7 +101,7 @@ def _row(draft: Mapping[str, Any], issue: Mapping[str, Any], held: Evidence) -> 
     found = known("audit", issue["audits"], audits)
     first = {}   # the place of the finding that is about this very issue, when an audit has several
     for a, start in issue.get("findings", {}).items():
-        at = next((n for n, c in enumerate(audits[a]["conclusions"]) if c.startswith(start)), None) if a in found else None
+        at = next((n for n, c in enumerate(audits[a]["conclusions"]) if " ".join([c["text"], *c["items"]]).startswith(start)), None) if a in found else None
         if at is None:
             faults.append(f"finding_not_in_audit: {a}")
         else:

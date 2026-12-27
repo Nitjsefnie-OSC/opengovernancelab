@@ -19,8 +19,8 @@ const ministryIssues = (() => {
 
   function auditSign(name, row, m) {
     const rows = (m.audits || []).filter(a => row.audits.includes(a.id) && a.conclusions.length);
-    return rows.map(a => { const first = row.findings[a.id] || 0; return el("li", {}, el("strong", {}, "Riksrevisjonen fant: "), quote(a.conclusions[first]), " ", outside(a.recommendation_url || a.document_url, a.title), " (" + ministry.auditName(a) + ").",
-      a.conclusions.length > 1 ? el("details", {}, el("summary", {}, "Vis " + number(a.conclusions.length - 1) + " funn til"), el("ul", {}, a.conclusions.filter((c, i) => i !== first).map(c => el("li", {}, quote(c))))) : null); });
+    return rows.map(a => { const first = row.findings[a.id] || 0; return el("li", {}, el("strong", {}, "Riksrevisjonen fant: "), ministry.said(a.conclusions[first]), " ", outside(a.recommendation_url || a.document_url, a.title), " (" + ministry.auditName(a) + ").",
+      a.conclusions.length > 1 ? el("details", {}, el("summary", {}, "Vis " + number(a.conclusions.length - 1) + " funn til"), el("ul", {}, a.conclusions.filter((c, i) => i !== first).map(c => el("li", {}, ministry.said(c))))) : null); });
   }
   function stortingSign(row) {
     const one = r => [quote(r.text), " ", outside(r.url, "Vedtak " + r.number + " (" + session(r.session) + ")"), ", " + day(r.decided) + ".", r.unfinished ? [" " + r.unfinished.ministry + " skriver at arbeidet ikke er ferdig: ", outside(r.unfinished.url, r.unfinished.title), ", side " + r.unfinished.page + "."] : null];
