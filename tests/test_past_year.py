@@ -55,7 +55,8 @@ def test_a_day_is_taken_only_from_the_acts_own_bracket():
     assert pastyear.days_of("law:2026-06-19-48", [note]) == {"2026-07-01"} and pastyear.days_of("law:2025-06-20-5", [note]) == {"2026-01-01"}
     assert pastyear.days_of("law:2026-03-03-7", [note]) == set() and pastyear.days_of("law:2026-06-19-4", [note]) == set()   # nr. 4 is not nr. 48
     assert pastyear.days_of("law:2020-06-19-81", ["19 juni 2020 nr. 81 (ikr. 1 juli 2020 iflg. res. 19 juni 2020 nr. 1252)."]) == {"2020-07-01"}   # the older way to write it
-    changes = [{"document_id": LAW_ID, "act_id": a, "note": note} for a in ("law:2026-06-19-48", "law:2025-06-20-5", "law:2026-03-03-7")]
+    changes = [{"document_id": LAW_ID, "act_id": a, "note": note, "role": "amending_act"} for a in ("law:2026-06-19-48", "law:2025-06-20-5", "law:2026-03-03-7")]
+    changes.append({"document_id": LAW_ID, "act_id": "forskrift:2026-06-19-900", "note": note, "role": "commencement"})   # it only sets a day, and is no change without one
     build, rows = made(document=[document(LAW_ID)], section_change=changes)
     assert rows == [("2026-01-01", LAW_ID, "storting", 0, "note"), ("2026-07-01", LAW_ID, "storting", 0, "note")] and build.notes["past_year"]["acts_of_the_year_without_a_day"] == 1
 

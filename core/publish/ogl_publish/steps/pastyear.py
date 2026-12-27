@@ -92,8 +92,9 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
 
     notes: dict[tuple[str, str], set[str]] = defaultdict(set)
     for r in build.rows("section_change"):
-        if r["act_id"] and r["note"] and r["document_id"] in documents and (r["document_id"], r["act_id"]) not in in_header:
+        if r["act_id"] and r["note"] and r["role"] != "commencement" and r["document_id"] in documents and (r["document_id"], r["act_id"]) not in in_header:
             notes[(r["document_id"], r["act_id"])].add(r["note"])
+    # A note also names the decisions that only set the day an act applies from (role commencement). They change nothing themselves.
     no_day = 0
     for (document, act), found in notes.items():
         days = days_of(act, found)
