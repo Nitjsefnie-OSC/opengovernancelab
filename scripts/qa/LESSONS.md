@@ -445,3 +445,6 @@ A queue job that waited for the jobs before it, and then ran its own chain, was 
 
 ## 27 Dec 2026: a background test ended a turn with no one waiting for it
 Twice today (11:50–12:17 and 17:41–18:08), QA left the last test before a merge running in the background and ended its turn, and nothing woke QA when the test ended. The publish waited 27 minutes. **Check:** run the last test before a publish in the foreground. When something must run in the background, set a send_later reminder for when it should be done.
+
+## 27 Dec 2026: an issue opened from an old build
+QA opened #927 (the reader drops paragraphs after a lettered item) from its own build of 22 Dec. Two PRs merged on 23 Dec had already mended the reader, so the fault was not on main. **Check:** before opening an issue about data, read the same section in a build from current main or in the live data. Name the build's day in the issue.
