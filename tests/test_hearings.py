@@ -392,7 +392,8 @@ def test_the_workbench_dates_a_hearing_in_stortinget_by_the_day_it_was_read(tmp_
     storting, ministry = answer(None)["data"]["storting_hearings"][0], consultation(5, "Fra strømmen", None, list_saved=None)
     assert view(tmp_path, date, storting, TODAY, "2026-12-20") == "Lest fra Stortinget 20.12.2026"
     assert "Vi vet ikke hvilken dag" in view(tmp_path, date, storting, TODAY) and "Vi vet ikke hvilken dag" in view(tmp_path, date, ministry, TODAY, "2026-12-20")
-    assert "matterOf(h, now, stortingListed(body))" in (ROOT / "site/portal/src/workbench_hearing.js").read_text("utf-8")
+    source = (ROOT / "site/portal/src/workbench_hearing.js").read_text("utf-8")
+    assert "matterOf(h, now, stortingListed(body))" in source and "m.storting && stortingListed(body) ?" in source   # in the list of sources, and by the deadline at the top
 
 
 def test_the_list_is_asked_for_only_when_robots_txt_allows_it(tmp_path: Path):
