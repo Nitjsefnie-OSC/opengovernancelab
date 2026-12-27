@@ -31,7 +31,7 @@ from ogl_ontology.ids.citation import chapter_key, chapter_number, cite_names, m
 
 from . import VERSION, citedin, country, countrybrief, ssbexact
 from . import ministry as ministry_figures
-from . import ministrybrief, simulator, statebudget
+from . import ministrybrief, serviceuse, simulator, statebudget
 from .rulefaults import STATES as RULE_FAULT_STATES
 from .rulepower import passes_on
 from .steps import stategrants
@@ -2154,6 +2154,20 @@ def simulated(request: Request) -> Answer:
     return Answer(found, SIMULATOR_TABLES, statements=SIMULATOR_STATEMENTS, caveats=(SIMULATOR_IS, STATE_BUDGET_IS))
 
 
+SERVICE_USE_TABLES = (serviceuse.USERS, serviceuse.COST, serviceuse.HOURS)
+SERVICE_USE_IS = ("The users of each service by age and the hours worked are SSB's. What one user costs is this project's arithmetic: SSB's sum for the service divided by SSB's number of users in the same year. It is an average, so those with small and with "
+                  "great needs are added together, and it is at the prices of that year. The services do not add up to all the public sector does, and one person may use several. The hours are paid work in Norway: unpaid work, and work done abroad for what is imported, are not in them.")
+SERVICE_USE_STATEMENTS = {"link_class": "asserted", "review_status": "unreviewed", "meaning": "the users, the sums and the hours are SSB's; the cost for one, the hours a week and which industries stand together are this project's arithmetic and choice"}
+
+
+def service_use(request: Request) -> Answer:
+    """The users of each service by age, what one costs, and the hours worked in the country by what the work is for."""
+    found = serviceuse.of(ministry_figures.rows_of(request.db))
+    if found is None:
+        raise ApiError(404, "this build has no users of the services by age")
+    return Answer(found, SERVICE_USE_TABLES, statements=SERVICE_USE_STATEMENTS, caveats=(SERVICE_USE_IS,))
+
+
 PYRAMID_IS = ("The pyramid is every law and central regulation in the build, with the guidance, services and forms tied to them, in four layers with one side per ministry. The ministry of a law or "
               "regulation is the one Lovdata's header names; one that names several stands with the first on the picture and is given all in the data. Services and forms stand with the "
               "ministry of the documents they name most, which this project works out; guidance stands with the ministry that published it or that its publisher belongs to in the state budget for 2026, "
@@ -4193,6 +4207,8 @@ NORWEGIAN: dict[str, str] = {
     PERSPECTIVES_ARE: ("De tre måtene å se landet på har temaer som vi har valgt. Tallene er SSBs for hele landet, og tabellen står ved hvert tall. Der vi har lagt sammen eller delt SSBs tall, står det. Tall for årene som kommer, er SSBs framskriving. "
                        "KI har valgt hvilke lover som hører til et tema, og skrevet hva som skiller seg ut og hva som kan gjøres. Det er skrevet før siden ble bygd, og ingen har validert det. Et program har sjekket at ordene står i loven, og satt inn tallene. "
                        "Det kan ikke se om en annen lov betyr mer, eller om analysen er riktig. Lovene er eksempler, og listen er ikke komplett."),
+    SERVICE_USE_IS: ("Brukerne av hver tjeneste etter alder og timene med arbeid er SSBs tall. Hva én bruker koster, har vi regnet ut: SSBs sum for tjenesten delt på SSBs antall brukere samme år. Det er et gjennomsnitt, så de med små og de med store behov er lagt "
+                     "sammen, og det er i prisene for det året. Tjenestene er ikke alt det offentlige gjør, og én person kan bruke flere. Timene er betalt arbeid i Norge: ulønnet arbeid, og arbeid i andre land for det vi importerer, er ikke med."),
     SIMULATOR_IS: ("SIM Norge er en modell for å prøve valg, og ikke en prognose. Hvert tall den starter fra, er lest i kilden det lenker til, eller regnet ut av oss fra slike tall, og da står det hvordan. Der ingen kilde har et tall, "
                    "er det brukt en antakelse: en gjetning KI har skrevet, med en grunn, som ingen har validert. Hva valgene fører til, bygger mest på antakelser. Beløp er i 2025-priser når ikke noe annet står."),
     PYRAMID_GROUPS_ARE: ("Boblene rundt pyramiden viser hvilke grupper av folk og virksomheter en lov gir plikter eller rettigheter, og hvem en tjeneste er for, slik KI har lest det før siden ble bygd. Hver kobling bygger på ord "
@@ -4607,6 +4623,7 @@ NORWEGIAN_SHORT: dict[str, str] = {
     OUTDATED_MISSES: "Listen er ikke fullstendig: henvisninger uten lenke hos Lovdata mangler.",
     MINISTRIES_ARE: "Departementet er det Lovdata oppgir; det sier ikke hvem reglene gjelder for.",
     MINISTRY_BUDGET_IS: "Budsjettet er det Stortinget vedtok i desember, uten inntekter, lån og overføringen til oljefondet.",
+    SERVICE_USE_IS: "Hva én bruker koster, er et gjennomsnitt vi har regnet ut av SSBs tall.",
     SIMULATOR_IS: "En modell for å prøve valg, ikke en prognose, og antakelsene i den er skrevet av KI og ikke validert.",
     STATE_BUDGET_IS: "Budsjettet er det Stortinget vedtok i desember; olje og gass, overføringen til oljefondet og lån står for seg.",
     MINISTRY_LINES_ARE: "Tallene er eksempler vi har valgt, og tallene framover er regnestykker, ikke prognoser.",
@@ -4714,6 +4731,7 @@ ROUTES: tuple[Route, ...] = (
           ministries, (), ("document", "duty_candidate", *ministry_figures.TABLES, ministrybrief.KIND)),
     Route("/v1/ministries/{name}", "One ministry: its state budget, its staff, the people its services are for and what the ages alone will bring, what Riksrevisjonen found, an AI summary, and its laws and regulations",
           ministry, (), ("document", "duty_candidate", *ministry_figures.TABLES, ministrybrief.KIND, "in_force_decree")),
+    Route("/v1/service-use", "The users of eleven public services by age, what one user costs, and the hours worked in Norway since 1970 by what the work is for", service_use, (), SERVICE_USE_TABLES),
     Route("/v1/simulator", "What SIM Norge starts from: figures with their sources, residents by age, fish, weather, the state budget by what drives it, and every assumption an AI wrote", simulated, (), SIMULATOR_TABLES),
     Route("/v1/state-budget", "The state budget by chapter and post, spending and income, for this year and the next, with the sums per ministry and per source of income", state_budget, (), (statebudget.TABLE,)),
     Route("/v1/documents/{id}", "One law or regulation", document,

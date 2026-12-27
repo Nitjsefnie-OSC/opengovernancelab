@@ -677,6 +677,9 @@ async function staticApi(path, params) {
   if (parts[0] === "state-budget") {  // spending and income of the state by chapter and post, this year and the next
     return envelope(await file("state_budget.json").catch(missing("Dette bygget har ikke statsbudsjettet")), "state_budget");
   }
+  if (parts[0] === "service-use") {  // who uses each service, by age, what one costs, and the hours worked in the country
+    return envelope(await file("service_use.json").catch(missing("Dette bygget har ikke brukerne av tjenestene etter alder")), "service_use");
+  }
   if (parts[0] === "simulator") {  // what SIM Norge starts from: figures with their sources, and every assumption
     return envelope(await file("simulator.json").catch(missing("Dette bygget har ikke tallene til SIM Norge")), "simulator");
   }

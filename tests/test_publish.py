@@ -778,6 +778,7 @@ NO_SUCH_TABLE = (
     "/v1/sections/{id}/kostra-indicators",
     "/v1/service-ideas",
     "/v1/service-prototypes",
+    "/v1/service-use",
     "/v1/simulator",
     "/v1/state-budget",
 )
