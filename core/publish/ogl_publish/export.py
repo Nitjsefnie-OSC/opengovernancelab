@@ -32,6 +32,7 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/build_basis/{service}.json and .md   everything for building one service, and the same as a Markdown brief
     data/service_types.json    the project's draft list of the services of kommuner, each with its legal basis (unreviewed)
     data/explore.json          the slice Utforsk reads its latest changes and services' sections from: service types, their sections and laws, regulations, references, latest changes
+    data/lab_cases.json        the cases in Lovlab: one goal, the sections that decide it and an AI model's proposal, unreviewed
     data/scenario_laws.json    the choices in the simulator with the sections each touches, an AI model's ties, for the scenarios in Lovlab
     data/budget_ties.json      which posts of the state budget pay for what a law or a section is about, an AI model's pairs, for the money in Lovlab
     data/pyramid.json          every law and regulation with what stands under it, by layer and ministry, for the pyramid in Utforsk
@@ -545,6 +546,8 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         # The slice Utforsk reads its latest changes from (issue #185): the same function the API's /v1/explore answers with.
         writer.write("data/explore.json", {"build": manifest["build_id"], **api.explore_graph(db)})
 
+    if api._has_table(db, "lab_case"):  # the cases in Lovlab
+        writer.write("data/lab_cases.json", api.lab_cases_of(db))
     if api._has_table(db, "scenario_choice"):  # the scenarios in Lovlab
         writer.write("data/scenario_laws.json", api.scenario_laws_of(db))
     if api._has_table(db, "budget_tie"):  # the money in Lovlab: law and state budget, an AI model's pairs
@@ -818,6 +821,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         "forms_outside": [api.FORMS_NOT_IN_PACK, api.FORMS_ARE, api.FORMS_HOURS],
         "form_links": [api.FORMS_ARE, api.FORMS_NOT_IN_PACK, api.FORMS_HOURS],
         "explore": [api.EXPLORE_IS, api.SERVICE_TYPES_ARE, api.CURRENT_LAW_ONLY],
+        **({"lab_cases": [api.LAB_CASES_ARE]} if api._has_table(db, "lab_case") else {}),
         **({"scenario_laws": [api.SCENARIO_LAWS_ARE]} if api._has_table(db, "scenario_choice") else {}),
         **({"budget_ties": [api.BUDGET_TIES_ARE]} if api._has_table(db, "budget_tie") else {}),
         **({"state_budget": [api.STATE_BUDGET_IS]} if budget else {}),
@@ -892,6 +896,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                        "pyramid": provenance(*pyramid.tables(db)),
                        **({"state_budget": provenance(statebudget.TABLE)} if budget else {}),
                        **({"simulator": provenance(*api.SIMULATOR_TABLES)} if simulated else {}),
+                       **({"lab_cases": provenance("lab_case", "lab_case_section", "section", "document")} if api._has_table(db, "lab_case") else {}),
                        **({"scenario_laws": provenance("scenario_choice", "scenario_law", "section", "document")} if api._has_table(db, "scenario_choice") else {}),
                        **({"budget_ties": provenance("budget_tie")} if api._has_table(db, "budget_tie") else {}),
                        **({"section_comments": provenance("rundskriv_comment")} if has_comments else {}),
@@ -960,7 +965,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                        "catalogue_services": api.CATALOGUE_STATEMENTS, "regelide_services": api.REGELIDE_STATEMENTS, "regelide_kommune_services": api.REGELIDE_STATEMENTS, "regelide_kommune_section": api.REGELIDE_STATEMENTS, "kommune_service_forms": api.REGELIDE_STATEMENTS, "local_regulations": api.ASSERTED, "regelide_section": api.REGELIDE_STATEMENTS, "kostra_function": api.KOSTRA_STATEMENTS, "decision_sheets": api.DECISION_SHEETS_SAY, "meeting_steps": api.MEETING_STEPS_SAY, "document_who_can_change": api.WHO_CAN_CHANGE_SAY, "role_briefs": api.ROLE_BRIEFS_SAY, "service_ideas": api.SERVICE_IDEAS_SAY, "change_alternatives": api.CHANGE_ALTERNATIVES_SAY, "background_texts": api.BACKGROUND_TEXTS_SAY, "hazard_texts": api.HAZARD_TEXTS_SAY, "notice_texts": api.NOTICE_TEXTS_SAY, "ministry_texts": api.MINISTRY_TEXTS_SAY, "area_texts": api.AREA_TEXTS_SAY, "kostra_functions": api.KOSTRA_STATEMENTS, "link_status": api.LINKS_STATEMENTS, "section_kostra_indicators": api.KOSTRA_INDICATOR_STATEMENTS, "changed_sections": api.CHANGED_STATEMENTS, "document_changed_sections": api.CHANGED_STATEMENTS, "coming_changes": api.COMING_STATEMENTS, "document_coming_changes": api.COMING_STATEMENTS,
                        "accuracy": api.ACCURACY_STATEMENTS, "building_checklists": api.CHECKLIST_STATEMENTS, "section_checklist_points": api.CHECKLIST_STATEMENTS, "service_prototypes": api.PROTOTYPE_STATEMENTS,
                        "topics": api.TOPIC_STATEMENTS, "topic_kommuner": api.TOPIC_STATEMENTS, "kommune_topics": api.TOPIC_STATEMENTS, "service_production": api.PRODUCTION_STATEMENTS, "service_production_kommune": api.PRODUCTION_STATEMENTS, "service_area_kommuner": api.COUNTED_FROM_SSB, "service_area_kommune": api.FORECAST_STATEMENTS, "kommune": api.KOMMUNE_STATEMENTS, "kommuner": api.COUNTED_FROM_SSB, "screening": api.COUNTED, "document_screening": api.COUNTED, "forms": api.FORMS_STATEMENTS, "forms_list": api.FORMS_STATEMENTS, "form": api.FORMS_STATEMENTS,
-                       "forms_outside": api.FORMS_STATEMENTS, "form_links": api.FORMS_STATEMENTS, "explore": api.EXPLORE_STATEMENTS, "pyramid": api.PYRAMID_STATEMENTS, "state_budget": api.STATE_BUDGET_STATEMENTS, "budget_ties": api.BUDGET_TIE_STATEMENTS, "scenario_laws": api.SCENARIO_LAW_STATEMENTS, "simulator": api.SIMULATOR_STATEMENTS,
+                       "forms_outside": api.FORMS_STATEMENTS, "form_links": api.FORMS_STATEMENTS, "explore": api.EXPLORE_STATEMENTS, "pyramid": api.PYRAMID_STATEMENTS, "state_budget": api.STATE_BUDGET_STATEMENTS, "budget_ties": api.BUDGET_TIE_STATEMENTS, "lab_cases": api.LAB_CASE_STATEMENTS, "scenario_laws": api.SCENARIO_LAW_STATEMENTS, "simulator": api.SIMULATOR_STATEMENTS,
                        "ministries": api.MINISTRY_STATEMENTS,
                        "country": api.COUNTRY_STATEMENTS,
                        "section_comments": api.comments_say(db)[0] if has_comments else api.ASSERTED, "section_court_decisions": api.FOUND_BY_CITATION, "section_preparatory_works": api.FOUND_BY_ACT, "section_bill_remarks": api.FOUND_BY_HEADING, "circular_requirements": api.FOUND_BY_TWO_MODELS,

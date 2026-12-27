@@ -87,6 +87,7 @@ const labField = (() => {
     const changes = t => new Map(st.sections.filter(id => t.parts[id]).map(id => [id, { id, name: byId.get(id).short, law: lawOf.get(byId.get(id).document.id).formal, change: M.changeOf(base(id).ledd, t.parts[id].rows) }]).filter(([, p]) => p.change.any));
     // Who wrote the words. A wording from an AI keeps its mark wherever it stands or is copied to, also after the reader has changed it.
     const wordsIn = t => JSON.stringify([...changes(t)].map(([id, p]) => [id, p.change.text]).sort((a, b) => a[0] < b[0] ? -1 : 1));
+    for (const t of st.tries) if (t.by && t.by.words === null) t.by.words = wordsIn(t);   // brought in from another page: these are the words it came with
     const byHand = t => Boolean(t.by) && t.by.words !== wordsIn(t), writtenBy = t => t.by ? "Forslag fra KI, " + t.by.model + ", " + day(t.by.on) : "";
     const plainMark = t => t.by ? writtenBy(t) + ", ikke validert." + (byHand(t) ? " Et menneske har endret ordlyden etterpå." : "") : "";
     const sectionLink = id => link("section/" + enc(id), byId.get(id).name);
@@ -265,5 +266,18 @@ const labField = (() => {
     const start = () => { st.sections.forEach(fetchLinks); setTimeout(() => { found = F.pairs(sections); drawPairs(); drawEffects(); }, 30); };   // the laws are on the page before the comparing begins
     return { node, start };
   }
-  return { open, wayIn };
+  // A proposal from another page, put in as a try over these laws. The mark, the date and what speaks for and against follow the words. Null when there is no room.
+  function bring(docs, idea) {
+    const st = readKept(docs) || freshState(), there = st.tries.findIndex(t => t.name === idea.name && t.by && t.by.on === idea.on), blank = st.tries.length === 1 && !Object.keys(st.tries[0].parts).length;
+    if (there >= 0) st.now = there;
+    else {
+      if (st.tries.length >= MOST_TRIES && !blank) return null;
+      const t = { ...freshTry(idea.name), goal: idea.goal, parts: Object.fromEntries(idea.parts.map(p => [p.id, { base: p.base, rows: p.rows }])), by: { model: idea.model, on: idea.on, pro: idea.pro, con: idea.con, words: null } };
+      if (blank) st.tries = [t]; else st.tries.push(t);
+      st.now = st.tries.length - 1; st.sections = [...new Set([...st.sections, ...idea.parts.map(p => p.id)])];
+    }
+    keep.set(KEPT_AS + docs.join("+"), JSON.stringify(st));
+    return hashOf(docs);
+  }
+  return { open, wayIn, bring };
 })();
