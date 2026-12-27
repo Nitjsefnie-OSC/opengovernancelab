@@ -94,5 +94,6 @@ const pyramidPerspectives = (() => {
   }
   // What the first panel says of them, before one is chosen.
   const doors = () => data ? el("section", { class: "pdoors" }, el("h2", {}, "Se landet på tre måter"), el("ul", {}, data.list.map((p, i) => el("li", {}, el("button", { type: "button", class: "btn", "data-pv": i }, p.name), el("p", {}, p.asks))))) : null;
-  return { read, layout, draw, hit, at, nodesOf, panel, themePanel, doors, viewOf: i => themes[i].of, get list() { return places(); }, get there() { return !!data; } };
+  return { read, layout, draw, hit, at, nodesOf, panel, themePanel, doors, viewOf: i => themes[i].of, themeAt: id => { const [view, own] = id.split("."); return themes.findIndex(t => data.list[t.of].id === view && t.id === own); }, themeId: i => data.list[themes[i].of].id + "." + themes[i].id, themeName: i => themes[i].name,
+    nodesAt(sel) { const view = sel.kind === "syn" ? at(sel.id) : -1, theme = sel.kind === "tema" ? this.themeAt(sel.id) : -1; return view >= 0 ? nodesOf(view, -1) : theme >= 0 ? nodesOf(themes[theme].of, theme) : new Set(); }, get list() { return places(); }, get there() { return !!data; } };
 })();

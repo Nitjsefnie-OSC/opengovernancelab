@@ -338,7 +338,7 @@ function dataTable(caption, columns, rows, options) {
       " Side " + (page + 1) + " av " + pages + " ", el("button", { type: "button", disabled: page >= pages - 1 ? "" : null, onclick: () => { page++; draw(); } }, "Neste")] : []));
   }
   field.addEventListener("input", () => { text = field.value; page = 0; draw(); });
-  const node = el("div", { class: "datatable" }, el("div", { class: "tablebar" }, el("label", { for: id + "-filter" }, o.label || "Avgrens", field), o.extra || null, count),
+  const node = el("div", { class: "datatable" }, el("div", { class: "tablebar" }, o.bare ? null : el("label", { for: id + "-filter" }, o.label || "Avgrens", field), o.extra || null, count),
     el("div", { class: "figures-wrap" }, el("table", { class: "rows" }, el("caption", {}, caption), el("thead", {}, el("tr", {}, heads)), body)), pager);
   node.redraw = () => { page = 0; draw(); };
   node.rows = () => seen;   // every row the reader has narrowed to, in the order shown, also those on other pages

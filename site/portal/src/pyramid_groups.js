@@ -17,7 +17,7 @@ const pyramidGroups = (() => {
     }
     for (const g of all) { g.part = g.ties.length ? g.ties.filter(t => t.role === REGULATED).length / g.ties.length : 0; g.most = Math.max(0, ...g.counts.map(c => c.value)); }
   }
-  const nodesOf = g => new Set(all[g].ties.map(t => t.node)), tiesOf = node => of.get(node) || [], rolesOf = g => new Map(all[g].ties.map(t => [t.node, t.role]));
+  const nodesOf = g => new Set((all[g] || { ties: [] }).ties.map(t => t.node)), tiesOf = node => of.get(node) || [], rolesOf = g => new Map(all[g].ties.map(t => [t.node, t.role]));
   // A larger bubble is a larger group. From some hundred to some million is too far for a true scale, so the size follows the number of digits.
   const size = (g, small) => (g.most ? 4.5 + 2.1 * (Math.log10(g.most) - 2) : 7) * (small ? 0.62 : 1);
   // The free room beside the pyramid: people to the left of it and organisations to the right, each just outside its edge on that line.
@@ -32,7 +32,8 @@ const pyramidGroups = (() => {
   function draw(g, places, { W, small, colour, lit, chosen }) {
     boxes = [];
     for (const { g: group, x, y, r, left } of places) {
-      const on = !lit || lit.has(group.i), px = small ? 11 : 13;
+      const on = !lit || lit.has(group.i); if (!on && chosen < 0) continue;   // under one law only the groups it concerns are shown, so that the lines to the money can be read
+      const px = small ? 11 : 13;
       g.font = (chosen === group.i ? "600 " : "") + px + "px Inter, system-ui, sans-serif";
       const w = g.measureText(group.short).width, at = left ? x - r - 5 - w : x + r + 5;
       if (at < 1 || at + w > W - 1) continue;   // no room for the name here; the group is in the list beside the picture
@@ -91,5 +92,5 @@ const pyramidGroups = (() => {
       el("p", { class: "xnote" }, `Tallene er antall lover og tjenester KI har koblet til gruppen. ${count(data.laws_read)} av ${count(laws)} lover er koblet til minst én gruppe. Statens egne organer er ikke med, fordi nesten alle lover gir dem oppgaver.`), marked()];
   }
   const legend = () => data ? [REGULATED, RECEIVES].map(role => el("li", {}, dot(role), ["Får plikter", "Får rett eller tjeneste"][role])) : [];
-  return { read, layout, draw, hit, nodesOf, rolesOf, tiesOf, panel, who, overview, legend, get there() { return !!data; }, name: i => all[i].name };
+  return { read, layout, draw, hit, nodesOf, rolesOf, tiesOf, panel, who, overview, legend, get there() { return !!data; }, name: i => all[i].name, idOf: i => all[i].id, at: id => all.findIndex(g => g.id === id) };
 })();
