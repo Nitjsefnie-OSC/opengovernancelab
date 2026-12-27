@@ -82,6 +82,8 @@ The kept data is 163 MB to fetch and 693 MB as a database. The two ways gave the
 
 The hard checks also stopped data on GitHub twice that afternoon, for a row without the mark that AI wrote it. No build on Netlify was started for it, and the site stayed as it was.
 
+**SSB is asked once a day too** (issue #951). The workflow keeps what SSB, Stortinget and DFØ answered between its runs, in GitHub's cache, and a run by day uses the answers of the same day in UTC. The nightly run asks everyone again. Figures SSB publishes at 08:00 are therefore on the portal after the next nightly run, not after the next merge.
+
 ## How a publish is done
 
 1. Merge what changes the data with `[skip netlify]` in the merge message.
@@ -95,5 +97,3 @@ At most three publishes a day, at about 07:00, 13:00 and 19:00 in Norway, since 
 
 - Run only the tests a change can affect on a pull request, and the whole suite on main.
 - Fetch the large parts of the page (SIM Norge, Lovlab, the pyramid) when they are opened, each from its own files, so that pull requests on different topics do not meet in the same lines.
-
-**SSB is asked once a day too** (issue #951). The workflow keeps what SSB, Stortinget and DFØ answered between its runs, in GitHub's cache, and a run by day uses the answers of the same day in UTC. The nightly run asks everyone again. Figures SSB publishes at 08:00 are therefore on the portal after the next nightly run, not after the next merge.
