@@ -418,3 +418,6 @@ Addendum: at 23:42 UTC the machine also restarted away from :18. So a restart ca
 
 ## 27 Dec 2026: a detached queue dies when the session goes idle
 From 01:54 to 03:18 UTC three queues started with `nohup setsid … &` died before any merge. Their logs stop a minute after start, and `uptime` is 0 min at the next round. The container is paused or replaced when the session has no tracked work. A detached process doesn't count as tracked work; the harness's own background tasks and subagents do. **Check:** start a merge queue as the harness's background command (`run_in_background`, not detached), so the session stays alive until the queue ends.
+
+## 27 Dec 2026: the morning publish failed with no message
+The production deploy of f49c75a (the #873 merge) ran from 06:12 to 06:30 UTC and ended in "error". The public API gave no `error_message`, and QA has no log access. It was the first live build with four new fetches merged overnight under [skip netlify]: Lovtidend avd. II, Regel-IDE's kommune list, Lexifina's earlier versions and the hazard map. **Check:** when several new build-time fetches are merged with [skip netlify], run `scripts/netlify_build.sh`'s new fetch steps once on QA's machine before the publishing merge. Then a source that fails is found before the publish budget is spent.
