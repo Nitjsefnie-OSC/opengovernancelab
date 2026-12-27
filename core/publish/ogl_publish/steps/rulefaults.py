@@ -17,7 +17,7 @@ from dataclasses import replace
 from typing import Any
 
 from ..build import Build
-from ..rulefaults import BASES, KIND, NO_MINISTRY, STATES, TYPES, amendment, counts, order, place_key, shape_faults, stands_in, state_of
+from ..rulefaults import BASES, HARMS, KIND, NO_MINISTRY, STATES, TYPES, amendment, counts, order, place_key, shape_faults, stands_in, state_of
 from ..tables import Column, Table
 from .modeltext import INPUT, drafts_of, sources_of
 
@@ -36,6 +36,7 @@ RULE_FAULT = Table(
         Column("responsible", "json", nullable=False, description="who can see to a correction: the ministries Lovdata names for the document, or the body behind another source"),
         Column("type", nullable=False, description=", ".join(TYPES)),
         Column("weight", "integer", nullable=False, description="1 can lead to a wrong answer or act, 2 sends the reader wrong or leaves a doubt, 3 tidying; a model's judgement and not a measured figure"),
+        Column("harm", "json", description=f"what can go wrong for the one who follows the text: kind ({', '.join(HARMS)}), sorted_on and generated_by. A model's sorting of those with weight 1, unreviewed; null for the rest and for one nobody has sorted"),
         Column("basis", nullable=False, description="source_says (the publisher or the body itself says it), text_shows (seen by reading the two texts) or models_agree (a judgement two models share)"),
         Column("mentions_kommune", "boolean", nullable=False), Column("quote", nullable=False, description="the source's own words"),
         Column("wrong_nb", nullable=False, description="what is wrong, written by a model"), Column("why_nb", nullable=False, description="what it can lead to, written by a model"),
@@ -109,7 +110,7 @@ def _row(line: Mapping[str, Any], texts: _Text) -> dict[str, Any]:
         against.append({"document_id": a["document_id"], "section_id": (part or {}).get("id"), "title": texts.name(a["document_id"]), "place": a["place"], "quote": a["quote"],
                         "url": texts.url(a["document_id"], part), "stands": there})
     same = ("id", "type", "weight", "basis", "mentions_kommune", "quote", "wrong_nb", "why_nb", "against_note_nb", "fix", "fix_nb", "coming_nb", "closed", "written_on", "generated_by", "checked_by", "review_status")
-    return {**{k: line[k] for k in same}, "document_id": document_id, "place": where["place"], **own, "against": against, "amendment_nb": amendment(line, title), "state": state_of(line, stands)}
+    return {**{k: line[k] for k in same}, "harm": line.get("harm"), "document_id": document_id, "place": where["place"], **own, "against": against, "amendment_nb": amendment(line, title), "state": state_of(line, stands)}
 
 
 def run(build: Build, options: Mapping[str, Any]) -> None:
@@ -129,10 +130,13 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     # What was written is read again, apart from the code that let it in.
     build.check_none(MARKING, [r["id"] for r in rows if r["review_status"] != "unreviewed" or not r["generated_by"].get("model") or not r["generated_by"].get("version") or not r["written_on"]
                                or r["basis"] == "models_agree" and not (r["checked_by"] or {}).get("model")])
+    build.check_none("rule faults: what can go wrong is sorted by a named model on a day, and only for a text that can give a wrong answer",
+                     [r["id"] for r in rows if r["harm"] and not (r["weight"] == 1 and r["harm"]["kind"] in HARMS and r["harm"]["sorted_on"] and r["harm"]["generated_by"].get("model") and r["harm"]["generated_by"].get("version"))])
     build.check_none("rule faults: every finding says who can see to a correction and where its words stand", [r["id"] for r in rows if not r["responsible"] or not r["url"].startswith("https://")])
     build.check_none("rule faults: none is called fixed without the source's new words, and the day they were read", [r["id"] for r in rows if r["state"] == "fixed" and not (r["closed"] and r["closed"]["now"] and r["closed"]["on"])])
     build.check_none("rule faults: every row has a known state, type and basis", [r["id"] for r in rows if r["state"] not in STATES or r["type"] not in TYPES or r["basis"] not in BASES])
     build.notes[KIND] = {
         "findings": len(rows), "by_state": counts(rows, "state"), "by_type": counts(rows, "type"), "by_weight": {str(k): n for k, n in counts(rows, "weight").items()}, "by_basis": counts(rows, "basis"),
+        "can_give_a_wrong_answer_and_not_sorted": [r["id"] for r in rows if r["weight"] == 1 and not r["harm"]],
         "words_changed_and_not_read_again": [r["id"] for r in rows if r["state"] == "text_changed"],
         "counterpart_changed": [r["id"] for r in rows if any(not a["stands"] for a in r["against"])], "reviewed": 0}

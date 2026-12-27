@@ -11,7 +11,7 @@ The drafts can come in several files, which are read as one.
 model made, and only ``model_text`` may, so a later step cannot take model text past the gate. The exceptions are named
 one by one in ``NOT_THROUGH_THE_GATE``, each with why, and the contract lists the same tables: the tables of the accuracy
 count (issue #198), the decision sheets (issue #464), the kommuner's briefs and the ideas for services (issue #160) and the texts on coming changes (issue #568), which have gates of their own,
-Regel-IDE's catalogue and its list of kommune services (issues #209, #866), the build bases and their list of solutions (issue #191), the list of services (issue #495),
+Regel-IDE's catalogue and its list of kommune services (issues #209, #866), the sources of each service on the list, the build bases and their list of solutions (issue #191), the list of services (issue #495),
 the ties beside a section and those from SSB's counts to services (issue #191), the sections AI found a duty in (issues #327, #375), and what two models read out of
 circulars (issue #152), the readings of DiBK's checklists and the doubts about them (issue #637), the demos (issue #638), the
 possible faults in the rules (issue #697), and what SIM Norge takes for granted. ``MARKS_HELD_BY`` names the hard check that holds the marks of each;
@@ -42,7 +42,7 @@ INPUT = "model_drafts"
 # Kinds of line another step takes, each with the table it goes to.
 OTHER_KINDS = {decisionsheet.KIND: decisionsheet.KIND, kommunebrief.KIND: kommunebrief.KIND, countrybrief.KIND: countrybrief.KIND, ministrybrief.KIND: ministrybrief.KIND, ministryissue.KIND: ministryissue.TABLE, rolebrief.KIND: rolebrief.KIND, serviceideas.KIND: serviceideas.KIND, groups.KIND: groups.KIND, perspectives.TIE: perspectives.TIE, perspectives.BRIEF: perspectives.BRIEF,
                moreduties.KIND: "more_duty", dutyservices.KIND: "duty_service", "service_type": "service_type", "service_build_basis": "service_build_basis", "service_solution": "service_solution",
-               "service_type_description": "service_type_description", "service_type_catalogue_service": "service_type_catalogue_service",
+               "service_type_description": "service_type_description", "service_type_source": "service_type_source", "service_type_field": "service_type", "service_type_catalogue_service": "service_type_catalogue_service",
                "section_service_tie": "section_service_tie", "service_count_tie": "service_count",
                "budget_tie": "budget_tie", "lab_case": "lab_case", "lab_case_section": "lab_case_section", "scenario_law": "scenario_law",
                circularrequirements.KIND: "circular_requirement", "change_brief": "change_text", "change_pattern": "change_text", READING: READING, DOUBT: DOUBT, "service_prototype": "service_prototype", "rule_fault": "rule_fault", "simulator_assumption": "simulator_assumption", "simulator_plan": "simulator_plan", "simulator_event": "simulator_event", "simulator_floor": "simulator_floor"}
@@ -104,6 +104,8 @@ NOT_THROUGH_THE_GATE: dict[str, str] = {
                       "unreviewed, with model, version and day.",
     perspectives.BRIEF: "what a model makes of SSB's figures for one perspective of the Twin: it rests on figures and not on law, so it has a gate of its own, "
                         "ogl_publish.perspectives. steps/perspectives.py holds every row unreviewed, with model, version and day.",
+    "service_type_source": "where each service on the list comes from (issue #866): ids, and what another's published list says of the service in its own words. steps/servicesources.py holds every "
+                           "placing to a line of the drafts and every row unreviewed, with what made it and the day.",
     "service_type_description": "which sentences say what a service is (issue #527): the words are a law's or a public body's, looked up in the source, and a model "
                                 "only picked them. steps/services.py holds every line unreviewed, with model, version and day.",
     "service_type_catalogue_service": "which service types a registered service is read as (issue #527): ids and no sentence. steps/services.py holds every line "
@@ -176,6 +178,7 @@ MARKS_HELD_BY: dict[str, str] = {
     "service_prototype": "service prototypes: every row is unreviewed and says which model wrote it and when",
     "rule_fault": "rule faults: every row is unreviewed and says which models wrote and checked it, and when",
     "service_type": "services: every service type is a line of the drafts given with --model-drafts, and says which model wrote it and when",
+    "service_type_source": "services: every source of a service is unreviewed and says what made the entry, and which model placed it and when",
     "service_type_description": "services: every choice of sentences is a line of the drafts for a service type, once, and says which model made it and when",
     "service_type_catalogue_service": "services: every reading of a registered service is a line of the drafts, once, and says which model made it and when",
     "simulator_assumption": "simulator: every assumption carries generated_by, review_status unreviewed and the AI mark",
@@ -283,6 +286,6 @@ def guard(build: Build, options: Mapping[str, Any]) -> None:
         build.check_none("model text: the draft a service type's description names is among the drafts",
                          [r["model_text_id"] for r in build.rows("service_type_description") if r["model_text_id"] and r["model_text_id"] not in known])
         # Issue #455: why each service rests on its sections. One the gate refused is shown nowhere and told of in the notes; one nobody wrote stops the build.
-        named = {r["reasoning_text_id"] for r in build.rows("service_type")}
+        named = {r["reasoning_text_id"] for r in build.rows("service_type") if r["reasoning_text_id"]}
         build.check_none("model text: every service type has its reasoning among the drafts, and no reasoning is for another",
                          sorted(named - known) + sorted(k for k in known - named if k.startswith(REASONING_ID)))

@@ -318,7 +318,6 @@ const MENU_OF = {
   personvern: "om",
   produksjon: "kommune",
   regelide: "tjenester",
-  "regelide-kommune": "tjenester",
   reporting: "kommune",
   screening: "lover",
   "screening-doc": "lover",
@@ -386,10 +385,12 @@ function halfLoaded() {
   arrived("");
 }
 let turns = 0;
+const MOVED = { "regelide-kommune": "service-types" };   // a page that is now a part of another: an old link leads there (issue #866)
 function route() {
   ownAddress();
   if (typeof api !== "function") { halfLoaded(); return; }
   const [name, ...rest] = location.hash.replace(/^#/, "").split("/");
+  if (Object.hasOwn(MOVED, name)) { location.replace("#" + MOVED[name]); return; }
   const args = rest.map(decodeURIComponent);
   // A workbench stands under the menu item of what it is about. The feedback form lies under the view that is shown, which keeps its mark.
   if (name !== "feedback") markMenu(name === "arbeidsbenk" ? { skjema: "forms", horing: "horinger", stortinget: "law-decisions", naering: "forms", motet: "kommune", bedrift: "forms", innbygger: "service-types", jurist: "duties", departement: "departementer", paragraf: "lab" }[args[0]] || name : name);
@@ -459,7 +460,6 @@ function route() {
     : name === "personvern" ? privacyView()
     : name === "produksjon" ? productionView(args[0])
     : name === "regelide" ? regelideView()
-    : name === "regelide-kommune" ? regelideKommuneView()
     : name === "reporting" ? reportingView()
     : name === "screening" ? screeningView(args[0], null)
     : name === "screening-doc" ? screeningDocument(args[0], args[1])
@@ -531,7 +531,6 @@ const AREA_OF = {
   "outdated-references": "paragraf",
   produksjon: "kostnad",
   regelide: "kommune",
-  "regelide-kommune": "kommune",
   screening: "paragraf",
   search: "sok",
   section: "paragraf",

@@ -193,7 +193,8 @@ const simModel = (() => {
         const xLand = (V.sold_land * grow + industry * A.industry_sold) * keep, xPow = V.sold_power * Math.max(0, bal) / (V.power_made - V.power_used), sell = xOil + xFish + xLand + xPow;
         const buy = (V.bought_food * bought(tF) + V.bought_goods * bought(tG) + V.bought_input * bought(tI) + V.bought_other) * grow;
         out.push({
-          y, pop: all, old, v80, wa: grown, per80: grown / v80, gdp, gdpc: gdp * 1e6 / all, room: room * 1e6 / first.all, fund, fundpp: fund * 1e3 / all, deficit, cash, draw: fund ? deficit / fund * 100 : null,   // null: the fund is empty
+          y, ages: p,   // how many there are of each age, for the picture of people in the services (sim_people.js)
+          pop: all, old, v80, wa: grown, per80: grown / v80, gdp, gdpc: gdp * 1e6 / all, room: room * 1e6 / first.all, fund, fundpp: fund * 1e3 / all, deficit, cash, draw: fund ? deficit / fund * 100 : null,   // null: the fund is empty
 
           gap: (deficit - A.fund_return / 100 * fund) / gdp * 100, unpaid: unpaid / gdp * 100, oil, oilP: price, S, U, bal, supply: supply - U, dry, em: air, cutEm: (1 - air / V.gases_1990) * 100, food, harv: harvest,
           share, short: Math.max(0, share - hands - most), hands, shift, careFte: V.care_work_years * careNow, tech: save, freed: V.care_work_years * care / first.care * (1 - kept0) + A.office_jobs * offices * pop, interest: A.event_debt * dearer0 / 100, own, dig: bill - openCut + openPay,

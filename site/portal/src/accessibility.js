@@ -14,6 +14,7 @@ const MEASURED_APART = [
   { route: "arbeidsbenk-bedrift", what: "arbeidsbenken for bedriftsledelse, før noe er fylt ut", day: "2026-12-26", build: "b33b51b079318a228", faults: 0, open: 9, left: 4 },
   { route: "arbeidsbenk-brev", what: "arbeidsbenken for innbyggere, med én tjeneste", day: "2026-12-26", build: "b33b51b079318a228", faults: 0, open: 25, left: 2 },
   { route: "arbeidsbenk-departement", what: "siden der departementslederen velger departement", day: "2026-12-26", build: "b33b51b079318a228", faults: 0, open: 11, left: 0 },
+  { route: "arbeidsbenk-departementssak", what: "arbeidsbenken for én sak fra listen til et departement", day: "2026-12-27", build: "b7e824641320ddd25", faults: 0, open: 253, left: 0 },
   { route: "arbeidsbenk-innbygger", what: "siden der en innbygger velger hva vedtaket gjelder", day: "2026-12-26", build: "b33b51b079318a228", faults: 0, open: 17, left: 2 },
   { route: "arbeidsbenk-jurist", what: "siden der kommunejuristen velger loven som skal gås gjennom", day: "2026-12-26", build: "b2d97b30604dc2321", faults: 0, open: 11, left: 4 },
   { route: "arbeidsbenk-kommunekrav", what: "arbeidsbenken for krav fra departementet til kommunene", day: "2026-12-26", build: "b33b51b079318a228", faults: 0, open: 47, left: 2 },
@@ -50,14 +51,13 @@ const MEASURED_APART = [
   { route: "om-prosjektet", what: "siden om prosjektet", day: "2026-12-26", build: "b3ef7d17803850643", faults: 0, open: 9, left: 2 },
   { route: "produksjon", what: "siden om hva det koster kommunene å drive tjenestene", day: "2026-12-26", build: "b7a9ad5e084e51864", faults: 0, open: 9, left: 2 },
   { route: "produksjon-kommune", what: "det samme for én kommune", day: "2026-12-26", build: "b7a9ad5e084e51864", faults: 0, open: 9, left: 2 },
-  { route: "regelide-kommune", what: "listen over kommunetjenester fra Regel-IDE", day: "2026-12-26", build: "ba379d48fd1206e92", faults: 0, open: 11, left: 4 },
   { route: "simnorge", what: "spillet SIM Norge", day: "2026-12-27", build: "b8c6e63d6f2ef5fac", faults: 0, open: 65, left: 0 },
   { route: "simnorge-gulvet", what: "SIM Norge med gulvet først", day: "2026-12-27", build: "b8c6e63d6f2ef5fac", faults: 0, open: 11, left: 0 },
   { route: "slik-er-det-bygget", what: "siden om hvordan portalen er bygget", day: "2026-12-26", build: "b39f7a21ff02a8988", faults: 0, open: 11, left: 4 },
-  { route: "utforsk-budsjett", what: "statsbudsjettet i Tvillingen", day: "2026-12-26", build: "b33f8b3ac0318eaab", faults: 0, open: 376, left: 0 },
-  { route: "utforsk-helse", what: "helsen og tryggheten vår i Tvillingen", day: "2026-12-26", build: "b33f8b3ac0318eaab", faults: 0, open: 122, left: 0 },
-  { route: "utforsk-ressurser", what: "ressursene våre i Tvillingen", day: "2026-12-26", build: "b33f8b3ac0318eaab", faults: 0, open: 120, left: 0 },
-  { route: "utforsk-verdier", what: "evnen vår til å skape verdier i Tvillingen", day: "2026-12-26", build: "b33f8b3ac0318eaab", faults: 0, open: 114, left: 0 },
+  { route: "utforsk-budsjett", what: "statsbudsjettet i Tvillingen", day: "2026-12-27", build: "b8bda842aed85e712", faults: 0, open: 96, left: 0 },
+  { route: "utforsk-helse", what: "helsen og tryggheten vår i Tvillingen", day: "2026-12-27", build: "b8bda842aed85e712", faults: 0, open: 136, left: 0 },
+  { route: "utforsk-ressurser", what: "ressursene våre i Tvillingen", day: "2026-12-27", build: "b8bda842aed85e712", faults: 0, open: 136, left: 0 },
+  { route: "utforsk-verdier", what: "evnen vår til å skape verdier i Tvillingen", day: "2026-12-27", build: "b8bda842aed85e712", faults: 0, open: 114, left: 8 },
 ];
 function measured(run, apart) {
   const more = key => apart.reduce((n, a) => n + a[key], 0);

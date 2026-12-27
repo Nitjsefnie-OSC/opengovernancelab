@@ -6,6 +6,7 @@
   .sim table.rows thead th { white-space: normal; } .sim-question .num { width: 15%; } .sim-question button { margin: 8px 0 4px; min-height: 44px; padding: 8px 16px; } .sim-words { font-weight: 400; margin-top: 6px; } .sim-words p { margin: 0 0 4px; }
   .sim-clock { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 8px; } .sim-year { font-size: 2.2rem; font-weight: 600; line-height: 1; min-width: 5.2rem; font-variant-numeric: tabular-nums; } .sim-clock input { flex: 1 1 14rem; }
   .sim input[type=range] { width: 100%; height: 32px; margin: 0; accent-color: var(--accent); }
+  #sim-folk canvas { display: block; width: 100%; margin: 8px 0 12px; } #sim-folk > .soft { max-width: none; } #sim-folk ul { padding-left: 1.2rem; }
   .sim-scene { list-style: none; margin: 12px 0 20px; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
   .sim-scene li { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); } .sim-scene svg { display: block; width: 100%; height: auto; } .sim-scene li > div { padding: 8px 12px 12px; } .sim-scene span, .sim-scene strong { display: block; } .sim-scene strong { font-size: 1.2rem; font-weight: 600; font-variant-numeric: tabular-nums; }
   .sim-two { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px; align-items: start; }
