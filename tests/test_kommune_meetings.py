@@ -80,7 +80,7 @@ def test_the_meetings_of_a_kommune_without_what_can_point_to_someone():
     assert sum("/mote/" in a for a in seen) == 2, "an agenda is opened only for the council"
 
 
-@pytest.mark.parametrize("robots", ["User-agent: *\nDisallow: /", "User-agent: *\nDisallow: /politikk", "User-agent: *\nDisallow: /api"])
+@pytest.mark.parametrize("robots", ["User-agent: *\nDisallow: /", "User-agent: *\nDisallow: /politikk", "User-agent: *\nDisallow: /api", "\ufeffUser-agent: *\nDisallow: /"])
 def test_a_site_that_says_no_is_asked_for_nothing_more(robots):
     seen: list[str] = []
     with pytest.raises(meetings.SourceError, match="robots"):
