@@ -35,14 +35,16 @@ def test_a_failed_build_names_its_step_and_shows_the_log_of_that_step(tmp_path):
     python = tmp_path / "python"
     python.write_text(FAKE_PYTHON, "utf-8")
     python.chmod(0o755)
-    packs, cases, work = tmp_path / "packs", tmp_path / "stortinget", tmp_path / "work"
-    packs.mkdir()
-    cases.mkdir()
+    packs, cases, lovtidend, work = tmp_path / "packs", tmp_path / "stortinget", tmp_path / "lovtidend", tmp_path / "work"
+    for folder in (packs, cases, lovtidend):
+        folder.mkdir()
+    for pack in ("lovtidend-avd1-2026", "lovtidend-avd2-2026"):  # read before the law graph; nothing is fetched
+        (lovtidend / f"{pack}.tar.bz2").write_bytes(b"not a pack")
     for pack in ("gjeldende-lover", "gjeldende-sentrale-forskrifter"):
         (packs / f"{pack}.tar.bz2").write_bytes(b"not a pack")
     (cases / "stortinget_law_cases_2026-2027.jsonl").write_text("", "utf-8")
     env = {**os.environ, "PYTHON": str(python), "OGL_WORK_DIR": str(work), "OGL_PACKS_DIR": str(packs),
-           "OGL_STORTINGET_DIR": str(cases)}
+           "OGL_STORTINGET_DIR": str(cases), "OGL_LOVTIDEND_DIR": str(lovtidend)}
     run = subprocess.run(["bash", str(SCRIPT)], env=env, capture_output=True, text=True, timeout=60)
     assert run.returncode == 2
     assert 'build stopped in step "law graph" with exit code 2' in run.stderr
@@ -515,3 +517,42 @@ def test_a_pack_of_lovtidend_avd_ii_that_cannot_be_fetched_is_named_in_the_last_
     assert "Lovdata's pack lovtidend-avd2-2026.tar.bz2 could not be read" in run.stderr.splitlines()[-1]
     asked = (tmp_path / "calls.curl").read_text("utf-8")
     assert "https://api.lovdata.no/v1/publicData/get/lovtidend-avd2-2026.tar.bz2" in asked and "https://lovdata.no" not in asked
+
+
+# What is made beside the law graph (issue #900): each stand-in's name, and what the last lines say when it fails.
+BESIDE = {"run_asserted.py": "The legal bases of the forms and of the duties in KOR", "lovtidend repeals": "Norsk Lovtidend", "lovtidend origin": "Norsk Lovtidend",
+          "lovtidend changes": "Norsk Lovtidend", "lovtidend in-force": "Norsk Lovtidend", "lovtidend local": "Norsk Lovtidend"}
+FAILS_BESIDE = RECORDING_PYTHON.replace('case "$2" in', 'if [ "$what" = "$FAILS" ]; then echo "a stand-in failure of $what"; exit 2; fi\ncase "$2" in', 1)
+
+
+@needs_bash
+def test_what_needs_no_graph_is_made_beside_the_steps_that_do_and_is_there_before_the_build(tmp_path):
+    slow = RECORDING_PYTHON.replace('case "$2" in', 'case "$2" in\n  lovtidend|lexifina|kartverket) sleep 0.2 ;;\n  *) ;;\nesac\nif [ "$what" = "check_graph.py" ]; then sleep 0.5; fi\ncase "$2" in', 1)
+    run, calls = _recorded(tmp_path, python_code=slow, GRAPH_TAKES="2")
+    assert run.returncode == 7, run.stderr
+    began, ended, build = calls.index("start build_corpus_graph.py"), calls.index("end build_corpus_graph.py"), calls.index("start ogl_publish build")
+    for what in ("lovtidend repeals", "lovtidend origin", "lovtidend changes", "lovtidend in-force", "lovtidend local", "lexifina check"):
+        assert calls.index(f"end {what}") > began and calls.index(f"end {what}") < ended, what
+    assert calls.index("start run_asserted.py") < calls.index("end check_graph.py")
+    assert calls[:build].count("end run_asserted.py") == 2
+    # The three steps that hold the whole graph in memory never run at the same time.
+    whole = [c for c in calls if c.split(" ", 1)[1].startswith(("check_graph.py", "ogl_ontology.duties", "ogl_ontology.services"))]
+    assert [c.split(" ", 1)[0] for c in whole] == ["start", "end"] * 3
+
+
+@needs_bash
+@pytest.mark.parametrize("what", BESIDE)
+def test_what_fails_beside_the_law_graph_stops_the_script_before_the_build_with_its_own_words(tmp_path, what):
+    run, calls = _recorded(tmp_path, fails=what, python_code=FAILS_BESIDE)
+    assert run.returncode == 1
+    assert f"{BESIDE[what]} could not be read" in run.stderr and f"a stand-in failure of {what}" in run.stderr
+    assert "start ogl_publish build" not in calls
+
+
+@needs_bash
+@pytest.mark.parametrize("what", ["lexifina fetch", "lexifina check", "kartverket boundaries"])
+def test_a_night_without_lexifina_or_kartverket_still_comes_to_the_build(tmp_path, what):
+    run, calls = _recorded(tmp_path, fails=what, python_code=FAILS_BESIDE)
+    assert run.returncode == 7 and "start ogl_publish build" in calls
+    if what.startswith("lexifina"):
+        assert "NO EARLIER LAW VERSIONS in this build" in run.stderr and f"a stand-in failure of {what}" in run.stderr

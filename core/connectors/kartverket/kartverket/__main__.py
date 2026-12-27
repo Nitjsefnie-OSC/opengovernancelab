@@ -5,6 +5,9 @@
 Asks Kartverket's open interface for the list of kommuner and the area of each (358 requests, about a minute), and writes
 ``kommunegrenser.json`` and ``kommunegrenser.manifest.json``.
 
+Where OGL_KEPT_DIR names a folder, what was read is kept there for a week. The list of kommuner is asked for every time (one
+request), and the areas are read again when a kommune has come or gone, when this package has changed, and after the week.
+
 Exit codes: 0 all hard checks pass; 1 a hard check failed (files are still written, with ``ok: false``);
 2 a source could not be read (nothing is written).
 """
@@ -14,12 +17,13 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sys
 import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
@@ -27,6 +31,7 @@ from . import __version__, boundaries
 
 AT_ONCE = 4
 TRIES = 3
+KEPT_DAYS = 7
 LICENCE = {
     "claimed": "CC-BY-4.0",
     "evidence": "Kartverket's own metadata for the dataset Administrative enheter kommuner in Geonorge says 'Åpne data' and "
@@ -52,9 +57,35 @@ def http_json(address: str, timeout: float = 60.0) -> Any:
             time.sleep(2)
 
 
-def run(out: Path, get: Callable[[str], Any] = http_json, retrieved_at: str | None = None) -> dict:
+def _rules() -> str:
+    """A checksum of the code that makes the file, so that a change in it reads the areas again."""
+    return hashlib.sha256(b"".join(path.read_bytes() for path in sorted(Path(__file__).parent.glob("*.py")))).hexdigest()
+
+
+def _held(kept: Path | None, codes: list[str], now: datetime) -> dict | None:
+    """What an earlier run read of the same kommuner, by the same code, less than ``KEPT_DAYS`` ago; None when there is none, or it is damaged."""
+    try:
+        held = json.loads(kept.read_text("utf-8")) if kept else {}
+        age = now - datetime.fromisoformat(held["manifest"]["retrieved_at"])
+        whole = hashlib.sha256(held["body"].encode()).hexdigest() == held["manifest"]["outputs"]["kommunegrenser.json"]["sha256"]
+        return held if whole and held["rules"] == _rules() and held["codes"] == codes and timedelta(0) <= age < timedelta(days=KEPT_DAYS) else None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def _write(out: Path, body: bytes, manifest: dict) -> dict:
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "kommunegrenser.json").write_bytes(body)
+    (out / "kommunegrenser.manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n", "utf-8")
+    return manifest
+
+
+def run(out: Path, get: Callable[[str], Any] = http_json, retrieved_at: str | None = None, kept: Path | None = None) -> dict:
     retrieved_at = retrieved_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     codes = sorted(k["kommunenummer"] for k in get(boundaries.API))
+    if held := _held(kept, codes, datetime.fromisoformat(retrieved_at)):
+        print(f"[kartverket] the areas read {held['manifest']['retrieved_at'][:10]} are used", file=sys.stderr)
+        return _write(out, held["body"].encode(), held["manifest"])
     with ThreadPoolExecutor(AT_ONCE) as pool:
         areas = list(pool.map(lambda code: get(f"{boundaries.API}/{code}/omrade?utkoordsys={boundaries.CRS}"), codes))
     try:
@@ -76,10 +107,13 @@ def run(out: Path, get: Callable[[str], Any] = http_json, retrieved_at: str | No
                 "kommuner": len(found), "rings": sum(map(len, found.values())), "points": sum(len(r) // 2 for rings in found.values() for r in rings),
                 "tolerance_metres": boundaries.TOLERANCE_METRES, "licence": LICENCE,
                 "outputs": {"kommunegrenser.json": {"sha256": hashlib.sha256(body).hexdigest(), "bytes": len(body)}}, "failures": failures, "ok": not failures}
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "kommunegrenser.json").write_bytes(body)
-    (out / "kommunegrenser.manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n", "utf-8")
-    return manifest
+    if kept and not failures:
+        try:
+            kept.parent.mkdir(parents=True, exist_ok=True)
+            kept.write_text(json.dumps({"rules": _rules(), "codes": codes, "body": body.decode(), "manifest": manifest}, ensure_ascii=False), "utf-8")
+        except OSError as error:  # what was read is there; only the next build goes without
+            print(f"[kartverket] the areas were read but not kept: {error}", file=sys.stderr)
+    return _write(out, body, manifest)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -89,7 +123,8 @@ def main(argv: list[str] | None = None) -> int:
     one.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
-        manifest = run(args.out)
+        folder = os.environ.get("OGL_KEPT_DIR")
+        manifest = run(args.out, kept=Path(folder) / "kartverket" / "kommunegrenser.json" if folder else None)
     except (SourceError, OSError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
