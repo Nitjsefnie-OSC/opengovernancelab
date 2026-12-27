@@ -421,3 +421,7 @@ From 01:54 to 03:18 UTC three queues started with `nohup setsid … &` died befo
 
 ## 27 Dec 2026: the morning publish failed with no message
 The production deploy of f49c75a (the #873 merge) ran from 06:12 to 06:30 UTC and ended in "error". The public API gave no `error_message`, and QA has no log access. It was the first live build with four new fetches merged overnight under [skip netlify]: Lovtidend avd. II, Regel-IDE's kommune list, Lexifina's earlier versions and the hazard map. **Check:** when several new build-time fetches are merged with [skip netlify], run `scripts/netlify_build.sh`'s new fetch steps once on QA's machine before the publishing merge. Then a source that fails is found before the publish budget is spent.
+
+## 27 Dec 2026: the retry, and a merge body that would have skipped it
+#902's title held "[skip netlify]". GitHub puts the PR title in a merge commit's body, and Netlify reads the whole message, so a merge meant to build would have been skipped without a word. `merge_batch.sh` now drops the mark from the body of a merge meant to build. **Check:** after a merge meant to build, read the commit's whole message, and confirm that Netlify shows a deploy "building" within 2 minutes. The retry built in 786 s (it took 18 min 10 s before #901 and #902).
+Also: one desk run on the live site saw "api is not defined" twice at 1920 px; a second run of the same seven pages saw none. Watch for it: if it comes again, find the route and the load order.
