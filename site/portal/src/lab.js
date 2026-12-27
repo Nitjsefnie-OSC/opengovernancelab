@@ -126,7 +126,9 @@ async function labView(id, asked) {
   ].filter(Boolean);
   const list = el("ol", { class: "layers" }, layers.map(l => el("li", {}, el("span", { class: "figure" }, number(l.n)), el("span", {}, el("strong", {}, l.title + ". "), l.draft ? [notReviewed(), " "] : null, l.is))));
   const money = labMoney.panel({ section: s, areas: areas ? areas.data : [], lines });
-  const bench = labBench.bench({ section: s, incoming: incoming.data, outgoing: outgoing.data, acts: acts.data, forms: forms && forms.data, types: types && types.data, comments, circulars, rulings, money });
+  // The answer every page about a provision shares (consequence.js). Where the lab has its own calculator, whose choices stand in the address, that one is kept and the answer comes without one.
+  const affected = consequence.block({ sections: [s.id], name: sectionHead(s.number) }, { id: "lab-konsekvens", calculator: !lines.length });
+  const bench = labBench.bench({ section: s, incoming: incoming.data, outgoing: outgoing.data, acts: acts.data, forms: forms && forms.data, types: types && types.data, comments, circulars, rulings, money, affected, own: lines.length ? labAssumption(lines, "lab/" + enc(id), asked) : null });
   show(trailBar(), el("p", {}, el("span", { class: "tag draft merke-utkast" }, "Første utkast")),
     el("p", { class: "crumbs" }, link("lab", "Lovlab"), " › ", link("section/" + enc(s.id), law + " " + name)),
     el("h1", { class: "small" }, "Lovlab: hva berøres hvis " + name + " i " + law + " endres?"),
@@ -137,7 +139,6 @@ async function labView(id, asked) {
     el("details", { class: "lawtext" }, el("summary", {}, "Alt vi vet om koblingene, lag for lag"), list,
       el("p", {}, link("section/" + enc(s.id), "Se hver liste på paragrafens side"), " · ", link("document/" + enc(d.id), "Se hele " + law))),
     el("p", {}, link("arbeidsbenk/paragraf/" + enc(id), "Lag et utkast til konsekvenskapittel om paragrafen")),
-    lines.length ? labAssumption(lines, "lab/" + enc(id), asked) : el("p", { class: "soft" }, (areas && areas.data.length ? "Tjenesteområdet paragrafen er koblet til, har ingen regnskapstall her" : "Paragrafen er ikke koblet til et tjenesteområde med regnskapstall") + ", så det er ikke noe å regne på. ", link("lab", "Se paragrafene som har tall")),
     el("p", { class: "soft" }, "Ikke med: lokale forskrifter, avgjørelser fra Høyesterett før november 2021, dommer fra andre domstoler og forarbeider. Steder som bygger på paragrafen uten å vise til den, finner laben ikke."),
     caveats(incoming), areas && areas.data.length ? caveats(areas) : null);
   bench.start(); money.start();

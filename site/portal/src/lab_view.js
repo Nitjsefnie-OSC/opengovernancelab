@@ -79,6 +79,10 @@ const labBench = (() => {
 
   function bench(d) {
     const money = d.money;
+    // Who and what rests on the section, as text. A copy waits a little for it, and says so when it did not come: it is never left out in silence.
+    let waited = !d.affected;
+    const answered = () => waited ? null : Promise.race([d.affected.ready, new Promise(done => setTimeout(done, 3000))]).then(() => { waited = true; });
+    const rests = () => !d.affected ? [] : d.affected.said().length ? d.affected.said() : ["Svaret på hvem og hva dette kan berøre, var ikke hentet da teksten ble kopiert."];
     const s = d.section, name = sectionName(s.number), law = docName(s.document.title, s.document.short_title), whole = law + " " + name;
     const { ledd: base, sure } = M.split(s.text, s.ledd), links = linksOf(d), down = links.filter(l => l.kind !== "up");
     const kept = readKept(s.id, base), st = kept || { v: 1, title: whole, base, now: 0, tries: [fresh(base, "Forsøk 1")] };
@@ -240,7 +244,7 @@ const labBench = (() => {
     const goal = area({ id: "lab-maal", rows: "2", maxlength: "600", placeholder: "For eksempel: flere barn skal kunne gå på SFO uten at kommunen får mer papirarbeid" }, now().goal);
     goal.addEventListener("input", () => { now().goal = goal.value; save(); });
     const sourcesNow = () => M.numbered(whole, base, links.filter(l => l.kind !== "up"));
-    const packed = () => { const sources = sourcesNow(); return M.pack({ section: s.id, name: whole, task, goal: now().goal.trim(), base, change, writtenBy: plainMark(now()), money: money ? money.said() : [], amended: M.amendment(name, change), sources, links: judged, unread: down.length - (sources.length - 1), date: new Date().toLocaleDateString("nb-NO") }); };
+    const packed = () => { const sources = sourcesNow(); return M.pack({ section: s.id, name: whole, task, goal: now().goal.trim(), base, change, writtenBy: plainMark(now()), affected: rests(), money: money ? money.said() : [], amended: M.amendment(name, change), sources, links: judged, unread: down.length - (sources.length - 1), date: new Date().toLocaleDateString("nb-NO") }); };
     const told = el("div", { role: "status" }), answer = el("textarea", { id: "lab-svar", rows: "5", placeholder: "Lim inn svaret her" }), byHand = el("textarea", { rows: "8", readonly: "", hidden: "", "aria-label": "Pakken til KI-en" });
     function takeIn(text) {
       const got = M.readAnswer(text, s.id, sourcesNow());
@@ -257,7 +261,7 @@ const labBench = (() => {
     const ask = Object.entries(M.TASKS).map(([id, [words]]) => { const i = el("input", { type: "radio", name: "lab-oppgave", value: id, checked: id === task ? "" : null }); i.addEventListener("change", () => { task = id; }); return el("label", {}, i, " " + words); });
     const copyPack = press("1. Kopier pakken", async event => {
       const button = event.target; button.disabled = true; fill(told, el("p", {}, "Henter tekstene …")); await load(Infinity); button.disabled = false;
-      const text = packed(), ok = await toClipboard(text); byHand.hidden = ok; if (!ok) { byHand.value = text; byHand.select(); }
+      await answered(); const text = packed(), ok = await toClipboard(text); byHand.hidden = ok; if (!ok) { byHand.value = text; byHand.select(); }
       fill(told, el("p", {}, ok ? "Kopiert, " + number(text.length) + " tegn med " + plural(sourcesNow().length, "kilde", "kilder") + ". Lim den inn i KI-en du bruker, og kom tilbake med svaret." : "Nettleseren ville ikke kopiere. Pakken står i boksen under: merk den og kopier selv."));
     }, { class: "primary" });
     const ki = el("section", { class: "group not-in-note", id: "lab-ki" }, el("h2", { class: "small" }, "5. La din egen KI se på det"),
@@ -270,7 +274,7 @@ const labBench = (() => {
       const host = document.modelContext; if (!host || typeof host.registerTool !== "function") return;
       const stop = new AbortController(), said = text => ({ content: [{ type: "text", text }] }), here = () => ki.isConnected, refused = error => console.info("Lovlab: the browser did not take the tools", error);
       const tools = [{ name: "lovlab_hent_pakken", description: "Gives the reader's draft change to " + whole + ", the texts linked to it, the task and the answer format. In Norwegian. Read-only.", inputSchema: { type: "object", properties: { oppgave: { type: "string", enum: Object.keys(M.TASKS) } } }, annotations: { readOnlyHint: true, untrustedContentHint: true },
-        execute: async args => { if (!here()) return said("Lovlab er ikke åpen lenger."); if (args && M.TASKS[args.oppgave]) { task = args.oppgave; ki.querySelector("input[value=" + task + "]").checked = true; } await load(Infinity); return said(packed()); } },
+        execute: async args => { if (!here()) return said("Lovlab er ikke åpen lenger."); if (args && M.TASKS[args.oppgave]) { task = args.oppgave; ki.querySelector("input[value=" + task + "]").checked = true; } await load(Infinity); await answered(); return said(packed()); } },
       { name: "lovlab_lever_svar", description: "Hands in findings and suggested wordings in the format lovlab_hent_pakken gives. Every quote is checked against the sources. The reader decides what to keep.", inputSchema: { type: "object", properties: { svar: { type: "object" } }, required: ["svar"] },
         execute: async args => { if (!here()) return said("Lovlab er ikke åpen lenger."); await load(Infinity); const got = takeIn(args && args.svar); return said(got.error || got.found.length + " funn og " + got.ideas.length + " forslag er vist for leseren. Holdt utenfor: " + (got.held.map(h => h.what + " (" + h.why + ")").join("; ") || "ingen") + "."); } }];
       for (const t of tools) try { Promise.resolve(host.registerTool(t, { signal: stop.signal })).catch(refused); } catch (error) { /* the draft standard has moved on: copy and paste still work */ }
@@ -286,7 +290,7 @@ const labBench = (() => {
       if (map.isConnected) { reckon(); drawMap(); drawEffects(); drawSigns(); drawTries(); }
     }
     const taken = el("p", { role: "status" });
-    const paper = () => { const t = now(); return ["Forsøk i Lovlab: " + t.name + ", " + whole, t.by ? plainMark(t) : null, "", t.goal ? "Mål: " + t.goal + "\n" : null, t.by ? "Endringen, foreslått av KI og skrevet som i en endringslov (ikke validert):" : "Endringen, skrevet som i en endringslov (utkast, ikke validert):", "", M.amendment(name, change) || "Ingen endring.", "", "Det som må vurderes:", ...dueNow().map(l => { const j = judgementOf(l.key); return "- " + STATE[l.verdict.state][1] + ": " + l.label + (l.sub ? ", " + l.sub : "") + (l.draft ? " [Ikke validert]" : "") + ". " + l.verdict.why.join(" ") + (j.v ? " Min vurdering: " + JUDGED.find(x => x[0] === j.v)[1] + (j.note ? ". " + j.note : "") + "." : "") + fromAi(l.key).map(f => "\n  Fra KI (" + f.model + ", " + day(f.on) + ", ikke validert): " + f.effect + " Sitat: «" + f.quote + "»" + (f.about ? " " + aboutWords(f) : "")).join(""); }), ...fromAi(null).map(f => "- Fra KI (" + f.model + ", " + day(f.on) + ", ikke validert): " + f.effect + (f.about ? " " + aboutWords(f) : "")), ...(money && money.said().length ? ["", "Budsjettet, utgifter og inntekter:", ...money.said().map(m => "- " + m)] : []), "", sourceLine()].filter(l => l !== null).join("\n"); };
+    const paper = () => { const t = now(); return ["Forsøk i Lovlab: " + t.name + ", " + whole, t.by ? plainMark(t) : null, "", t.goal ? "Mål: " + t.goal + "\n" : null, t.by ? "Endringen, foreslått av KI og skrevet som i en endringslov (ikke validert):" : "Endringen, skrevet som i en endringslov (utkast, ikke validert):", "", M.amendment(name, change) || "Ingen endring.", "", "Det som må vurderes:", ...dueNow().map(l => { const j = judgementOf(l.key); return "- " + STATE[l.verdict.state][1] + ": " + l.label + (l.sub ? ", " + l.sub : "") + (l.draft ? " [Ikke validert]" : "") + ". " + l.verdict.why.join(" ") + (j.v ? " Min vurdering: " + JUDGED.find(x => x[0] === j.v)[1] + (j.note ? ". " + j.note : "") + "." : "") + fromAi(l.key).map(f => "\n  Fra KI (" + f.model + ", " + day(f.on) + ", ikke validert): " + f.effect + " Sitat: «" + f.quote + "»" + (f.about ? " " + aboutWords(f) : "")).join(""); }), ...fromAi(null).map(f => "- Fra KI (" + f.model + ", " + day(f.on) + ", ikke validert): " + f.effect + (f.about ? " " + aboutWords(f) : "")), ...(rests().length ? ["", "Hvis paragrafen endres:", ...rests().map(m => "- " + m)] : []), ...(money && money.said().length ? ["", "Statsbudsjettet og kommunenes regnskap, utgifter og inntekter:", ...money.said().map(m => "- " + m)] : []), "", sourceLine()].filter(l => l !== null).join("\n"); };
 
     reckon();
     const node = [
@@ -298,9 +302,10 @@ const labBench = (() => {
         el("section", { class: "group not-in-note", id: "lab-endre" }, el("h2", { class: "small" }, "2. Prøv en endring"), el("p", { class: "soft" }, "Skriv rett i teksten. Kartet endrer seg mens du skriver. Det du skriver, blir bare lagret i nettleseren din."), tries, origin, base.length ? editor : el("p", {}, "Vi har ikke teksten til denne paragrafen, så den kan ikke endres her."), signsBox,
           sure || !base.length ? null : el("p", { class: "soft" }, "Vi kan ikke telle leddene i denne paragrafen sikkert. Laben sier derfor ikke om en henvisning treffer feil ledd."))),
       el("section", { class: "group", id: "lab-folger" }, el("h2", { class: "small" }, "3. Vurder det som berøres"), sum, effects, el("p", { class: "soft" }, "«Må rettes» betyr at noe koblingen oppgir, ikke stemmer lenger: leddet, paragrafen eller setningen er borte eller flyttet. Hva endringen betyr i praksis, er det du som vurderer.")),
+      d.affected || null, d.own || null,
       money ? money.node : null,
       ki,
-      el("section", { class: "group", id: "lab-sammen" }, el("h2", { class: "small" }, "6. Sammenlign og ta med"), compare, wording, el("p", {}, press("Kopier forsøket som tekst", async () => { const text = paper(), ok = await toClipboard(text); taken.textContent = ok ? "Kopiert: endringen, det som må vurderes, og vurderingene dine." : "Nettleseren ville ikke kopiere."; }, { class: "primary" })), taken),
+      el("section", { class: "group", id: "lab-sammen" }, el("h2", { class: "small" }, "6. Sammenlign og ta med"), compare, wording, el("p", {}, press("Kopier forsøket som tekst", async () => { await answered(); const text = paper(), ok = await toClipboard(text); taken.textContent = ok ? "Kopiert: endringen, det som må vurderes, og vurderingene dine." : "Nettleseren ville ikke kopiere."; }, { class: "primary" })), taken),
     ];
     drawEditor(); drawMap(); drawEffects(); drawSigns(); drawTries();
     const start = () => { letIn(); powersOf(s, links).then(p => { if (p.length) for (const l of links) if (l.kind === "basis") l.powers = p; }).catch(error => { for (const l of links) if (l.kind === "basis") l.notFetched = true; }).then(() => load(FIRST_DOCUMENTS)); };

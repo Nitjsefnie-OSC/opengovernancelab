@@ -66,6 +66,7 @@ def _build(args: argparse.Namespace) -> int:
         moreduties,
         origin,
         outdatedreferences,
+        pendingbills,
         perspectives,
         publishedguidance,
         regelide,
@@ -334,6 +335,8 @@ def _build(args: argparse.Namespace) -> int:
             inputs.append(Input(name=hearings.CONSULTATIONS, path=str(args.ministry_consultations), source="regjeringen.no", licence=None, licence_verified=False,
                                 reuse_basis=PUBLIC_STATEMENTS, attribution=REGJERINGEN, content_sha256=hearings.records_sha256(args.ministry_consultations), sha256_covers=hearings.COVERS))
         steps.append(hearings.run)  # after services and duties: it reads the words against both
+    if args.law_cases:
+        steps.append(pendingbills.run)  # after the cases, and after services and duties as hearings: it reads the titles with the same reader
     if args.link_status:
         # What each outside link answered when scripts/link_status.py last asked (issue #424). It is this project's own work
         # and comes under its own licence; the step takes no words from the pages. No publisher states that, so it is not marked as verified (rule 6).

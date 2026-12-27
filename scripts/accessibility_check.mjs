@@ -117,6 +117,8 @@ export const ROUTES = [
   { name: "departement", at: "departementer/Kunnskapsdepartementet" },
   { name: "law-decisions", at: "law-decisions" },
   { name: "law-decision", from: "law-decisions" },
+  { name: "lovendringer", at: "lovendringer" },
+  { name: "lovendringer-kommune", at: "lovendringer/0301", address: "lovendringer" },
   { name: "horinger", at: "horinger" },
   { name: "horinger-kommune", at: "horinger/kommune" },
   { name: "forms", at: "forms" },
@@ -125,7 +127,8 @@ export const ROUTES = [
   { name: "konsekvens", at: "konsekvens" },
   { name: "konsekvens-paragraf", from: "konsekvens", address: "konsekvens", kind: "konsekvens" },
   { name: "lab", at: "lab" },
-  { name: "lab-chosen", from: "lab", address: "lab", kind: "lab" },
+  { name: "lab-chosen", from: "section", address: "lab", kind: "lab" },   // from a section, since the first link on the lab's own page leads to a scenario
+  { name: "lab-scenario", at: "lab/scenario" },
   { name: "utforsk", at: "utforsk", over: true },   // lies over the whole page, so the header's controls are out of reach
   { name: "utforsk-tabell", at: "utforsk/tabell", over: true },
   { name: "utforsk-budsjett", at: "utforsk/budsjett", over: true },

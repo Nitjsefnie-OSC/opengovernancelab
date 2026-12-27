@@ -45,7 +45,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms)), f = document.getElementB
   share.value = 40; share.dispatchEvent(new Event("change", { bubbles: true })); await wait(500); out.guess = [earlier, care(), words(what().querySelector(".sim-facts")).includes("endret av deg")];
   out.if_heads = [...what().querySelectorAll(".sim-if thead th")].map(words);
   out.tables = [...d().querySelectorAll(".sim table")].map(t => [...t.querySelectorAll("thead th")].map(h => h.textContent));
-  f.style.width = "375px"; await wait(400); out.narrow = over();
+  out.tablet = []; for (const w of [768, 900, 1024]) { f.style.width = w + "px"; await wait(300); out.tablet.push(over()); } f.style.width = "375px"; await wait(400); out.narrow = over();
   f.contentWindow.location.hash = "simnorge/n1:tull"; await wait(900); out.bad = words(d().querySelector(".sim .error"));
   document.getElementById("out").textContent = JSON.stringify(out);
 })();
@@ -171,7 +171,7 @@ def test_an_address_that_is_no_path_says_so(drawn):
 
 
 def test_the_page_is_no_wider_than_the_screen(drawn):
-    assert drawn["wide"] == 0 and drawn["narrow"] == 0
+    assert drawn["wide"] == 0 and drawn["narrow"] == 0 and drawn["tablet"] == [0, 0, 0]
 
 
 def test_a_plan_without_its_mark_is_not_drawn_and_no_measure_or_choice_lacks_words():

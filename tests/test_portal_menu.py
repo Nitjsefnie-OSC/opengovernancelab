@@ -27,7 +27,7 @@ ROUTES = set(re.findall(r'name === "([a-z-]+)"', ROUTER[ROUTER.index("function r
 
 def test_the_menu_names_the_seven_things_then_the_three_tools_and_the_project_stands_apart():
     main = PAGE[PAGE.index('<nav aria-label="Hovedmeny"'):PAGE.index('<form id="search"')]
-    assert re.findall(r">([^<>]+)</a>", main) == ["Lover", "Tjenester", "Kommune", "Stortinget", "Høringer", "Skjemaer", "Feil i lovverket", "Tvillingen", "Lovlab", "SIM Norge"]
+    assert re.findall(r">([^<>]+)</a>", main) == ["Lover", "Tjenester", "Kommune", "Stortinget", "Lovendringer", "Skjemaer", "Feil i lovverket", "Tvillingen", "Lovlab", "SIM Norge"]
     assert '<li class="home"><a href="#" data-menu="forside" title="Forside">' in main and "<span>Forside</span>" in main   # the brand opens Tvillingen, so the way home is an item of its own
     second = PAGE[PAGE.index('<nav aria-label="Om prosjektet"'):PAGE.index('<span class="status"')]
     assert re.findall(r">([^<>]+)</a>", second) == ["Om prosjektet", "Om dataene", "Si fra", "Bidra"]
@@ -127,7 +127,7 @@ frame.addEventListener("load", async () => {
 });
 </script>
 """
-WALK = ["changes", "section/x", "service-types", "kommune", "service-area-kommune/a/b", "law-decisions", "horinger", "forms-outside", "lab", "om-prosjektet", "slik-er-det-bygget", "om-dataene", "bidra", "utforsk"]
+WALK = ["changes", "section/x", "service-types", "kommune", "service-area-kommune/a/b", "law-decisions", "horinger", "kommende-endringer/alle", "lovendringer/0301", "forms-outside", "lab", "om-prosjektet", "slik-er-det-bygget", "om-dataene", "bidra", "utforsk"]
 
 
 @pytest.mark.skipif(CHROME is None and not os.environ.get("CI"), reason="Chrome or Chromium is needed to walk the menu")
@@ -140,7 +140,7 @@ def test_one_item_is_marked_on_each_address_and_the_house_on_the_front_page(tmp_
     assert found, done.stderr[-2000:]
     out = json.loads(found.group(1).replace("&quot;", '"').replace("&amp;", "&"))
     assert out["front"] == ["Forside=page"] and out["back"] == ["Forside=page"]
-    assert [out[h] for h in WALK] == [["Lover=page"], ["Lover=page"], ["Tjenester=page"], ["Kommune=page"], ["Kommune=page"], ["Stortinget=page"], ["Høringer=page"], ["Skjemaer=page"],
+    assert [out[h] for h in WALK] == [["Lovendringer=page"], ["Lover=page"], ["Tjenester=page"], ["Kommune=page"], ["Kommune=page"], ["Stortinget=page"], ["Lovendringer=page"], ["Lovendringer=page"], ["Lovendringer=page"], ["Skjemaer=page"],
                                       ["Lovlab=page"], ["Om prosjektet=page"], ["Om prosjektet=page"], ["Om dataene=page"], ["Bidra=page"], ["Tvillingen=page"]]
     assert out["underForm"] == ["Skjemaer=page"]   # the form lies under the view that is shown
     assert out["opened"] and out["chosen"] == [False, "Hva skal etatene prioritere, og hva kan bli enklere?"]   # the menu folds away, so the role's page is seen

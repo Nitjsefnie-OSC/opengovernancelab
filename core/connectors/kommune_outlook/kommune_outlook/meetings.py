@@ -131,7 +131,7 @@ def meetings_of(code: str, page: str, today: date, ask: Ask) -> list[dict[str, A
     """The meetings of one kommune, as rows."""
     site = "https://" + (urlsplit(page).hostname or "")
     rules = RobotFileParser()
-    rules.parse(ask(site + "/robots.txt", None).splitlines())
+    rules.parse(ask(site + "/robots.txt", None).removeprefix("\ufeff").splitlines())   # a byte order mark first would hide the first rule
     if not (rules.can_fetch(AGENT, page) and rules.can_fetch(AGENT, site + LIST)):
         raise SourceError("robots.txt says no")
     ask(page, None)
