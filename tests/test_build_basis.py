@@ -469,7 +469,7 @@ def test_a_service_without_rules_asks_for_the_rules_and_not_for_code(folder: Pat
 
 def test_the_overview_names_every_service_and_every_system(folder: Path):
     data = json.loads((folder / "build_basis.json").read_text("utf-8"))
-    assert {s["id"]: s["has_basis"] for s in data["services"]} == {TYPE: True, TYPE_GONE: False}
+    assert {s["id"]: s["has_basis"] for s in data["services"]} == {TYPE: True, TYPE_GONE: False, "service_type:legat": False}
     assert [len(data[k]) for k in ("solutions", "shared_parts", "catalogues")] == [1, 1, 1]
     assert all(s["generated_by"]["model"] == "test-model" for k in ("solutions", "shared_parts", "catalogues") for s in data[k])
     assert [s["generated_by"] and s["generated_by"]["model"] for s in data["services"]] == ["test-model" if s["has_basis"] else None for s in data["services"]]

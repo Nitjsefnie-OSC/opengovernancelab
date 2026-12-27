@@ -6,7 +6,7 @@
 // Nothing is scored or ranked, and what AI wrote or nobody has checked says so wherever it shows or is handed on.
 // Everything lives in one element, #xp, laid over the page while the address is #utforsk. Its ids begin with "xp-".
 const exploreView = (() => {
-  const ROLE = { right: "rett", duty: "plikt", responsibility: "ansvar", procedure: "saksbehandling", may: "kan", purpose: "formål" };
+  const ROLE = { right: "rett", duty: "plikt", responsibility: "ansvar", procedure: "saksbehandling", may: "kan", purpose: "formål", named: "hjemmel ifølge Regel-IDE" };
   const TYPE = { law: "Lov", forskrift: "Forskrift" };
   // The pyramid has the view's own address. #utforsk/pyramide was handed out before the graph was taken away, and any other address under #utforsk leads to the pyramid too.
   const PICTURES = [["utforsk", "Pyramide"], ["utforsk/budsjett", "Budsjett"], ["utforsk/tabell", "Tabell"]];
