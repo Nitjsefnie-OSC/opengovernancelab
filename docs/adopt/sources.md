@@ -42,6 +42,7 @@ Statistics offices in several countries [use the same system as Norway, PxWeb](h
 | The gazette: each act as it was announced | Norsk Lovtidend | [lovtidend](../../core/connectors/lovtidend/README.md) |
 | Bills, committee work, votes and hearings | Stortinget's open data | [stortinget](../../core/connectors/stortinget/README.md) |
 | The government's remarks to each section of a bill | Kudos | [kudos](../../core/connectors/kudos/README.md) |
+| New EU acts on their way in (for a country in the EU or the EEA) | EUR-Lex' data at the EU's Publications Office | [eurlex](../../core/connectors/eurlex/README.md) |
 | Consultations open for comment | regjeringen.no | [regjeringen](../../core/connectors/regjeringen/README.md) |
 | Circulars and guides from the directorates | Health, schools, labour and welfare, children and family | [helsedirektoratet](../../core/connectors/helsedirektoratet/README.md), [udir](../../core/connectors/udir/README.md), [nav_no](../../core/connectors/nav_no/README.md), [bufdir](../../core/connectors/bufdir/README.md) |
 | Decisions of the supreme court | domstol.no | [domstol](../../core/connectors/domstol/README.md) |

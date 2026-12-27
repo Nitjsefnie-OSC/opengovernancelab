@@ -9,6 +9,11 @@
 #
 # Set OGL_PACKS_DIR to a folder that already holds the two packs to build without fetching them.
 #
+# The work has two parts (docs/adr/0004, issue #903): the data, from the sources to the database file, and the pages made from it. The workflow
+# portal-data makes the data on GitHub. On Netlify this script takes it from there when it was made by the same code, and makes only the pages;
+# when there is none, it makes both. OGL_TAKE_DATA=0 always makes both, and =1 takes the data elsewhere than on Netlify too.
+# OGL_KEEP_DATA=FOLDER makes the data, keeps it in FOLDER and stops there: that is what the workflow runs.
+#
 # Steps that only compute are run through scripts/step_store.py: what one made is kept, and taken again by the next build
 # when nothing it read has changed (issue #432). On Netlify the store is in the build cache, which production and each
 # deploy preview keep apart. Elsewhere there is none unless OGL_STORE_DIR names a folder. OGL_STORE_DIR= (empty) builds
@@ -106,6 +111,35 @@ trap 'exit 129' HUP
 step "install"
 # The conformance extra (rdflib, pyshacl) reads Regel-IDE's JSON-LD catalogue and checks it against CPSV-AP-NO (issue #209).
 "$PYTHON" -m pip install --quiet --disable-pip-version-check -e ".[conformance]"
+
+# Data made by the same code is taken when it is at most a day and a half old and, for the live site, Lovdata has published nothing newer. The nightly
+# build is there to get new data, so it takes only what is a few hours old.
+step "the data, when it is made already"
+DATA="$WORK/portal-data"
+data_taken=false
+data_made_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+if [ -n "${NETLIFY:-}" ]; then take_data="${OGL_TAKE_DATA:-1}"; else take_data="${OGL_TAKE_DATA:-0}"; fi
+if [ "$take_data" = "1" ] && [ -z "${OGL_KEEP_DATA:-}" ]; then
+  hours=36
+  if [ -n "${INCOMING_HOOK_TITLE:-}${INCOMING_HOOK_URL:-}" ]; then hours=6; fi
+  newest=()
+  if [ "${CONTEXT:-production}" = "production" ]; then newest=(--no-newer-law); fi
+  if "$PYTHON" scripts/portal_data.py take --out "$DATA" --hours "$hours" ${newest[@]+"${newest[@]}"} ${OGL_DATA_ADDRESS:+--address "$OGL_DATA_ADDRESS"}; then data_taken=true; fi
+fi
+if [ "$data_taken" = "true" ]; then
+  build=$(cat "$DATA/build")
+  data_made_at=$(cat "$DATA/made_at")
+  PACKS="$DATA"  # the very packs the data was made from
+  reused=0
+  steps=0
+  borders=()
+  [ ! -s "$DATA/kommunegrenser.json" ] || borders=(--kommune-borders "$DATA/kommunegrenser.json")
+  earlier_law=()
+  [ ! -s "$DATA/earlier_law_versions.json" ] || earlier_law=(--earlier-law-versions "$DATA/earlier_law_versions.json")
+  rm -rf "$WORK/served" dist
+  mkdir -p "$WORK/served"
+  mv "$DATA/portal.sqlite" "$WORK/served/$build.sqlite"
+else  # THE DATA PART: from here to "end of the data part" the lines are not indented
 
 # The sources that are asked over the network, apart from Lovdata's packs, are asked beside the rest: at the pace each one
 # allows they take minutes of waiting, and the law graph can be made meanwhile (issue #432). Each publisher has one job
@@ -514,7 +548,8 @@ publishers=()
 [ ! -s "$PUBLISHERS/storting_recommendations.jsonl" ] || publishers+=(--recommendations "$PUBLISHERS/storting_recommendations.jsonl")
 [ ! -s "$PUBLISHERS/court_decisions.jsonl" ] || publishers+=(--court-decisions "$PUBLISHERS/court_decisions.jsonl")
 [ ! -s "$PUBLISHERS/bill_remarks.jsonl" ] || publishers+=(--bill-remarks "$PUBLISHERS/bill_remarks.jsonl")
-echo "$((${#publishers[@]} / 2)) of 8 sources go into the build"
+[ ! -s "$PUBLISHERS/eu_new_acts.jsonl" ] || publishers+=(--eu-new-acts "$PUBLISHERS/eu_new_acts.jsonl")
+echo "$((${#publishers[@]} / 2)) of 9 sources go into the build"
 
 # What the outside links answered when they were last asked (issue #424). The build asks none of them: a weekly workflow
 # (.github/workflows/link-status.yml) does, and keeps one file on a release of this repository, which this step fetches.
@@ -628,6 +663,16 @@ fi
 step "plain files"
 "$PYTHON" -m ogl_publish load "$WORK/builds/$build" --out "$WORK/served"
 
+fi  # end of the data part
+
+if [ -n "${OGL_KEEP_DATA:-}" ]; then
+  step "keep the data (no pages are made)"
+  "$PYTHON" scripts/portal_data.py keep --out "$OGL_KEEP_DATA" --database "$WORK/served/$build.sqlite" --made-at "$data_made_at" \
+    --laws "$PACKS/gjeldende-lover.tar.bz2" --forskrifter "$PACKS/gjeldende-sentrale-forskrifter.tar.bz2" \
+    ${borders[@]+--borders "${borders[1]}"} ${earlier_law[@]+--earlier-law "${earlier_law[1]}"}
+  exit 0
+fi
+
 # The schools and nursing homes in the hazard zones (issue #769), read once a week by the workflow hazard-map. It is a map beside the build and no
 # part of it: when the file is not there, is too old or cannot be read, the site is published without it and the page says so.
 step "the hazard map from the weekly job"
@@ -699,6 +744,8 @@ step "the page's own reader, run over the folder, against the database (stops he
 # How this build was made, for a person without access to the host's log: how many steps came from the store. It is a file of
 # its own, since it is about the build and not the law: every other file is the same with a store and without (issue #432).
 printf '{"found":%s,"reused":%s,"steps":%s}\n' "$store_found" "$reused" "$steps" > dist/data/store.json
+# Whether the data was made in this build or taken from the workflow portal-data, and when its first source was asked.
+printf '{"taken":%s,"made_at":"%s"}\n' "$data_taken" "$data_made_at" > dist/data/portal_data.json
 
 # The commit this folder is built from, so that a person who asked for it can be told when a change is live (issue #609).
 # Netlify gives it as COMMIT_REF; elsewhere there is no such file.

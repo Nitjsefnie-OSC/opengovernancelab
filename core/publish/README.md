@@ -62,7 +62,7 @@ python -m ogl_publish export served/<build id>.sqlite --out dist --site site/por
 
 The login is the account owner's to do. The two tools are the hosts' own and are not part of this repository.
 
-**Netlify builds it itself.** `netlify.toml` names `bash scripts/netlify_build.sh` as the build command and `dist` as the folder to publish. The script fetches Lovdata's two packs of current law and its packs of Norsk Lovtidend, asks Stortinget for the law cases of the two newest sessions SSB for the figures of the service areas and Felles datakatalog for its services, builds the graph and the build (a failed hard check fails the script), and writes the plain files. A push that changes what the portal is made from starts a build; a build hook starts one whenever it is called, which is how the nightly run is done. To run it on your own machine: `OGL_PACKS_DIR=<folder with the two packs> bash scripts/netlify_build.sh`.
+**Netlify builds it itself.** `netlify.toml` names `bash scripts/netlify_build.sh` as the build command and `dist` as the folder to publish. The script fetches Lovdata's two packs of current law and its packs of Norsk Lovtidend, asks Stortinget for the law cases of the two newest sessions SSB for the figures of the service areas and Felles datakatalog for its services, builds the graph and the build (a failed hard check fails the script), and writes the plain files. A push that changes what the portal is made from starts a build; a build hook starts one whenever it is called, which is how the nightly run is done. When the workflow `portal-data` has made the data for the same code already, the script takes it and makes only the pages ([ADR 0004](../../docs/adr/0004-data-and-pages-in-two-parts.md)). To run it on your own machine: `OGL_PACKS_DIR=<folder with the two packs> bash scripts/netlify_build.sh`.
 
 On the pinned packs: 7,276 files, 178 MB, the largest 1.2 MB; the export takes seconds. It stops with an error if a file would pass 15 MB or the folder 30,000 files.
 
@@ -137,6 +137,8 @@ Route: `/v1/hearings`, both lists whole. The page `#horinger` shows open deadlin
 - **Who took part or answered is not read.**
 
 **Bills on their way.** `steps/pendingbills.py` makes `pending_bill` from the cases read with `--law-cases`: those Stortinget has not finished, and those it has passed that no announced act names yet. On 26 December 2026 that was 21 unfinished cases. A case is read from the newest session only, and the same search for words says whether it may concern kommuner. Route: `/v1/pending-bills`. The page `#lovendringer` shows them between the adopted changes and the open hearings, and the menu leads there.
+
+**On its way from the EU.** `steps/euchanges.py` makes `eu_change` from the acts read with `--eu-new-acts` (issue #577). It joins three statements: the EU says which act a new one amends or repeals, a Norwegian law or regulation says which act it carries out (`eu_act_mention`), and the Joint Committee's decisions name acts. On 27 December 2026, with the packs of 24 December, 448 of 2,503 acts were kept: 91 by the European Parliament and the Council, 43 named by a decision, and 14 behind a document that may put a duty on a kommune.
 
 What it is not: consultations from directorates; the text of a consultation paper; what came of a consultation.
 

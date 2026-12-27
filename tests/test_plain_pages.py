@@ -395,14 +395,18 @@ def test_every_page_names_an_icon_that_is_there(folder):
     assert '<link rel="icon" href="/favicon.svg"' in (folder / "404.html").read_text("utf-8")
 
 
-def test_the_changes_on_their_way_stand_in_four_steps_on_one_plain_page(folder):
+def test_the_changes_on_their_way_stand_in_steps_on_one_plain_page(folder):
     """The bills and hearings of the data files are there, each with its own address, and a bill in Stortinget is not among the adopted."""
     whole = (folder / "les" / "lovendringer.html").read_text("utf-8")
     order = [whole.index(f'<h2 id="{step}">') for step in ("trer-i-kraft", "uten-dato", "i-stortinget", "pa-horing")]
     assert order == sorted(order)
     waiting = [b for b in data(folder, "pending_bills.json")["bills"] if b["state"] == "in_storting"]
     assert waiting and all(order[2] < whole.index(html.escape(b["url"])) < order[3] for b in waiting)
-    assert not re.search(r"\bE[UØ]S?\b", whole[order[0]:order[3]])
+    acts = data(folder, "eu_changes.json")["acts"]
+    assert acts and order[3] < whole.index('<h2 id="fra-eu">')
+    from_the_eu = whole[whole.index('<h2 id="fra-eu">'):]
+    assert all(html.escape(a["url"]) in from_the_eu for a in acts if a["by_parliament_and_council"]) and "Ikke validert" in from_the_eu
+    assert "1 ny EU-regel" in from_the_eu   # the Commission's rule is counted under the regulation it touches
 
 
 def test_an_adopted_change_stands_under_its_day_and_one_without_a_day_apart_from_it():
