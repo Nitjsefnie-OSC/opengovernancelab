@@ -276,6 +276,19 @@ def test_cutting_faster_costs_every_year_after_and_a_new_field_takes_years(told)
     assert told["way"]["robots_2060"] <= .5
 
 
+def test_power_beyond_what_fits_on_land_is_wind_at_sea_that_the_state_pays_for(told, assumed):
+    assert assumed["power_land"] == 3   # the run builds 3 and 4 TWh a year from 2027, so 8 TWh stand at sea in 2035
+    land, sea = told["way"]["sea"]
+    assert sea - land == pytest.approx(8 * assumed["sea_power"], rel=.01)
+
+
+def test_tools_free_work_only_in_the_part_they_are_put_to_use_in(told, assumed):
+    """SSB, Rapporter 2026/18, table 2.1: work years in hospitals and in the kommuner's care, of all in health and care."""
+    assert assumed["hospital_part"] == pytest.approx(137683 / 540200, abs=.005) and assumed["care_part"] == pytest.approx(162053 / 540200, abs=.005)
+    freed = told["way"]["freed"]
+    assert 0 < freed["health"] < assumed["hospital_part"] * .1 and freed["health"] / freed["tech"] == pytest.approx(assumed["hospital_part"] / assumed["care_part"], rel=.05)
+
+
 def test_the_agreed_rules_for_fishing_come_from_their_sources_and_are_followed(told, data):
     cod, herring = told["fished"]["cod"], told["fished"]["her"]      # at .3, .5, .9, 1, 1.5, 2.5 and 4 times the safe level
     assert cod == pytest.approx([.12, .2, .36, .4, .4, .5, .6])

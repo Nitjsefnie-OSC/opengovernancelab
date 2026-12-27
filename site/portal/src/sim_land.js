@@ -29,7 +29,7 @@ const simLand = (() => {
       crowd(48, COUNTS.coins, i => at(418 + i % 12 * 22.6, 392 - Math.floor(i / 12) * 19, .58, P("M0 0v-20h36v20a18 6 0 0 1-36 0Z", "#c98a1c"), line("M0-7a18 6 0 0 0 36 0", "#a56d10", 2), svg("ellipse", { cx: 18, cy: -20, rx: 18, ry: 6, fill: "#f6cc5b" }))),
       ["#e2a32b", "#b3392b", "#f4ead6", "#3f7f8c", "#e2a32b"].map((fill, i) => house(368 + i * 40, 254, fill)), folk, crowd(9, COUNTS.robots, i => robot(552 + i * 16, 292)), at(704, 291, 1, person(0, 0, "#8a6d9b", true)),
       // the sea, cut open as well: what is fished under it, and what is fetched and sold on it
-      crowd(6, COUNTS.rigs, i => rig(30 + i % 3 * 56 + (i > 2 ? 26 : 0), i > 2 ? 232 : 216, i > 2 ? .82 : .6)),
+      crowd(6, COUNTS.rigs, i => rig(26 + i % 3 * 50 + (i > 2 ? 22 : 0), i > 2 ? 232 : 216, i > 2 ? .82 : .6)),
       live("sim-bob", 1, P("M176 243H312L300 266H188Z", "#7d2a20"), R(290, 224, 15, 19, "#f4ead6"), crowd(16, COUNTS.sold, i => at(182 + i % 4 * 26, 230 - Math.floor(i / 4) * 12, .84, box(0, 0, i < 8 ? "#5b2c1e" : i < 10 ? "#f0906e" : "#e2a32b")))),
       crowd(20, COUNTS.pens, i => live("sim-bob", i, at(34 + i % 7 * 42 + Math.floor(i / 7) % 2 * 16, 280 + Math.floor(i / 7) * 15, .62, pen(0, 0)))),
       crowd(40, COUNTS.fish, i => live("sim-swim", i, fish(20 + i * 47 % 292, 334 + i * 29 % 62, .6 + i % 3 * .16, i % 4 ? "#d9c48a" : "#efe0b2"))),

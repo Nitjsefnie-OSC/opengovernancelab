@@ -91,7 +91,7 @@ def assumptions() -> list[dict]:
 def test_the_page_opens_with_what_happens_when_how_much_and_what_must_be_chosen(drawn):
     first = drawn["first"]
     assert "ikke en prognose" in first and first.index("Hva skjer hvis vi fortsetter som i dag?") < first.index("Dette må Norge velge")
-    assert re.search(r"27,\d prosent av alt arbeid i 2060, mot 20,\d prosent i 2026", first) and re.search(r"Fra 20\d\d mangler det penger hvert år", first) and "Hvem skal gjøre arbeidet i helse og omsorg?" in first
+    assert re.search(r"28,\d prosent av alt arbeid i 2060, mot 20,\d prosent i 2026", first) and re.search(r"Fra 20\d\d mangler det penger hvert år", first) and "Hvem skal gjøre arbeidet i helse og omsorg?" in first
 
 
 def test_the_living_picture_shows_the_years_in_words_too_says_what_it_rests_on_and_leads_to_the_game(drawn):
