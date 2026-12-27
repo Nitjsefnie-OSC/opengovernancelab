@@ -151,4 +151,4 @@ def test_the_page_says_what_is_not_checked_and_where_a_document_is_placed():
     # the table that sets the ministries side by side says it too, right under the figures (issue #720)
     assert 'count(n))))))), guidanceWords(),' in js and "Det måler ikke hvor mye veiledning et departement gir" in js
     assert "Statens vegvesen skriver at vegnormalene er kravdokumenter" in js and "outside(NORMALS_PAGE," in js
-    assert "taken = [key]" in js   # no name is drawn under the list of the layers
+    assert """$("prow").replaceChildren(el("div", { id: "xp-players" }""" in js   # the list of the layers stands over the picture and not on it, so no name is drawn under it
