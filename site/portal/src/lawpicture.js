@@ -66,7 +66,7 @@ const lawPicture = (() => {
   }
   function sayAll(all, past) {
     const count = kind => new Set(past.rows.filter(r => r.document_id.startsWith(kind)).map(r => r.document_id)).size;
-    return [past ? el("p", { class: "lp-t" }, "I alt er " + number(count("law:")) + " lover og " + number(count("forskrift:")) + " forskrifter nye eller endret det siste året.") : null,
+    return [past ? el("p", { class: "lp-t" }, "I alt er " + number(count("law:")) + " lover og " + number(count("forskrift:")) + " forskrifter nye eller endret det siste året, fram til " + inWords(past.to) + ".") : null,
       el("p", {}, number(all.length) + (all.length === 1 ? " endring eller forslag venter" : " endringer og forslag venter") + ". Trykk på en prikk for å se hvor den kan lande. Et lovforslag og høringen om det kan være to prikker."),
       past ? el("p", { class: "soft" }, "For forskrifter kjenner vi bare den siste endringen. At en endring kom fra EU, vet vi bare for nye forskrifter.") : null].filter(Boolean);
   }
@@ -81,8 +81,8 @@ const lawPicture = (() => {
     const canvas = el("canvas", { tabindex: "0", role: "application", "aria-label": "Pyramide av lover og forskrifter, med én prikk utenfor for hver endring som venter. Bruk piltastene for å gå fra endring til endring. De samme endringene står i listene på siden." });
     const says = el("div", { class: "lp-says", "aria-live": "polite" }, el("p", {}, "Henter bildet.")), title = el("h2", { class: "small" }, TITLE[0]), under = el("p", { class: "lp-under" }, "\u00a0");
     const button = (words, attrs = {}) => el("button", { type: "button", ...attrs }, words), views = ["Pyramide", "Kalender"].map((w, i) => button(w, { "aria-pressed": String(!i) })), go = button("Spill av siste år", { class: "lp-go", hidden: "" });
-    const chips = [...FROM.map(f => [f, NAME[f], all.filter(d => d.from === f).length]), ...(kommune ? [] : [["kommune", "Kan angå kommuner", all.filter(d => d.kommune).length]])].filter(([, , n]) => n)
-      .map(([key, name, n]) => ({ key, name, n, node: button([COLOUR[key] ? el("i", { style: "background:var(" + COLOUR[key] + ")" }) : null, name + " " + number(n)], { "aria-pressed": "false" }) }));
+    const chips = [...FROM.map(f => [f, NAME[f], all.filter(d => d.from === f).length]), ...(kommune ? [] : [["kommune", "Kan angå kommuner", all.filter(d => d.kommune).length]])].filter(([key, , n]) => n || COLOUR[key])
+      .map(([key, name, n]) => ({ key, name, n, node: button([COLOUR[key] ? el("i", { style: "background:var(" + COLOUR[key] + ")" }) : null, name + " " + number(n)], { "aria-pressed": "false", hidden: n ? null : "" }) }));
     const node = el("section", { class: "le-picture not-in-note", "aria-label": "Bilde av endringene" }, title, el("div", { class: "lp-tools" }, el("div", { class: "lp-views", role: "group", "aria-label": "Velg visning" }, views), go), under, canvas, el("div", { class: "lp-chips" }, chips.map(c => c.node)), says);
     return { node, all, today: s.today, canvas, says, title, under, views, go, chips };
   }
@@ -215,7 +215,7 @@ const lawPicture = (() => {
     const wake = () => { if (!frame) frame = requestAnimationFrame(draw); };
     const say = () => { since = performance.now(); says.replaceChildren(...(one ? sayDot(one, rule) : land ? sayRule(land, land.waits.length) : pick && year ? sayYear(events.filter(e => e.came_from === pick), p.chips.find(c => c.key === pick).name) : pick ? sayPick(all.filter(fits), p.chips.find(c => c.key === pick).name) : sayAll(all, N && past))); };
     function mark() {
-      p.title.textContent = year ? "Det som er endret, én prikk for hver endring" : TITLE[view]; p.views.forEach((b, i) => b.setAttribute("aria-pressed", String(i === view))); for (const c of p.chips) { c.node.setAttribute("aria-pressed", String(c.key === pick)); c.node.hidden = year && c.key === "kommune"; c.node.lastChild.textContent = c.name + " " + number(year ? events.filter(e => e.came_from === c.key).length : c.n); }
+      p.title.textContent = year ? "Det som er endret, én prikk for hver endring" : TITLE[view]; p.views.forEach((b, i) => b.setAttribute("aria-pressed", String(i === view))); for (const c of p.chips) { c.node.setAttribute("aria-pressed", String(c.key === pick)); const n = year ? events.filter(e => e.came_from === c.key).length : c.n; c.node.hidden = !n; c.node.lastChild.textContent = c.name + " " + number(n); }
       p.go.hidden = !events.length; p.go.textContent = playing ? "Hopp over" : year ? "Vis det som venter" : "Spill av siste år";
       if (!playing) p.under.textContent = year ? "Siste tolv måneder, måned for måned. Trykk på en prikk for å se hva som ble endret." : view ? "Over streken: trer i kraft. Under: frister og datoer for forslag." : (events.length ? "Prikker med farge: endret siste tolv måneder. " : "") + "Dra for å snu pyramiden.";
     }

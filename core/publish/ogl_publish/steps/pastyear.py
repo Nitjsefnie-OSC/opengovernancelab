@@ -5,7 +5,7 @@ the law or regulation it changed. Three things in the build say when a change be
 
 - **The header** of a document names the act that changed it last, with a day (``document_change``).
 - **The notes** under a law's sections name every act that changed the section, and most say when the act came into force,
-  in a bracket right after its name (``section_change``). The day is taken only from the act's own bracket.
+  in a bracket right after its name (``section_change``, role ``amending_act``: a note also points to acts that changed nothing). The day is taken only from the act's own bracket.
 - **A document's own first day** in force: a law or a regulation that is new.
 
 **Where it came from** is said only as far as the build knows it. A law's act was adopted by Stortinget, and so are
@@ -30,6 +30,7 @@ from ..tables import Column, Table
 
 FROM = ("storting", "ministry", "eu")
 READ_FROM = ("header", "note", "own_day")
+CHANGED = "amending_act"   # the role of a link in a note (section_change) that says the act changed what the note stands under
 CONSTITUTION = "law:1814-05-17-0"
 MONTHS = {name: number for number, name in enumerate(("jan", "feb", "mars", "apr", "mai", "juni", "juli", "aug", "sep", "okt", "nov", "des"), 1)}
 _MONTH = "|".join(MONTHS)
@@ -92,9 +93,9 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
 
     notes: dict[tuple[str, str], set[str]] = defaultdict(set)
     for r in build.rows("section_change"):
-        if r["act_id"] and r["note"] and r["role"] != "commencement" and r["document_id"] in documents and (r["document_id"], r["act_id"]) not in in_header:
+        if r["act_id"] and r["note"] and r["role"] == CHANGED and r["document_id"] in documents and (r["document_id"], r["act_id"]) not in in_header:
             notes[(r["document_id"], r["act_id"])].add(r["note"])
-    # A note also names the decisions that only set the day an act applies from (role commencement). They change nothing themselves.
+    # A note also names decisions that only set a day, and regulations it only points to. They change nothing in the law, so only an act the note reader takes to have changed the section counts.
     no_day = 0
     for (document, act), found in notes.items():
         days = days_of(act, found)
@@ -113,6 +114,8 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     build.add(PAST_YEAR_CHANGE, out)
     build.check_none("past year: every day is within the twelve months", [f"{r['document_id']} {r['date']}" for r in out if not within(r["date"])])
     build.check_none("past year: every row has a known origin and a known place it was read", [r["document_id"] for r in out if r["came_from"] not in FROM or r["read_from"] not in READ_FROM])
+    changed = {(r["document_id"], r["act_id"]) for r in build.rows("section_change") if r["role"] == CHANGED}
+    build.check_none("past year: a change read from a note rests on an act the note says changed the law", [f"{r['document_id']} {r['act_id']}" for r in out if r["read_from"] == "note" and (r["document_id"], r["act_id"]) not in changed])
     build.check_none("past year: the EU is named only for a new regulation whose header names what it carries out",
                      [r["document_id"] for r in out if r["came_from"] == "eu" and not (r["is_new"] and r["document_id"] in carries_out)])
     build.notes["past_year"] = {

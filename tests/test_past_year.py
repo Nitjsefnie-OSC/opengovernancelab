@@ -61,6 +61,14 @@ def test_a_day_is_taken_only_from_the_acts_own_bracket():
     assert rows == [("2026-01-01", LAW_ID, "storting", 0, "note"), ("2026-07-01", LAW_ID, "storting", 0, "note")] and build.notes["past_year"]["acts_of_the_year_without_a_day"] == 1
 
 
+def test_a_regulation_a_note_only_points_to_has_not_changed_the_law():
+    """QA on PR 947: integreringsloven was shown as changed by the regulation its note sends the reader to."""
+    act, note = "forskrift:2026-06-12-1077", "Endret ved lov 20 juni 2025 nr. 5 (i kraft 1 jan 2026). Se forskrifter 1 juli 2021 nr. 2334, 12 juni 2026 nr. 1077 (i kraft 1 juli 2026) for overgangsregler."
+    named = [{"document_id": LAW_ID, "act_id": act, "note": note, "role": role} for role in ("not_read", "reference", "corresponds_to", "changed_the_amending_act", "commencement")]
+    build, rows = made(document=[document(LAW_ID)], section_change=[*named, {"document_id": LAW_ID, "act_id": "law:2025-06-20-5", "note": note, "role": "amending_act"}])
+    assert rows == [("2026-01-01", LAW_ID, "storting", 0, "note")] and build.failed == [] and build.notes["past_year"]["acts_of_the_year_without_a_day"] == 0
+
+
 def test_where_a_change_came_from_is_said_only_as_far_as_it_is_known():
     """The EU is named for a new regulation that carries out an EU act, never for a change in an older one. Grunnloven is changed by Stortinget, though Lovdata numbers the act as a regulation."""
     mention = [{"document_id": d, "relation": "carries_out", "basis": "header_eea_reference"} for d in (NEW, REG)]
