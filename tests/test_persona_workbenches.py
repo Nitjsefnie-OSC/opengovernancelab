@@ -809,6 +809,17 @@ def test_the_figure_ahead_is_a_sum_of_ours_unless_ssb_has_projected_it():
 @needs_node
 def test_a_list_the_build_lacks_is_told_and_never_counted_as_none():
     law = {"id": "law:2001-01-01-1", "kind": "law", "title": "Lov om prøving", "short_title": "Prøveloven", "duty_candidates": 2, "ministries": [HOD, "Kunnskapsdepartementet"]}
-    said = assignment(f"""(() => {{ const d = ministryTask.demandsOf({json.dumps(HOD)}, {{ documents: {json.dumps([law, {**law, "id": "law:2", "duty_candidates": 0}])}, reporting: null, powers: [], more: null, texts: [], stands: "I dag" }}), c = ministryTask.emptyDemands(); c.laws = ["law:2001-01-01-1"];
+    said = assignment(f"""(() => {{ const d = ministryTask.demandsOf({json.dumps(HOD)}, {{ documents: {json.dumps([law, {**law, "id": "law:2", "duty_candidates": 0}])}, reporting: null, powers: [], more: null, texts: [] }}), c = ministryTask.emptyDemands(); c.laws = ["law:2001-01-01-1"];
       return {{ lacks: d.lacks, shared: d.rows.map(r => r.shared), row: ministryTask.demandsText({{ ...d, code: "", areas: [], lawSource: {{}} }}, c, "2026-12-25").find(b => b.kind === "table").rows }}; }})()""")
     assert said == {"lacks": ["flere mulige plikter, funnet med flere ordregler og av KI", "krav om rapportering"], "shared": [["Kunnskapsdepartementet"]], "row": [["Prøveloven", "2", "ikke data", "ikke data", "0", "https://lovdata.no/lov/2001-01-01-1"]]}
+
+
+@needs_node
+def test_the_laws_and_the_regulations_are_two_sources_each_with_the_day_of_its_own_pack():
+    def sources(as_of):
+        return assignment(f"""(() => {{ const d = ministryTask.demandsOf({json.dumps(HOD)}, {{ documents: [], texts: [], asOf: {json.dumps(as_of)} }});
+          const letter = ministryTask.demandsText({{ ...d, code: "", areas: [], lawSource: {{}} }}, ministryTask.emptyDemands(), "2026-12-27").filter(b => (b.text || "").includes("Lovdata oppgir"))[0].refs;
+          return [d.size.refs.map(r => r.title + ": " + r.date), letter]; }})()""")
+    assert sources({"laws": "2026-12-24T01:30:00Z", "regulations": "2026-12-27T01:30:00Z"}) == [
+        ["Gjeldende lover: Slik tekstene sto 24.12.2026", "Gjeldende sentrale forskrifter: Slik tekstene sto 27.12.2026"], [1, 2]]
+    assert sources({"laws": "2026-12-24T01:30:00Z"})[0][1] == "Gjeldende sentrale forskrifter: Vi vet ikke hvilken dag tekstene ble hentet"
