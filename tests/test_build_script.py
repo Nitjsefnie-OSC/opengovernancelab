@@ -62,7 +62,7 @@ def test_a_build_that_stops_at_its_first_step_names_that_step(tmp_path):
 
 
 # Inputs the build can read and the nightly build does not pass yet, each with what it waits for. A line goes when the script passes it.
-NOT_PASSED_YET: dict[str, str] = {"--form-definitions": "a yes to change the build script (issue #910)"}
+NOT_PASSED_YET: dict[str, str] = {}
 
 
 def test_the_build_script_passes_every_input_the_build_takes():
@@ -90,6 +90,8 @@ def test_the_build_script_passes_every_input_the_build_takes():
     call += " ".join(re.findall(r"outlook\+=\((--[a-z-]+) ", script))   # one for each source that could be read (issue #636)
     assert '${ministries[@]+"${ministries[@]}"}' in call
     call += " ".join(re.findall(r"ministries\+=\((--[a-z-]+) ", script))   # each passed only when its source could be read (issue #634)
+    assert '${previews[@]+"${previews[@]}"}' in call
+    call += " ".join(re.findall(r"previews\+=\((--[a-z-]+) ", script))   # passed only when the forms' definitions could be read (issue #910)
     missing = sorted(option for option in options if option not in call)
     assert missing == sorted(NOT_PASSED_YET), f"the build script does not pass {missing}; waiting: {sorted(NOT_PASSED_YET)}"
 
@@ -174,7 +176,7 @@ echo "start $what" >> "$CALLS"
 if [ "$what" = "build_corpus_graph.py" ]; then sleep "${GRAPH_TAKES:-0.1}"; if [ "$what" = "$FAILS" ]; then exit 2; fi; fi
 if [ "$what" = "ogl_publish build" ]; then echo "$*" > "$CALLS.build"; fi
 case "$2" in
-  stortinget|regjeringen|oppgaveregisteret|kor|public_services|ssb_pxweb|helsedirektoratet|kommune_outlook|dfo_statsregnskap)
+  stortinget|regjeringen|oppgaveregisteret|kor|public_services|ssb_pxweb|helsedirektoratet|kommune_outlook|dfo_statsregnskap|altinn_resources)
     if [ "$what" = "$FAILS" ]; then echo "a stand-in failure of $what"; exit 2; fi
     sleep "${SOURCE_TAKES:-0.2}" ;;
   ogl_publish) exit 7 ;;
@@ -190,6 +192,7 @@ case "$what" in
   "stortinget law-cases") echo "{}" > "$out/stortinget_law_cases_2026-2027.jsonl" ;;
   "oppgaveregisteret forms") echo "{}" > "$out/oppgaveregisteret_forms.jsonl" ;;
   "kor duties") echo "{}" > "$out/kor_duties.jsonl" ;;
+  "altinn_resources forms") echo "{}" > "$out/altinn_forms.jsonl" ;;
   "public_services fdk") echo "{}" > "$out/fdk_services.jsonl" ;;
   "public_services regelide-kommune") echo "{}" | tee "$out/regelide_kommune.manifest.json" "$out/regelide_kommune_services.jsonl" > "$out/regelide_kommune_forms.jsonl" ;;
   "public_services regelide") echo "{}" | tee "$out/regelide_services.manifest.json" "$out/regelide_services.jsonl" > "$out/regelide_legal_links.jsonl" ;;
@@ -324,6 +327,19 @@ def test_a_build_that_stops_for_another_reason_blames_no_source(tmp_path):
     run, calls = _recorded(tmp_path, fails="build_corpus_graph.py", SOURCE_TAKES="20")  # the sources are still being asked, and are ended with the build
     assert run.returncode == 2 and "start stortinget hearings" in calls and "end stortinget hearings" not in calls
     assert run.stderr.splitlines()[-1].startswith('build stopped: step "law graph", exit code 2, most memory used ') and "because of a source" not in run.stderr
+
+
+@needs_bash
+def test_the_definitions_of_forms_are_read_when_both_lists_are_there_and_never_stop_the_build(tmp_path):
+    """Issue #910: without them the catalogue of solutions says that the previews were not fetched."""
+    run, calls = _recorded(tmp_path / "read")
+    given = (tmp_path / "read" / "calls.build").read_text("utf-8")
+    assert run.returncode == 7 and "--form-definitions " in given and "altinn_forms.jsonl" in given and "[previews]" not in run.stdout, run.stderr
+    start = calls.index("start altinn_resources forms")
+    assert max(calls.index("end public_services fdk"), calls.index("end oppgaveregisteret forms")) < start < calls.index("end altinn_resources forms") < calls.index("start ogl_publish build")
+    run, _ = _recorded(tmp_path / "failed", fails="altinn_resources forms")
+    assert run.returncode == 7, run.stderr
+    assert "--form-definitions" not in (tmp_path / "failed" / "calls.build").read_text("utf-8") and "[previews] the forms' definitions could not be read" in run.stdout
 
 
 MINISTRY_SOURCES = {"dfo_statsregnskap appropriations": ("state-budget", ("--state-budget", "--storting-budget")), "stortinget session": ("storting-budget", ("--storting-budget",)),
