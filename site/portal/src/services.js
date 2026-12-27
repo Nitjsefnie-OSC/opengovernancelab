@@ -81,7 +81,7 @@ async function serviceTypesView() {
     const shown = [...new Set(found.map(t => t.part_of ? known.get(t.part_of.id) : t))];
     count.replaceChildren(asked.length ? number(found.length) + " av " + number(all.length) + " tjenester" : number(all.length) + " tjenester i " + number(fields) + " områder");
     list.replaceChildren(...inFields(shown).map(([f, rows]) =>
-      el("details", { class: "more", open: asked.length ? "" : null }, el("summary", {}, el("h2", { class: "small", style: "display:inline" }, f), " (" + number(rows.reduce((n, t) => n + 1 + t.parts.length, 0)) + ")"),
+      el("details", { class: "more", open: asked.length ? "" : null }, el("summary", {}, el("h2", { class: "small", style: "display:inline" }, f), "\u00a0(" + number(rows.reduce((n, t) => n + 1 + t.parts.length, 0)) + ")"),
         el("p", {}, el("span", { class: "tag draft merke-ki" }, "Skrevet av KI"), notReviewed()), el("ul", { class: "list" }, rows.sort(byName).map(serviceTypeItem)))),
       ...(shown.length ? [] : [el("p", {}, "Ingen tjenester passer med ordene. Oversikten er ikke fullstendig, så kommunen kan ha tjenesten likevel.")]));
   };

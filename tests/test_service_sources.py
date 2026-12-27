@@ -119,6 +119,12 @@ def test_the_page_of_a_service_says_who_made_what_and_leads_to_the_source(served
     assert "Kommunen kan lage egen forskrift" in choice and "Kommunen setter fristen." in choice and "Ikke validert" in choice
 
 
+@needs_node
+def test_a_service_without_a_section_is_not_said_to_have_its_law_here(served):
+    said = {t: str(render("(d => el('p', {}, notYet(d)))", get(served[0], f"/v1/service-types/{t}/build-basis")["data"])) for t in (TYPE, LEGAT)}
+    assert "Lovteksten er her" in said[TYPE] and "Vi har ingen lovtekst for tjenesten" in said[LEGAT]
+
+
 def test_the_plain_pages_have_one_list_with_the_source_on_each_service(served):
     folder = served[1] / "les"
     listing, page = (folder / "tjenester.html").read_text("utf-8"), (folder / "tjeneste" / "legat.html").read_text("utf-8")
