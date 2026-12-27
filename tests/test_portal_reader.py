@@ -16,7 +16,7 @@ from urllib.parse import urlencode
 
 import pytest
 
-from ogl_publish.api import Api
+from ogl_publish.api import ROUTES, Api
 from ogl_publish.export import export
 from ogl_publish.store import load
 from ogl_publish.portal import page as portal_page
@@ -681,3 +681,26 @@ def test_the_page_says_that_a_picture_is_not_shown_and_where_to_see_it():
     assert source.count("pictureNote(d, s)") == 1 and source.count("pictureNote(d, t)") == 1
     for part, call in (("lab.js", "pictureNote(d, s)"), ("services.js", "pictureNote(r.section.document, r.section)")):   # the other views that show a section's text
         assert call in (ROOT / "site" / "portal" / "src" / part).read_text("utf-8"), part
+
+
+def test_the_reader_answers_every_route_but_those_the_contract_keeps_for_the_local_api(both, monkeypatch):
+    """Issue #973: check_export stops a build where a route of the API has no answer in the static reader."""
+    folder, _ = both
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    import check_export
+
+    def unanswered():
+        requests = check_export.every_static_route(LAW, S1, "32009l0103")
+        return requests, check_export.routes_without_answer(requests, run_reader(folder, requests)[0])
+
+    requests, missing = unanswered()
+    assert missing == [] and len(requests) == len(ROUTES) - len(check_export.LOCAL_ONLY)
+    contract = (ROOT / "docs" / "contract" / "CONTRACT.md").read_text("utf-8")
+    assert all(f"`/v1{path}`" in contract for path in check_export.LOCAL_ONLY)
+    local = check_export.LOCAL_ONLY
+    monkeypatch.setattr(check_export, "LOCAL_ONLY", ())
+    assert [line.split(": ")[0] for line in unanswered()[1]] == sorted(
+        [p.replace("{id}", LAW) for p in local], key=[r.path.removeprefix("/v1").replace("{id}", LAW) for r in ROUTES].index)
+    # a sub-path the reader does not know is not answered as the section itself
+    (answer,), _ = run_reader(folder, [(f"/sections/{S1}/no-such-thing", {})])
+    assert not answer["ok"] and answer["error"].startswith(check_export.NO_ROUTE)
