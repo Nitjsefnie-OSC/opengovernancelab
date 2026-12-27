@@ -66,10 +66,10 @@ const ministryIssues = (() => {
         el("ul", {}, rest.map(r => el("li", {}, r.title + " (" + met(r, count) + " av " + count.length + " tegn)")))) : null].filter(Boolean));
     };
     const first = listed(rows);
-    heading.textContent = first.length === 1 ? "Den viktigste saken å ta tak i" : "De " + number(first.length) + " viktigste sakene å ta tak i";
+    heading.textContent = first.length === 1 ? "Saken å se på først" : "De " + number(first.length) + " sakene å se på først";
     fill();
     const box = key => { const input = el("input", { type: "checkbox", checked: "" }); input.addEventListener("change", () => { if (input.checked) on.add(key); else on.delete(key); fill(); }); return input; };
-    return kiBlock("proposal", rows[0], { id: "d-ki-saker", about: "om saker for " + name, short: ["Forslag fra KI, " + kiMade(rows[0]) + ". [Ikke validert] Saker " + name + " bør ta tak i: ", ...first.map((r, i) => (i + 1) + ". " + r.title + " (" + r.signs.length + " av 5 tegn)")].join("\n") },
+    return kiBlock("proposal", rows[0], { id: "d-ki-saker", about: "om saker for " + name, short: ["Forslag fra KI, " + kiMade(rows[0]) + ". [Ikke validert] Saker " + name + " bør se på først: ", ...first.map((r, i) => (i + 1) + ". " + r.title + " (" + r.signs.length + " av 5 tegn)")].join("\n") },
       heading, el("p", {}, "KI har valgt sakene, koblet kildene til dem og skrevet forslagene. Rekkefølgen er en telling: Jo flere av fem tegn vi finner i kildene, jo høyere står saken. Har to saker like mange, kommer den med de største utgiftene først."),
       el("details", { class: "di-rule" }, el("summary", {}, "Se de fem tegnene, og endre hva som teller"), el("fieldset", {}, el("legend", {}, "Tegn som teller"), SIGNS.map(([key, name_, words]) => el("label", {}, box(key), " ", el("strong", {}, name_ + ": "), words + "."))),
         el("p", { class: "soft" }, "En sak må ha minst to tegn. Et tegn viser hvem som har pekt på saken, ikke hvor viktig den er. Det er KI som har koblet kildene til sakene, og det kan være feil. Vi vet ikke hva departementet har gjort etterpå.")),
