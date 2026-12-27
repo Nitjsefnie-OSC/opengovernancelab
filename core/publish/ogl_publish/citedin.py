@@ -42,7 +42,7 @@ from .inforce import read as read_in_force
 from .modeltext import Sources
 
 METHOD = "section_named_in_a_public_bodys_document"
-METHOD_VERSION = 3  # the count of how often it is right is in core/ontology/lab/guidance_links_test
+METHOD_VERSION = 4  # the count of how often it is right is in core/ontology/lab/guidance_links_test
 
 MONTHS = {m: n for n, months in enumerate(("jan januar", "feb februar", "mars mar", "apr april", "mai", "juni", "juli", "aug august", "sep sept september",
                                            "okt oktober", "nov november", "des desember"), start=1) for m in months.split()}
