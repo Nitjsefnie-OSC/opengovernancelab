@@ -79,7 +79,7 @@ def test_the_care_note_begins_with_the_figures_and_keeps_what_they_do_not_say(no
 
 # What a list, a table or a count needs said about it. The list may be cut; these words may not (QA on PR 480).
 LIMITS = {"kommuner": ["Tallene gjelder hele tjenesteområdet, ikke en enkelt paragraf."],
-          "type": ["Det er prosjektet som har vurdert hva hver paragraf handler om. Det er ikke noe loven eller en myndighet har sagt."],
+          "type": ["Det er KI som har valgt paragrafene og vurdert hva de handler om. Det er ikke noe loven eller en myndighet har sagt."],
           "kinds": ["«Riktig type i stikkprøve» er", "KI-lesere"], "decisions": ["Sesjonene som er lest fra Stortinget:"], "form": ["Det betyr ikke at loven eller forskriften er opphevet."]}
 
 

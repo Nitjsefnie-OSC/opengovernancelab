@@ -20,9 +20,15 @@ It writes `altinn_resources.jsonl` (about 3 MB, not committed) and `altinn_resou
 python -m altinn_resources forms --services data/derived/services/fdk_services.jsonl --register data/derived/forms/oppgaveregisteret_forms.jsonl --out data/derived/altinn_forms
 ```
 
-An Altinn 3 app gives its own definition to anyone, as JSON and without sign-in. This command reads it for the apps kommuner, fylkeskommuner and interkommunale selskaper have registered in Felles datakatalog, and for the forms in Oppgaveregisteret whose web address is such an app. It writes `altinn_forms.jsonl` (about 1.4 MB, not committed): each form's pages and fields in the form's own words, for a preview. No form is opened, filled in or sent.
+An Altinn 3 app gives its own definition to anyone, as JSON and without sign-in. This command reads it for:
 
-On 27 December 2026 it asked 142 apps in 67 seconds, eight at a time, and got 137 definitions with 4,991 fields. Five gave none. Limits:
+- the apps kommuner, fylkeskommuner and interkommunale selskaper have registered in Felles datakatalog;
+- the forms in Oppgaveregisteret whose web address is such an app;
+- the forms in Oppgaveregisteret that Altinn's resource registry has an app for, from the same body (same organisation number) and with the form's own number (`RA-0801`) or its exact name in the title. A number the register gives to several forms ties none, and the newest edition is taken when there are several.
+
+It writes `altinn_forms.jsonl` (about 1.4 MB, not committed): each form's pages and fields in the form's own words, for a preview. No form is opened, filled in or sent.
+
+On 27 December 2026 it asked 280 apps in 84 seconds, sixteen at a time, and got 274 definitions with 16,118 fields. 150 of the register's 908 forms have one: 13 by address, the rest by number or name. Five apps gave none and one did not answer. After 100 seconds no more is asked: what has come is written, and the apps not reached are counted in `not_answering`, with `time_ran_out` true. Limits:
 
 - What depends on an answer is marked; the rule is not kept.
 - Lists for the one who is signed in (own children, own properties) are not open: `options` is then null.

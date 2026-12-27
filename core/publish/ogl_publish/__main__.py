@@ -192,6 +192,12 @@ def _build(args: argparse.Namespace) -> int:
                                 content_sha256=kommuneoutlook.records_sha256(path), sha256_covers=kommuneoutlook.COVERS))
         if figures:
             steps.append(kommuneoutlook.run)
+    if args.regelide_kommune:
+        # Regel-IDE's list of kommune services with the kommuner's forms (issue #866). The list states NLOD 2.0; the step checks it again.
+        # Before the services: their list takes the entries in (steps/servicesources.py).
+        inputs.append(Input(name=regelidekommune.INPUT, path=str(args.regelide_kommune), source=regelidekommune.SOURCE, licence="NLOD-2.0", licence_verified=True,
+                            attribution=regelidekommune.ATTRIBUTION, content_sha256=regelidekommune.records_sha256(args.regelide_kommune), sha256_covers=regelidekommune.COVERS))
+        steps.append(regelidekommune.run)
     if args.service_guides and not args.service_types:
         print("--service-guides needs --service-types: the pages say what a service type is", file=sys.stderr)
         return 2
@@ -254,11 +260,6 @@ def _build(args: argparse.Namespace) -> int:
         inputs.append(Input(name=regelide.INPUT, path=str(args.regelide), source=regelide.SOURCE, licence="NLOD-2.0",
                             licence_verified=True, attribution=regelide.ATTRIBUTION, content_sha256=regelide.records_sha256(args.regelide), sha256_covers=regelide.COVERS))
         steps.append(regelide.run)
-    if args.regelide_kommune:
-        # The same repository's list of kommune services with the kommuner's forms (issue #866). The list states NLOD 2.0; the step checks it again.
-        inputs.append(Input(name=regelidekommune.INPUT, path=str(args.regelide_kommune), source=regelidekommune.SOURCE, licence="NLOD-2.0", licence_verified=True,
-                            attribution=regelidekommune.ATTRIBUTION, content_sha256=regelidekommune.records_sha256(args.regelide_kommune), sha256_covers=regelidekommune.COVERS))
-        steps.append(regelidekommune.run)
     if args.form_definitions:
         # The definitions of forms in Altinn, as the public bodies that own the forms publish them. No licence is stated; the texts are their own (contract, section 6).
         inputs.append(Input(name=formpreviews.INPUT, path=str(args.form_definitions), source=formpreviews.SOURCE, licence=None, licence_verified=False, reuse_basis=OPEN_DOCUMENTS, attribution=formpreviews.ATTRIBUTION,

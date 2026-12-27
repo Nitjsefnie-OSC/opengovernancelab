@@ -9,6 +9,7 @@ const ministryIssues = (() => {
     ["money", "Utgifter", "Kapitlene saken hører til, er minst 5 prosent av departementets utgifter"], ["change", "Utvikling", "Et tall fra SSB har endret seg minst 5 prosent, eller ventes å gjøre det til 2035"],
     ["priority", "Eget mål", "Departementet tar det opp i sitt eget budsjettforslag"]];
   const TYPE = { utfordring: "Utfordring", mulighet: "Mulighet" }, KEYS = SIGNS.map(s => s[0]);
+  const matterOf = row => "sak-" + row.issue;   // its place on the workbench (workbench_issue.js)
   const met = (row, on) => row.signs.filter(s => on.includes(s)).length;
   // The same rule as order() in ministryissue.py, for the signs the reader lets count.
   const order = (rows, on = KEYS) => [...rows].sort((a, b) => met(b, on) - met(a, on) || b.amount - a.amount || (a.issue < b.issue ? -1 : 1));
@@ -49,7 +50,7 @@ const ministryIssues = (() => {
         el("h4", {}, "Måter å løse det på, fra ulike fag"), el("ul", { class: "ki-options" }, row.ways.map(w => el("li", {}, el("p", {}, kiTag("forslag"), " ", el("span", { class: "ki-field" }, w.field + ": "), el("strong", {}, w.what)),
           el("p", {}, el("strong", {}, "For: "), w.gives), el("p", {}, el("strong", {}, "Mot: "), w.costs)))),
         row.laws.length ? el("p", {}, el("strong", {}, "Lover og regler det gjelder: "), row.laws.map((l, i) => [i ? " · " : "", link("document/" + enc(l.document_id), l.title)])) : null)),
-      row.task ? el("p", { class: "go" }, link("arbeidsbenk/departement/" + enc(name) + "/" + enc(row.task), row.task === "kommunekrav" ? "Lag et oppdrag om krav til kommunene" : "Lag et oppdrag eller et notat om dette")) : null);
+      el("p", { class: "go" }, link("arbeidsbenk/departement/" + enc(name) + "/" + enc(row.task === "kommunekrav" ? row.task : matterOf(row)), row.task === "kommunekrav" ? "Lag et oppdrag om krav til kommunene" : "Lag et notat eller et oppdrag om dette")));
   }
 
   // The box, or null when the build has no issue for the ministry. `m` is the answer of /v1/ministries/<name>.
@@ -74,5 +75,5 @@ const ministryIssues = (() => {
         el("p", { class: "soft" }, "En sak må ha minst to tegn. Et tegn viser hvem som har pekt på saken, ikke hvor viktig den er. Det er KI som har koblet kildene til sakene, og det kan være feil. Vi vet ikke hva departementet har gjort etterpå.")),
       said, list, first.length < MOST ? el("p", { class: "soft" }, "Listen har færre enn ti saker fordi vi ikke fant to tegn for flere.") : null, others);
   }
-  return { draw, order, listed, SIGNS };
+  return { draw, order, listed, matterOf, SIGNS };
 })();

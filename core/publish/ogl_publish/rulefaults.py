@@ -22,10 +22,13 @@ KIND = "rule_fault"
 TYPES = ("instruks", "ordlyd", "logikk", "tall", "henvisning", "navn")
 BASES = ("source_says", "text_shows", "models_agree")  # the source or its publisher says it; anyone who reads the two texts sees it; two models agree
 WEIGHTS = (1, 2, 3)  # can lead to a wrong answer or act; sends the reader wrong or leaves a doubt; tidying, the meaning is clear
+# What can go wrong for the one who follows a text that can give a wrong answer: a language model's sorting (issue #941), and never needed for a finding to be let in.
+HARMS = ("case", "money", "sanction", "deadline", "unclear")  # a case handled wrongly; a wrong amount; unclear what is punished or costs a fee; a deadline, a complaint or a right missed; unclear which rule holds
 CLOSED = ("fixed", "not_a_fault")
 STATES = ("open", "text_changed", "fixed", "not_a_fault")
 FIELDS = frozenset({"id", "kind", "type", "weight", "basis", "mentions_kommune", "where", "quote", "wrong_nb", "why_nb", "against", "against_note_nb", "fix", "fix_nb",
                     "coming_nb", "written_on", "generated_by", "checked_by", "review_status", "closed"})
+MAY_HAVE = frozenset({"harm"})
 IN_LAW = frozenset({"document_id", "place"})
 OUTSIDE = frozenset({"title", "publisher", "responsible", "url", "place", "read_on"})
 NO_MINISTRY = "Ikke oppgitt hos Lovdata"
@@ -75,8 +78,8 @@ def line_id(line: Mapping[str, Any]) -> str:
 def shape_faults(line: Mapping[str, Any]) -> list[str]:
     """The fields of a line that are not as the contract has them. A finding without its proof is not let in."""
     where, against, fix, closed, checked = (line.get(k) for k in ("where", "against", "fix", "closed", "checked_by"))
-    if set(line) != FIELDS:
-        return sorted(set(line) ^ FIELDS)
+    if set(line) - MAY_HAVE != FIELDS:
+        return sorted((set(line) - MAY_HAVE) ^ FIELDS)
     where = where if isinstance(where, Mapping) else {}
     in_law = set(where) == IN_LAW and _DOCUMENT.fullmatch(str(where["document_id"])) is not None and _said(where["place"])
     outside = set(where) == OUTSIDE and all(_said(where[k]) for k in ("title", "publisher", "responsible", "place")) and _address(where["url"]) and _day(where["read_on"])
@@ -89,6 +92,8 @@ def shape_faults(line: Mapping[str, Any]) -> list[str]:
         **{k: _said(line[k]) for k in ("quote", "wrong_nb", "why_nb", "fix_nb")}, **{k: line[k] is None or _said(line[k]) for k in ("against_note_nb", "coming_nb")},
         "fix": fix is None or isinstance(fix, Mapping) and set(fix) == {"from", "to"} and _said(fix["from"]) and isinstance(fix["to"], str) and fix["from"] != fix["to"] and fix["from"] in str(line["quote"]),
         "checked_by": checked is None or isinstance(checked, Mapping) and _said(checked.get("model")) and _said(checked.get("version")),
+        "harm": (harm := line.get("harm")) is None or isinstance(harm, Mapping) and set(harm) == {"kind", "sorted_on", "generated_by"} and harm["kind"] in HARMS and _day(harm["sorted_on"]) and line["weight"] == 1
+                and isinstance(harm["generated_by"], Mapping) and _said(harm["generated_by"].get("model")) and _said(harm["generated_by"].get("version")),
         "closed": closed is None or isinstance(closed, Mapping) and set(closed) == {"how", "on", "now", "source", "why_nb"} and closed["how"] in CLOSED and _day(closed["on"])
                   and _said(closed["now"]) and _address(closed["source"]) and _said(closed["why_nb"]),
     }

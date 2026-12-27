@@ -78,7 +78,7 @@ NOT_NAMED = {
     ("accuracy_figure", "value_case"): _ANOTHER,
     ("accuracy_reference", "by_range"): "how the text wrote the reference; the page names the section it lands on",
     ("accuracy_link", "stated_document"): _ANOTHER, ("accuracy_link", "stated_numbers"): _ANOTHER,
-    ("service_type", "reasoning_text_id"): _ID, ("outside_text", "source_anchor"): _ID, ("more_duty", "method_version"): _VERSION,
+    ("service_type_source", "source_id"): _ID, ("outside_text", "source_anchor"): _ID, ("more_duty", "method_version"): _VERSION,
     ("outside_text", "lovdata_url_built_by"): "says who put the address together, for machines",
     ("storting_hearing", "state_as_written"): "Stortinget's own word for the state; the page says what the deadline shows",
     ("ministry_consultation", "status_as_written"): "the site's own word for the state, kept by hand there; the deadline says more",

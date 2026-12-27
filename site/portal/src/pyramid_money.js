@@ -37,7 +37,7 @@ const pyramidMoney = (() => {
   // What the panel shows while the spending is on. `sides`: the ministries of the pyramid with their amounts.
   function overview(sides) {
     const held = sides.filter(s => s.amount !== null && before(s.i) !== null), all = held.reduce((n, s) => n + s.amount, 0), was = held.reduce((n, s) => n + before(s.i), 0), most = held.reduce((a, b) => Math.abs(b.amount - before(b.i)) > Math.abs(a.amount - before(a.i)) ? b : a), step = most.amount - before(most.i);
-    return [el("h3", { id: "xp-pname", tabindex: "-1" }, `Utgiftene: ${paid.year_before} og ${paid.year}`), el("p", {}, `Stortinget har vedtatt å bruke ${kr(all)} i ${paid.year}. I ${paid.year_before} var utgiftene ${kr(was)}. Endringen er ${change(all, was)}.`),
+    return [el("h2", { id: "xp-pname", tabindex: "-1" }, `Utgiftene: ${paid.year_before} og ${paid.year}`), el("p", {}, `Stortinget har vedtatt å bruke ${kr(all)} i ${paid.year}. I ${paid.year_before} var utgiftene ${kr(was)}. Endringen er ${change(all, was)}.`),
       el("p", {}, `Den største endringen i kroner er hos ${most.whole}: ${kr(Math.abs(step))} ${step < 0 ? "mindre" : "mer"} enn i ${paid.year_before}.`),
       (paid.receivers || []).length ? el("p", {}, el("a", { href: "#utforsk/budsjett" }, "Se hvor pengene kommer fra, og hvem som får dem")) : null,
       el("p", {}, `Den fargede kanten nederst på pyramiden viser endringen for hvert departement. Jo bredere kanten er, jo større er endringen i prosent. Stripet kant betyr mindre enn i ${paid.year_before}.`),
