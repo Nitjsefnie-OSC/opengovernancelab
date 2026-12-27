@@ -65,9 +65,13 @@ function openDemoPreview(d) {
   const { box } = openPopup("Prototype", d.title_nb, [el("p", {}, el("strong", {}, DEMO_WARNING)), demoMark(d), el("p", { class: "actions" }, el("a", { href: d.path }, "Åpne prototypen i eget vindu"), link("service-type/" + enc(d.service_type_id), "Se tjenesten den er laget for")),
     frame], true);
   frame.addEventListener("load", () => {
-    frame.contentDocument.addEventListener("keydown", event => { if (event.key === "Escape") box.close(); });   // a key pressed in the frame is not passed up   // a link in the demo that leads back to the portal opens there, not inside the frame
+    frame.contentDocument.addEventListener("keydown", event => { if (event.key === "Escape") box.close(); });   // a key pressed in the frame is not passed up
     const at = frame.contentWindow.location;
-    if (at.protocol.startsWith("http") && !at.pathname.includes(d.path)) { box.close(); location.href = at.href; }
+    if (!at.protocol.startsWith("http") || at.pathname.includes(d.path)) return;
+    // A link in the demo that leads back to the portal opens there, not inside the frame. The page takes the place of the pop-up's own step in the
+    // history: were the step taken back instead, the browser could do that after the page had opened and leave the reader where they were (QA on PR 911).
+    const to = at.href;
+    history.replaceState(null, ""); box.close(); location.replace(to);
   });
 }
 const openSystem = s => openPopup("System", s.title, [listedByAi([s], ""), el("ul", { class: "list" }, solutionItem(s))]);

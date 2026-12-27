@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><pre id="out"></pre><script>
+// Opens a demo in the pop-up and follows the demo's own link back to the portal (QA on PR 911). Which of a step back and
+// a new address wins is up to the browser, and differs from run to run, so the page counts the steps back: there must be none.
+const out = {}, DEMO = JSON.parse(decodeURIComponent(location.hash.slice(1)));
+const wait = async (test, what) => { for (let i = 0; i < 400; i++) { if (test()) return; await new Promise(r => setTimeout(r, 25)); } throw new Error("waited for " + what); };
+async function run() {
+  const frame = document.createElement("iframe"); frame.style.cssText = "width:1200px;height:800px";
+  await new Promise(r => { frame.onload = r; frame.src = "index.html#losninger"; document.body.append(frame); });
+  const w = frame.contentWindow, d = w.document;
+  await wait(() => d.querySelector("#view .takeaway"), "the page");
+  let steps = 0; w.history.back = () => { steps++; };
+  w.openDemoPreview(DEMO);
+  const back = () => { const inner = d.querySelector(".popup-frame"); return inner && inner.contentDocument && inner.contentDocument.querySelector(".demo-band a"); };
+  await wait(back, "the demo");
+  await new Promise(r => setTimeout(r, 200));
+  back().click();
+  await wait(() => !d.getElementById("popup"), "the pop-up to close");
+  await new Promise(r => setTimeout(r, 200));
+  out.at = decodeURIComponent(w.location.hash); out.stepsBack = steps;
+}
+run().catch(e => { out.error = String(e); }).finally(() => { document.getElementById("out").textContent = JSON.stringify(out); });
+</script>

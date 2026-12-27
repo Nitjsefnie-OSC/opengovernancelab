@@ -2,8 +2,16 @@
 
 from __future__ import annotations
 
+import functools
+import html
 import json
+import re
+import shutil
+import subprocess
+import threading
+from http.server import ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 
@@ -13,10 +21,13 @@ from ogl_publish.build import Input
 from ogl_publish.export import export
 from ogl_publish.steps import formpreviews
 from ogl_publish.store import load
+from test_portal_kommune import needs_chrome
+from test_portal_layout import CHROME, Quiet
 from test_portal_reader import NODE, run_reader
 from test_publish import CATALOGUE, FORM, OPEN_DOCUMENTS, get, make_build
 from test_rundskriv_comments_portal import find, needs_node, render, text
 
+ROOT = Path(__file__).resolve().parents[1]
 APP, BASE = "nfk/klage", "https://nfk.apps.altinn.no/nfk/klage/"
 TEXTS = {"resources": [{"id": i, "value": v} for i, v in {
     "one": "Hvem klager?", "who": "**Navn**", "who.help": "Skriv til <a href='mailto:post@example.no'>post@example.no</a>", "why": "Hva klager du på?", "a": "Vedtaket", "b": "Tiden {0} dager",
@@ -173,3 +184,23 @@ def test_a_line_of_the_catalogue_has_one_place_for_each_type_and_says_where_none
     cells = [text(render("solutionCell", {"__args": [[form], kind]})) for kind in ("prototype", "form", "system")]
     assert "Klage" in cells[1] and "Ingen funnet" not in cells[1]
     assert "Prototype" in cells[0] and "Ingen funnet" in cells[0] and "System" in cells[2] and "Ingen funnet" in cells[2]
+
+
+@needs_chrome
+def test_the_demos_own_link_back_opens_the_service_and_not_the_list(tmp_path: Path):
+    """QA on PR 911: closing the pop-up stepped back in the history, and that step could come after the service's page had opened."""
+    export(load(make_build(tmp_path).write(tmp_path / "builds"), tmp_path / "served"), tmp_path / "dist", ROOT / "site" / "portal")
+    shutil.copy(ROOT / "tests" / "portal_demo_popup_run.html", tmp_path / "dist" / "run.html")
+    demo = {"path": "demo/skjenkebevilling/", "title_nb": "Skjenkebevilling", "service_type_id": "service_type:skjenkebevilling", "generated_by": {"model": "Claude Opus", "version": "5.6"}, "review_status": "unreviewed",
+            "first_built_on": "2026-12-22", "written_on": "2026-12-25", "built_from": "build_basis"}
+    server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(tmp_path / "dist")))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        done = subprocess.run([CHROME, "--headless", "--no-sandbox", "--disable-gpu", "--no-proxy-server", f"--user-data-dir={tmp_path / 'profile'}", "--virtual-time-budget=90000",
+                               "--dump-dom", f"http://127.0.0.1:{server.server_port}/run.html#{quote(json.dumps(demo))}"], capture_output=True, text=True, timeout=120)
+    finally:
+        server.shutdown()
+        server.server_close()
+    found = re.search(r'<pre id="out">(.+?)</pre>', done.stdout, re.S)
+    assert found, done.stderr[-2000:]
+    assert json.loads(html.unescape(found.group(1))) == {"at": "#service-type/service_type:skjenkebevilling", "stepsBack": 0}
