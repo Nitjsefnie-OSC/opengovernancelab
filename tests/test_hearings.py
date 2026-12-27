@@ -412,9 +412,9 @@ def test_the_list_is_asked_for_only_when_robots_txt_allows_it(tmp_path: Path):
     assert Path(found["file"]).read_bytes() == LIST and len(asked) == 1 and found["rows"] == 5
 
 
-def citing(code: str, facts: list[dict], used: str) -> dict:
+def citing(code: str, facts: list[dict], used: str, edited_on: str | None = None) -> dict:
     """A kommune's summary as the build has it, with one decision that rests on the fact ``used``."""
-    return {"region_code": code, "written_on": "2026-12-26", "generated_by": json.dumps(WROTE["generated_by"]), "changes": "[]", "facts": json.dumps(facts),
+    return {"region_code": code, "written_on": "2026-12-26", "edited_on": edited_on, "generated_by": json.dumps(WROTE["generated_by"]), "changes": "[]", "facts": json.dumps(facts),
             "decisions": json.dumps([{"title": "Hva svarer dere?", "why": {"facts": [used]}, "options": []}])}
 
 
@@ -440,10 +440,10 @@ def test_a_consultation_a_summary_of_a_kommune_takes_up_may_concern_kommuner_and
     page = {"id": "side", "from": "source", "title": "Høringen", "url": "https://www.regjeringen.no/no/dokumenter/x/id3/"}
     unused = {"id": "annet", "from": "source", "title": "NOU 2026: 13 Matsystemet", "url": "https://example.org/13"}
     found = cited([ministry_row(1, "Høring - NOU 2026:12 Én helsetjeneste"), ministry_row(2, "Høring – NOU 2026: 13 Matsystemet"), ministry_row(3, "Endringer i sjøloven"), ministry_row(4, "Høring - NOU 2026:1 Noe annet")],
-                  [citing("4032", [report, unused], "nou"), citing("3336", [report, page], "side")])
+                  [citing("4032", [report, unused], "nou"), citing("3336", [report, page], "side", "2026-12-27")])
     assert [found[f"c:{n}"]["may_concern_kommuner"] for n in (1, 2, 3, 4)] == [True, False, True, False]   # 13 is a source no decision rests on, and 1 is not 12
-    assert found["c:1"]["cited_by"] == [{"region_code": "4032", "kommune": "Fyresdal", "written_on": "2026-12-26", "generated_by": WROTE["generated_by"]}]
-    assert [c["kommune"] for c in found["c:3"]["cited_by"]] == ["Rollag"] and found["c:2"]["cited_by"] == []
+    assert found["c:1"]["cited_by"] == [{"region_code": "4032", "kommune": "Fyresdal", "written_on": "2026-12-26", "edited_on": None, "generated_by": WROTE["generated_by"]}]
+    assert [(c["kommune"], c["edited_on"]) for c in found["c:3"]["cited_by"]] == [("Rollag", "2026-12-27")] and found["c:2"]["cited_by"] == []
 
 
 @pytest.mark.skipif(NODE is None, reason="node is needed to run the page's own functions")
@@ -453,5 +453,7 @@ def test_the_kommune_page_says_that_ai_made_the_link_when_a_summary_is_why_a_hea
     body = lambda n: {"data": {"storting_hearings": [], "ministry_consultations": [{**row, "cited_by": by[:n]}], "sessions_read": []}}  # noqa: E731
     two, four = (view(tmp_path, ON_KOMMUNE, body(n), None, {}, TODAY) for n in (2, 4))
     assert "Kan angå kommuner Ikke validert KI har tatt den med i oppsummeringen av Rollag og Fyresdal (Prøvemodell 1, 26.12.2026)." in re.sub(r"\s+", " ", two)
+    changed = view(tmp_path, ON_KOMMUNE, {"data": {**body(0)["data"], "ministry_consultations": [{**row, "cited_by": [{**by[0], "edited_on": "2026-12-27"}, by[1]]}]}}, None, {}, TODAY)
+    assert "Rollag og Fyresdal (Prøvemodell 1, 26.12.2026, endret av KI 27.12.2026; Prøvemodell 1, 26.12.2026)." in re.sub(r"\s+", " ", changed)   # issue #841: both days
     assert "Rollag, Fyresdal, Karasjok og 1 kommune til" in re.sub(r"\s+", " ", four) and "mange mulige kommuneplikter" not in two
     assert "ut fra ordene i tittelen og omtalen og fra KI-oppsummeringene av kommuner." in two and "KI-oppsummeringene" not in view(tmp_path, ON_KOMMUNE, body(0), None, {}, TODAY)
