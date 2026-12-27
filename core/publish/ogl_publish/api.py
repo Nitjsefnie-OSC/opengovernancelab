@@ -2759,6 +2759,9 @@ BUDGET_TIES_ARE = ("An AI model paired laws, chapters of laws and sections with 
                    "Most laws have no pair, which does not mean that they cost nothing. A pair is left out when the newest budget has given the post another title.")
 SCENARIO_LAWS_ARE = ("The choices are the simulator's. An AI model read which sections a choice touches, and whether the law must change, may have to, allows it today, leaves it to the Storting each year, or is bound by an international agreement. "
                      "The ties are unreviewed and not complete: a section that is not named can still be touched, in a law or a regulation. No legal advice.")
+LAB_CASES_ARE = ("A case in Lovlab is written by an AI model before the build: what the rules protect today, which of them it would change to reach a goal, the new words, and the ways to go. It is unreviewed and no lawyer has read it. "
+                 "The words of the sections are looked up in this build; the words of published reports were copied on the day that stands beside them. It is a proposal and no legal advice. People decide.")
+LAB_CASE_STATEMENTS = {"link_class": "curated", "review_status": "unreviewed", "meaning": "a reading and a proposal made by an AI model; generated_by names it"}
 SCENARIO_LAW_STATEMENTS = {"link_class": "curated", "review_status": "unreviewed", "meaning": "ties between a choice in the simulator and a section, made by an AI model; generated_by names it"}
 BUDGET_TIE_STATEMENTS = {"link_class": "curated", "review_status": "unreviewed", "meaning": "pairs of law and state budget made by an AI model; generated_by names it"}
 
@@ -2772,6 +2775,25 @@ def budget_ties(request: Request) -> Answer:
     if not _has_table(request.db, "budget_tie"):
         raise ApiError(404, "this build has no pairs of law and state budget")
     return Answer(budget_ties_of(request.db), ("budget_tie",), statements=BUDGET_TIE_STATEMENTS, caveats=(BUDGET_TIES_ARE,))
+
+
+def lab_cases_of(db: sqlite3.Connection) -> list[dict[str, Any]]:
+    """Each case in Lovlab with its sections, in the order they are written."""
+    def opened(row: dict[str, Any], names: Iterable[str]) -> dict[str, Any]:
+        return {**row, **{k: json.loads(row[k]) if row[k] else None for k in names}}
+
+    sections: dict[str, list[dict[str, Any]]] = {}
+    for row in map(dict, db.execute('SELECT c.*, s.number AS section_number, s.title AS section_title, d.title AS document_title, d.short_title AS document_short_title, d.kind AS document_kind, d.in_force_state '
+                                    'FROM "lab_case_section" c JOIN "section" s ON s.id = c.section_id JOIN "document" d ON d.id = c.document_id ORDER BY c.ordinal')):
+        sections.setdefault(row["case"], []).append({k: v for k, v in opened(row, ("change", "generated_by")).items() if k not in ("case", "ordinal")})
+    return [{**opened(row, ("summary", "decisions", "notice", "weighing", "ways", "path", "missing", "quoted", "generated_by")), "laws": sections.get(row["case"], [])} for row in map(dict, db.execute('SELECT * FROM "lab_case" ORDER BY "case"'))]
+
+
+def lab_cases(request: Request) -> Answer:
+    """The cases in Lovlab: one goal, the sections that decide it today, and what an AI model proposes to change."""
+    if not _has_table(request.db, "lab_case"):
+        raise ApiError(404, "this build has no cases for Lovlab")
+    return Answer(lab_cases_of(request.db), ("lab_case", "lab_case_section", "section", "document"), statements=LAB_CASE_STATEMENTS, caveats=(LAB_CASES_ARE,))
 
 
 def scenario_laws_of(db: sqlite3.Connection) -> list[dict[str, Any]]:
@@ -4782,6 +4804,7 @@ ROUTES: tuple[Route, ...] = (
           kommune, (), KOMMUNE_TABLES),
     Route("/v1/kommuner/{code}/service-forms", "The forms Regel-IDE found on one kommune's own site, by service: tied by AI, unreviewed (issue #866)", kommune_service_forms, (), REGELIDE_KOMMUNE_TABLES),
     Route("/v1/kommuner/{code}/local-regulations", "One kommune's regulations as Norsk Lovtidend avd. II announced them since 2001, newest first (issue #276)", kommune_local_regulations, (), LOCAL_REGULATION_TABLES),
+    Route("/v1/lab-cases", "The cases in Lovlab: one goal, the sections that decide it today, and what an AI model proposes to change, unreviewed", lab_cases, (), ("lab_case", "lab_case_section")),
     Route("/v1/scenario-laws", "The choices in the simulator, each with the sections it touches and how: an AI model's ties, unreviewed", scenario_laws, (), ("scenario_choice", "scenario_law")),
     Route("/v1/budget-ties", "Which posts of the state budget pay for what a law, a chapter of it or a section is about: an AI model's pairs, unreviewed", budget_ties, (), ("budget_tie",)),
     Route("/v1/topics", "The topics a member of a kommunestyre can choose: SSB's key figures for the country and for kommuner of each size, the laws, and what a language model asks and proposes, "

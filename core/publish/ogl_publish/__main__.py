@@ -56,6 +56,7 @@ def _build(args: argparse.Namespace) -> int:
         kostrafunctions,
         kostraindicators,
         kostraparts,
+        labcases,
         lawcases,
         lawgraph,
         linkstatus,
@@ -374,6 +375,8 @@ def _build(args: argparse.Namespace) -> int:
         steps.append(perspectives.run)  # after the law graph; SSB's figures come from an input
         inputs.append(Input(name=scenariolaws.CHOICES, path=str(scenariolaws.FILE), source=scenariolaws.SOURCE, licence="Apache-2.0", licence_verified=False, attribution=scenariolaws.ATTRIBUTION))
         steps.append(scenariolaws.run)  # after the law graph, which its words are looked up in
+        inputs.append(Input(name=labcases.SOURCES, path=str(labcases.FILE), source=labcases.SOURCE, licence=None, licence_verified=False, reuse_basis=OPEN_DOCUMENTS, attribution=labcases.ATTRIBUTION))
+        steps.append(labcases.run)  # after the law graph, which its words are looked up in
         steps.append(decisionsheet.run)  # after the steps with figures: a sheet takes its figures from their tables
         from .steps import circularrequirements
 
