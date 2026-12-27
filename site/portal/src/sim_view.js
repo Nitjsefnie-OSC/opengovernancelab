@@ -231,13 +231,15 @@ const simPage = (() => {
       return el("div", { class: "sim-clock" }, year, go, el("label", { for: "sim-year", class: "o-sr" }, "År"), slider,
         el("button", { type: "button", onclick: () => { st.seed = 1 + Math.floor(Math.random() * 9999); when(); } }, "Trekk en ny framtid"), el("button", { type: "button", onclick: () => { st.seed = 0; when(); } }, "Uten hell og uhell"));
     }
-    function scene(a) {
-      const cod = data.fish.cod, words = {
+    function placeWords(a) {
+      const cod = data.fish.cod; return {
         shelf: ["Sokkelen", nf(a.oil) + " mill. Sm³", "olje og gass i året"], ocean: ["Havet", nf(a.cod) + " tusen tonn", "torsk som kan gyte. " + (a.cod * 1e3 < cod.danger ? "Under faregrensen" : a.cod * 1e3 < cod.safe ? "Under trygt nivå" : "Over trygt nivå")],
         coast: ["Kysten", signed((a.fish - 1) * 100) + " %", "oppdrettsfisk siden 2026"], mountains: ["Fjellet", signed(a.supply) + " TWh", a.supply < 0 ? "mangler kraft i år" : "kraft til overs i år"],
         farms: ["Gårdene", nf(a.food) + " %", "av maten lager vi selv" + (a.harv < .88 ? ". Dårlig avling i år" : "")], harbour: ["Havna", signed(a.trade) + " mrd. kr", a.trade < 0 ? "mer varer kjøpt enn solgt" : "mer varer solgt enn kjøpt"],
         town: ["Byen", said("share", a) + " %", "av alt arbeid går til helse og omsorg"], fund: ["Oljefondet", nf(a.fund / 1e3, 1) + " bill. kr", said("fundpp", a) + " millioner per innbygger"] };
-      return simScene.places.map(p => el("li", {}, simScene.draw(p, a), el("div", {}, el("span", {}, words[p][0]), el("strong", {}, words[p][1]), el("span", { class: "soft" }, words[p][2]))));
+    }
+    function scene(a) {
+      const words = placeWords(a); return simScene.places.map(p => el("li", {}, simScene.draw(p, a), el("div", {}, el("span", {}, words[p][0]), el("strong", {}, words[p][1]), el("span", { class: "soft" }, words[p][2]))));
     }
     function events(path) {
       const out = [], was = y => path[y - 1 - START], dear = data.fish;
@@ -416,7 +418,8 @@ const simPage = (() => {
         el("div", { class: "sim-two" }, part.controls, el("div", { class: "sim-see" }, part.ways, el("div", { class: "sim-picks" }, el("label", { for: "sim-metric" }, "Vis"), pick, players.length ? [el("label", { for: "sim-rival" }, "Sammenlign med"), against] : null), part.finding, part.unit, drawing,
           el("p", { class: "soft" }, worked(), " Strekene viser veiene uten hell og uhell. I det skraverte feltet ligger åtte av ti framtider for veien din. Trykk på et år for å gå dit."), el("details", {}, el("summary", {}, "Tallene bak"), part.values))));
       new ResizeObserver(() => { const w = drawing.clientWidth; if (w && w !== width) { width = w; chart(); } }).observe(drawing);
-      const page = el("div", { class: "sim" }, el("p", { class: "overline" }, "SIM Norge"), el("h1", { class: "small" }, "Styr Norge til 2060"), (data.floor || []).length ? simLayers("landet") : null, el("p", { class: "lead" }, "Du velger, og modellen viser hva som kan følge av valgene. Resultatene bygger på antakelser fra KI som ingen har validert, og er ikke en prognose. ", toPlay("Gå rett til spillet")), bad ? el("p", { class: "error" }, "Lenken inneholdt ikke en vei vi kan lese. Du ser dagens kurs.") : null,
+      const page = el("div", { class: "sim" }, el("div", { class: "sim-hero" }, el("p", { class: "overline" }, "SIM Norge"), el("h1", { class: "small" }, "Styr Norge til 2060"), (data.floor || []).length ? simLayers("landet") : null, el("p", { class: "lead" }, "Du velger, og modellen viser hva som kan følge av valgene. Resultatene bygger på antakelser fra KI som ingen har validert, og er ikke en prognose. ", toPlay("Gå rett til spillet")), bad ? el("p", { class: "error" }, "Lenken inneholdt ikke en vei vi kan lese. Du ser dagens kurs.") : null,
+          simLand.part({ course: () => course, start: START, words: placeWords, toPlay, worked })),
         el("section", {}, assumptions()), el("section", {}, el("h2", {}, "Hva skjer hvis vi fortsetter som i dag?"), part.summary), el("section", {}, part.questions), eventRows.length ? el("section", { id: "sim-hva-om" }, el("h2", {}, "Hva om noe stort skjer?"), el("p", {}, "Velg en hendelse, og bestem når den kommer og hvor stor den blir. Da ser du hva den kan gjøre med landet, og hva vi må bestemme før den kommer."), part.whatIf) : null, part.play,
         part.folk = el("div"),
         el("section", {}, el("h2", {}, "Hvordan går det med målene?"), el("p", {}, worked(), " De tre perspektivene er de samme som i resten av portalen. "), pointsBy(), part.goals),
