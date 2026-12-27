@@ -78,6 +78,19 @@ On a cloud machine with four cores, from an empty store, before pull requests 90
 
 The kept data is 163 MB to fetch and 693 MB as a database. The two ways gave the same site: 18,774 files, the same byte for byte but for `data/portal_data.json` and `data/store.json`, which are about the build. The data was made with the page files deleted, and the other build from the whole repository. Not measured: a build on Netlify, and the workflow on GitHub.
 
+### On Netlify, 27 December 2026
+
+Production builds as Netlify's public deploy list gives them (`deploy_time`, in seconds):
+
+| Deploy | Commit | Data | Seconds |
+| --- | --- | --- | --- |
+| 26 Dec, 18:47 UTC | `4c8dbb6` | made on Netlify | 1041 |
+| 27 Dec, 06:12 UTC | `f49c75a` | made on Netlify | stopped, no time given |
+| 27 Dec, 08:37 UTC | `4dd8647` | made on Netlify, after pull requests 901 and 902 | 786 |
+| 27 Dec, 12:23 UTC | `20aa437` | taken from the workflow `portal-data` | 141 |
+
+For the last of them, the live site's `data/portal_data.json` said `{"taken":true,"made_at":"2026-12-27T11:17:45Z"}`, so the data was made on GitHub. That was one build each way, on different commits, so it says how large the gain is, not that every build will be as quick.
+
 ## Next
 
 - Run only the tests a change can affect on a pull request, and the whole suite on main.
