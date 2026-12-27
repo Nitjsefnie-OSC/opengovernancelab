@@ -971,6 +971,24 @@ def _ministry_issues(pages: _Pages, name: str, m: dict[str, Any]) -> list[str]:
         if own := r["priority"]:
             out.append(f"Departementet skriver selv: «{escape(own['quote'])}» (" + pages.web(own["url"], f"{own['title']}, side {own['page']}") + ")")
         return out
+
+    def told(f: dict[str, Any]) -> str:
+        """One figure or quote behind a point, with its source or how it was worked out."""
+        figure, note = f"{escape(f['figure'])}. " if f["figure"] else "", f" {escape(f['note'])}" if f["note"] else ""
+        if f["how"]:
+            return f"{escape(f['what'])}: {figure}Vårt regnestykke: {escape(f['how'])}.{note}"
+        return f"{escape(f['what'])}: {figure}" + (f"«{escape(f['quote'])}» " if f["quote"] else "") + "(" + pages.web(f["url"], f"{f['publisher']}, {f['title']}" + (f", side {f['page']}" if f["page"] else "")) + f").{note}"
+
+    def topics(r: dict[str, Any]) -> list[str]:
+        out = []
+        for t, topic in enumerate(r["topics"]):
+            out.append(f"<h4>{escape(topic['title'])}</h4>")
+            for n, point in enumerate(topic["points"]):
+                there = f"sak-{slug(r['issue'])}-{t}-{n}"
+                out += [p(f"[{KI_STATEMENTS[point['kind']]}] {escape(point['text'])} (Kilde: {a('#' + there, 'kildene under punktet')})"), f'<p id="{there}">Dette bygger punktet på:</p>', ul(map(told, point["facts"]))]
+            if topic["lacks"]:
+                out.append(p(f"[{KI_STATEMENTS['analyse']}] Dette fant vi ikke: {escape(topic['lacks'])} {NO_SOURCE}"))
+        return out
     body = ['<h2 id="saker">Saker å se på først</h2>',
             p(f"{escape(rows[0]['mark'])} KI har valgt sakene, koblet kildene til dem og skrevet forslagene. Rekkefølgen er en telling: Jo flere av fem tegn vi finner i kildene, jo høyere står saken. "
               "Har to saker like mange, kommer den med de største utgiftene først. Et tegn viser hvem som har pekt på saken, ikke hvor viktig den er. [Ikke validert]")]
@@ -979,7 +997,7 @@ def _ministry_issues(pages: _Pages, name: str, m: dict[str, Any]) -> list[str]:
         source = f"(Kilde: {a('#' + here, 'faktaene under saken')})"
         body += [f"<h3>{r['position']}. {escape(r['title'])}</h3>", p(f"[{KI_STATEMENTS['analyse']}] {escape(r['why'])} {source}"),
                  f'<p id="{here}">{"Utfordring" if r["type"] == "utfordring" else "Mulighet"}. {len(r["signs"])} av 5 tegn: ' + ", ".join(signs[s] for s in r["signs"]) + ". Dette sier kildene:</p>", ul(facts(r)),
-                 ul(f"[{KI_STATEMENTS['forslag']}] {escape(w['field'])}: {escape(w['what'])} For: {escape(w['gives'])} Mot: {escape(w['costs'])} {source}" for w in r["ways"])]
+                 ul(f"[{KI_STATEMENTS['forslag']}] {escape(w['field'])}: {escape(w['what'])} For: {escape(w['gives'])} Mot: {escape(w['costs'])}" + (f" Dette må stemme: {escape(w['needs'])}" if w["needs"] else "") + f" {source}" for w in r["ways"]), *topics(r)]
     return body
 
 

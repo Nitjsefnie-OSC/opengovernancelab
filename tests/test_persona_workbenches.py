@@ -34,7 +34,7 @@ from test_decision_sheet import sheet as decision_sheet
 from test_kommune_brief import held, with_briefs
 from test_meeting import on_small_build
 from test_ministry import HOD, audit, brief, built, figures_of
-from test_ministry_issues import PROPOSALS, REQUESTS, draft as issue_draft, issue
+from test_ministry_issues import FACTS, PROPOSALS, REQUESTS, TOPICS, draft as issue_draft, issue
 from test_publish import S2, small_graph
 from test_service_ideas import idea
 from test_rundskriv_comments_portal import find, needs_node, render, text
@@ -209,7 +209,7 @@ def with_a_ministry(folder: Path, *drafts: dict) -> Build:
     of, report = built(folder / "figures"), {**audit(7, HOD), "id": "storting:audit:dok3-2025-2026-7"}   # the first only for the figures the summary is sealed with
     summary = brief(figures_of(of))
     summary["sources"]["rr"]["url"] = report["document_url"]
-    issues = issue_draft(issue("koe", requests=[REQUESTS[0]["id"]], priority=f"{HOD}:koe", chapters=["0710"]), issue("rapport", audits=[report["id"]], priority=f"{HOD}:koe"))
+    issues = issue_draft(issue("koe", topics=TOPICS, requests=[REQUESTS[0]["id"]], priority=f"{HOD}:koe", chapters=["0710"]), issue("rapport", audits=[report["id"]], priority=f"{HOD}:koe"))
     build = with_briefs(folder, *drafts, summary, issues, graph=json.loads(json.dumps(with_forvaltningsloven(small_graph())).replace('"Kunnskapsdepartementet"', f'"{HOD}"')))
     for name in (ministries.BUDGET, ministries.DECISIONS, ministries.SSB, ministries.AUDITS):
         path = folder / "figures" / f"{name}.jsonl"
@@ -219,7 +219,7 @@ def with_a_ministry(folder: Path, *drafts: dict) -> Build:
         build.input_sha256[name] = sha256_of(path)
     ministries.run(build, {})
     ministrybrief.run(build, {})
-    for name, rows in ((ministryissue.REQUESTS, REQUESTS), (ministryissue.PROPOSALS, PROPOSALS)):
+    for name, rows in ((ministryissue.REQUESTS, REQUESTS), (ministryissue.PROPOSALS, PROPOSALS), (ministryissue.FACTS, FACTS)):
         path = folder / f"{name}.jsonl"
         path.write_text("".join(json.dumps(r) + "\n" for r in rows), "utf-8")
         build.inputs.append(Input(name=name, path=str(path), source="prøve", licence="NLOD", licence_verified=False, attribution="Prøve"))
@@ -857,6 +857,20 @@ def test_the_money_and_the_counts_behind_an_issue_are_the_builds_and_what_we_wor
     assert said["facts"][3:] == ["Fakta: Opphold: 200 opphold, 2025.", "Regnestykke fra Forvaltningstvilling Norge: Opphold: endringen fra 2015 til 2025 er +12 %."]
     assert said["lacks"] == ["et funn fra Riksrevisjonen", "et åpent vedtak fra Stortinget", "et mål i departementets budsjettforslag"] and said["law"] == "https://lovdata.no/lov/2001-01-01-1"
     assert said["bench"] is False   # the bench looks for possible duties of the kommune in a matter's own `laws`; a ministry's issue has none for it to look in
+
+
+@needs_node
+def test_a_point_on_the_bench_is_ais_and_its_figures_are_the_sources_or_our_sum():
+    bench = re.search(r"const issueTask = .+?\n}\)\(\);\n", (ROOT / "site/portal/src/workbench_issue.js").read_text("utf-8"), re.S).group(0)
+    facts = [{"id": "a", "what": "Rammen", "figure": "24,3 milliarder kroner", "how": None, "quote": "Vogner 24 253", "note": "I millioner.", "publisher": "Kilden", "title": "Rapport", "url": "https://example.org/r", "page": 3},
+             {"id": "b", "what": "Hver", "figure": "449,1 millioner kroner", "how": "24,3 milliarder kroner delt på 54", "quote": None, "note": None, "publisher": None, "title": None, "url": None, "page": None}]
+    row = {**issue("koe"), "issue": "koe", "signs": [], "findings": {}, "topics": [{"title": "Kostnad", "points": [{"text": "Vognene er bestilt.", "kind": "analyse", "facts": facts}, {"text": "Kjøp færre.", "kind": "forslag", "facts": facts[:1]}], "lacks": None}]}
+    said = assignment(f"""(() => {{ const ministryIssues = {{ matterOf: r => "sak-" + r.issue, SIGNS: [] }}; {bench}
+      const i = issueTask.issueOf({json.dumps(HOD)}, {json.dumps(row)}, {{ audits: [], lines: [], budget: null, dated: () => "I dag" }}); return {{ proposed: i.facts[1].says[0].label, says: i.facts[0].says.map(x => [x.label, x.text, x.refs.map(r => r.title).join()]), refs: i.refs.length }}; }})()""")
+    assert said["says"] == [["Analyse fra KI", "Vognene er bestilt.", "Rapport, side 3 i PDF-en"], ["Fakta", "Rammen: 24,3 milliarder kroner. «Vogner 24 253». I millioner.", "Rapport, side 3 i PDF-en"],
+                            ["Regnestykke fra Forvaltningstvilling Norge", "Hver: 449,1 millioner kroner. Det er 24,3 milliarder kroner delt på 54.", "Rapport, side 3 i PDF-en"]]
+    assert said["proposed"] == "Forslag fra KI"
+    assert said["refs"] == 0   # a point has its own sources; they do not stand under every way
 
 
 @needs_node

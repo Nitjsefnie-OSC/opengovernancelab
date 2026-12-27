@@ -276,6 +276,24 @@ def test_cutting_faster_costs_every_year_after_and_a_new_field_takes_years(told)
     assert told["way"]["robots_2060"] <= .5
 
 
+def test_new_industry_adds_to_what_the_country_makes(told):
+    none, much = told["way"]["industry"]
+    assert much > none + 5
+
+
+def test_power_beyond_what_fits_on_land_is_wind_at_sea_that_the_state_pays_for(told, assumed):
+    assert assumed["power_land"] == 3   # the run builds 3 and 4 TWh a year from 2027, so 8 TWh stand at sea in 2035
+    land, sea = told["way"]["sea"]
+    assert sea - land == pytest.approx(8 * assumed["sea_power"], rel=.01)
+
+
+def test_tools_free_work_only_in_the_part_they_are_put_to_use_in(told, assumed):
+    """SSB, Rapporter 2026/18, table 2.1: work years in hospitals and in the kommuner's care, of all in health and care."""
+    assert assumed["hospital_part"] == pytest.approx(137683 / 540200, abs=.005) and assumed["care_part"] == pytest.approx(162053 / 540200, abs=.005)
+    freed = told["way"]["freed"]
+    assert 0 < freed["health"] < assumed["hospital_part"] * .1 and freed["health"] / freed["tech"] == pytest.approx(assumed["hospital_part"] / assumed["care_part"], rel=.05)
+
+
 def test_the_agreed_rules_for_fishing_come_from_their_sources_and_are_followed(told, data):
     cod, herring = told["fished"]["cod"], told["fished"]["her"]      # at .3, .5, .9, 1, 1.5, 2.5 and 4 times the safe level
     assert cod == pytest.approx([.12, .2, .36, .4, .4, .5, .6])
@@ -310,6 +328,14 @@ def test_choices_pull_the_way_they_say(told):
 
 
 # --- the plans, and the line a path is written as --------------------------------------------------------------------------
+
+def test_office_work_is_what_the_occupations_add_up_to_without_leaders(data):
+    row = {v["key"]: v for a in data["assumptions"] for v in a["values"] if v["key"].startswith("office_")}
+    # SSB table 11418 for 2025: advisers and case workers, and clerks, finance, personnel and IT. With leaders it is what "high" says.
+    assert row["office_jobs"]["value"] == round((93760 + 45518) / 1000) and row["office_jobs"]["high"] == round((93760 + 45518 + 49358) / 1000)
+    assert row["office_work"]["value"] == round(93.8 + 42.2) and row["office_work"]["high"] == round(93.8 + 42.2 + 65.0)
+    assert all("11418" in row[k]["links"][0]["url"] and "ikke med" in row[k]["how"] for k in ("office_jobs", "office_work"))
+
 
 def test_every_plan_is_one_the_rules_of_the_game_allow_and_says_whose_it_is(told, data):
     assert {p["about"] for p in data["plans"]} == {"player", "way"} and len({p["question"] for p in data["plans"] if p["question"]}) == 3
