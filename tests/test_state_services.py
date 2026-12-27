@@ -13,7 +13,7 @@ from ogl_publish.api import Api
 from ogl_publish.build import BuildFailed
 from ogl_publish.export import export
 from ogl_publish.ministry import MINISTRIES
-from ogl_publish.steps import stateservices
+from ogl_publish.steps import statemore, stateservices
 from ogl_publish.steps.services import ROLES
 from ogl_publish.store import load
 from test_accessibility_check import NODE
@@ -44,11 +44,24 @@ LINES = (
 )
 
 
+def other(name: str, label: str, **more) -> dict:
+    return {"id": "state-more-" + name, "kind": "state_service_more", **MADE, "label_nb": label, "recipients_nb": "Alle", "result_nb": "Du får svar.", "body": "Nav", "offer": "grant", "read": "page", "service_type": None,
+            "sources": [{"source": "own_page", "source_id": "https://www.nav.no/mer", "title": label, "url": "https://www.nav.no/mer"}], **more}
+
+
+REGISTER = [{"source": "form", "source_id": "form:1", "title": "Prøveskjema", "url": "https://data.brreg.no/skjema/1"}]
+OTHERS = (
+    other("proveraad", "Prøveråd", read="title"),
+    other("provetilskudd", "Prøvetilskudd", body="Avinor", read="register", sources=REGISTER),
+    other("proving-igjen", "Prøving en gang til", service_type=TYPE),
+)
+
+
 @pytest.fixture(scope="module")
 def served(tmp_path_factory) -> tuple[Api, Path]:
     tmp = tmp_path_factory.mktemp("state_services")
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(test_publish, "SOURCE_LINES", (*SOURCE_LINES, *LINES))
+        patch.setattr(test_publish, "SOURCE_LINES", (*SOURCE_LINES, *LINES, *OTHERS))
         build = make_build(tmp)
     database = load(build.write(tmp / "builds"), tmp / "served")
     export(database, tmp / "dist")
@@ -168,7 +181,7 @@ def test_the_first_sentence_counts_the_ministry_the_reader_has_chosen(served):
     said = lambda rows, ministry: text(render("(x => el('p', {}, stateLead(...x)))", [rows, ministry]))  # noqa: E731
     assert "2 tjenester fra 2 statlige virksomheter. " in said([services[GRANT], services[PASS]], "")
     assert "1 tjeneste fra 1 statlig virksomhet under Arbeids- og inkluderingsdepartementet. " in said([services[GRANT]], "Arbeids- og inkluderingsdepartementet")
-    assert "1 statlig virksomhet som ikke ligger under et departement" in said([services[PASS]], "uten-departement")
+    assert "1 statlig virksomhet der Enhetsregisteret ikke viser noe departement" in said([services[PASS]], "uten-departement")
 
 
 @needs_node
@@ -182,3 +195,52 @@ def test_the_plain_pages_say_what_is_counted_and_name_the_body(served):
     listing, page = (folder / "tjenester.html").read_text("utf-8"), (folder / "tjeneste" / "stat-provestoenad.html").read_text("utf-8")
     assert "3 tjenester som kommuner og fylkeskommuner yter, og 2 som staten yter" in listing and "har skrevet 2 av dem" in listing and "(ytes av Nav)" in listing
     assert "Ytes av Nav" in page and "Gjelder bare barn under ti år" in page and "https://www.nav.no/prove" in page and "Regel-IDE" not in page.split("Hvor KI fant tjenesten")[1].split("</ul>")[0]
+
+
+# --- the services no section has been looked for ---------------------------------------------------------------------
+
+def test_the_others_are_a_list_of_their_own_with_the_body_and_what_the_model_saw(served):
+    answer = get(served[0], "/v1/state-services")
+    rows = {r["label"]: r for r in answer["data"]}
+    assert set(rows) == {"Prøveråd", "Prøvetilskudd", "Prøving en gang til"} and rows["Prøvetilskudd"]["ministry"] is None and rows["Prøveråd"]["ministry"] == "Arbeids- og inkluderingsdepartementet"
+    assert all(r["review_status"] == "unreviewed" and r["generated_by"]["model"] for r in rows.values()) and "not one without a legal basis" in answer["caveats"][0]
+    assert not any("legal" in k or "basis" in k for r in rows.values() for k in r)
+    assert json.loads((served[1] / "data/state_services.json").read_text("utf-8")) == answer["data"]
+    assert get(served[0], "/v1/service-types")["page"]["sources"]["more_of_the_state"] == 2   # the third is the kommune's, and on the list already
+
+
+@pytest.mark.parametrize(("change", "fault"), [
+    ({"service_type": "service_type:finnes-ikke"}, "not on the list"), ({"sources": REGISTER}, "does not agree with where it was found"), ({"read": "guess"}, "missing or unknown"),
+    ({"sources": [{**REGISTER[0], "url": "http://nav.no"}]}, "no title or address"), ({"review_status": "reviewed"}, "marked as it must be"), ({"id": "state-more-provestoenad"}, "with its sections already")])
+def test_one_of_the_others_that_says_too_little_is_a_fault(change, fault):
+    assert any(fault in words for _, words in statemore.line_faults([{**other("a", "Et råd"), **change}], {TYPE, GRANT}))
+    assert statemore.line_faults([other("a", "Et råd")], {TYPE, GRANT}) == []
+
+
+def test_the_committed_lines_of_the_others_hold_and_the_note_counts_them():
+    lines = [json.loads(x) for x in (ROOT / "core/publish/drafts/service_types.jsonl").read_text("utf-8").splitlines()]
+    more = [x for x in lines if x["kind"] == "state_service_more"]
+    known = {x["service_type"] for x in lines if x["kind"] == "state_service"} | {x["service_type"] for x in more if x["service_type"]}
+    assert statemore.line_faults(more, known) == []
+    note, read = (ROOT / "docs/lab/2026-12-27-state-services.md").read_text("utf-8"), Counter(x["read"] for x in more)
+    held = sum(bool(x["service_type"]) for x in more)
+    assert f"found {len(more):,} more services at {len({x['body'] for x in more})} bodies" in note and f"{held} of them are services a kommune provides" in note and f"{len(more) - held:,} new ones" in note
+    assert [f"| {read[k]:,} |" in note for k in ("page", "title", "register")] == [True] * 3
+
+
+@needs_node
+def test_the_page_says_that_no_section_has_been_looked_for_and_what_the_model_saw(served):
+    rows = get(served[0], "/v1/state-services")["data"]
+    whole = text(render("(rows => stateMoreBlock(rows, false))", rows))
+    assert "Flere statlige tjenester (2)" in whole and "1 til står også i oversikten som kommunale tjenester" in whole and "Vi har ikke lett etter paragrafer for dem ennå" in whole and "Ikke validert" in whole and "Avinor (1)" in whole
+    found = text(render("(rows => stateMoreBlock(rows, true))", rows))
+    assert "KI har bare lest tittelen på siden" in found and "KI har bare funnet den i et register" in found and "Vi har den også som kommunal tjeneste" in found
+
+
+def test_a_ministry_counts_the_others_and_the_plain_pages_have_them(served):
+    from ogl_publish.api import ministry_pages
+    held = ministry_pages(served[0].db)["Arbeids- og inkluderingsdepartementet"]["services"]
+    assert [(b["body"], len(b["services"]), b["more"]) for b in held] == [("Nav", 1, 1)]
+    page = (served[1] / "les/tjenester-stat/arbeids-og-inkluderingsdepartementet.html").read_text("utf-8")
+    assert "Prøveråd" in page and "https://www.nav.no/mer" in page and "ikke lett etter paragrafer" in page and "samme tjeneste som en vi har fra før" in page
+    assert "tjenester-stat/arbeids-og-inkluderingsdepartementet.html" in (served[1] / "les/tjenester.html").read_text("utf-8")

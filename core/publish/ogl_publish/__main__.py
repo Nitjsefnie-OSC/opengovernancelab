@@ -90,6 +90,7 @@ def _build(args: argparse.Namespace) -> int:
         serviceuse,
         simulator,
         stategrants,
+        statemore,
         stateservices,
         supervision,
         topics,
@@ -224,6 +225,7 @@ def _build(args: argparse.Namespace) -> int:
                                 licence_verified=False, reuse_basis=PUBLIC_STATEMENTS, attribution="Kilde: Helsedirektoratet",
                                 content_sha256=services.records_sha256(args.service_guides), sha256_covers=services.COVERS))
         steps.append(services.run)  # after forms and service areas: it points at both
+        steps.append(statemore.run)  # after services: a line may name one of them
     if args.kostra_functions:
         # SSB's sums for the whole country per KOSTRA function (issue #191). SSB states CC BY 4.0; the contract does not mark it verified.
         inputs.append(Input(name=kostrafunctions.INPUT, path=str(args.kostra_functions), source="ssb-kostra", licence="CC-BY-4.0 (as SSB states it; not marked verified in the contract)",

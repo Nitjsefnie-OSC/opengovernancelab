@@ -306,7 +306,7 @@ def ministry_caveats(db: sqlite3.Connection) -> tuple[str, ...]:
 
 
 def ministry_tables(db: sqlite3.Connection) -> tuple[str, ...]:
-    return ("document", *(t for t in ("duty_candidate", *ministry_figures.TABLES, ministrybrief.KIND, ministryissue.TABLE, "service_type_state") if _has_table(db, t)))
+    return ("document", *(t for t in ("duty_candidate", *ministry_figures.TABLES, ministrybrief.KIND, ministryissue.TABLE, "service_type_state", "state_service_more") if _has_table(db, t)))
 
 
 MINISTRY_PARTS = ("budget", "staff", "lines", "audits", "brief", "issues")
@@ -339,7 +339,11 @@ def ministry_services(db: sqlite3.Connection) -> dict[str, list[dict[str, Any]]]
                         'WHERE s.ministry IS NOT NULL ORDER BY t.label, t.id'):
         body = found.setdefault(r["ministry"], {}).setdefault(r["body"], {"body": r["body"], "ministry_source": json.loads(r["ministry_source"]), "services": []})
         body["services"].append({"id": r["id"], "label": r["label"], "generated_by": json.loads(r["generated_by"]), "drafted": r["drafted"]})
-    return {m: sorted(bodies.values(), key=lambda b: (-len(b["services"]), b["body"])) for m, bodies in found.items()}
+    # The others are counted here, not listed: they stand on the list of services, under the body.
+    for r in db.execute('SELECT ministry, body, ministry_source, COUNT(*) AS n, MAX(generated_by) AS generated_by, MAX(written_on) AS written_on FROM "state_service_more" WHERE ministry IS NOT NULL AND service_type_id IS NULL GROUP BY ministry, body, ministry_source') if _has_table(db, "state_service_more") else ():
+        found.setdefault(r["ministry"], {}).setdefault(r["body"], {"body": r["body"], "ministry_source": json.loads(r["ministry_source"]), "services": []}).update(
+            more=r["n"], more_by={"generated_by": json.loads(r["generated_by"]), "drafted": r["written_on"]})
+    return {m: sorted(({"more": 0, "more_by": None, **b} for b in bodies.values()), key=lambda b: (-len(b["services"]), -b["more"], b["body"])) for m, bodies in found.items()}
 
 
 def ministry_in_short(page: Mapping[str, Any] | None) -> dict[str, Any]:
@@ -1789,7 +1793,8 @@ def service_sources_of(db: sqlite3.Connection) -> dict[str, Any]:
     """What the list is made from: how many entries each source has, and how often Regel-IDE found its own right in the samples it drew."""
     entries = dict(db.execute('SELECT source, COUNT(*) FROM "service_type_source" GROUP BY source ORDER BY source'))
     measured = [dict(r) for r in db.execute('SELECT what, "right", drawn, measured_on FROM "regelide_kommune_measure" ORDER BY ordinal')] if _has_table(db, "regelide_kommune_measure") else []
-    return {"entries": entries, "measured_by_regelide": measured}
+    more = db.execute('SELECT COUNT(*) FROM "state_service_more" WHERE service_type_id IS NULL').fetchone()[0] if _has_table(db, "state_service_more") else 0
+    return {"entries": entries, "measured_by_regelide": measured, "more_of_the_state": more}
 
 
 def service_types(request: Request) -> Answer:
@@ -2830,6 +2835,23 @@ def service_prototypes(request: Request) -> Answer:
     if not _has_table(request.db, "service_prototype"):
         raise ApiError(404, "this build has no demos of services")
     return Answer(service_prototypes_of(request.db), PROTOTYPE_TABLES, statements=PROTOTYPE_STATEMENTS, caveats=(PROTOTYPES_ARE,))
+
+
+STATE_MORE_TABLES = ("state_service_more",)
+STATE_MORE_STATEMENTS = {"link_class": "suggested", "review_status": "unreviewed", "meaning": "a language model found the service on the body's own page or in a public register, and wrote the name, the recipients and the result; no person has reviewed it"}
+STATE_MORE_ARE = ("A language model wrote these from state bodies' own pages and from public registers; nobody has reviewed them, and the list is not complete. read says whether the model saw the page, only its title or only the "
+                  "entry in a register. No section of law has been looked for: a service here is not one without a legal basis. service_type_id names the service in /v1/service-types that this is, when a kommune provides it.")
+
+
+def state_services_more_of(db: sqlite3.Connection) -> list[dict[str, Any]]:
+    """The state's services that have no sections looked up, by body and name (issue #866)."""
+    return [{k: v and json.loads(v) if k in ("ministry_source", "sources", "generated_by") else v for k, v in dict(r).items()} for r in db.execute('SELECT * FROM "state_service_more" ORDER BY body, label, id')]
+
+
+def state_services_more(request: Request) -> Answer:
+    """The state's services beside those in /v1/service-types, each with the body that has it and where it was found."""
+    _needs(request.db, "state_service_more", "list of more services of the state")
+    return Answer(state_services_more_of(request.db), STATE_MORE_TABLES, statements=STATE_MORE_STATEMENTS, caveats=(STATE_MORE_ARE,))
 
 
 FORM_PREVIEW_TABLES = ("form_preview",)
@@ -4262,6 +4284,8 @@ NORWEGIAN: dict[str, str] = {
                              "Vi sier bare at et ledd ikke finnes der leddene i paragrafen er talt. Lovdatas noter om endringer er lest for lover, ikke for forskrifter."),
     CHECKLIST_DOUBTS_ARE: ("Der KI stiller spørsmål ved en hjemmel, er det KIs analyse: Stedet ser ut til å handle om noe annet enn det punktet spør om. En annen KI ble spurt for seg og kom til det samme. "
                            "Ingen av dem er jurist, og ingen person har validert det. Hvert spørsmål bygger på et sitat fra paragrafen slik den står i dataene. Finnes ikke sitatet der lenger, er spørsmålet tatt ut."),
+    STATE_MORE_ARE: ("KI har skrevet disse tjenestene ut fra statlige virksomheters egne nettsider og offentlige registre. Ingen har validert dem, og listen er ikke fullstendig. For noen har KI bare sett tittelen på siden eller en "
+                     "oppføring i et register, og det står ved tjenesten. Vi har ikke lett etter paragrafer for dem, så det betyr ikke at de mangler hjemmel."),
     FORM_PREVIEWS_ARE: ("En forhåndsvisning er tegnet ut fra definisjonen eieren av skjemaet har publisert i Altinn, slik den var den dagen den ble hentet. Den er ikke skjemaet og kan ikke sendes. Et felt som bare vises etter "
                         "visse svar, er merket, men regelen står ikke her. Lister skjemaet henter for den som er logget inn, er ikke med."),
     PROTOTYPES_ARE: ("En demo er bygd av KI fra byggegrunnlaget for en tjeneste, eller fra lov og veiledere, for å vise hva de er nok til. Sakene i den er oppdiktet, ingen fagperson har kontrollert reglene, "
@@ -4851,6 +4875,7 @@ NORWEGIAN_SHORT: dict[str, str] = {
     CHECKLIST_POINTS_ARE: "Punktene er DiBKs egne ord, og en skrivefeil i kilden vises og rettes ikke.",
     CHECKLIST_READINGS_ARE: "KI har lest hvilket sted i loven hvert punkt nevner, og ingen har kontrollert det.",
     CHECKLIST_DOUBTS_ARE: "Der KI stiller spørsmål ved en hjemmel, er det en analyse fra KI som ingen har validert.",
+    STATE_MORE_ARE: "KI har skrevet disse tjenestene, ingen har validert dem, og vi har ikke lett etter paragrafer for dem ennå.",
     FORM_PREVIEWS_ARE: "Forhåndsvisningen er tegnet ut fra eierens egen definisjon i Altinn, og er ikke selve skjemaet.",
     PROTOTYPES_ARE: "Demoene er bygd av KI, sakene er oppdiktet, og ingen fagperson har kontrollert reglene.",
     WHO_CAN_CHANGE_IS: "Setningene er lovens egne, funnet av et program og ikke validert, og makten kan være gitt videre til andre.",
@@ -5015,6 +5040,7 @@ ROUTES: tuple[Route, ...] = (
           service_prototypes, (), PROTOTYPE_TABLES),
     Route("/v1/sections/{id}/change-alternatives", "What a language model says an alternative could be for this section, and what speaks for and against it, unreviewed, each claim with the sections it cites (issue #202)",
           section_ways, (), CHANGE_ALTERNATIVE_TABLES),
+    Route("/v1/state-services", "The state's services that no section of law has been looked for, by body, as a language model found them on the bodies' pages (issue #866)", state_services_more, (), STATE_MORE_TABLES),
     Route("/v1/form-previews", "Forms in Altinn the build has a preview of, with the service in Felles datakatalog and the form in Oppgaveregisteret each is", form_previews, (), FORM_PREVIEW_TABLES),
     Route("/v1/form-previews/{id}", "One form as pages with fields, from the definition its owner publishes", form_preview, (), FORM_PREVIEW_TABLES),
     Route("/v1/change-alternatives", "What a language model says for and against each kind of alternative to a change in a law or regulation, unreviewed, each claim with the sections it "
