@@ -824,6 +824,7 @@ async function staticApi(path, params) {
   }
   if (parts[0] === "hearings") return envelope(await file("hearings.json").catch(missing("Dette bygget har ingen høringer")), "hearings");
   if (parts[0] === "past-year-changes") return envelope(await file("past_year_changes.json").catch(missing("Dette bygget har ingen liste over det siste årets endringer")), "past_year_changes");
+  if (parts[0] === "twin-time") return envelope(await file("twin_time.json").catch(missing("Dette bygget har ingen tidslinje for lovene og budsjettet")), "twin_time");
   if (parts[0] === "eu-changes") return envelope(await file("eu_changes.json").catch(missing("Dette bygget har ingen liste over nye EU-regler")), "eu_changes");
   if (parts[0] === "pending-bills") return envelope(await file("pending_bills.json").catch(missing("Dette bygget har ingen liste over lovforslag i Stortinget")), "pending_bills");
   if (parts[0] === "coming-changes") {  // laws and regulations that are about to change, soonest first (issue #568)
