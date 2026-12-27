@@ -66,7 +66,7 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
                 forms[link["to_id"]].add(link["form_id"])
     if with_types:
         for basis in build.rows("service_type_basis"):
-            if basis["section_id"]:
+            if basis["section_id"] and basis["source"] != "state":   # what a kommune provides: the list is on its page
                 types[basis["section_id"]].add(basis["service_type_id"])
     if with_duties:
         for candidate in build.rows("duty_candidate"):

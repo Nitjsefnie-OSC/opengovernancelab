@@ -85,6 +85,7 @@ def _build(args: argparse.Namespace) -> int:
         services,
         simulator,
         stategrants,
+        stateservices,
         supervision,
         topics,
     )
@@ -207,6 +208,8 @@ def _build(args: argparse.Namespace) -> int:
         # CC0; the contract does not mark it verified. The owner decided on 20 December 2026 that the source is used and named.
         inputs.append(Input(name=services.TYPES, path=str(args.service_types), source="ogl_ontology.services, on lovdata", licence="NLOD-2.0", licence_verified=True,
                             attribution=LOVDATA))
+        inputs.append(Input(name=stateservices.BODIES, path=str(stateservices.BODIES_FILE), source="brreg-enhetsregisteret", licence=None, licence_verified=False, reuse_basis=OPEN_DOCUMENTS,
+                            attribution=stateservices.BODIES_ATTRIBUTION, retrieved_at=max(r["read_on"] for r in publishedguidance.rows_of(stateservices.BODIES_FILE))))
         inputs.append(Input(name=services.CATALOGUE, path=str(args.catalogue_services), source="fdk", licence="CC0-1.0 (as the dataset's page states it; not marked verified in the contract)",
                             licence_verified=False, attribution=FDK, content_sha256=services.records_sha256(args.catalogue_services), sha256_covers=services.COVERS))
         if args.service_guides:

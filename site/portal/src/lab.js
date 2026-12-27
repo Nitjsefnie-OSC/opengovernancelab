@@ -111,7 +111,7 @@ async function labView(id, asked) {
   // what the note names; an act that marks the section while the note leaves it out (issue #206) is not counted as named by the note
   const amended = history.data.filter(r => r.role !== "commencement" && r.source !== "act_marking"), carries = acts.data.filter(a => a.carries_out).length;
   const lines = areas ? areas.data.flatMap(a => a.cost_lines.map(l => ({ ...l, area: a }))) : [];
-  const roles = types ? [...new Set(types.data.flatMap(t => t.legal_basis.filter(b => b.section_id === s.id).map(b => ROLE[b.role] || b.role)))] : [];
+  const roles = types ? [...new Set(types.data.flatMap(t => t.legal_basis.filter(b => b.section_id === s.id).map(b => roleWord(b.role, b.source === "state"))))] : [];
   // One layer: the count, what it is, and what can be said of it when the section is changed or repealed. `draft` marks the project's own unreviewed content.
   const layers = [
     { n: new Set(basis.map(r => r.from_document_id)).size, title: "Gitt med hjemmel her", is: basis.length ? "Forskrifter som er gitt med hjemmel i denne paragrafen." : "Ingen forskrift i dataene sier at den er gitt med hjemmel i denne paragrafen." },
@@ -221,7 +221,7 @@ async function kommuneView(asked) {
   if (chosen && !asked) history.replaceState(null, "", "#kommune/" + enc(chosen.code));   // the address says which kommune is shown, also when it is copied
   visit(chosen ? short(chosen.name, 28) : "Kommunens oppgaver");
   const home = mineKommune();
-  const mine = types.data.filter(t => t.level !== "fylkeskommune" && t.legal_basis.length).sort((x, y) => x.label.localeCompare(y.label, "nb"));
+  const mine = types.data.filter(t => t.level !== "fylkeskommune" && !ofState(t) && t.legal_basis.length).sort((x, y) => x.label.localeCompare(y.label, "nb"));
   const pick = el("input", { type: "text", id: "kommune-velg", list: "kommune-navn", autocomplete: "off", placeholder: "Skriv navnet" }), pickSays = el("p", { class: "soft", role: "status" });
   // The first choice is kept as the reader's own. After that a choice only shows a kommune: a look at a neighbour must not replace it.
   const go = (k, own) => { if (own || !home) { rememberKommune(k); keep.set("lagret", k.code); } if (k === chosen) { route(); return; } pickSays.textContent = ""; location.hash = "kommune/" + enc(k.code); };

@@ -2,7 +2,7 @@
 // The AI summary stands first, in its box, with the decisions, the alternatives and the ideas. Under it are the figures and the findings it rests on, each with its
 // source (ogl_publish.ministry). Riksrevisjonen's words are quoted from the committee's rendering; which counts speak to a ministry is our choice, and the page says so. The laws come last.
 const ministry = (() => {
-const PLACES = ["riksrevisjonen", "horinger", "brukere", "budsjett", "ansatte", "lover"], MAIN = "MMM";
+const PLACES = ["riksrevisjonen", "horinger", "tjenester", "brukere", "budsjett", "ansatte", "lover"], MAIN = "MMM";
 const GROUP = { operations: "Drift", investment: "Investeringer", transfers_within_state: "Overføringer til andre deler av staten", transfers_to_kommuner: "Overføringer til kommuner og fylkeskommuner", transfers_to_others: "Overføringer til personer, foretak, organisasjoner og andre" };
 const heading = (id, words) => el("h2", { id: "d-" + id, tabindex: "-1" }, words), kr = amount => kroner(amount / 1000), source = (...parts) => el("p", { class: "soft source" }, "Kilde: ", parts);
 const percent = (now, before) => before ? Math.round((now - before) / before * 1000) / 10 : null;
@@ -94,6 +94,18 @@ function staffPart(s) {
     country.bars(years.map(y => ({ name: y, said: number(s.fte[y]), parts: [{ n: s.fte[y], look: "solid", words: "Årsverk" }] })), Math.max(...years.map(y => s.fte[y])), "Avtalte årsverk år for år"), source(outside(s.url, "SSB, tabell " + s.table), "."));
 }
 
+// The services on the one list that the bodies under the ministry have (issue #866). Null when the build has none.
+function ministryServices(name, bodies) {
+  if (!bodies) return null;
+  const all = bodies.flatMap(b => b.services), n = all.length;
+  return el("section", {}, heading("tjenester", "Tjenestene til folk og bedrifter"),
+    n ? [el("p", {}, number(n) + (n === 1 ? " tjeneste" : " tjenester") + " fra " + (bodies.length === 1 ? "én virksomhet" : number(bodies.length) + " virksomheter") + " under departementet står i tjenesteoversikten. KI (" + aiWrote(all) + ") har valgt dem ut fra vanlige livshendelser. Virksomhetene har flere tjenester enn disse. ", notReviewed()),
+      bodies.map(b => el("details", { class: "more" }, el("summary", {}, b.body + " (" + number(b.services.length) + ")"), el("ul", { class: "list" }, b.services.map(s => el("li", {}, link("service-type/" + enc(s.id), s.label)))))),
+      el("p", { class: "go" }, link("service-types/stat/" + enc(name), "Søk i tjenestene, og se hvilke paragrafer de bygger på")),
+      source("Virksomhetenes egne nettsider, lest av KI. Hvilket departement en virksomhet ligger under, er fra Enhetsregisteret: ", bodies.map((b, i) => [i ? ", " : "", outside(b.ministry_source.url, b.ministry_source.unit)]), ".")]
+      : el("p", {}, "Vi har ikke lagt inn noen tjenester fra virksomhetene under dette departementet ennå. Det betyr ikke at de ikke har noen. ", link("service-types/stat", "Se statens tjenester vi har"), "."));
+}
+
 // What can be answered now: the consultations the ministry has sent out itself, and the others that name one of its laws (hearings.js). `body` is null when the build read none.
 const HEARINGS = "https://www.regjeringen.no/no/dokument/hoyringar/id1763/";
 function hearingsPart(name, documents, body, now = Date.now()) {
@@ -132,13 +144,13 @@ async function openMinistry(...args) {
   const place = args.length > 1 && PLACES.includes(args.at(-1)) ? args.pop() : null, name = args.join("/");
   const body = await api("/ministries/" + enc(name)), m = body.data, held = [m.budget, m.staff, m.lines, m.audits].some(Boolean);
   visit(short(name, 30));
-  const parts = !held ? [] : [["riksrevisjonen", "Riksrevisjonen"], m.own_page ? ["horinger", "Høringer"] : null, !m.lines || m.lines.length ? ["brukere", "Brukere og framtid"] : null, ["budsjett", "Budsjett"], ["ansatte", "Ansatte"], ["lover", "Lover og forskrifter"]].filter(Boolean);
+  const parts = !held ? [] : [["riksrevisjonen", "Riksrevisjonen"], m.own_page ? ["horinger", "Høringer"] : null, m.services ? ["tjenester", "Tjenester"] : null, !m.lines || m.lines.length ? ["brukere", "Brukere og framtid"] : null, ["budsjett", "Budsjett"], ["ansatte", "Ansatte"], ["lover", "Lover og forskrifter"]].filter(Boolean);
   const heard = m.own_page ? el("div", {}, el("section", {}, heading("horinger", "Høringer med åpen frist"), el("p", { class: "soft" }, "Henter høringene."))) : null;
   show(trailBar(), el("div", { class: "landet" }, el("p", { class: "overline" }, m.own_page ? "Departement" : "Lover og forskrifter"), el("h1", { class: "small" }, name),
     held ? glance(name, m) : null,
     m.brief ? brief.draw(m.brief, name, null, null, [], { build: "tall fra denne siden eller SSB", figures: "Tall uten lenke til denne siden eller SSB er fortalt med ord her og står hos kilden." }) : null, absent(name, m),
     parts.length ? el("nav", { class: "l-jump", "aria-label": "På denne siden" }, el("ul", {}, parts.map(([id, words]) => el("li", {}, link(at(name, id), words))))) : null,
-    held ? auditsPart(name, m.audits) : null, heard, held ? [linesPart(m.lines), budgetPart(m.budget), staffPart(m.staff)] : null,
+    held ? auditsPart(name, m.audits) : null, heard, ministryServices(name, m.services), held ? [linesPart(m.lines), budgetPart(m.budget), staffPart(m.staff)] : null,
     el("section", {}, heading("lover", "Lover og forskrifter"), ministryLaws(m, name), m.own_page && m.documents.some(d => d.duty_candidates) ? el("p", { class: "go" }, link("arbeidsbenk/departement/" + enc(name) + "/kommunekrav", "Se hvilke krav til kommunene som kan bli enklere")) : null), held ? unknown(m) : null, caveats(body), el("p", {}, link("departementer", "Se alle departementene")), reviewIt()));
   foot(body);
   const jump = () => setTimeout(() => { const target = document.getElementById("d-" + place); if (target) { target.scrollIntoView(); target.focus({ preventScroll: true }); } }, 0);   // after the route has put the reader at the top

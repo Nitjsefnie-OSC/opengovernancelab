@@ -86,7 +86,7 @@ def _solution_rows(found: Mapping[str, Any]) -> list[dict[str, Any]]:
 def run(build: Build, options: Mapping[str, Any]) -> None:
     if "service_type" not in build.tables:
         return
-    types = {r["id"]: r for r in build.rows("service_type")}
+    types = {r["id"]: r for r in build.rows("service_type") if r["level"] != "stat"}   # what a kommune or fylkeskommune needs to build one
     bases = {k: v for k, v in bases_of(drafts_of(build, BASIS)).items() if k in types}
     found = solutions_of(drafts_of(build, SOLUTION))
     listed = any(found.values())   # with no list at all, nobody has looked for a system

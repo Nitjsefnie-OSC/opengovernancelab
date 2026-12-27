@@ -49,6 +49,8 @@ const MEASURED_APART = [
   { route: "om-prosjektet", what: "siden om prosjektet", day: "2026-12-26", build: "b3ef7d17803850643", faults: 0, open: 9, left: 2 },
   { route: "produksjon", what: "siden om hva det koster kommunene å drive tjenestene", day: "2026-12-26", build: "b7a9ad5e084e51864", faults: 0, open: 9, left: 2 },
   { route: "produksjon-kommune", what: "det samme for én kommune", day: "2026-12-26", build: "b7a9ad5e084e51864", faults: 0, open: 9, left: 2 },
+  { route: "service-type-stat", what: "siden til én statlig tjeneste", day: "2026-12-27", build: "b00fe3bc383e29b6f", faults: 0, open: 11, left: 0 },
+  { route: "service-types-stat", what: "statens tjenester i tjenesteoversikten", day: "2026-12-27", build: "b00fe3bc383e29b6f", faults: 0, open: 11, left: 0 },
   { route: "simnorge", what: "spillet SIM Norge", day: "2026-12-26", build: "bba8d9f4ae2ea02d2", faults: 0, open: 65, left: 0 },
   { route: "slik-er-det-bygget", what: "siden om hvordan portalen er bygget", day: "2026-12-26", build: "b39f7a21ff02a8988", faults: 0, open: 11, left: 4 },
   { route: "utforsk-budsjett", what: "statsbudsjettet i Tvillingen", day: "2026-12-26", build: "b33f8b3ac0318eaab", faults: 0, open: 376, left: 0 },

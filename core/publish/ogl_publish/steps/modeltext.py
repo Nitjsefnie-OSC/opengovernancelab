@@ -41,7 +41,7 @@ INPUT = "model_drafts"
 # Kinds of line another step takes, each with the table it goes to.
 OTHER_KINDS = {decisionsheet.KIND: decisionsheet.KIND, kommunebrief.KIND: kommunebrief.KIND, countrybrief.KIND: countrybrief.KIND, ministrybrief.KIND: ministrybrief.KIND, rolebrief.KIND: rolebrief.KIND, serviceideas.KIND: serviceideas.KIND, groups.KIND: groups.KIND, perspectives.TIE: perspectives.TIE, perspectives.BRIEF: perspectives.BRIEF,
                moreduties.KIND: "more_duty", dutyservices.KIND: "duty_service", "service_type": "service_type", "service_build_basis": "service_build_basis", "service_solution": "service_solution",
-               "service_type_description": "service_type_description", "service_type_source": "service_type_source", "service_type_field": "service_type", "service_type_catalogue_service": "service_type_catalogue_service",
+               "service_type_description": "service_type_description", "service_type_source": "service_type_source", "service_type_field": "service_type", "state_service": "service_type_state", "service_type_catalogue_service": "service_type_catalogue_service",
                "section_service_tie": "section_service_tie", "service_count_tie": "service_count",
                "budget_tie": "budget_tie", "scenario_law": "scenario_law",
                circularrequirements.KIND: "circular_requirement", "change_brief": "change_text", "change_pattern": "change_text", READING: READING, DOUBT: DOUBT, "service_prototype": "service_prototype", "rule_fault": "rule_fault", "simulator_assumption": "simulator_assumption", "simulator_plan": "simulator_plan", "simulator_event": "simulator_event"}
@@ -103,6 +103,8 @@ NOT_THROUGH_THE_GATE: dict[str, str] = {
                         "ogl_publish.perspectives. steps/perspectives.py holds every row unreviewed, with model, version and day.",
     "service_type_source": "where each service on the list comes from (issue #866): ids, and what another's published list says of the service in its own words. steps/servicesources.py holds every "
                            "placing to a line of the drafts and every row unreviewed, with what made it and the day.",
+    "service_type_state": "what only a service of the state has (issue #866): the body, its ministry, and a model's short notes on how far each section reaches, not a list of claims. "
+                          "steps/stateservices.py looks up every quote in the law, and holds every row unreviewed, with model, version and day.",
     "service_type_description": "which sentences say what a service is (issue #527): the words are a law's or a public body's, looked up in the source, and a model "
                                 "only picked them. steps/services.py holds every line unreviewed, with model, version and day.",
     "service_type_catalogue_service": "which service types a registered service is read as (issue #527): ids and no sentence. steps/services.py holds every line "
@@ -167,6 +169,7 @@ MARKS_HELD_BY: dict[str, str] = {
     "rule_fault": "rule faults: every row is unreviewed and says which models wrote and checked it, and when",
     "service_type": "services: every service type is a line of the drafts given with --model-drafts, and says which model wrote it and when",
     "service_type_source": "services: every source of a service is unreviewed and says what made the entry, and which model placed it and when",
+    "service_type_state": "state services: every row is unreviewed and says which model wrote it and when",
     "service_type_description": "services: every choice of sentences is a line of the drafts for a service type, once, and says which model made it and when",
     "service_type_catalogue_service": "services: every reading of a registered service is a line of the drafts, once, and says which model made it and when",
     "simulator_assumption": "simulator: every assumption carries generated_by, review_status unreviewed and the AI mark",

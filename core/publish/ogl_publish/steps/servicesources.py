@@ -32,7 +32,7 @@ from typing import Any
 from ..build import Build
 from ..modeltext import marking_faults
 from ..tables import Column, Table
-from . import regelidekommune
+from . import regelidekommune, stateservices
 from .modeltext import INPUT as DRAFTS, MARKS_HELD_BY, drafts_of
 
 KIND, FIELD = "service_type_source", "service_type_field"
@@ -51,7 +51,7 @@ SERVICE_TYPE_SOURCE = Table(
     key=("service_type_id", "source", "source_id"), indexes=(("source_id", "service_type_id"),),
     columns=(
         Column("service_type_id", nullable=False), Column("ordinal", "integer", nullable=False),
-        Column("source", nullable=False, description="own (this project's reading of the law) or regelide_kommune (Regel-IDE's list of kommune services)"),
+        Column("source", nullable=False, description="own (this project's reading of the law), regelide_kommune (Regel-IDE's list of kommune services), state (this project's reading of the state bodies' own pages) or where such a service was found: own_page (the body's page), catalogue_service (Felles datakatalog), form (Oppgaveregisteret), tilskudd_no or regelide (Regel-IDE's catalogue)"),
         Column("source_id", nullable=False, description="the entry's id in the source"), Column("title", nullable=False, description="what the source calls the service"),
         Column("url", description="the source's own page, when it is not this project"),
         Column("reading", description="how a language model placed the entry: in (the same service as one of this project's), part (narrower than another service) or own (a service the list did not have). Null on this project's own"),
@@ -64,7 +64,7 @@ SERVICE_TYPE_SOURCE = Table(
         Column("local_discretion", description="what the kommune decides itself, written by the source's AI"),
         Column("basis_unsure", "boolean", description="the source says itself that the legal basis is uncertain; null on this project's own"),
         Column("kommuner_with_a_form", "integer", description="kommuner the source found a form for it at; the others are not said to lack one. Null on this project's own"),
-        Column("generated_by", "json", nullable=False, description="what made the entry: model and version, or that the source does not name them"),
+        Column("generated_by", "json", description="what made the entry: model and version, or that the source does not name them. Null on a public body's own page or entry"),
         Column("written_on", nullable=False, description="the day of the entry (YYYY-MM-DD)"),
         Column("placed_by", "json", description="the model that read which service the entry is: model and version. Null on this project's own"),
         Column("placed_on", description="the day it did (YYYY-MM-DD)"),
@@ -100,10 +100,16 @@ def line_faults(lines: Iterable[Mapping[str, Any]], entries: Mapping[str, Mappin
     return faults
 
 
-def _add(build: Build, table: Table, rows: list[dict[str, Any]]) -> None:
+def _made(row: Mapping[str, Any]) -> list[Any]:
+    """Who must be named on a row: what made the entry, and the model that placed it. A page of a public body was made by the body, and only the placing by a model."""
+    return [row["generated_by"]] if row["source"] in (OWN, stateservices.STATE) else [row["placed_by"]] if row["source"] in stateservices.PLACES else [row["generated_by"], row["placed_by"]]
+
+
+def _add(build: Build, table: Table, rows: list[dict[str, Any]], state: list[dict[str, Any]]) -> None:
+    rows = [*rows, *state]
     build.add(table, rows)
     build.check_none(MARKS_HELD_BY[KIND], [f"{r['service_type_id']} {r['source_id']}" for r in rows if r["review_status"] != "unreviewed" or not r["written_on"]
-                                           or not all(by and by.get("model") and by.get("version") for by in ([r["generated_by"]] if r["source"] == OWN else [r["generated_by"], r["placed_by"]]))])
+                                           or not all(by and by.get("model") and by.get("version") for by in _made(r))])
 
 
 def _fields(build: Build, type_rows: list[dict[str, Any]]) -> None:
@@ -119,8 +125,8 @@ def _fields(build: Build, type_rows: list[dict[str, Any]]) -> None:
         build.check_none("services: every service is in one field", [r["id"] for r in type_rows if not r["field"]] + [s for s, fields in found.items() if len(fields) > 1])
 
 
-def merge(build: Build, type_rows: list[dict[str, Any]], basis_rows: list[dict[str, Any]]) -> None:
-    """Add what the other sources have to the two lists, in place, and the table of sources with the checks that hold it."""
+def merge(build: Build, type_rows: list[dict[str, Any]], basis_rows: list[dict[str, Any]], state: list[dict[str, Any]]) -> None:
+    """Add what the other sources have to the two lists, in place, and the table of sources with the checks that hold it. ``state``: the sources of the state's services."""
     own = [{"service_type_id": r["id"], "ordinal": 1, "source": OWN, "source_id": r["id"], "title": r["label"], "url": None, "reading": None, "under_law": None, "area": None, "duty": None,
             "purpose": None, "result": None, "recipients": [r["recipients"]] if r["recipients"] else [], "legal_basis_text": None, "local_level": None, "local_regulation_basis": None,
             "local_discretion": None, "basis_unsure": None, "kommuner_with_a_form": None, "generated_by": r["generated_by"], "written_on": r["drafted"], "placed_by": None, "placed_on": None,
@@ -128,7 +134,7 @@ def merge(build: Build, type_rows: list[dict[str, Any]], basis_rows: list[dict[s
     for r in type_rows:
         r.update(part_of=None, purpose=None, result=None, kommuner_with_a_form=None)
     if not given(build):
-        _add(build, replace(SERVICE_TYPE_SOURCE, sources=(DRAFTS,)), own)
+        _add(build, replace(SERVICE_TYPE_SOURCE, sources=(DRAFTS,)), own, state)
         _fields(build, type_rows)
         return
     lines, entries = drafts_of(build, KIND), {r["id"]: r for r in build.rows(regelidekommune.SERVICE.name)}
@@ -136,7 +142,7 @@ def merge(build: Build, type_rows: list[dict[str, Any]], basis_rows: list[dict[s
     faults = line_faults(lines, entries, set(types))
     build.check_none("services: every entry of another source is placed once, by a line of the drafts that says which model read it and when", faults)
     if faults:   # the build stops; the rest would only repeat it
-        _add(build, SERVICE_TYPE_SOURCE, own)
+        _add(build, SERVICE_TYPE_SOURCE, own, state)
         _fields(build, type_rows)
         return
     as_of = json.loads(Path(build.input(REGELIDE).path).read_text("utf-8")).get("as_of")
@@ -173,7 +179,7 @@ def merge(build: Build, type_rows: list[dict[str, Any]], basis_rows: list[dict[s
     counts = Counter(b["service_type_id"] for b in basis_rows), Counter(b["service_type_id"] for b in basis_rows if b["in_build"])
     for r in type_rows:
         r.update(legal_bases=counts[0][r["id"]], legal_bases_in_build=counts[1][r["id"]], kommuner_with_a_form=len(with_a_form[r["id"]]) if r["id"] in with_a_form else None)
-    _add(build, SERVICE_TYPE_SOURCE, rows)
+    _add(build, SERVICE_TYPE_SOURCE, rows, state)
     _fields(build, type_rows)
     build.check_none("services: a part is part of a service that is no part itself", [r["id"] for r in type_rows if r["part_of"] and (r["part_of"] not in types or types[r["part_of"]]["part_of"])])
     build.notes["service_sources"] = {
