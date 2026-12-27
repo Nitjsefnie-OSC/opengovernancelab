@@ -12,7 +12,7 @@ The picture on "Lovendringer" shows whether the stack of laws grows. Nothing new
   a part of a section a new wording, the act does not say how long the old one was. The section then keeps its length, and ``how`` is ``carried``.
 
 The lengths are worked out from today and back. Held against the three laws whose earlier wordings the project has checked one by one (``earlierlaw``),
-the sum for a law was within 1.4 per cent on every day the whole law applied (27 December 2026).
+the sum for a law was within 2.1 per cent on every day the whole law applied (27 December 2026).
 """
 
 from __future__ import annotations
@@ -213,7 +213,7 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
         events, added_on = {}, None
         for r in notes[section]:
             days = days_of(r["act_id"], [r["note"] or ""])
-            day = min(days) if days else starts.of(r["act_id"], None)[0][0]
+            day = min(days) if days else starts.of(r["act_id"], records[r["act_id"]]["date_in_force_raw"] if r["act_id"] in records else None)[0][0]
             if START <= day <= last:
                 events[day, r["act_id"]] = True
                 if added_by(r["note"] or "", r["act_id"]):
