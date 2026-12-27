@@ -1840,7 +1840,7 @@ def service_type(request: Request) -> Answer:
 APPEAL_TABLES = ("service_type_appeal", "service_type", "section", "document")
 APPEALS_ARE = ("Where to complain about a decision on a service, the time limit and who decides. A language model read what the acts the service rests on say about complaints, and wrote each answer in plain words "
                "with the act's own words it rests on. `own` is what the act says itself. `general` means that the model found no rule in the act, so the general rule in forvaltningsloven is given, which holds for an "
-               "individual decision. `unread` means that nobody can say: it is not that one cannot complain. Nobody has reviewed the answers. The letter with the decision says how to complain, and it comes first.")
+               "individual decision. `unread` means that nobody can say: it is not that one cannot complain. Nobody has reviewed the answers. What the letter with the decision says of how to complain comes first.")
 APPEAL_LETTER = ("law:1967-02-10-0", "27", "I underretningen skal videre gis opplysning om klageadgang, klagefrist, klageinstans og den nærmere fremgangsmåte ved klage")
 COMING_GENERAL_LAW = "law:2025-06-20-81"   # the new forvaltningslov: passed, and named only while it is not in force
 
@@ -1849,8 +1849,8 @@ def appeals_of(db: sqlite3.Connection, service: str | None = None) -> dict[str, 
     """For each service the rules on complaints, each passage with the section it stands in; and what the page says beside all of them."""
     rows = [dict(r) for r in db.execute('SELECT * FROM "service_type_appeal"' + (" WHERE service_type_id = ?" if service else "") + " ORDER BY service_type_id, ordinal", (service,) if service else ())]
     for r in rows:
-        r.update({k: json.loads(r[k]) if r[k] else None for k in ("document_ids", "no_appeal", "body", "deadline", "send_to", "generated_by")})
-    answers = [a for r in rows for a in (r["no_appeal"], r["body"], r["deadline"], r["send_to"]) if a]
+        r.update({k: json.loads(r[k]) if r[k] else None for k in ("document_ids", "no_appeal", "instead", "body", "deadline", "send_to", "generated_by")})
+    answers = [a for r in rows for a in (r["no_appeal"], r["instead"], r["body"], r["deadline"], r["send_to"]) if a]
     sections = _named_sections(db, {p["section_id"] for a in answers for p in a["passages"] if p["section_id"]})
     documents = {r["id"]: dict(r) for r in db.execute('SELECT id, title, short_title, in_force_state FROM "document"')}
     named = lambda d: {"document_id": d, "document_title": documents[d]["title"], "document_short_title": documents[d]["short_title"]}  # noqa: E731
@@ -4720,7 +4720,7 @@ NORWEGIAN: dict[str, str] = {
                           "summen vår. Et tall er aldri det én bestemmelse eller én tjeneste koster, og et høyt eller lavt tall er ingen dom over kommunen."),
     APPEALS_ARE: ("Her står hvem som avgjør en klage på et vedtak om tjenesten, fristen og hvor klagen skal sendes. En språkmodell har lest hva lovene og forskriftene bak tjenesten sier om klage, og skrevet svarene med vanlige ord, "
                   "med lovens egne ord ved siden av. Der modellen ikke fant en egen regel, står den vanlige regelen i forvaltningsloven, som gjelder for enkeltvedtak. Der ingen kan svare, står det. Det betyr ikke at man ikke kan klage. "
-                  "Ingen har kontrollert svarene. Brevet med vedtaket sier hvordan man klager, og det går foran."),
+                  "Ingen har kontrollert svarene. Sier brevet med vedtaket noe annet, går brevet foran."),
     BUILD_BASIS_IS: ("Grunnlaget viser hva portalen har for å bygge en tjeneste, og hva som mangler: paragrafer, forskrifter, rundskriv og tall, og for noen få "
                      "tjenester også regler, data, saksgang og testtilfeller. Den delen er skrevet av en KI-økt, som er navngitt, og ingen fagperson har lest den. "
                      "Sitater fra lov og forskrift slås opp ordrett i hvert bygg. Andre kilder ble lest den dagen som står der, og leses ikke på nytt. At en del mangler, betyr "

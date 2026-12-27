@@ -1189,17 +1189,23 @@ def _appeal(pages: _Pages, here: str, found: dict[str, Any]) -> list[str]:
         return escape(a["text"]) + (f" Dette er den vanlige regelen, for KI fant ingen egen regel i {acts}. Se " if a["state"] == "general" else " Står i ") + places(a["passages"]) + "."
 
     out, known, general = ["<h2>Slik klager du på et vedtak</h2>"], [r for r in found["rules"] if r["documents"]], places(found["general"])
+    read = [r for r in known if r["no_appeal"] or any(r[k]["state"] != "unread" for k, _ in APPEAL_PARTS)]
+    usual = [r for r in read if not r["no_appeal"] and not r["instead"]]   # an individual decision under forvaltningsloven (appeals.js appealUsual)
     if not known:
         out.append(p("Vi vet ikke hvilke klageregler som gjelder, for vi har ingen paragraf for tjenesten." + (f" Den vanlige regelen for enkeltvedtak står i {general}." if general else "")))
     else:
-        out.append(p(f"Oppsummert av KI ({escape(known[0]['generated_by']['model'])} {escape(known[0]['generated_by']['version'])}, {day(known[0]['written_on'])}). {DRAFT} Det gjelder når du har fått et enkeltvedtak, altså en avgjørelse om dine egne rettigheter eller plikter."))
+        out.append(p(f"Oppsummert av KI ({escape(known[0]['generated_by']['model'])} {escape(known[0]['generated_by']['version'])}, {day(known[0]['written_on'])}). {DRAFT}" + (" Det gjelder når du har fått et enkeltvedtak, altså en avgjørelse om dine egne rettigheter eller plikter." if usual and all(r["no_appeal"] or r in usual for r in known) else "")))
     for r in known:
         acts = escape(" og ".join(doc_name(d["document_title"], d["document_short_title"]) for d in r["documents"]))
         if r["about"] or len(known) > 1:
             out.append(f"<h3>{escape(r['about']) if r['about'] else ('Andre vedtak etter ' if any(x['about'] and {d['document_id'] for d in x['documents']} & {d['document_id'] for d in r['documents']} for x in known) else 'Vedtak etter ') + acts}</h3>")
         out.append(p(answer(r["no_appeal"], acts)) if r["no_appeal"] else ul(f"<strong>{words}</strong> {answer(r[k], acts)}" for k, words in APPEAL_PARTS))
-    if found["letter"]:
-        out.append(p(f"Brevet med vedtaket skal si hvordan du klager, og hvem du klager til ({place(found['letter'])}). Følg brevet hvis det sier noe annet enn her."))
+        if r["instead"]:
+            out.append(p(answer(r["instead"], acts)))
+    if found["letter"] and (usual or not known or len(read) < len(known)):
+        names = " og ".join(dict.fromkeys(" og ".join(doc_name(d["document_title"], d["document_short_title"]) for d in r["documents"]) for r in usual))
+        start = "Når forvaltningsloven gjelder, skal brevet med vedtaket si" if not usual else "Brevet med vedtaket skal si" if len(usual) == sum(not r["no_appeal"] for r in found["rules"]) else f"Brevet med et vedtak etter {escape(names)} skal si"
+        out.append(p(f"{start} hvordan du klager, og hvem du klager til ({place(found['letter'])}). Følg brevet hvis det sier noe annet enn her."))
     return out
 
 

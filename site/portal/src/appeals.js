@@ -18,17 +18,25 @@ function appealRule(r, rules) {
   const parts = r.no_appeal ? [r.no_appeal] : APPEAL_PARTS.map(([k]) => r[k]), alike = parts.every(a => a.state === "unread" && a.reason === parts[0].reason);
   return el("div", { class: "appeal" }, r.about ? el("h3", {}, r.about) : rules.length > 1 ? el("h3", {}, (rules.some(x => x !== r && x.about && x.documents.some(d => r.documents.some(own => own.document_id === d.document_id))) ? "Andre vedtak etter " : "Vedtak etter ") + appealActs(r)) : null,
     r.no_appeal || alike ? appealAnswer(parts[0], r) : el("dl", { class: "facts" }, APPEAL_PARTS.map(([k, words]) => [el("dt", {}, words), el("dd", {}, appealAnswer(r[k], r))])),
-    parts.some(a => a.passages.some(p => p.quote)) ? appealQuotes(parts) : null);
+    r.instead ? appealAnswer(r.instead, r) : null, [...parts, r.instead].some(a => a && a.passages.some(p => p.quote)) ? appealQuotes([...parts, r.instead].filter(Boolean)) : null);
 }
-// What holds beside every rule: the letter with the decision comes first, and the new law on administration is not in force.
-const appealBeside = d => [d.letter ? el("p", {}, "Brevet med vedtaket skal si hvordan du klager, og hvem du klager til (", appealPlace(d.letter), "). Følg brevet hvis det sier noe annet enn her.") : null,
-  d.coming_law ? el("p", { class: "soft" }, "Stortinget har vedtatt en ny ", link("document/" + enc(d.coming_law.document_id), "forvaltningslov"), ". Den gjelder ikke ennå, så reglene her er fra loven som gjelder nå.") : null];
+// What the letter must say (forvaltningsloven § 27) is told as certain only for rules on an individual decision under an act KI has read. A rule with
+// `instead` has its own words, and for an act nobody has read, or a service with no section, it is not known that forvaltningsloven holds.
+const appealRead = r => r.documents.length && (r.no_appeal || APPEAL_PARTS.some(([k]) => r[k].state !== "unread")), appealUsual = r => appealRead(r) && !r.no_appeal && !r.instead;
+function appealLetter(d) {
+  const usual = d.rules.filter(appealUsual), all = usual.length === d.rules.filter(r => !r.no_appeal).length, unread = d.rules.some(r => !appealRead(r));
+  if (!d.letter || (!usual.length && !unread)) return null;
+  const start = !usual.length ? "Når forvaltningsloven gjelder, skal brevet med vedtaket si" : all ? "Brevet med vedtaket skal si" : "Brevet med et vedtak etter " + andList([...new Set(usual.map(appealActs))]) + " skal si";
+  return el("p", {}, start + " hvordan du klager, og hvem du klager til (", appealPlace(d.letter), "). Følg brevet hvis det sier noe annet enn her.");
+}
+// The new law on administration is passed and not in force: said where the one in force is used.
+const appealBeside = d => [appealLetter(d), d.coming_law && d.rules.some(r => appealUsual(r) || !appealRead(r)) ? el("p", { class: "soft" }, "Stortinget har vedtatt en ny ", link("document/" + enc(d.coming_law.document_id), "forvaltningslov"), ". Den gjelder ikke ennå, så reglene her er fra loven som gjelder nå.") : null];
 function appealNode(d) {
   const head = el("h2", { class: "small" }, "Slik klager du på et vedtak"), known = d.rules.filter(r => r.documents.length), general = d.general.length ? [" Den vanlige regelen står i ", appealPlaces(d.general), "."] : null;
   if (!known.length) return el("section", { class: "group", id: "klage" }, head, el("p", {}, "Vi vet ikke hvilke klageregler som gjelder, for vi har ingen paragraf for tjenesten.", general, " Den gjelder bare hvis du har fått et enkeltvedtak, altså en avgjørelse om dine egne rettigheter eller plikter."), appealBeside(d));
   const unread = known.some(r => !r.no_appeal && APPEAL_PARTS.some(([k]) => r[k].state === "unread"));
   return kiBlock("summary", { ...known[0], mark: null }, { id: "klage", about: "om hvordan du klager på et vedtak" }, head,
-    el("p", {}, "Dette gjelder når du har fått et enkeltvedtak, altså en avgjørelse om dine egne rettigheter eller plikter."),
+    known.some(appealUsual) && known.every(r => r.no_appeal || appealUsual(r)) ? el("p", {}, "Dette gjelder når du har fått et enkeltvedtak, altså en avgjørelse om dine egne rettigheter eller plikter.") : null,
     known.map(r => appealRule(r, known)), unread && general ? el("p", {}, general, " Loven bak tjenesten kan ha egne regler.") : null, appealBeside(d));
 }
 // The block for one service; null when the build has no rules on complaints. A lost request says so and can be tried again.
