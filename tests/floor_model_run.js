@@ -20,5 +20,5 @@ console.log(JSON.stringify({
   dearer: small(end({ ...plan, plots: 0 }, { pod_trend: -2, food_trend: -2 })), unlucky: PROJECTS.filter(p => p.research).length && JSON.stringify(end(every)) !== JSON.stringify(end(every, {}, false)),
   idle, missing, back: JSON.stringify(M.planOf(code)) === JSON.stringify(every), bad: ["n1:x", "g1:gull=1", "g1:pod1=9", "g1:pod1=0,pod1=1", "g1:pod2=0", ""].map(M.planOf),
   plans: M.of("plan").map(r => [r.key, Object.keys(M.planOf(r.shape.code) || {}).length, small(end(M.planOf(r.shape.code)))]),
-  usable: [M.usable({ wage: "x" }), M.usable({ gull: 1 }), M.usable({ trend_years: -1e9, pod_trend: 99 }), M.usable({ wage: a.wage + .1 })], after: PROJECTS.filter(p => p.after).map(p => M.stops({}, [p.id], 0)),
+  usable: [M.usable({ wage: "x" }), M.usable({ gull: 1 }), M.usable({ trend_years: -1e9, pod_trend: 99 }), M.usable({ wage: a.wage + .1 }), M.usable({ wage: -999999 }), M.usable({ pod_trend: -2 })], after: PROJECTS.filter(p => p.after).map(p => M.stops({}, [p.id], 0)),
 }));

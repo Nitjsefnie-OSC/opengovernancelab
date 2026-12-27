@@ -63,15 +63,15 @@ const floorPage = (() => {
     // ---- what the reader sees first: what is missing today, what happens with no new choice, and what must be decided ----------------------------------------
     function summary() {
       const still = M.play({}), begin = still[0], end = still[TERMS], most = NEEDS.filter(n => begin.needs[n.id].lack !== null && !n.staff).sort((x, y) => begin.needs[y.id].lack - begin.needs[x.id].lack), staff = NEEDS.filter(n => n.staff && end.needs[n.id].short > .5), uncounted = NEEDS.filter(n => values["l_" + n.id] === undefined);
-      return [el("p", {}, worked(), " Slik starter spillet, og slik går det hvis ingen gjør noe nytt:"), el("ul", { class: "ready" },
-        el("li", {}, el("strong", {}, "Mange mangler noe alt i dag. "), most.slice(0, 3).map(n => folk(begin.needs[n.id].lack) + " " + low(values["l_" + n.id].what)).join(". ") + ". Noen kan være talt flere ganger."),
-        el("li", {}, el("strong", {}, "Tjenestene får for få folk. "), `I ${end.year} mangler ` + listed(staff.map(n => low(n.title) + " " + nf(Math.round(end.needs[n.id].short) * 1000))) + " årsverk."),
+      return [el("p", {}, "Slik er det i dag, og slik går det i spillet hvis ingen gjør noe nytt:"), el("ul", { class: "ready" },
+        el("li", {}, el("strong", {}, "Mange mangler noe alt i dag. "), kind("Fra kilden", "ok"), most.slice(0, 3).map(n => { const x = values["l_" + n.id]; return [` ${folk(x.value)} ${low(x.what)}`, x.rests_on === "source" ? "" : ` (regnet om til antall folk: ${low(x.how).replace(/\.$/, "")})`, ". ", sources(x.links), "."]; }), " Noen kan være talt flere ganger."),
+        el("li", {}, el("strong", {}, "Tjenestene får for få folk. "), worked(), ` I ${end.year} mangler ` + listed(staff.map(n => low(n.title) + " " + nf(Math.round(end.needs[n.id].short) * 1000))) + " årsverk."),
         el("li", {}, el("strong", {}, "Noe vet vi ikke. "), "Vi har ikke funnet tall på hvor mange som mangler " + listed(uncounted.map(n => low(n.title))) + ". Spillet kaller dem derfor aldri sikret.")),
         el("p", {}, el("strong", {}, "Dette må vi velge: "), "Hvilke hull tetter vi først? Skal noen få hjem og mat garantert, og hvem begynner vi med? Hvor mye av pengene og folkene skal gå til å bygge økonomien oppå, som betaler for gulvet senere?")];
     }
 
     // ---- the two layers in one picture -----------------------------------------------------------------------------------------------------------------------
-    const says = (o, n) => !o.known ? "Ingen tall ennå" : o.ok ? (o.half ? "Nok folk på jobb" : "Sikret") : capital([o.reached ? "" : folk(o.lack) + " mangler det", o.enough ? "" : "leverer for lite"].filter(Boolean).join(", "));
+    const says = (o, n) => !o.known ? "Ingen tall ennå" : o.ok ? (o.half ? "Nok folk på jobb" : "Sikret") : capital([o.reached ? "" : folk(o.lack) + " " + (n.lacks || "mangler det"), o.enough ? "" : "leverer for lite"].filter(Boolean).join(", "));
     const builtOn = () => PROJECTS.filter(p => p.layer === "top" && plan[p.id] < term);
     function scene() {
       const st = S[term], tiles = (group, title, words) => el("section", {}, el("h3", {}, title + " ", el("span", {}, words)), el("ul", { class: "fl-tiles fl-" + group }, NEEDS.filter(n => n.group === group).map(n => el("li", {}, button("need-" + n.id, [planks(st.needs[n.id]), el("b", {}, n.title), el("span", {}, says(st.needs[n.id], n))], () => { open = open === n.id ? null : n.id; refresh(); }, { "aria-expanded": String(open === n.id) })))));
@@ -106,7 +106,7 @@ const floorPage = (() => {
     const place = l => l.section_id ? link("section/" + enc(l.section_id), l.title) : outside(l.url, l.title);
     function card(p) {
       const costs = [of(p, "units") ? `${nf(of(p, "units") * 1000)} boenheter, ${nf(of(p, "units") * (S[term].unit + of(p, "extra")))} mrd. kr til sammen` : "", of(p, "once") ? nf(of(p, "once"), 1) + " mrd. kr å sette i gang" : "", of(p, "year") ? nf(of(p, "year"), 1) + " mrd. kr i året" : "", of(p, "people") ? nf(of(p, "people") * 1000) + " folk" + (p.homes ? " mens de settes opp" : "") : "", p.fills ? "folk og penger følger behovet" : "virker fullt etter " + nf((of(p, "wait") + (of(p, "ramp") || 1)) * 4) + " år"].filter(Boolean);
-      const does = p.does().map(([what, on, key]) => what === "lack" ? `${need(on).title}: ${folk(v(key))} færre mangler det` : what === "supply" ? need(on).supply && `${need(on).title}: ${nf(v(key))} prosentpoeng mer ${need(on).supply}` : what === "less" ? `${need(on).title}: ${nf(v(key) * 1000)} færre nye folk trengs hver periode` : `${nf(v(key))} prosent billigere drift av «${project(on).row.title}»`);
+      const does = p.does().map(([what, on, key]) => what === "lack" ? `${need(on).title}: ${folk(v(key))} færre ${need(on).lacks || "mangler det"}` : what === "supply" ? need(on).supply && `${need(on).title}: ${nf(v(key))} prosentpoeng mer ${need(on).supply}` : what === "less" ? `${need(on).title}: ${nf(v(key) * 1000)} færre nye folk trengs hver periode` : `${nf(v(key))} prosent billigere drift av «${project(on).row.title}»`);
       if (of(p, "eases")) does.push(`Omsorg: ${nf(of(p, "eases") * of(p, "units"))} færre årsverk når alle står klare`);
       if (of(p, "save")) does.push(`Huset blir ${nf(of(p, "save"))} prosent billigere`);
       if (of(p, "grow")) does.push(`Verdiene vokser ${nf(of(p, "grow"), 2)} prosentpoeng mer i året`);
@@ -187,9 +187,9 @@ const floorPage = (() => {
     }
 
     // ---- what is measured, and what the law says ------------------------------------------------------------------------------------------------------------------
-    const facts = () => [el("h2", {}, "Dette vet vi i dag"), el("p", {}, kind("Fra kilden", "ok"), ` Målte tall og lovens egne ord. Vi har målte tall for ${measured.length} av ${NEEDS.length} behov. Hvem som har ansvaret, er lest ut av loven av KI. `, notReviewed()),
+    const facts = () => [el("h2", {}, "Dette vet vi i dag"), el("p", {}, kind("Fra kilden", "ok"), ` Målte tall og lovens egne ord i anførselstegn. Vi har målte tall for ${measured.length} av ${NEEDS.length} behov. Hvem som har ansvaret, er lest ut av loven av KI. `, notReviewed()),
       el("div", { class: "datatable" }, el("table", { class: "rows plain" }, el("thead", {}, el("tr", {}, ["Behov", "Målt", "Det loven sier", "Ansvar"].map(h => el("th", { scope: "col" }, h)))), el("tbody", {}, NEEDS.map(n => el("tr", {}, el("th", { scope: "row" }, n.title),
-        el("td", { "data-head": "Målt" }, n.row.known.length ? n.row.known.map(k => el("div", {}, k.text + " ", sources(k.links))) : "Vi fant ikke noe tall."), el("td", { "data-head": "Det loven sier" }, el("div", {}, n.guarantee), n.row.laws.map(l => el("div", {}, "«" + l.quote + "» (", place(l), ")"))), el("td", { "data-head": "Ansvar" }, capital(n.responsible)))))))];
+        el("td", { "data-head": "Målt" }, n.row.known.length ? n.row.known.map(k => el("div", {}, k.text + " ", sources(k.links))) : "Vi fant ikke noe tall."), el("td", { "data-head": "Det loven sier" }, el("div", {}, kind("KI leser loven slik", "draft merke-ki"), notReviewed(), " " + n.guarantee), n.row.laws.map(l => el("div", {}, "«" + l.quote + "» (", place(l), ")"))), el("td", { "data-head": "Ansvar" }, capital(n.responsible)))))))];
 
     function refresh(numbers) {
       a = { ...given, ...changed }; S = M.play(plan, a, luck);

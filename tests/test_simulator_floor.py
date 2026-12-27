@@ -33,7 +33,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms)), f = document.getElementB
   const out = {}, page = () => d().querySelector(".fl"), at = () => f.contentWindow.location.hash, key = k => page().querySelector(`[data-key="${k}"]`), press = k => { key(k).click(); return wait(250); };
   const over = () => d().documentElement.scrollWidth - d().documentElement.clientWidth, set = (n, v) => { n.value = v; n.dispatchEvent(new Event("change", { bubbles: true })); return wait(250); };
   const top = page().cloneNode(true); top.querySelectorAll("details > :not(summary)").forEach(n => n.remove()); out.first = words(top); out.nav = [...page().querySelectorAll("nav a")].map(a => [a.getAttribute("href"), a.getAttribute("aria-current")]);
-  out.fields = [...page().querySelectorAll('.fl-assumed input[type="number"]')].map(n => n.id.slice(5)); out.groups = [...page().querySelectorAll(".sim-assumed")].map(words);
+  const today = [...page().querySelectorAll(".ready li")]; out.today = today.map(n => [words(n), [...n.querySelectorAll("a[href^=http]")].length]); out.money = words(key("need-money"));
+  out.law = [...page().querySelectorAll('td[data-head="Det loven sier"]')].map(n => words(n.firstElementChild)); out.fields = [...page().querySelectorAll('.fl-assumed input[type="number"]')].map(n => n.id.slice(5)); out.groups = [...page().querySelectorAll(".sim-assumed")].map(words);
   await press("plan-both"); out.plan = [at(), words(page().querySelector("#fl-spill [role=status]"))]; await press("need-home"); out.detail = words(page().querySelector("#fl-spill .fl-box")); out.all = words(page());
   // Every part that shows what the model reckoned, and whether the words that it rests on guesses stand in it.
   out.marked = [".fl-scene", "#fl-spill .fl-box", ".fl-top", ".fl-homes"].map(s => [s, [...page().querySelectorAll(s)].every(n => s === ".fl-top" || words(n).includes("KI-antakelser, ikke validert"))]);
@@ -159,7 +160,7 @@ def test_every_assumption_is_used_and_a_missing_one_stops_the_model(told):
 
 def test_a_plan_stands_in_an_address_and_only_a_readable_one_is_taken(told):
     assert told["back"] and told["bad"] == [None] * 6 and all(size for _, size, _ in told["plans"]) and all(s and "after" in s for s in told["after"])
-    assert told["usable"][:3] == [{}, {}, None] and list(told["usable"][3]) == ["wage"]
+    assert told["usable"][:3] == [{}, {}, None] and list(told["usable"][3]) == ["wage"] and told["usable"][4:] == [None, {"pod_trend": -2}], "an amount below zero is refused, and a price that rises is not"
 
 
 def test_no_assumption_stands_in_the_page_or_the_model():
@@ -186,6 +187,13 @@ def test_results_say_they_rest_on_guesses_and_measured_figures_stand_alone(drawn
     assert all(ok for _, ok in drawn["marked"]), drawn["marked"]
     known = [heads for heads, _ in drawn["tables"] if "Målt" in heads]
     assert ["Behov", "Målt", "Det loven sier", "Ansvar"] in known and "Forslag fra KI" in drawn["plan"][1] and "Ikke validert" in drawn["plan"][1] and "Claude Opus 5.6" in drawn["plan"][1]
+
+
+def test_measured_figures_and_ais_reading_of_the_law_stand_under_their_own_marks(drawn):
+    counted, forecast, unknown = drawn["today"]
+    assert "Fra kilden" in counted[0] and counted[1] == 3 and "KI-antakelser" not in counted[0] and "Regnet ut av modellen" in forecast[0] and "Regnet ut" not in unknown[0]
+    assert len(drawn["law"]) == 13 and all(line.startswith("KI leser loven slik") and "Ikke validert" in line for line in drawn["law"])
+    assert "har lav inntekt" in drawn["money"] and "mangler" not in drawn["money"]
 
 
 def test_every_assumption_can_be_seen_and_changed(drawn):

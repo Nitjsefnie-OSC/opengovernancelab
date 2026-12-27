@@ -99,7 +99,10 @@ const floorModel = (() => {
       return PROJECTS.every(p => plan[p.id] === undefined || !p.after || plan[p.after] < plan[p.id]) ? plan : null;
     }
     // Changes to the assumptions the model can reckon with. Anything else gives null.
+    // An amount cannot be below zero. A yearly change, or what a project does to something, can.
+    const CAN_FALL = /^(g_|f_|popgrowth$)|_trend$|\.(grow|eases|learns|less_\w+|supply_\w+|lack_\w+)$/;
     function usable(changes) {
+      if (Object.entries(changes).some(([k, v]) => v < 0 && !CAN_FALL.test(k))) return null;
       const kept = Object.fromEntries(Object.entries(changes).filter(([k, v]) => Object.hasOwn(given, k) && Number.isFinite(v) && v !== given[k])), all = Object.fromEntries(PROJECTS.filter(p => !p.after).map(p => [p.id, 0]));
       const fine = plan => play(plan, { ...given, ...kept }).every(st => [st.each, st.left, st.unit, st.food, st.peopleLeft].every(Number.isFinite) && st.unit >= 0 && st.topPeople > 0 && Object.values(st.needs).every(o => o.supply === null || Number.isFinite(o.supply) && o.supply >= 0));
       try { return fine({}) && fine(all) ? kept : null; } catch (error) { return null; }
