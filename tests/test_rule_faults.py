@@ -349,6 +349,13 @@ def test_a_second_citation_in_the_quote_that_nothing_is_wrong_with_is_not_tied(c
     assert rulefaults.is_about({"quote": text, "fix": {"from": change, "to": "x"}, "wrong_nb": wrong}, text, citation) is same
 
 
+def test_the_same_number_in_another_act_later_in_the_sentence_is_not_tied():
+    """From forskrift 2015-06-26-800 § 10: the row is about the act's § 5, and the finding about the regulation's own."""
+    text = "Ved overtredelse av loven § 5, forskriften her § 2 annet ledd, § 4 og § 5 kan det gis gebyr."
+    line = {"quote": "forskriften her § 2 annet ledd, § 4 og § 5", "fix": {"from": "§ 2 annet ledd, § 4 og § 5", "to": "§ 3"}, "wrong_nb": "Paragrafene fikk nye nummer. § 4 og § 5 er andre regler nå."}
+    assert not rulefaults.is_about(line, text, "§ 5") and rulefaults.is_about(line, text, "§ 4")
+
+
 def reference(said: dict, n: int, **change) -> dict:
     return {"id": "outdated:" + str(n) * 20, "document_id": LAW, "section_id": S1, "kind": "document_not_in_packs", "cited_document_id": "law:1983-03-04-3", "cited_section_id": None, "cited_paths": ["lov/1983-03-04-3"],
             "citation": " ".join(said["quote"].split()[:2]), "words": "Før det. " + said["quote"] + " og mer.", "links": 1, "evidence": None, "lovdata_footnotes": [], "set_aside": None, "mentions_kommune": False, "in_sample": False,
