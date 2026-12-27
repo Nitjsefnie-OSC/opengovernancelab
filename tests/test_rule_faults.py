@@ -159,6 +159,11 @@ def test_every_text_a_button_copies_says_that_ai_wrote_it_and_that_nobody_has_va
     assert whole.count(mark) == 2 and whole.startswith("Forslag fra KI til endringstekster, Prøvedepartementet. Ikke validert")
     listed = copied("faultsText", [row, row], "")
     assert listed.count("Analyse fra KI: ") == listed.count("Forslag fra KI: ") == listed.count("Skrevet av Prøvemodell 1 og kontrollert av Annenleser 2, 25.12.2026. Ikke validert.") == 2 and row["url"] in listed
+    assert "Status: " not in listed
+    closed = {"how": "not_a_fault", "on": "2026-12-27", "now": "Ordene.", "source": "https://example.org/kilde", "why_nb": "Teksten var ment slik."}
+    listed = copied("faultsText", [{**row, "state": "not_a_fault", "closed": closed}, {**row, "state": "text_changed", "closed": None}], "")
+    assert "Status: Ikke en feil likevel. Teksten var ment slik. (27.12.2026, https://example.org/kilde)" in listed and "Status: Teksten er endret. Vi har ikke lest den nye teksten ennå." in listed
+    assert listed.index("Status: Ikke en feil likevel") < listed.index("Analyse fra KI: ")
     script = (ROOT / "site/portal/src/faults.js").read_text("utf-8")
     assert re.findall(r'copyButton\("[^"]*"(?: \+ [^,]*)?, \(\) => (\w+)\(', script) == ["faultAmend", "faultsText", "faultAmends"] and script.count("copyButton(") == 4   # the three buttons and the function itself
 
