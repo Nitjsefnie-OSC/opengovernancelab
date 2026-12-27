@@ -54,11 +54,36 @@ A thread that read laws and agency pages for the service overview handed over a 
 | Not a fault as we read it: "bidragsfogden" (still a legal term), references to a benefit granted under a repealed act, a tax group still in use until the end of 2026, a page that says "as a rule" | 4 |
 | Right today, wrong from 1 January 2027 if left as it is: Kartverket's page on document duty. To be read again after New Year | 1 |
 
+## A second reading of 249 findings, 27 December 2026
+
+Other AI readers took 249 of the 982 findings and tried to prove them wrong. It is one more AI reading, not a validation. Every finding they doubted was then read again at its source before the list was changed.
+
+| Result | Findings |
+| --- | --- |
+| Held | 192 |
+| Inaccurate. 43 were corrected; one, on circular T-3/07, was closed and written anew with the right quote | 44 |
+| Wrong, and closed as "Ikke en feil likevel" with the reason | 13 |
+
+One more was closed because it was the twin of one of the 13, and one that held was softened for the same reason as its neighbours. Five new findings came out of the reading.
+
+In a random sample of 118 findings outside the most serious class, 2.5 % were wrong (95 % interval 0.9 to 7.2).
+
+Most of the errors had two causes:
+
+- **One reference in DiBK's checklists was judged alone.** The right reference often stood in the same point, or the explanation said why the odd one was there.
+- **A correction was already adopted, but not in force.** Such a finding now says so in `coming_nb`, with the date and the act.
+
 ## Add a finding
 
 1. `python scripts/rule_faults.py template > finding.json`, and fill it in: the source's own words, the exact place, what it does not fit with, what is wrong, why it matters, and the correction.
 2. `python scripts/rule_faults.py add finding.json --packs FOLDER`. It refuses a finding whose words do not stand in the text, one that lacks its proof, and one that is there already.
 3. Open a pull request with the one new line.
+
+Before you write it, look at three things:
+
+- **The whole point, not one reference.** Read every reference in the point, its explanation and where its links go. A reference that is odd alone can be right beside the others.
+- **What is adopted but not in force.** Lovdata's note under the section says "Endres ved" or "Oppheves ved". If the fault goes away or moves, say when and by which act in `coming_nb`.
+- **The footnotes, also those at the top of the document.** They can say that an old text still holds for old cases.
 
 `fix` is given only when the right words are known. When the body has to choose, leave it null and say in `fix_nb` what the choice is. Never write that a law is repealed because it is not in the packs. Do not name a private person, and do not single out kommuner that repeat a fault made elsewhere: the finding belongs to the text where it began.
 
