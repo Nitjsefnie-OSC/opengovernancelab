@@ -415,3 +415,6 @@ Addendum: at 23:42 UTC the machine also restarted away from :18. So a restart ca
 
 ## 27 Dec 2026: a flaky test on main (test_portal_short_note)
 `test_a_nought_keeps_the_sentence_that_says_what_it_means` failed once in 3 local runs on main d965163, and in CI. The Lovlab note ("Hvilke kommuner kan bli påvirket?") is sometimes missing from the short note, probably a timing or ordering issue in the page render. **Check:** when main's CI goes red on a test that the merged PR didn't touch, run that test 3 times on main before blaming the PR. Then re-run the failed job once, and report the flake to a builder.
+
+## 27 Dec 2026: a detached queue dies when the session goes idle
+From 01:54 to 03:18 UTC three queues started with `nohup setsid … &` died before any merge. Their logs stop a minute after start, and `uptime` is 0 min at the next round. The container is paused or replaced when the session has no tracked work. A detached process doesn't count as tracked work; the harness's own background tasks and subagents do. **Check:** start a merge queue as the harness's background command (`run_in_background`, not detached), so the session stays alive until the queue ends.
