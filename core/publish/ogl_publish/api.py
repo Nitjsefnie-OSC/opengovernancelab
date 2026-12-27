@@ -752,10 +752,10 @@ def _cited_consultations(db: sqlite3.Connection) -> Callable[[Mapping[str, Any]]
     """For a consultation, the summaries of kommuner that take it up (issue #775): a change or a decision in the summary rests on a fact whose source is the consultation's own
     page, or an official report (NOU) with the number in the consultation's title. A title of a report says little, and a language model has read the report itself."""
     pages: dict[tuple[str, ...], dict[str, dict[str, Any]]] = {}
-    for row in db.execute('SELECT region_code, written_on, generated_by, changes, decisions, facts FROM "kommune_brief" ORDER BY region_code') if _has_table(db, "kommune_brief") else ():
+    for row in db.execute('SELECT region_code, written_on, edited_on, generated_by, changes, decisions, facts FROM "kommune_brief" ORDER BY region_code') if _has_table(db, "kommune_brief") else ():
         used = {name for c in json.loads(row["changes"]) for part in (c["fact"], c["here"]) for name in part["facts"]}
         used |= {name for d in json.loads(row["decisions"]) for part in (d["why"], *d["options"]) for name in part["facts"]}
-        by = {"region_code": row["region_code"], "written_on": row["written_on"], "generated_by": json.loads(row["generated_by"])}
+        by = {"region_code": row["region_code"], "written_on": row["written_on"], "edited_on": row["edited_on"], "generated_by": json.loads(row["generated_by"])}
         for fact in json.loads(row["facts"]):
             if fact["id"] in used and fact["from"] == "source":
                 for key in ((fact["url"],), *_NOU.findall(fact["title"])):
