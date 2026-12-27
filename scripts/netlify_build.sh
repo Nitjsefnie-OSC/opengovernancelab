@@ -306,6 +306,8 @@ beside registers ask_registers
 # portal shows the day they were read (issue #547). With no such figures the build stops.
 # Each of the six is asked for once a day in UTC, as for the ministries' pages above: a build by day takes what an earlier build got the same day, and
 # only the nightly build always asks (issue #951). The log says how long SSB took to answer each.
+# SSB answers 30 questions a minute from one address. So the six share a folder for the length of this build: a table more than one of them needs is
+# asked for once, and they count the questions together. What one has asked for may be used by a later one, so all six say the time the first began.
 ssb_once() {  # ssb_once COMMAND FILE: the figures of one ssb_pxweb command
   local began
   if [ -s "$SSBDIR/$2" ]; then return 0; fi
@@ -313,23 +315,29 @@ ssb_once() {  # ssb_once COMMAND FILE: the figures of one ssb_pxweb command
     if "$PYTHON" scripts/same_day.py take --what "ssb-$1" --store "$STORE/today" --out "$SSBDIR"; then return 0; fi
   fi
   began=$SECONDS
-  from_source "SSB" "$PYTHON" -m ssb_pxweb "$1" --out "$SSBDIR" ${STORE:+--last-good "$STORE/ssb"} || return 1
+  from_source "SSB" "$PYTHON" -m ssb_pxweb "$1" --out "$SSBDIR" ${STORE:+--last-good "$STORE/ssb"} --shared "$SSBSHARED" --retrieved-at "$SSBASKED" || return 1
   echo "[ssb] $1: asked in $((SECONDS - began)) s"
   if [ -n "$STORE" ]; then "$PYTHON" scripts/same_day.py keep --what "ssb-$1" --store "$STORE/today" --out "$SSBDIR"; fi
 }
 ask_ssb() {
-  local began
+  local began kommuner=false SSBSHARED="$WORK/ssb-shared" SSBASKED
+  rm -rf "$SSBSHARED"
+  SSBASKED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  # Population has few and large questions. Between those with many it uses up less of what SSB allows in a minute, and the build waits less.
   if [ ! -s "$SSBDIR/ssb_kommune_accounts.jsonl" ]; then
-    ssb_once population ssb_population_by_age.jsonl || return 1
-    ssb_once service-users ssb_service_users.jsonl || return 1
+    kommuner=true
     ssb_once accounts ssb_kommune_accounts.jsonl || return 1
   fi
   ssb_once function-totals ssb_kostra_function_totals.jsonl || return 1
+  if [ "$kommuner" = true ]; then
+    ssb_once population ssb_population_by_age.jsonl || return 1
+    ssb_once service-users ssb_service_users.jsonl || return 1
+  fi
   # What KOSTRA counts for a duty, per kommune (issue #233): five small queries. The build sets the figures beside the section
   # each bears on; the ties are unreviewed and the build holds them there.
   ssb_once duty-indicators ssb_duty_indicators.jsonl || return 1
   began=$SECONDS
-  once_a_day state-services ssb_state_services.jsonl "$SSBDIR" "" "$PYTHON" -m ssb_pxweb state-services --out "$SSBDIR" ${STORE:+--last-good "$STORE/ssb"}
+  once_a_day state-services ssb_state_services.jsonl "$SSBDIR" "" "$PYTHON" -m ssb_pxweb state-services --out "$SSBDIR" ${STORE:+--last-good "$STORE/ssb"} --shared "$SSBSHARED" --retrieved-at "$SSBASKED"
   echo "[ssb] state-services: ready in $((SECONDS - began)) s"
 }
 beside ssb ask_ssb
