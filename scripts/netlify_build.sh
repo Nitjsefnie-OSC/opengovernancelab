@@ -171,7 +171,8 @@ HDDIR="${OGL_HELSEDIR_DIR:-$WORK/helsedirektoratet}"
 HEARDIR="${OGL_HEARINGS_DIR:-$WORK/hearings}"
 RIDIR="${OGL_REGELIDE_DIR:-$WORK/regelide}"
 MINDIR="${OGL_MINISTRY_DIR:-$WORK/ministry}"
-mkdir -p "$CASES" "$FORMS" "$KORDIR" "$FDKDIR" "$SSBDIR" "$HDDIR" "$HEARDIR" "$RIDIR" "$MINDIR"
+FORMDEFDIR="${OGL_FORM_DEFINITIONS_DIR:-$WORK/form-definitions}"
+mkdir -p "$CASES" "$FORMS" "$KORDIR" "$FDKDIR" "$SSBDIR" "$HDDIR" "$HEARDIR" "$RIDIR" "$MINDIR" "$FORMDEFDIR"
 
 # What the ministries' pages show (issue #634) comes from four files: the state budget from DFØ's open file, the newest budget as Stortinget
 # adopted it, Riksrevisjonen's findings from Stortinget's open data, and SSB's figures on the state's services. Each is asked for in the
@@ -187,7 +188,7 @@ once_a_day() {  # once_a_day WHAT FILE FOLDER SESSION COMMAND...: SESSION is emp
   fi
   if ! "$@"; then
     rm -f "$folder/$file"
-    echo "[ministries] $what could not be read: the ministries' pages say that this part was not fetched"
+    if [ -n "${ABSENT:-}" ]; then echo "$ABSENT"; else echo "[ministries] $what could not be read: the ministries' pages say that this part was not fetched"; fi
     return 0
   fi
   if [ -n "$STORE" ]; then "$PYTHON" scripts/same_day.py keep --what "$what" --store "$STORE/today" --out "$folder" ${session:+"$session"}; fi
@@ -429,6 +430,17 @@ make_links() {
 }
 beside links make_links
 
+# What the forms ask (issue #910): the open definitions of the apps in Altinn that Felles datakatalog and Oppgaveregisteret name, for the previews in
+# the catalogue of solutions. Some 140 apps, eight at a time, 67 seconds on that day; it starts when both lists are there and is waited for before the
+# build. The owner said yes to these lines on 27 December 2026, for about two minutes at most. It never stops the build and is ended after two minutes: the page then says that the
+# previews were not fetched. A build by day takes what an earlier build got the same day. Set OGL_FORM_DEFINITIONS_DIR to a folder that holds altinn_forms.jsonl to build without asking.
+ask_form_definitions() {
+  local ABSENT="[previews] the forms' definitions could not be read: the catalogue of solutions says that the previews were not fetched"
+  once_a_day form-definitions altinn_forms.jsonl "$FORMDEFDIR" "" timeout 120 "$PYTHON" -m altinn_resources forms \
+    --services "$FDKDIR/fdk_services.jsonl" --register "$FORMS/oppgaveregisteret_forms.jsonl" --out "$FORMDEFDIR"
+}
+beside form_definitions ask_form_definitions
+
 # The suites run on two pinned packs. These are the packs of tonight, so the checks that must hold for any packs are
 # run on the graph here, before anything is made from it (stops here if one fails).
 step "is the graph sound"
@@ -608,6 +620,10 @@ step "build (stops here if a hard check fails)"
 wait_for outlook "What a kommune should see coming"
 if [ -f "$WORK/outlook.log" ]; then grep '^\[outlook\]' "$WORK/outlook.log" || true; fi
 outlook=()
+wait_for form_definitions "The forms' definitions"
+if [ -f "$WORK/form_definitions.log" ]; then grep '^\[previews\]' "$WORK/form_definitions.log" || true; fi
+previews=()
+[ ! -s "$FORMDEFDIR/altinn_forms.jsonl" ] || previews+=(--form-definitions "$FORMDEFDIR/altinn_forms.jsonl")
 for file in "$OUTLOOKDIR"/outlook_*.json; do [ ! -s "$file" ] || outlook+=(--kommune-outlook "$file"); done
 rm -rf "$WORK/builds" "$WORK/served" dist
 "$PYTHON" -m ogl_publish build --corpus-graph "$WORK/corpus_graph.json" \
@@ -622,7 +638,7 @@ rm -rf "$WORK/builds" "$WORK/served" dist
   --repeals "$WORK/repeals/repeals.jsonl" --reference-checks core/publish/checks/outdated_references.jsonl \
   --service-area-links "$WORK/service-areas/group_links.jsonl" --kommune-costs "$WORK/service-areas/kommune_service_costs.jsonl" \
   --service-types "$WORK/service-types/service_types.jsonl" --catalogue-services "$FDKDIR/fdk_services.jsonl" \
-  ${guides[@]+"${guides[@]}"} ${ministries[@]+"${ministries[@]}"} \
+  ${guides[@]+"${guides[@]}"} ${ministries[@]+"${ministries[@]}"} ${previews[@]+"${previews[@]}"} \
   --kostra-functions "$SSBDIR/ssb_kostra_function_totals.jsonl" --kostra-indicators "$SSBDIR/ssb_duty_indicators.jsonl" \
   --rundskriv-comments "$HDDIR/helsedirektoratet_commentaries.jsonl" \
   --regelide "$RIDIR/regelide_services.manifest.json" --regelide-kommune "$RIDIR/regelide_kommune.manifest.json" \

@@ -76,6 +76,7 @@ _AUTHORITY = "a public body, or a class of them such as \"Kommune (hver for sitt
 _POINT = "a point of the checklists for building permits, in the publisher's words"
 _OWNS_POINT = "the public body that owns a checklist point: DiBK, KOSTRA or a kommune"
 _INVENTED = "a figure or a yes or no in an invented test case of a demo, about nobody"
+_APP = "where a form in Altinn, or the definition its owner publishes, is opened"
 NAMED: dict[tuple[str, str], str] = {
     ("table catalogue_service", "authority_name"): _BODY,
     ("data/catalogue_services.json", "authority_name"): _BODY,
@@ -86,6 +87,12 @@ NAMED: dict[tuple[str, str], str] = {
     ("data/form_links.json", "owner_name"): _BODY,
     ("table form", "web_address"): _WEB,
     ("data/forms.json", "web_address"): _WEB,
+    ("table form_preview", "web_address"): _APP,
+    ("table form_preview", "definition_address"): _APP,
+    ("data/form_previews.json", "web_address"): _APP,
+    ("data/form_previews.json", "definition_address"): _APP,
+    ("data/form_preview/*.json", "web_address"): _APP,
+    ("data/form_preview/*.json", "definition_address"): _APP,
     ("table kor_duty", "owner_name"): _MANAGES,
     ("data/kor_duties.json", "owner_name"): _MANAGES,
     ("table kor_duty", "web_address"): _REPORTS_AT,
@@ -301,7 +308,7 @@ def table_faults(table: Any, rows: Iterable[Mapping[str, Any]], sources: Iterabl
 
 def place_of(relative: str) -> str:
     """The name one kind of exported file has here: ``data/doc/law-2005-06-17-64.json`` is ``data/doc/*.json``."""
-    for folder, prefix in (("data/doc/", ""), ("data/kommune/", ""), ("data/kommune_local/", ""), ("data/section_local/", ""), ("data/service_production/", ""), ("data/kostra_functions/", ""), ("data/kommune_topics/", ""), ("data/farekart/", ""), ("data/outside_text/", ""), ("data/section_versions/", ""), ("data/earlier_law/", ""), ("data/search/", "w-"), ("data/search/", "s-"), ("data/search/", "o-"), ("data/search/", "t-"), ("data/topics/", "")):
+    for folder, prefix in (("data/doc/", ""), ("data/kommune/", ""), ("data/kommune_local/", ""), ("data/form_preview/", ""), ("data/section_local/", ""), ("data/service_production/", ""), ("data/kostra_functions/", ""), ("data/kommune_topics/", ""), ("data/farekart/", ""), ("data/outside_text/", ""), ("data/section_versions/", ""), ("data/earlier_law/", ""), ("data/search/", "w-"), ("data/search/", "s-"), ("data/search/", "o-"), ("data/search/", "t-"), ("data/topics/", "")):
         if relative.startswith(folder + prefix) and relative.endswith(".json"):
             return f"{folder}{prefix}*.json"
     for folder in ("les/dokument/", "les/tjeneste/", "les/skjemaer/"):

@@ -50,6 +50,7 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/topics/<id>.json       one topic, kommune by kommune; data/kommune_topics/<code>.json is one kommune, topic by topic
     data/service_ideas.json      ways to give a service to more people, by a language model (unreviewed)
     data/building_checklists.json  DiBK's checklists for building permits, with the places in the law each point names (read by a language model, unreviewed)
+    data/form_previews.json    forms in Altinn with a preview, and the service and the register's form each is; data/form_preview/<app>.json is one as pages with fields
     data/service_prototypes.json  demos of services built by a language model; each is a folder under demo/, copied from the site's own files
     data/rule_faults.json      possible faults in laws, regulations, circulars and registers, each with its proof and a proposed correction (unreviewed)
     data/change_alternatives.json  what a language model says for and against each kind of alternative to a change in the law (unreviewed)
@@ -117,7 +118,7 @@ TOO_COMMON = 12_000
 HEADERS = """/*
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
-  X-Frame-Options: DENY
+  X-Frame-Options: SAMEORIGIN
 /data/*
   Cache-Control: public, max-age=300
   Access-Control-Allow-Origin: *
@@ -647,6 +648,14 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         if site is not None and (without := [p["path"] for p in prototypes if not (site / p["path"] / "index.html").is_file()]):
             raise ExportError(f"the build names {len(without)} demo(s) the site's folder does not have: " + ", ".join(without))
 
+    # --- forms as their owners define them in Altinn: a list, and one file per form with its pages (only when the build has them) ---
+    has_previews = api._has_table(db, "form_preview")
+    if has_previews:
+        listed = api.form_previews_of(db)
+        writer.write("data/form_previews.json", listed)
+        for one in listed:
+            writer.write(f"data/form_preview/{one['id'].replace(':', '-')}.json", api.form_previews_of(db, one["id"])[0])
+
     # --- what the outside links answered when they were last asked (only when the build has the check) ----------------------
     has_links = api._has_table(db, "link_status")
     if has_links:
@@ -785,6 +794,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         "service_ideas": ([api.SERVICE_IDEAS_ARE] if has_ideas else []),
         **({name: [api.CHECKLIST_POINTS_ARE, api.CHECKLIST_READINGS_ARE, api.CHECKLIST_DOUBTS_ARE] for name in ("building_checklists", "section_checklist_points")} if has_checklists else {}),
         **({"service_prototypes": [api.PROTOTYPES_ARE]} if has_prototypes else {}),
+        **({"form_previews": [api.FORM_PREVIEWS_ARE]} if has_previews else {}),
         "change_alternatives": ([api.CHANGE_ALTERNATIVES_ARE] if has_alternatives else []),
         "background_texts": ([api.BACKGROUND_TEXTS_ARE] if has_background else []),
         "hazard_texts": ([api.HAZARD_TEXTS_ARE] if has_hazard_texts else []),
@@ -858,6 +868,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                        **({"rule_faults": provenance(*api.RULE_FAULT_TABLES)} if has_rule_faults else {}),
                        **({name: provenance(*api.CHECKLIST_TABLES) for name in ("building_checklists", "section_checklist_points")} if has_checklists else {}),
                        **({"service_prototypes": provenance(*api.PROTOTYPE_TABLES)} if has_prototypes else {}),
+                       **({"form_previews": provenance(*api.FORM_PREVIEW_TABLES)} if has_previews else {}),
                        **({"change_alternatives": provenance(*api.CHANGE_ALTERNATIVE_TABLES)} if has_alternatives else {}),
                        **({"background_texts": provenance(*api.CHANGE_ALTERNATIVE_TABLES)} if has_background else {}),
                        **({"hazard_texts": provenance(*api.CHANGE_ALTERNATIVE_TABLES)} if has_hazard_texts else {}),
@@ -938,6 +949,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         "has_service_ideas": has_ideas,
         "checklist_documents": api.checklist_documents_of(db) if has_checklists else None,  # only sections of these can have checklist points, so the page asks for the file only there
         "has_service_prototypes": has_prototypes,
+        "has_form_previews": has_previews,
         "has_change_alternatives": has_alternatives,
         "has_background_texts": has_background,
         "has_hazard_texts": has_hazard_texts,
@@ -963,7 +975,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                        "consequences": api.CURATED_TYPES, "kommune_spending": api.ASSERTED, "document_changes": api.ASSERTED, "document_origin": api.ASSERTED, "law_decisions": api.ASSERTED, "law_decision": api.ASSERTED, "hearings": api.HEARINGS_STATEMENTS, **({"pending_bills": api.HEARINGS_STATEMENTS} if has_pending else {}), **({"eu_changes": api.EU_CHANGES_STATEMENTS} if has_eu_changes else {}), "service_areas": api.CURATED, "service_area": api.CURATED, "service_types": api.CURATED_TYPES, "service_type": api.CURATED_TYPES, "section_services": api.CURATED_TYPES,
                        "build_basis": api.BUILD_BASIS_STATEMENTS, "service_build_basis": api.BUILD_BASIS_STATEMENTS,
                        "catalogue_services": api.CATALOGUE_STATEMENTS, "regelide_services": api.REGELIDE_STATEMENTS, "regelide_kommune_services": api.REGELIDE_STATEMENTS, "regelide_kommune_section": api.REGELIDE_STATEMENTS, "kommune_service_forms": api.REGELIDE_STATEMENTS, "local_regulations": api.ASSERTED, "regelide_section": api.REGELIDE_STATEMENTS, "kostra_function": api.KOSTRA_STATEMENTS, "decision_sheets": api.DECISION_SHEETS_SAY, "meeting_steps": api.MEETING_STEPS_SAY, "document_who_can_change": api.WHO_CAN_CHANGE_SAY, "role_briefs": api.ROLE_BRIEFS_SAY, "service_ideas": api.SERVICE_IDEAS_SAY, "change_alternatives": api.CHANGE_ALTERNATIVES_SAY, "background_texts": api.BACKGROUND_TEXTS_SAY, "hazard_texts": api.HAZARD_TEXTS_SAY, "notice_texts": api.NOTICE_TEXTS_SAY, "ministry_texts": api.MINISTRY_TEXTS_SAY, "area_texts": api.AREA_TEXTS_SAY, "kostra_functions": api.KOSTRA_STATEMENTS, "link_status": api.LINKS_STATEMENTS, "section_kostra_indicators": api.KOSTRA_INDICATOR_STATEMENTS, "changed_sections": api.CHANGED_STATEMENTS, "document_changed_sections": api.CHANGED_STATEMENTS, "coming_changes": api.COMING_STATEMENTS, "document_coming_changes": api.COMING_STATEMENTS,
-                       "accuracy": api.ACCURACY_STATEMENTS, "building_checklists": api.CHECKLIST_STATEMENTS, "section_checklist_points": api.CHECKLIST_STATEMENTS, "service_prototypes": api.PROTOTYPE_STATEMENTS,
+                       "accuracy": api.ACCURACY_STATEMENTS, "building_checklists": api.CHECKLIST_STATEMENTS, "section_checklist_points": api.CHECKLIST_STATEMENTS, "service_prototypes": api.PROTOTYPE_STATEMENTS, "form_previews": api.ASSERTED,
                        "topics": api.TOPIC_STATEMENTS, "topic_kommuner": api.TOPIC_STATEMENTS, "kommune_topics": api.TOPIC_STATEMENTS, "service_production": api.PRODUCTION_STATEMENTS, "service_production_kommune": api.PRODUCTION_STATEMENTS, "service_area_kommuner": api.COUNTED_FROM_SSB, "service_area_kommune": api.FORECAST_STATEMENTS, "kommune": api.KOMMUNE_STATEMENTS, "kommuner": api.COUNTED_FROM_SSB, "screening": api.COUNTED, "document_screening": api.COUNTED, "forms": api.FORMS_STATEMENTS, "forms_list": api.FORMS_STATEMENTS, "form": api.FORMS_STATEMENTS,
                        "forms_outside": api.FORMS_STATEMENTS, "form_links": api.FORMS_STATEMENTS, "explore": api.EXPLORE_STATEMENTS, "pyramid": api.PYRAMID_STATEMENTS, "state_budget": api.STATE_BUDGET_STATEMENTS, "budget_ties": api.BUDGET_TIE_STATEMENTS, "lab_cases": api.LAB_CASE_STATEMENTS, "scenario_laws": api.SCENARIO_LAW_STATEMENTS, "simulator": api.SIMULATOR_STATEMENTS,
                        "ministries": api.MINISTRY_STATEMENTS,

@@ -5,7 +5,7 @@
     python scripts/same_day.py keep --store FOLDER --out FOLDER SESSION [SESSION]
     python scripts/same_day.py older --store FOLDER --out FOLDER SESSION [SESSION]
     python scripts/same_day.py keep|older --what hearing-lists --store FOLDER --out FOLDER SESSION [SESSION]
-    python scripts/same_day.py take|keep --what state-budget|storting-budget|storting-audits|state-services --store FOLDER --out FOLDER [SESSION]
+    python scripts/same_day.py take|keep --what state-budget|storting-budget|storting-audits|state-services|form-definitions --store FOLDER --out FOLDER [SESSION]
 
 Every build asks Stortinget for every law case of two sessions: about 300 calls, one after another, which is longer than
 everything else the build does before it. The service does not say which cases have changed. So a build may take the answers
@@ -16,7 +16,7 @@ every case. The portal says on which day Stortinget was read.
 takes them only when all of this holds: they were asked for today; for these sessions; by the connector as it is now, with the
 same Python and packages; the connector's own checks passed; and each file has the checksum the connector wrote for it.
 With ``--what`` the same holds for the four files behind the ministries' pages (issue #634), each kept by itself, so that a deploy by day
-asks DFØ, Stortinget and SSB for none of them again.
+asks DFØ, Stortinget and SSB for none of them again, and for the definitions of forms in Altinn (issue #910).
 **older** is for when Stortinget could not be read, in a deploy preview or a build on someone's own machine and nowhere else (issue #832). It takes
 the newest stored answers whatever day they are from, and prints that day; the portal shows it as the day Stortinget was read. They may come from an
 earlier version of the connector, but must be whole. Production and the nightly build are refused: they stop, and the live site stays as it was.
@@ -62,6 +62,7 @@ ASKED = {
     "storting-audits": What("storting-audits-today.json.gz", "Stortinget", "stortinget", "storting_audits.jsonl", "storting_audits.manifest.json"),
     "state-budget": What("state-budget-today.json.gz", "DFØ", "dfo_statsregnskap", "state_budget_lines.jsonl", "state_budget.manifest.json"),
     "state-services": What("state-services-today.json.gz", "SSB", "ssb_pxweb", "ssb_state_services.jsonl", "ssb_state_services.manifest.json"),
+    "form-definitions": What("form-definitions-today.json.gz", "Altinn", "altinn_resources", "altinn_forms.jsonl", "altinn_forms.manifest.json"),
 }
 NAME = ASKED[LAW_CASES].kept_as
 
