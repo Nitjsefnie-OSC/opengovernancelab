@@ -1138,7 +1138,7 @@ def _area_sections(db: sqlite3.Connection) -> dict[str, list[dict[str, Any]]]:
         entry["area_link"], entry["outside_service_types"] = True, entry["outside_service_types"] or row["outside_service_types"]
     if _has_table(db, "service_type_basis"):
         for row in db.execute('SELECT t.service_area_id, b.service_type_id, b.role, b.section_id FROM "service_type_basis" AS b JOIN "service_type" AS t ON t.id = b.service_type_id '
-                              'WHERE t.service_area_id IS NOT NULL AND b.section_id IS NOT NULL ORDER BY t.service_area_id, t.id, b.ordinal'):
+                              "WHERE t.service_area_id IS NOT NULL AND b.section_id IS NOT NULL AND b.source = 'own' ORDER BY t.service_area_id, t.id, b.ordinal"):
             entry = slot(row["service_area_id"], row["section_id"])
             if row["role"] not in entry["roles"]:
                 entry["roles"].append(row["role"])
@@ -1533,10 +1533,11 @@ def service_production_kommune(request: Request) -> Answer:
 
 COUNTED_FROM_SSB = {"link_class": "asserted", "review_status": None, "meaning": "figures from SSB's KOSTRA tables, put on the lines of cost the project has defined from KOSTRA functions"}
 SERVICE_TYPES_ARE = ("A service type is a kind of service a kommune or fylkeskommune provides, written down by a language model from the text of the law: "
-                     "who receives it, and the sections it is read from, each with a role (the right, the duty, who is responsible). The list was "
-                     "drafted by an AI session, and each entry names the model and the day. No person who knows the field has gone through it, and no lawyer has judged an entry: it is a draft "
+                     "who receives it, and the sections it is read from, each with a role (the right, the duty, who is responsible). The list is one, made from several "
+                     "sources, and each service names its own: this project's reading of the laws, and Regel-IDE's list of kommune services. AI made both. An entry of this project names the model and the day; "
+                     "Regel-IDE does not name its model. A language model has read which entries are the same service. No person who knows the field has gone through it, and no lawyer has judged an entry: it is a draft "
                      "for a person to go through, not an overview of what kommuner must provide. It is not complete: only some laws were gone "
-                     "through, and not every service of those laws has an entry. Some entries rest on a central regulation. The registered services "
+                     "through, and not every service of those laws has an entry. Some entries rest on a central regulation, and what kommuner offer of their own accord has no legal basis here. The registered services "
                      "beside an entry are those a kommune has put in Felles datakatalog; that they belong to the entry is this project's reading, "
                      "not reviewed and not stated by the kommune. A basis whose section is not in the data is not thereby repealed. The description of "
                      "a service type is quoted word for word from the law or a central regulation; where the law no more than names the service, from a "
@@ -1547,8 +1548,8 @@ CATALOGUE_IS = ("A catalogue service is what a public body itself has registered
                 "has registered nothing is not in it, and most entries are digital services registered through Altinn. For the services kommuner "
                 "have registered, this project has written down which of its draft service types each belongs to, or why it has none: that is the "
                 "project's reading, not reviewed and not in the catalogue. Few kommuner have registered any.")
-SERVICE_TYPE_TABLES = ("service_type", "service_type_basis", "service_type_description", "service_type_catalogue_service", "catalogue_service", "section", "chapter", "document")
-BASIS_ROW = ('SELECT b.service_type_id, b.ordinal, b.role, b.ref, b.section_id, b.document_id, b.in_build, s.number AS section_number, s.title AS section_title, s.chapter_id, '
+SERVICE_TYPE_TABLES = ("service_type", "service_type_source", "service_type_basis", "service_type_description", "service_type_catalogue_service", "catalogue_service", "section", "chapter", "document")
+BASIS_ROW = ('SELECT b.service_type_id, b.ordinal, b.role, b.source, b.ref, b.section_id, b.document_id, b.in_build, s.number AS section_number, s.title AS section_title, s.chapter_id, '
              'd.title AS document_title, d.short_title AS document_short_title FROM "service_type_basis" AS b '
              'LEFT JOIN "section" AS s ON s.id = b.section_id LEFT JOIN "document" AS d ON d.id = b.document_id')
 
@@ -1634,6 +1635,19 @@ def _reasoning_of(db: sqlite3.Connection) -> dict[str, dict[str, Any]]:
                 "generated_by": json.loads(r["generated_by"]), "written_on": r["written_on"], "review_status": r["review_status"], "mark": r["mark"]} for k, r in texts.items()}
 
 
+_SOURCE_LISTS = ("recipients", "generated_by", "placed_by")
+_SOURCE_YES = ("under_law", "basis_unsure")
+
+
+def _sources_of(db: sqlite3.Connection) -> dict[str, list[dict[str, Any]]]:
+    """Where each service comes from: one row for each source of it, this project's own first (issue #866)."""
+    found: dict[str, list[dict[str, Any]]] = {}
+    for r in map(dict, db.execute('SELECT * FROM "service_type_source" ORDER BY service_type_id, ordinal')):
+        found.setdefault(r.pop("service_type_id"), []).append({**{k: v for k, v in r.items() if k != "ordinal"}, **{k: json.loads(r[k]) if r[k] else None for k in _SOURCE_LISTS},
+                                                               **{k: None if r[k] is None else bool(r[k]) for k in _SOURCE_YES}})
+    return found
+
+
 def service_types_of(db: sqlite3.Connection, where: str = "", args: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
     """Service types whole, each with what it is, the sections it is read from, in the order the project wrote them, and the chapters those
     sections stand in with all their sections (issue #157)."""
@@ -1653,16 +1667,25 @@ def service_types_of(db: sqlite3.Connection, where: str = "", args: tuple[Any, .
     for row in map(dict, db.execute('SELECT t.service_type_id, c.id, c.title, c.authority_name, c.catalogue_page, t.generated_by AS read_by, t.written_on AS read_on FROM "service_type_catalogue_service" AS t '
                                     'JOIN "catalogue_service" AS c ON c.id = t.catalogue_service_id ORDER BY t.service_type_id, c.authority_name, c.title, c.id')):
         registered.setdefault(row.pop("service_type_id"), []).append(dict(row, read_by=json.loads(row["read_by"])))
-    descriptions, reasoning = _descriptions_of(db), _reasoning_of(db)
-    return [dict(r, description=descriptions.get(r["id"]), reasoning=reasoning.get(r["reasoning_text_id"]), generated_by=json.loads(r["generated_by"]), grouping=json.loads(r["grouping"]) if r["grouping"] else None, kostra_functions=json.loads(r["kostra_functions"]), legal_basis=bases.get(r["id"], []), registered_services=registered.get(r["id"], []),
+    descriptions, reasoning, sources = _descriptions_of(db), _reasoning_of(db), _sources_of(db)
+    named = {r["id"]: r for r in map(dict, db.execute('SELECT id, label, part_of FROM "service_type"'))}
+    brief = lambda i: {"id": i, "label": named[i]["label"]}  # noqa: E731
+    return [dict(r, part_of=brief(r["part_of"]) if r["part_of"] else None, parts=[brief(i) for i in sorted(named) if named[i]["part_of"] == r["id"]], sources=sources.get(r["id"], []), description=descriptions.get(r["id"]), reasoning=reasoning.get(r["reasoning_text_id"]), generated_by=json.loads(r["generated_by"]), grouping=json.loads(r["grouping"]) if r["grouping"] else None, kostra_functions=json.loads(r["kostra_functions"]), legal_basis=bases.get(r["id"], []), registered_services=registered.get(r["id"], []),
                  chapters=_chapters_of(bases.get(r["id"], []), sections, chapters))
             for r in map(dict, db.execute(f'SELECT * FROM "service_type" {where} ORDER BY id', args))]
 
 
+def service_sources_of(db: sqlite3.Connection) -> dict[str, Any]:
+    """What the list is made from: how many entries each source has, and how often Regel-IDE found its own right in the samples it drew."""
+    entries = dict(db.execute('SELECT source, COUNT(*) FROM "service_type_source" GROUP BY source ORDER BY source'))
+    measured = [dict(r) for r in db.execute('SELECT what, "right", drawn, measured_on FROM "regelide_kommune_measure" ORDER BY ordinal')] if _has_table(db, "regelide_kommune_measure") else []
+    return {"entries": entries, "measured_by_regelide": measured}
+
+
 def service_types(request: Request) -> Answer:
-    """The project's draft list of the services of kommuner and fylkeskommuner, each with its legal basis (value case 5, a draft)."""
+    """One list of the services of kommuner and fylkeskommuner, each with its legal basis and the sources it comes from (value case 5, a draft)."""
     _has_services(request.db)
-    return Answer(service_types_of(request.db), service_type_tables(request.db), statements=CURATED_TYPES, caveats=(SERVICE_TYPES_ARE, CURRENT_LAW_ONLY))
+    return Answer(service_types_of(request.db), service_type_tables(request.db), statements=CURATED_TYPES, caveats=(SERVICE_TYPES_ARE, CURRENT_LAW_ONLY), page={"sources": service_sources_of(request.db)})
 
 
 def service_type(request: Request) -> Answer:
@@ -1715,15 +1738,19 @@ def section_services_of(db: sqlite3.Connection, section_id: str | None = None) -
     """
     where, args = ("", ()) if section_id is None else (" AND section_id = ?", (section_id,))
     direct: dict[tuple[str, str], list[str]] = {}
-    for r in db.execute(f'SELECT section_id, service_type_id, role FROM "service_type_basis" WHERE section_id IS NOT NULL{where} ORDER BY section_id, service_type_id, ordinal', args):
+    stated: set[tuple[str, str]] = set()   # the ties another source makes, and this project does not
+    for r in db.execute(f'SELECT section_id, service_type_id, role, source FROM "service_type_basis" WHERE section_id IS NOT NULL{where} ORDER BY section_id, service_type_id, ordinal', args):
+        if r["source"] != "own":
+            stated.add((r["section_id"], r["service_type_id"]))
         roles = direct.setdefault((r["section_id"], r["service_type_id"]), [])
         if r["role"] not in roles:
             roles.append(r["role"])
     # The sections of a service type are part of its entry, so the model that wrote the entry made those ties (issue #495).
     wrote = {r["id"]: {"generated_by": json.loads(r["generated_by"]), "drafted": r["drafted"]} for r in db.execute('SELECT id, generated_by, drafted FROM "service_type"')}
+    others = {r["service_type_id"]: {"generated_by": json.loads(r["generated_by"]), "drafted": r["written_on"]} for r in db.execute('SELECT service_type_id, generated_by, written_on FROM "service_type_source" WHERE source <> \'own\'')}
     ties: dict[str, list[dict[str, Any]]] = {}
     for (section, kind), roles in direct.items():
-        ties.setdefault(section, []).append({"service_type_id": kind, "via": "section", "roles": roles, "chapter_id": None, "chapter_title": None, **wrote[kind]})
+        ties.setdefault(section, []).append({"service_type_id": kind, "via": "section", "roles": roles, "chapter_id": None, "chapter_title": None, **(others if (section, kind) in stated else wrote)[kind]})
     if _has_table(db, "section_service_tie"):
         for r in map(dict, db.execute(f'SELECT section_id, service_type_id, via, chapter_id, chapter_title, generated_by, drafted FROM "section_service_tie" WHERE 1 = 1{where} ORDER BY section_id, service_type_id', args)):
             ties.setdefault(r.pop("section_id"), []).append(dict(r, generated_by=json.loads(r["generated_by"]), roles=[]))
@@ -1765,7 +1792,7 @@ def section_services_caveats(db: sqlite3.Connection) -> tuple[str, ...]:
 
 
 def section_services_tables(db: sqlite3.Connection) -> tuple[str, ...]:
-    return ("service_type", "service_type_basis", *(t for t in ("section_service_tie", "service_type_catalogue_service", "catalogue_service", "kostra_function",
+    return ("service_type", "service_type_source", "service_type_basis", *(t for t in ("section_service_tie", "service_type_catalogue_service", "catalogue_service", "kostra_function",
                                                                 "kostra_function_fylkeskommune", "service_area_cost", "service_count") if _has_table(db, t)))
 
 
@@ -2185,38 +2212,25 @@ def _has_regelide(db: sqlite3.Connection) -> None:
 
 
 REGELIDE_KOMMUNE_IS = ("A service in Regel-IDE's list of kommune services, and the tie between it and a kommune's form, was made by AI. AI read samples of it; no lawyer has. The list does not "
-                       "name the model. It is neither a public body's register nor this project's own list. A legal basis is set on a section only where the address names exactly one section "
-                       "of a document in the data.")
+                       "name the model, and it is not a public body's register. The services are on this project's list of services, which says of each where it comes from.")
 FORMS_FOUND_ARE = ("The forms are those Regel-IDE found on the kommune's own site. That none is listed does not say that the kommune has none, and a form may have been moved since. The links are asked once a week, but many kommuner use a form system that lets no program in, and those links are not checked.")
 LOCAL_REGULATIONS_ARE = ("A local regulation is listed as Norsk Lovtidend announced it, from 2001 on, with the legal basis its header states. The list does not say whether it applies today: "
                          "a later one may have changed or replaced it. It is tied to a kommune of today only where the name and the county are the same, so what was made by a kommune "
                          "that has since got another name is not there.")
-REGELIDE_KOMMUNE_TABLES = ("regelide_kommune_service", "regelide_kommune_service_basis", "regelide_kommune_form", "regelide_kommune_measure")
+REGELIDE_KOMMUNE_TABLES = ("regelide_kommune_service", "regelide_kommune_form")
 LOCAL_REGULATION_TABLES = ("local_regulation", "local_regulation_basis")
 LOCAL_SHOWN = 20  # of the local regulations made under one section, the newest
-
-
-def regelide_kommune_services_of(db: sqlite3.Connection, section: str | None = None) -> list[dict[str, Any]]:
-    """The services in Regel-IDE's list, or those that name one section, each with its legal bases."""
-    bases: dict[str, list[dict[str, Any]]] = {}
-    for b in db.execute('SELECT b.*, d.title AS document_title, d.short_title AS document_short_title FROM "regelide_kommune_service_basis" AS b LEFT JOIN "document" AS d ON d.id = b.document_id ORDER BY b.service_id, b.ordinal'):
-        bases.setdefault(b["service_id"], []).append({**{f: b[f] for f in ("eli", "ref", "document_id", "document_title", "document_short_title", "section_number", "section_id")}, "in_build": bool(b["in_build"])})
-    where, args = ('WHERE id IN (SELECT service_id FROM "regelide_kommune_service_basis" WHERE section_id = ?)', (section,)) if section else ("", ())
-    return [dict(r, under_law=bool(r["under_law"]), basis_unsure=bool(r["basis_unsure"]), recipients=json.loads(r["recipients"]), legal_basis=bases.get(r["id"], []))
-            for r in map(dict, db.execute(f'SELECT * FROM "regelide_kommune_service" {where} ORDER BY ordinal', args))]
-
-
-def regelide_kommune_of(db: sqlite3.Connection) -> dict[str, Any]:
-    return {"services": regelide_kommune_services_of(db), "measured": [dict(r) for r in db.execute('SELECT what, "right", drawn, measured_on FROM "regelide_kommune_measure" ORDER BY ordinal')]}
 
 
 def service_forms_of(db: sqlite3.Connection, code: str | None = None) -> dict[str, list[dict[str, Any]]]:
     """The forms found at each kommune (or one), service by service in the list's order."""
     where, args = ("WHERE f.kommune_code = ?", (code,)) if code else ("", ())
+    on_the_list = {r["source_id"]: {"id": r["id"], "label": r["label"]} for r in db.execute(
+        'SELECT s.source_id, t.id, t.label FROM "service_type_source" AS s JOIN "service_type" AS t ON t.id = s.service_type_id')} if _has_table(db, "service_type_source") else {}
     found: dict[str, dict[str, dict[str, Any]]] = {}
     for r in db.execute('SELECT f.*, s.title, s.area, s.under_law FROM "regelide_kommune_form" AS f JOIN "regelide_kommune_service" AS s ON s.id = f.service_id '
                         f'{where} ORDER BY f.kommune_code, s.ordinal, f.ordinal', args):
-        service = found.setdefault(r["kommune_code"], {}).setdefault(r["service_id"], {"id": r["service_id"], "title": r["title"], "area": r["area"], "under_law": bool(r["under_law"]), "forms": []})
+        service = found.setdefault(r["kommune_code"], {}).setdefault(r["service_id"], {"id": r["service_id"], "title": r["title"], "area": r["area"], "under_law": bool(r["under_law"]), "service_type": on_the_list.get(r["service_id"]), "forms": []})
         service["forms"].append({"name": r["name"], "url": r["url"]})
     return {kommune: list(services.values()) for kommune, services in found.items()}
 
@@ -2260,23 +2274,12 @@ def _needs(db: sqlite3.Connection, table: str, what: str) -> None:
         raise ApiError(404, f"this build has no {what}")
 
 
-def regelide_kommune_services(request: Request) -> Answer:
-    """Regel-IDE's list of kommune services (issue #866)."""
-    _needs(request.db, "regelide_kommune_service", "list of kommune services from Regel-IDE")
-    return Answer(regelide_kommune_of(request.db), REGELIDE_KOMMUNE_TABLES, statements=REGELIDE_STATEMENTS, caveats=(REGELIDE_KOMMUNE_IS, CURRENT_LAW_ONLY))
-
-
-def section_regelide_kommune_services(request: Request) -> Answer:
-    request.one("section", request.path_args["id"])
-    _needs(request.db, "regelide_kommune_service", "list of kommune services from Regel-IDE")
-    return Answer(regelide_kommune_services_of(request.db, request.path_args["id"]), REGELIDE_KOMMUNE_TABLES, statements=REGELIDE_STATEMENTS, caveats=(REGELIDE_KOMMUNE_IS,))
-
-
 def kommune_service_forms(request: Request) -> Answer:
     """The forms Regel-IDE found at one kommune. An empty list says that it found none, not that there is none."""
     _needs(request.db, "regelide_kommune_form", "list of kommune services from Regel-IDE")
     code = request.path_args["code"]
-    return Answer(service_forms_of(request.db, code).get(code, []), REGELIDE_KOMMUNE_TABLES, statements=REGELIDE_STATEMENTS, caveats=(FORMS_FOUND_ARE, REGELIDE_KOMMUNE_IS))
+    tables = (*REGELIDE_KOMMUNE_TABLES, *(("service_type_source",) if _has_table(request.db, "service_type_source") else ()))
+    return Answer(service_forms_of(request.db, code).get(code, []), tables, statements=REGELIDE_STATEMENTS, caveats=(FORMS_FOUND_ARE, REGELIDE_KOMMUNE_IS))
 
 
 def kommune_local_regulations(request: Request) -> Answer:
@@ -3519,7 +3522,8 @@ DUTY_SERVICES_ARE = (
     "is handled (how), or something the kommune must do for itself (own). not_a_duty means that they found no duty on a kommune in it. No person has checked a row.")
 DUTY_SERVICES_NONE = (
     "An empty service_types on a row of sort service means that none of the services on this project's own list covers what the section asks for. The list is a draft and is not complete. It does not "
-    "say that kommuner do not give the service, and a row says nothing about any one kommune.")
+    "say that kommuner do not give the service, and a row says nothing about any one kommune. The two models read the sections before Regel-IDE's list was taken in; named_as_basis_of holds the services on "
+    "the list that Regel-IDE states the section as the legal basis of. That the service covers what the section asks for is not read.")
 DUTY_SERVICES_READ = (
     "Claude Opus 5.6 and Claude Fable 5.2 read 1,000 sections of laws on 24 December 2026, without seeing each other's answers. They sorted 914 of them the same way. In 113 they differed on the sort, or on "
     "whether a service on the list covers the duty or which, and a third reading by Claude Opus 5.6 decided. That two models agree does not show that they are right; how often they are right is not measured. Regulations, "
@@ -3536,8 +3540,12 @@ DUTY_SERVICE_SORTS = ("service", "how", "own", "not_a_duty")
 def _duty_service(db: sqlite3.Connection, rows: Iterable[Any]) -> list[dict[str, Any]]:
     """The rows with their lists read, and each service by id and name."""
     names = dict(db.execute('SELECT id, label FROM "service_type"'))
+    stated: dict[str, list[str]] = {}
+    for section, service in db.execute("SELECT section_id, service_type_id FROM \"service_type_basis\" WHERE source <> 'own' AND section_id IS NOT NULL ORDER BY section_id, service_type_id"):
+        stated.setdefault(section, []).append(service)
     read = lambda value: json.loads(value) if isinstance(value, str) else value  # noqa: E731
     return [{**{k: v for k, v in dict(r).items() if k != "service_types"}, "services": [{"id": i, "label": names[i]} for i in read(r["service_types"])],
+             "named_as_basis_of": [{"id": i, "label": names[i]} for i in stated.get(r["section_id"], []) if i not in read(r["service_types"])],
              "generated_by": read(r["generated_by"]), "also_read_by": read(r["also_read_by"]), "agreed": bool(r["agreed"]), "unsure": bool(r["unsure"])} for r in rows]
 
 
@@ -3557,7 +3565,8 @@ def duty_services(request: Request) -> Answer:
     of, args = (" WHERE m.document_id = ?", [document]) if document else (" WHERE 1 = 1", [])
     empty = "m.service_types = '[]'"
     total = request.rows(f'SELECT COUNT(*) AS duties, COUNT(DISTINCT m.document_id) AS laws, {", ".join(f"COALESCE(SUM(m.sort = {chr(39)}{s}{chr(39)}), 0) AS {s}" for s in DUTY_SERVICE_SORTS)}, '
-                         f'COALESCE(SUM(m.sort = \'service\' AND {empty}), 0) AS service_not_found FROM "duty_service" AS m{of}', tuple(args))[0]
+                         f'COALESCE(SUM(m.sort = \'service\' AND {empty}), 0) AS service_not_found, '
+                         f'COALESCE(SUM(m.sort = \'service\' AND {empty} AND m.section_id IN (SELECT section_id FROM "service_type_basis" WHERE source <> \'own\')), 0) AS of_them_named_by_another_source FROM "duty_service" AS m{of}', tuple(args))[0]
     where = of + (" AND m.sort = ?" if sort else "") + ("" if not found else f" AND {empty}" if found == "no" else f" AND NOT {empty}")
     start = _offset(request)
     rows = request.rows(DUTY_SERVICE_ROW + where + DUTY_SERVICE_ORDER + " LIMIT ? OFFSET ?", (*args, *([sort] if sort else []), request.limit + 1, start))
@@ -4351,11 +4360,12 @@ NORWEGIAN: dict[str, str] = {
     SOLUTIONS_ARE: ("Løsningene og katalogene er en liste en KI-økt har laget fra utgivernes egne sider den dagen som står der. Den er ikke fullstendig, og den sier ikke at en "
                     "løsning er god, sikker eller følger norske regler. Lisens står bare der en lisens er lest."),
     SERVICE_TYPES_ARE: ("En tjenestetype er en type tjeneste en kommune eller fylkeskommune yter, skrevet ned av en språkmodell ut fra lovteksten: "
-                        "hvem som får den, og paragrafene den bygger på, hver med en rolle (rettigheten, plikten, hvem som har ansvaret). Listen "
-                        "er skrevet av KI, og hver oppføring sier hvilken modell og hvilken dag. Ingen som kjenner fagfeltet, har gått gjennom den, og ingen jurist har vurdert en oppføring: den "
+                        "hvem som får den, og paragrafene den bygger på, hver med en rolle (rettigheten, plikten, hvem som har ansvaret). Oversikten er "
+                        "én, laget av flere kilder, og hver tjeneste sier hvilke: det KI har funnet for oss i lovene, og Regel-IDEs liste over kommunetjenester, som også er laget av KI. Våre oppføringer sier hvilken modell og hvilken dag. "
+                        "Regel-IDE oppgir ikke modellen. KI har vurdert hvilke oppføringer som er samme tjeneste. Ingen som kjenner fagfeltet, har gått gjennom den, og ingen jurist har vurdert en oppføring: den "
                         "er et utkast en person må gå gjennom, ikke en oversikt over hva kommunene må tilby. Den er ikke fullstendig: bare noen "
                         "lover er gjennomgått, og ikke alle tjenester i de lovene har en oppføring. Noen oppføringer hviler på en sentral "
-                        "forskrift. De registrerte tjenestene ved en oppføring har en kommune lagt inn i Felles datakatalog; at de hører til "
+                        "forskrift, og det kommunene tilbyr av seg selv, står uten hjemmel. De registrerte tjenestene ved en oppføring har en kommune lagt inn i Felles datakatalog; at de hører til "
                         "oppføringen, er prosjektets lesning, ikke validert og ikke oppgitt av kommunen. En hjemmel der paragrafen ikke er i dataene, er ikke "
                         "dermed opphevet. Beskrivelsen av en tjenestetype er sitert ord for ord fra loven eller en sentral forskrift. Der loven "
                         "bare nevner tjenesten, er den sitert fra en side hos et offentlig organ, eller en språkmodell har skrevet den, og det står ved teksten. Ingen har kontrollert hvilke setninger "
@@ -4373,8 +4383,7 @@ NORWEGIAN: dict[str, str] = {
                   "katalogen oppgir. Den er satt på en paragraf her bare der adressen peker på nøyaktig én paragraf i et dokument i dataene, og "
                   "build.notes.regelide teller og lister adressene som ikke gjør det. En hjemmel der paragrafen ikke er i dataene, er ikke dermed opphevet."),
     REGELIDE_KOMMUNE_IS: ("KI har laget Regel-IDEs liste over kommunetjenester og koblet skjemaene til tjenestene. KI har lest stikkprøver av listen. Ingen jurist har lest den, og den oppgir ikke hvilken "
-                          "modell. Listen er verken et offentlig organs register eller vår egen liste. En hjemmel er satt på en paragraf her bare der adressen peker på nøyaktig én paragraf i "
-                          "dataene våre."),
+                          "modell. Listen er ikke et offentlig organs register. Tjenestene står i oversikten vår over tjenester, som sier hvor hver av dem kommer fra."),
     FORMS_FOUND_ARE: ("Skjemaene er de Regel-IDE fant på kommunens egne nettsider. At et skjema ikke står her, betyr ikke at kommunen ikke har det. Et skjema kan også være flyttet siden. Vi sjekker lenkene en gang i uken. Mange kommuner bruker et skjemasystem som ikke slipper programmer inn, så de lenkene er ikke sjekket."),
     LOCAL_REGULATIONS_ARE: ("Forskriftene står slik Norsk Lovtidend kunngjorde dem, fra 2001, med hjemmelen forskriften selv oppgir. Listen sier ikke hva som gjelder i dag: en nyere forskrift kan ha "
                             "endret eller erstattet en eldre. En forskrift er koblet til dagens kommune bare når navnet og fylket er det samme. Forskrifter fra en kommune som siden har fått nytt navn, "
@@ -4676,7 +4685,7 @@ ROUTES: tuple[Route, ...] = (
     Route("/v1/documents/{id}/changes", "The act a document's header names as the one that changed it last", document_changes, (), ("document_change",)),
     Route("/v1/sections/{id}/changes", "The acts named in the notes under a section, and the acts that mark it as one they change while the note leaves them out, newest first, "
           "each with the Storting decision behind it where Lovtidend has it (value case 4)", section_changes, (), ("section_change", "section_change_marking", "act_origin")),
-    Route("/v1/service-types", "The project's draft list of the services of kommuner and fylkeskommuner, each with its legal basis: unreviewed (value case 5, a draft)",
+    Route("/v1/service-types", "One list of the services of kommuner and fylkeskommuner, made from several sources, each with its legal basis and the sources it comes from: unreviewed (value case 5, a draft)",
           service_types, (), SERVICE_TYPE_TABLES),
     Route("/v1/service-types/{id}", "One service type with the sections it is read from", service_type, (), SERVICE_TYPE_TABLES),
     Route("/v1/sections/{id}/services", "The services a section is about, read from it or from its chapter or document, with spending and users from SSB", section_services, (),
@@ -4730,9 +4739,6 @@ ROUTES: tuple[Route, ...] = (
     Route("/v1/regelide-services", "Regel-IDE's open service catalogue, each service with the sections it names: a machine proposal, unreviewed",
           regelide_services, (), REGELIDE_TABLES),
     Route("/v1/sections/{id}/regelide-services", "The services in Regel-IDE's catalogue that name a section as legal basis", section_regelide_services, (), REGELIDE_TABLES),
-    Route("/v1/regelide-kommune-services", "Regel-IDE's list of the services kommuner give, each with the sections it names, and how often its own samples were right: made by AI, unreviewed (issue #866)",
-          regelide_kommune_services, (), REGELIDE_KOMMUNE_TABLES),
-    Route("/v1/sections/{id}/regelide-kommune-services", "The services in Regel-IDE's list of kommune services that name a section", section_regelide_kommune_services, (), REGELIDE_KOMMUNE_TABLES),
     Route("/v1/sections/{id}/local-regulations", "How many local regulations since 2001 name a section as their legal basis, and the newest of them, from Norsk Lovtidend avd. II (issue #276)",
           section_local_regulations, (), LOCAL_REGULATION_TABLES),
     Route("/v1/service-areas", "Service areas the project has linked to a section, with users and cost from SSB's KOSTRA: unreviewed links (value cases 1 and 6, a draft)",
@@ -4748,7 +4754,7 @@ ROUTES: tuple[Route, ...] = (
           kommuner, (), SIDE_BY_SIDE_TABLES),
     Route("/v1/kommuner/{code}", "One kommune as a whole: SSB's key figures of its economy beside the country's, and its residents today and projected",
           kommune, (), KOMMUNE_TABLES),
-    Route("/v1/kommuner/{code}/service-forms", "The forms Regel-IDE found on one kommune's own site, by service: tied by AI, unreviewed (issue #866)", kommune_service_forms, (), REGELIDE_KOMMUNE_TABLES),
+    Route("/v1/kommuner/{code}/service-forms", "The forms Regel-IDE found on one kommune's own site, by service: tied by AI, unreviewed (issue #866)", kommune_service_forms, (), (*REGELIDE_KOMMUNE_TABLES, "service_type_source")),
     Route("/v1/kommuner/{code}/local-regulations", "One kommune's regulations as Norsk Lovtidend avd. II announced them since 2001, newest first (issue #276)", kommune_local_regulations, (), LOCAL_REGULATION_TABLES),
     Route("/v1/scenario-laws", "The choices in the simulator, each with the sections it touches and how: an AI model's ties, unreviewed", scenario_laws, (), ("scenario_choice", "scenario_law")),
     Route("/v1/budget-ties", "Which posts of the state budget pay for what a law, a chapter of it or a section is about: an AI model's pairs, unreviewed", budget_ties, (), ("budget_tie",)),

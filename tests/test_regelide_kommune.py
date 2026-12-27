@@ -108,8 +108,8 @@ def test_a_forms_name_is_without_what_a_site_adds_for_screen_readers(words, name
 
 def test_our_own_reading_of_the_sample_names_its_model_and_is_marked():
     """AGENTS.md rule 4 (QA on PR 873): the mark over the page is about Regel-IDE's work, so ours has its own beside it."""
-    code = (Path(__file__).resolve().parents[1] / "site" / "portal" / "src" / "localservices.js").read_text("utf-8")
-    assert re.search(r'notReviewed\(\), " KI \(Claude Opus 5\.6\) leste for oss 60 [^\n]*26\.12\.2026[^\n]*Ingen person har kontrollert det', code)
+    code = (Path(__file__).resolve().parents[1] / "site" / "portal" / "src" / "services.js").read_text("utf-8")
+    assert re.search(r'KI \(Claude Opus 5\.6\) leste for oss 60 [^\n]*26\.12\.2026[^\n]*Ingen person har kontrollert det', code)
 
 
 def test_a_run_of_the_connector_that_failed_stops_the_build(tmp_path: Path, monkeypatch):
@@ -160,7 +160,7 @@ def test_a_section_says_how_many_local_regulations_are_made_under_it(served, mon
 
 
 def test_no_caveat_says_that_a_regulation_applies_or_that_a_form_is_missing(served):
-    for path in ("/v1/kommuner/1820/service-forms", "/v1/kommuner/1820/local-regulations", "/v1/regelide-kommune-services"):
+    for path in ("/v1/kommuner/1820/service-forms", "/v1/kommuner/1820/local-regulations", "/v1/service-types"):
         body = get(served[0], path)
         assert len(body["caveats_nb"]) == len(body["caveats"]) and not re.search(r"mangler|er opphevet", " ".join(body["caveats_nb"]))
 
@@ -173,8 +173,7 @@ def test_a_form_and_a_service_stand_with_the_mark_and_the_way_to_the_source(serv
     mark = render("regelideKommuneMark", body)
     assert "Forslag fra KI" in text(mark) and "Ikke validert" in text(mark) and "25.12.2026" in text(mark) and "oppgir ikke hvilken modell" in text(mark)
     assert [a["attrs"]["href"] for a in find(mark, "a")] == ["https://finnuro.github.io/regel-ide/kommunetjenester/"]
-    item = render("(s => regelideKommuneItem(s))", get(served[0], "/v1/regelide-kommune-services")["data"]["services"][0])
-    assert "Forslag fra KI" in text(item) and "Kommunen kan lage egen forskrift" in text(item) and "Skjema funnet hos 1 kommune" in text(item)
+    assert body["data"][0]["service_type"] == {"id": "service_type:proving", "label": "Prøving for barn"}   # the service on the one list that the entry is (issue #866)
 
 
 @needs_node
@@ -192,7 +191,7 @@ def test_the_block_on_a_section_says_how_many_there_are_and_that_it_does_not_sho
 
 def test_the_plain_page_of_a_kommune_has_both_and_marks_each_line_ai_made(served):
     page = (served[1] / "les" / "kommune" / "1820.html").read_text("utf-8")
-    line = re.search(r"<li>([^\n]*Plass til prøving.*?)</li>", page, re.S)[1]
+    line = re.search(r"<li>([^\n]*Prøving for barn.*?)</li>", page, re.S)[1]
     assert line.startswith("Forslag fra KI") and "Ikke validert" in line and 'href="https://skjema.no/a/1"' in line
     assert 'href="https://lovdata.no/dokument/LTII/forskrift/2025-03-01-302"' in page and "kunngjort 2 forskrifter" in page
     other = (served[1] / "les" / "kommune" / "0301.html").read_text("utf-8")

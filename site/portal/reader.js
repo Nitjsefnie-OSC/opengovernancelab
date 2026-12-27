@@ -572,7 +572,7 @@ async function staticApi(path, params) {
     const rows = (await dutyServices()).filter(r => !of || r.document_id === of);
     const [shown, page] = paged(rows.filter(r => (!sort || r.sort === sort) && (!found || (found === "yes") === r.services.length > 0)), params);
     return envelope(shown, "duty_services", { ...page, duties: rows.length, laws: new Set(rows.map(r => r.document_id)).size, ...Object.fromEntries(sorts.map(s => [s, rows.filter(r => r.sort === s).length])),
-      service_not_found: rows.filter(r => r.sort === "service" && !r.services.length).length });
+      service_not_found: rows.filter(r => r.sort === "service" && !r.services.length).length, of_them_named_by_another_source: rows.filter(r => r.sort === "service" && !r.services.length && r.named_as_basis_of.length).length });
   }
   // The reporting duties in Kommunalt rapporteringsregister, each with the legal bases it states: one file, by name.
   const korDuties = async (on = () => true) => {
@@ -680,9 +680,9 @@ async function staticApi(path, params) {
   if (parts[0] === "simulator") {  // what SIM Norge starts from: figures with their sources, and every assumption
     return envelope(await file("simulator.json").catch(missing("Dette bygget har ikke tallene til SIM Norge")), "simulator");
   }
-  if (parts[0] === "service-types") {  // the project's draft list of the services of kommuner, each with its legal basis
+  if (parts[0] === "service-types") {  // one draft list of the services of kommuner, each with its legal basis and its sources
     const all = await file("service_types.json");
-    if (!parts[1]) return envelope(all, "service_types");
+    if (!parts[1]) return envelope(all, "service_types", { sources: (await file("build.json")).service_sources });
     const found = all.find(t => t.id === parts[1]);
     if (!found) throw new Error("Ingen tjenestetype har id " + parts[1] + " i dette bygget");
     if (parts[2] === "build-basis") return envelope(await file("build_basis/" + parts[1].replace(/^service_type:/, "") + ".json").catch(missing("Dette bygget har ikke byggegrunnlag for tjenester")), "service_build_basis");
@@ -713,7 +713,6 @@ async function staticApi(path, params) {
                                                  bodies: new Set(all.map(r => r.authority_name).filter(Boolean)).size, registered_by_kommuner: all.filter(r => r.project_reading).length,
                                                  of_them_with_a_service_type: all.filter(r => r.project_reading === "service_type").length });
   }
-  if (parts[0] === "regelide-kommune-services") return envelope(await file("regelide_kommune.json").catch(missing("Dette bygget har ikke Regel-IDEs liste over kommunetjenester")), "regelide_kommune_services");
   if (parts[0] === "regelide-services") return envelope(await file("regelide_services.json"), "regelide_services");  // Regel-IDE's catalogue, a machine proposal
   if (parts[0] === "role-briefs") return envelope(await file("role_briefs.json").catch(missing("Dette bygget har ingen oppsummeringer for rollene")), "role_briefs");  // what is going on for each role, by a language model
   if (parts[0] === "meeting-steps") return envelope(await file("meeting_steps.json").catch(missing("Dette bygget har ingen tekst om hva du kan gjøre rundt et møte")), "meeting_steps");  // before, in and after the meeting, by a language model
@@ -850,7 +849,6 @@ async function staticApi(path, params) {
       const all = await file("section_services.json").catch(missing("Dette bygget har ingen tjenester ved paragrafene"));
       return envelope((all.sections[section.id] || []).map(n => ({ ...all.ties[n], service: all.services[all.ties[n].service_type_id] })), "section_services", { through_chapters: all.through_chapters });
     }
-    if (parts[2] === "regelide-kommune-services") return envelope((await file("regelide_kommune.json").catch(missing("Dette bygget har ikke Regel-IDEs liste over kommunetjenester"))).services.filter(t => t.legal_basis.some(b => b.section_id === section.id)), "regelide_kommune_section");
     if (parts[2] === "local-regulations") {  // one file for the documents of a year
       if (!(await file("build.json")).has_local_regulations) throw new Error("Dette bygget har ikke lokale forskrifter");
       const year = await file("section_local/" + section.id.split(":")[1].slice(0, 4) + ".json").catch(error => { if (error.failed) throw error; return {}; }), own = year[section.id] || { total: 0, newest: [] };

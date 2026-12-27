@@ -32,7 +32,7 @@ def _has(db: sqlite3.Connection, table: str) -> bool:
 
 
 def tables(db: sqlite3.Connection) -> tuple[str, ...]:
-    return ("service_type", "service_type_basis", "section", "document", "reference",
+    return ("service_type", "service_type_source", "service_type_basis", "section", "document", "reference",
             *(t for t in ("section_service_tie", "duty_service", "duty_candidate", "more_duty", "form_link", "service_type_catalogue_service", "catalogue_service",
                           "kostra_function", "kostra_function_fylkeskommune", "service_area_cost", "service_count") if _has(db, t)))
 
@@ -48,8 +48,9 @@ def direct_of(db: sqlite3.Connection) -> dict[str, dict[str, Tie]]:
         made = json.loads(maker)
         found[section].setdefault(service, (by, made["model"], made["version"], on))
 
-    for r in db.execute('SELECT DISTINCT b.section_id, b.service_type_id, t.generated_by, t.drafted FROM "service_type_basis" AS b JOIN "service_type" AS t ON t.id = b.service_type_id '
-                        'WHERE b.section_id IS NOT NULL ORDER BY b.section_id, b.service_type_id'):
+    # The source that ties the section to the service made the tie: it may be another than the one that wrote the service (issue #866).
+    for r in db.execute('SELECT DISTINCT b.section_id, b.service_type_id, s.generated_by, s.written_on FROM "service_type_basis" AS b JOIN "service_type_source" AS s ON s.service_type_id = b.service_type_id '
+                        'AND s.source = b.source WHERE b.section_id IS NOT NULL ORDER BY b.section_id, b.service_type_id'):
         tie(r[0], r[1], "section", r[2], r[3])
     if _has(db, "duty_service"):
         for section, services, maker, on in db.execute('SELECT section_id, service_types, generated_by, written_on FROM "duty_service" ORDER BY section_id'):
