@@ -336,7 +336,7 @@ def _build(args: argparse.Namespace) -> int:
         steps.append(rundskrivcomments.run)  # one table for all of them
     if args.storting_hearings:
         inputs.append(Input(name=hearings.HEARINGS, path=str(args.storting_hearings), source="stortinget", licence="NLOD", licence_verified=True, attribution=STORTINGET,
-                            content_sha256=hearings.records_sha256(args.storting_hearings), sha256_covers=hearings.COVERS))
+                            retrieved_at=hearings.read_on(args.storting_hearings), content_sha256=hearings.records_sha256(args.storting_hearings), sha256_covers=hearings.COVERS))
         # An empty file is a night the feed did not answer: the build then has no such table, and the page says so.
         if args.ministry_consultations and args.ministry_consultations.stat().st_size:
             # regjeringen.no states no licence for text, so none is marked as verified (rule 6). The owner said yes to this feed on 22 December 2026.

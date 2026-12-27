@@ -6,7 +6,8 @@ deadline**. In its place the build can be given the site's own list of consultat
 the ministry, the deadline and the status (issue #576). Neither is asked who took part or answered, so no person and no organisation is in the tables.
 
 **Open or closed is not in the build.** A build is read for days after it was made, so the page compares the deadline with
-the reader's own clock. Stortinget's word for the state is kept as written; it is not always kept up to date.
+the reader's own clock. Stortinget's word for the state is kept as written; it is not always kept up to date. The day Stortinget's lists were
+read is ``retrieved_at`` of the input, and every page that lists the hearings says it (issue #881).
 
 **What may concern a kommune is this project's own reading, and unreviewed.** Three signs are looked for in the title and
 the short text, and each is given with the words it rests on:
@@ -163,6 +164,11 @@ def kommune_duty_sections(build: Build) -> Counter[str] | None:
     if "duty_candidate" not in build.tables:
         return None
     return Counter(r["document_id"] for r in build.rows("duty_candidate") if r["levels"] != "fylkeskommune")
+
+
+def read_on(path: str | Path) -> str | None:
+    """The day Stortinget's lists of hearings were read, in UTC: the earliest among the records. The pages show it, so it is a part of the build."""
+    return min((record["provenance"]["retrieved_at"][:10] for record in _lines(path)), default=None)
 
 
 def run(build: Build, options: Mapping[str, Any]) -> None:

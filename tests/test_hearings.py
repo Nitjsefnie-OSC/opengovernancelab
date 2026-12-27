@@ -334,6 +334,67 @@ def test_the_role_page_says_the_day_the_list_was_saved_and_when_none_is_open(tmp
     assert has in said and lacks not in said and "lagret 25.12.2026" in said
 
 
+# --- the day Stortinget's lists were read (issue #881) ----------------------------------------------------------------------
+
+BY_LAW = [{"document_id": "law:1", "as_written": "en lov", "duty_sections": None}]
+BOTH = "Høringene i Stortinget er lest 20.12.2026. Departementenes er fra listen hos regjeringen.no, lagret 25.12.2026. Nye høringer og endrede frister etter de dagene er ikke med."
+READ = "Høringene i Stortinget er lest 20.12.2026. Nye høringer og endrede frister etter den dagen er ikke med."
+
+
+def answer(day: str | None, sent: list | None = LISTED["data"]["ministry_consultations"]) -> dict:   # type: ignore[assignment]
+    rows = [open_hearing(1, "Rett til barnehageplass i en lov", "2027-01-04T23:59:00+01:00", laws=BY_LAW)]
+    return {"data": {"storting_hearings": rows, "ministry_consultations": sent, "sessions_read": ["2026-2027"]}, "caveats": [], "page": {},
+            "provenance": [{"input": "storting_law_cases", "retrieved_at": "2026-12-26"}, {"input": "ministry_consultations", "retrieved_at": None}, {"input": "storting_hearings", "retrieved_at": day}]}
+
+
+PLACES = {
+    "the front page": ("(body, now) => openHearings(body, false, now)", True), "a kommune": ("(body, now) => kommuneHearings(body, null, [], [], {}, now).section", True),
+    "a law": ("(body, now) => hearingsAbout(body, 'law', 'law:1', now)", False), "a service": (f"(body, now) => hearingsAbout(body, 'service', '{KINDERGARTEN}', now)", True),
+    "a ministry": ("(body, now) => ministry.hearingsPart('Finansdepartementet', [{ id: 'law:1' }], body, now)", True),
+    "the case": ("(body, now) => el('div', {}, caseHearings(body.data.storting_hearings, body))", False)}
+
+
+@pytest.mark.skipif(NODE is None, reason="node is needed to run the page's own functions")
+@pytest.mark.parametrize("place", PLACES)
+def test_every_list_of_stortingets_hearings_says_the_day_they_were_read(tmp_path: Path, place: str):
+    code, ministries = PLACES[place]
+    said = view(tmp_path, f"({code})", answer("2026-12-20"), TODAY)
+    assert said.count(BOTH if ministries else READ) == 1 and said.count("er lest") == 1 and "26.12.2026" not in said   # each source has its own day; not that of the law cases
+    assert ("lagret 25.12.2026" in said) is ministries
+    unread = view(tmp_path, f"({code})", answer("2026-12-20", None), TODAY)
+    assert unread.count(READ) == 1 and "lagret" not in unread   # the ministries' list was not read
+    assert "er lest" not in view(tmp_path, f"({code})", answer(None), TODAY)   # a build made without the day says none
+
+
+@pytest.mark.skipif(NODE is None, reason="node is needed to run the page's own functions")
+def test_a_page_with_only_the_ministries_consultations_says_nothing_of_stortinget(tmp_path: Path):
+    body = answer("2026-12-20", [consultation(1, "Endringer i tolloven", "2027-01-08", laws=[{**BY_LAW[0], "document_id": "law:2"}])])
+    said = view(tmp_path, "((body, now) => hearingsAbout(body, 'law', 'law:2', now))", body, TODAY)
+    assert "tolloven" in said and "lagret 25.12.2026" in said and "Stortinget" not in said
+
+
+@pytest.mark.skipif(NODE is None, reason="node is needed to run the page's own functions")
+def test_the_page_of_all_hearings_and_the_role_page_say_the_day_too(tmp_path: Path):
+    parts = "\n;\n".join((ROOT / "site/portal/src" / name).read_text("utf-8") for name in ("core.js", "lists.js", "brief.js", "roles.js", "front.js", "history.js", "storting.js", "hearings.js"))
+    api = "const api = async () => { throw"
+    for run, words in (("await hearingsView(); said = drawn;", READ), ('const p = rolePage.parts("horingsinstans"); await p.done; said = [p.nodes[1]];', BOTH)):
+        (tmp_path / "run.js").write_text(STAND_IN.replace(api, "const api = async path => { if (path === '/hearings') return " + json.dumps(answer("2026-12-20")) + "; throw") + parts + f"""
+;(async () => {{ let said, drawn; Date.now = () => {TODAY}; show = (...nodes) => {{ drawn = nodes; }}; visit = foot = () => {{}}; trailBar = caveats = () => null; {run}
+  process.stdout.write(JSON.stringify(text(el("div", {{}}, said)))); }})();""", "utf-8")
+        done = subprocess.run([NODE, str(tmp_path / "run.js")], capture_output=True, text=True, timeout=60)
+        assert done.returncode == 0, done.stderr[-3000:]
+        assert json.loads(done.stdout).count(words) == 1 and "lagret 25.12.2026" in done.stdout
+
+
+@pytest.mark.skipif(NODE is None, reason="node is needed to run the page's own functions")
+def test_the_workbench_dates_a_hearing_in_stortinget_by_the_day_it_was_read(tmp_path: Path):
+    date = "((h, now, read) => el('p', {}, hearingAnswer.matterOf(h, now, read).facts[0].refs[0].date))"
+    storting, ministry = answer(None)["data"]["storting_hearings"][0], consultation(5, "Fra strømmen", None, list_saved=None)
+    assert view(tmp_path, date, storting, TODAY, "2026-12-20") == "Lest fra Stortinget 20.12.2026"
+    assert "Vi vet ikke hvilken dag" in view(tmp_path, date, storting, TODAY) and "Vi vet ikke hvilken dag" in view(tmp_path, date, ministry, TODAY, "2026-12-20")
+    assert "matterOf(h, now, stortingListed(body))" in (ROOT / "site/portal/src/workbench_hearing.js").read_text("utf-8")
+
+
 def test_the_list_is_asked_for_only_when_robots_txt_allows_it(tmp_path: Path):
     asked = []
     get = lambda address: asked.append(address) or LIST   # noqa: E731
