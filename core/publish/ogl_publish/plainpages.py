@@ -40,7 +40,7 @@ from typing import Any, Callable, Iterable
 from urllib.parse import quote, unquote, urldefrag
 
 from .api import section_head, section_own_title
-from .build import NOT_PROTECTED, OPEN_DOCUMENTS, PUBLIC_STATEMENTS, licence_stated
+from .build import NOT_PROTECTED, OPEN_DOCUMENTS, PUBLIC_STATEMENTS, SHORT_QUOTES, licence_stated
 from .steps.stategrants import CHANGES as GRANT_CHANGES
 
 FOLDER = "les"
@@ -74,6 +74,7 @@ REUSE_GROUNDS = {
     PUBLIC_STATEMENTS: "forslag og uttalelser fra offentlige organer om loven og hvordan den brukes, er uten opphavsrett (åndsverkloven § 14), og dokumentene er åpne (offentleglova § 7)",
     OPEN_DOCUMENTS: "dokumenter fra offentlige organer er åpne (offentleglova § 7)",
     NOT_PROTECTED: "lover, forskrifter, vedtak og rettsavgjørelser er uten opphavsrett (åndsverkloven § 14)",
+    SHORT_QUOTES: "korte sitater fra det som er publisert, er lov når kilden er oppgitt (åndsverkloven § 29)",
 }
 OUR_READING = "Dette er vår lesning av loven, ikke en juridisk vurdering."
 # Where a reader opens each source, as core.js SOURCE_PAGES has it (issue #435); a test holds the two lists alike.
@@ -997,6 +998,12 @@ def _ministry(pages: _Pages, here: str, name: str, m: dict[str, Any]) -> list[st
     return body
 
 
+def _storting_read(pages: _Pages) -> str:
+    """The day Stortinget's lists of hearings were read, in the words of hearings.js. Empty when the build does not have it."""
+    read = next((s["retrieved_at"] for s in pages.build.get("provenance", {}).get("hearings", []) if s["input"] == "storting_hearings" and s.get("retrieved_at")), None)
+    return p(f"Høringene i Stortinget er lest {day(read)}. Nye høringer og endrede frister etter den dagen er ikke med.") if read else ""
+
+
 def _ministry_hearings(pages: _Pages, name: str) -> list[str]:
     """The hearings ministry.js shows on the ministry's page. A plain page has no clock, so it lists the deadlines from the day of the law data on and says that day."""
     title, held = '<h2 id="horinger">Høringer</h2>', pages.data("hearings.json", {})
@@ -1021,6 +1028,7 @@ def _ministry_hearings(pages: _Pages, name: str) -> list[str]:
             *([p("Sendt ut av departementet:") + ul(map(line, own)) if own else p("Vi fant ingen fra dette departementet.")] if dated else []),
             p("Høringer som nevner en lov der Lovdata oppgir dette departementet. Et program har funnet lovens navn i tittelen eller omtalen, og det kan ta feil. [Ikke validert]") + ul(map(line, others)) if others
             else p("Vi fant ingen " + ("andre " if dated else "") + "høringer som nevner en lov der Lovdata oppgir dette departementet."),
+            _storting_read(pages),
             p("Høringene fra departementene er fra ", pages.web(source, "listen hos regjeringen.no"), f", lagret {day(saved)}. Nye høringer og endrede frister etter den dagen er ikke med.") if saved
             else "" if dated else p("Fristene for høringene fra departementene er ikke i dataene våre. ", pages.web(source, "Se dem hos regjeringen.no"), ".")]
 
@@ -1334,7 +1342,7 @@ def _law_changes(pages: _Pages) -> None:
     passed = [b for b in bills.get("bills", []) if b["state"] == "not_announced"]
     body += ["<h3>Vedtatt av Stortinget, ikke funnet i Norsk Lovtidend ennå</h3>", ul(map(bill, passed))] if passed else []
     still = sorted((h for h in [*held.get("storting_hearings", []), *(held.get("ministry_consultations") or [])] if end(h) and end(h)[:10] >= since and not h.get("cancelled")), key=end)
-    body += ['<h2 id="pa-horing">På høring</h2>', *([p("Alle kan svare på en høring. Noen gjelder en plan eller en strategi, ikke en lov."), ul(map(hearing, still))] if still else [p("Ingen høringer med frist fram i tid i dette bygget.")])]
+    body += ['<h2 id="pa-horing">På høring</h2>', *([p("Alle kan svare på en høring. Noen gjelder en plan eller en strategi, ikke en lov."), ul(map(hearing, still))] if still else [p("Ingen høringer med frist fram i tid i dette bygget.")]), *([_storting_read(pages)] if held else [])]
     if eu:
         def act(r: dict[str, Any]) -> str:
             said = f"Nevnt i {pages.web(r['decisions'][-1]['url'], 'EØS-komiteens beslutning')}" if r["decisions"] else "Vi har ikke funnet noen beslutning fra EØS-komiteen om den"

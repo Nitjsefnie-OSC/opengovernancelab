@@ -204,7 +204,7 @@ beside dfo ask_dfo
 # When a case still cannot be read after some minutes of trying, the build stops. Only a deploy preview or a build on someone's own machine goes
 # on, with the newest answers it has kept, and says which day they are from; the script refuses it to every other build (issue #832).
 # The lists of committee hearings for the same sessions, with cases and deadlines, are asked for first, one request each and in
-# every build (issues #121 and #162).
+# every build (issues #121 and #162). They are kept too, only for when Stortinget cannot be read: then the same rule holds as for the cases (issue #881).
 # Set OGL_STORTINGET_DIR to a folder that already holds stortinget_law_cases_{session}.jsonl files, and OGL_HEARINGS_DIR to
 # one that holds stortinget_hearing_list_{session}.jsonl and consultation_feed.jsonl, to build without asking.
 ask_stortinget() {
@@ -223,12 +223,22 @@ ask_stortinget() {
   # shellcheck disable=SC2086
   if [ -n "$STORE" ]; then "$PYTHON" scripts/same_day.py keep --store "$STORE/today" --out "$CASES" $sessions; fi
 }
-ask_stortinget_all() {
+ask_hearing_lists() {
   local sessions session
-  if ! ls "$HEARDIR"/stortinget_hearing_list_*.jsonl > /dev/null 2>&1; then
-    sessions=$("$PYTHON" -c "import datetime; d = datetime.date.today(); y = d.year if d.month >= 10 else d.year - 1; print(f'{y - 1}-{y} {y}-{y + 1}')") || return 1
-    for session in $sessions; do from_source "Stortinget" "$PYTHON" -m stortinget hearings "$session" --list-only --out "$HEARDIR" || return 1; done
-  fi
+  sessions=$("$PYTHON" -c "import datetime; d = datetime.date.today(); y = d.year if d.month >= 10 else d.year - 1; print(f'{y - 1}-{y} {y}-{y + 1}')") || return 1
+  for session in $sessions; do
+    if "$PYTHON" -m stortinget hearings "$session" --list-only --out "$HEARDIR"; then continue; fi
+    rm -f "$HEARDIR"/stortinget_hearing_list_*  # there were none before: the list of one session alone must not be taken for both the next time
+    # shellcheck disable=SC2086  # the sessions are two words
+    if [ -n "$STORE" ] && "$PYTHON" scripts/same_day.py older --what hearing-lists --store "$STORE/today" --out "$HEARDIR" $sessions; then return 0; fi
+    from_source "Stortinget" false || return 1
+  done
+  # shellcheck disable=SC2086
+  if [ -n "$STORE" ]; then "$PYTHON" scripts/same_day.py keep --what hearing-lists --store "$STORE/today" --out "$HEARDIR" $sessions; fi
+}
+ask_stortinget_all() {
+  local session
+  if ! ls "$HEARDIR"/stortinget_hearing_list_*.jsonl > /dev/null 2>&1; then ask_hearing_lists || return 1; fi
   if ! ls "$CASES"/stortinget_law_cases_*.jsonl > /dev/null 2>&1; then ask_stortinget || return 1; fi
   session=$("$PYTHON" -c "import datetime; d = datetime.date.today(); y = d.year if d.month >= 10 else d.year - 1; print(f'{y - 1}-{y} {y}-{y + 1}')") || return 1
   session="${session##* }"

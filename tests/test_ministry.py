@@ -164,6 +164,20 @@ def failed(build: Build) -> list[str]:
     return [c["check"] for c in build.checks if not c["passed"]]
 
 
+@pytest.mark.parametrize("have", [(ministries.BUDGET,), (ministries.SSB,), (ministries.AUDITS,), (ministries.BUDGET, ministries.SSB), (ministries.BUDGET, ministries.DECISIONS)])
+def test_a_file_that_could_not_be_read_does_not_stop_the_build(tmp_path: Path, have: tuple[str, ...]):
+    """Issue #881: with Stortinget down, DFØ's budget came without Stortinget's decisions, and the build stopped on a table that names both."""
+    build = make_build(tmp_path)
+    before = set(build.tables)
+    for name, rows in ((ministries.BUDGET, DFO), (ministries.DECISIONS, DECISIONS), (ministries.SSB, ssb_rows()), (ministries.AUDITS, AUDITS)):
+        if name in have:
+            (tmp_path / f"{name}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), "utf-8")
+            build.inputs.append(Input(name=name, path=str(tmp_path / f"{name}.jsonl"), source="prøve", licence="NLOD", licence_verified=False, attribution="Prøve"))
+    ministries.run(build, {})
+    made = set(build.tables) - before
+    assert made and failed(build) == [] and all(build.tables[name].sources and set(build.tables[name].sources) <= set(have) for name in made)   # a table names only what it was made from
+
+
 @pytest.fixture(scope="module")
 def served(tmp_path_factory) -> tuple[Path, Api]:
     folder = tmp_path_factory.mktemp("ministries")
@@ -472,6 +486,9 @@ def test_the_plain_page_of_a_ministry_has_the_hearings_with_a_deadline_from_the_
     own, others = words.split("Høringer som nevner en lov")
     assert "med frist 3.1.2027 eller senere" in own and own.index("Endret avgift") < own.index("Ny ordning") and "Utløpt sak" not in words and "Skattesaken" not in words
     assert "Representantforslag om loven" in others and "Fra naboen om loven" in others and "En annen sak" not in words and "[Ikke validert]" in others and "lagret 25.12.2026" in others
+    assert "Høringene i Stortinget er lest" not in words   # a build without the day says none
+    pages.build["provenance"] = {"hearings": [{"input": "ministry_consultations", "retrieved_at": None}, {"input": "storting_hearings", "retrieved_at": "2026-12-31"}]}
+    assert "Høringene i Stortinget er lest 31.12.2026. Nye høringer og endrede frister etter den dagen er ikke med." in "".join(plainpages._ministry_hearings(pages, HOD))
     held.pop("hearings.json")
     assert "Vi fikk ikke hentet høringene" in "".join(plainpages._ministry_hearings(pages, HOD))
 

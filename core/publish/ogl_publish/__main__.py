@@ -9,7 +9,7 @@ from pathlib import Path
 
 from ogl_ontology.checklists import POINTS_FILE
 
-from .build import NOT_PROTECTED, OPEN_DOCUMENTS, PUBLIC_STATEMENTS, Build, BuildFailed, Input, publish
+from .build import NOT_PROTECTED, OPEN_DOCUMENTS, PUBLIC_STATEMENTS, SHORT_QUOTES, Build, BuildFailed, Input, publish
 from .store import load
 
 KOR = "Kilde: Brønnøysundregistrene, Kommunalt rapporteringsregister"
@@ -57,6 +57,7 @@ def _build(args: argparse.Namespace) -> int:
         kostrafunctions,
         kostraindicators,
         kostraparts,
+        labcases,
         lawcases,
         lawgraph,
         linkstatus,
@@ -342,7 +343,7 @@ def _build(args: argparse.Namespace) -> int:
         steps.append(rundskrivcomments.run)  # one table for all of them
     if args.storting_hearings:
         inputs.append(Input(name=hearings.HEARINGS, path=str(args.storting_hearings), source="stortinget", licence="NLOD", licence_verified=True, attribution=STORTINGET,
-                            content_sha256=hearings.records_sha256(args.storting_hearings), sha256_covers=hearings.COVERS))
+                            retrieved_at=hearings.read_on(args.storting_hearings), content_sha256=hearings.records_sha256(args.storting_hearings), sha256_covers=hearings.COVERS))
         # An empty file is a night the feed did not answer: the build then has no such table, and the page says so.
         if args.ministry_consultations and args.ministry_consultations.stat().st_size:
             # regjeringen.no states no licence for text, so none is marked as verified (rule 6). The owner said yes to this feed on 22 December 2026.
@@ -380,6 +381,8 @@ def _build(args: argparse.Namespace) -> int:
         steps.append(perspectives.run)  # after the law graph; SSB's figures come from an input
         inputs.append(Input(name=scenariolaws.CHOICES, path=str(scenariolaws.FILE), source=scenariolaws.SOURCE, licence="Apache-2.0", licence_verified=False, attribution=scenariolaws.ATTRIBUTION))
         steps.append(scenariolaws.run)  # after the law graph, which its words are looked up in
+        inputs.append(Input(name=labcases.SOURCES, path=str(labcases.FILE), source=labcases.SOURCE, licence=None, licence_verified=False, reuse_basis=SHORT_QUOTES, attribution=labcases.ATTRIBUTION))
+        steps.append(labcases.run)  # after the law graph, which its words are looked up in
         steps.append(decisionsheet.run)  # after the steps with figures: a sheet takes its figures from their tables
         from .steps import circularrequirements
 

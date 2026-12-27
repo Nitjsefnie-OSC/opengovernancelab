@@ -53,7 +53,7 @@ async function lawDecisionView(id) {
     c.summary ? el("details", {}, el("summary", {}, "Stortingets korte omtale av vedtaket"), el("p", { class: "soft", style: "white-space:pre-line" }, c.summary)) : null,
     el("h3", {}, "Dokumentene i saken (" + number(c.documents.length) + ")"),
     el("ul", { class: "list" }, c.documents.map(p => el("li", {}, outside(p.url, p.text), el("span", { class: "tag", style: "margin-left:8px" }, DOCUMENT_KIND[p.kind] || p.kind)))),
-    caseHearings(c.hearings),
+    caseHearings(c.hearings, body),
     el("h3", {}, "Behandlingen, dato for dato (" + number(c.events.length) + ")"),
     el("p", { class: "soft" }, "Trinnene heter det Stortinget kaller dem."),
     // Stortinget's code for each event (REFS, BEH1LOV, …) is not explained by Stortinget and is not shown as text (issue #224);

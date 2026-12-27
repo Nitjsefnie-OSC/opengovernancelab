@@ -99,3 +99,15 @@ The page `#lab/felt/<document id>+<document id>` takes up to twelve laws and reg
 - **One package, one paste.** The package has the chosen sections (at most 40) and a way to work step by step. The answer names its sources by number, and those numbers are kept, so the reader can take in more sections before the answer comes back. A finding needs a quote that stands in its source. A proposal comes in whole or not at all.
 
 An AI model picked the six alcohol documents, and the page says so. The regulation on excise duties from 2001 is left out because the new one replaces it on 1 January 2027. The older money and scenario steps are not on this page yet, and neither is the reader's own judgement of each link.
+
+## A case: one goal and the rules that stand in its way (added 27 December 2026)
+
+The owner on 27 December 2026 asked for the changes in law that would make it simpler to put up standardised homes made in a factory, and for a framework of their own that approves such homes by safety, function, quality, lifetime, ease of use, the cost of making and keeping them, and reuse. The scenario page starts from choices in the simulator. This starts from a goal, so it has a page of its own, `#lab/sak/<case>`, and the list `#lab/sak`.
+
+- **The page follows the owner's five points.** First what is going on and who has to decide what, then what the reader did not ask for, then four ways to go with what speaks for and against each, then the sections. The ways are not ranked.
+- **Every section says what it protects.** A rule that is only called a hindrance hides what is lost when it goes. The sections stand in three groups: what can be decided once for the type, what must be decided for each plot, and what happens after people have moved in.
+- **A floor and a comparison.** Of the owner's eight measures, each has a floor that is never traded away and a figure to compare above the floor. No score is added up.
+- **The proposals open in the lab.** One button takes all four new wordings into the page for several laws, with the mark, the model and the date, and there the reader changes them and sees which links they touch.
+- **The words are held to their sources.** A quote from a law is looked up when the build runs. When a section the case changes has other words, the whole case is left out. A quote from a report or another country's authority stands in `core/publish/sources/lab_case_sources.json` with its link and the day it was read, and the build does not read that page again.
+
+No lawyer has read the case. It says nothing of the price of the homes, and the fire rules of a shared workshop with 3D printers have not been looked into. The page says both.
