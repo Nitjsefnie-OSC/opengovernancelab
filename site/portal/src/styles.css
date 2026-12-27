@@ -14,6 +14,7 @@
     --v-eldre:#d9591b; --v-skole:#257de0; --v-barnehage:#079375; --v-helse:#a87800;   /* the four services in the sack, and the way ahead (outlook.js) */
     --law:#0062ba; --reg:#6a4bb0; --svc:#d4520f;   /* the layers of the law pyramid */
     --fk-flood:#1c5fc4; --fk-slide:#d9591b; --fk-surge:#0d8f7c; --fk-clay:#8b2f8f; --fk-water:#d5e6f3; --fk-built:#e4e2dc; --fk-road:#b9b6ad;   /* the hazard map (hazardmap.js) */
+    --fl-pit:#2a2320; --fl-on:#ffffff; --fl-wood:#c98f4e; --fl-dark:#8a5a26; --fl-broken:#e8786f;   /* the floor in SIM Norge (floor_view.js) */
     --sky-1:#cfe5f8; --sky-2:#fdf6ea; --hill-1:#8fbbdc; --hill-2:#d6e7f3; --ridge:#1f5f96; --fog:#ffffff; --fog-o:.34; --fogline:#7fa9c9; --ghost:#6c7f94;
     color-scheme: light;
     --page: 68rem;
@@ -28,6 +29,7 @@
     --v-eldre:#e76624; --v-skole:#338ced; --v-barnehage:#00a888; --v-helse:#d28e05;
     --law:#56c8ff; --reg:#b39cf0; --svc:#ff9a62;
     --fk-flood:#4a95f0; --fk-slide:#e06a25; --fk-surge:#18a586; --fk-clay:#b04fa0; --fk-water:#16304d; --fk-built:#26324a; --fk-road:#51607a;
+    --fl-pit:#04080f; --fl-on:#ffffff; --fl-wood:#b57f45; --fl-dark:#7a5026; --fl-broken:#e8786f;
     --sky-1:#0d2342; --sky-2:#0a1526; --hill-1:#234a70; --hill-2:#11263f; --ridge:#8cc7f8; --fog:#9cc4e6; --fog-o:.24; --fogline:#5d87ad; --ghost:#8a9ab0;
     color-scheme: dark;
   } }
@@ -41,6 +43,7 @@
     --v-eldre:#e76624; --v-skole:#338ced; --v-barnehage:#00a888; --v-helse:#d28e05;
     --law:#56c8ff; --reg:#b39cf0; --svc:#ff9a62;
     --fk-flood:#4a95f0; --fk-slide:#e06a25; --fk-surge:#18a586; --fk-clay:#b04fa0; --fk-water:#16304d; --fk-built:#26324a; --fk-road:#51607a;
+    --fl-pit:#04080f; --fl-on:#ffffff; --fl-wood:#b57f45; --fl-dark:#7a5026; --fl-broken:#e8786f;
     --sky-1:#0d2342; --sky-2:#0a1526; --hill-1:#234a70; --hill-2:#11263f; --ridge:#8cc7f8; --fog:#9cc4e6; --fog-o:.24; --fogline:#5d87ad; --ghost:#8a9ab0;
     color-scheme: dark;
   }
