@@ -31,40 +31,58 @@ const budgetRiver = (() => {
   const $ = id => document.getElementById("xp-" + id), NS = "http" + "://www.w3.org/2000/svg", GATE = 16;
   const draw = (tag, more) => { const e = document.createElementNS(NS, tag); for (const key in more) e.setAttribute(key, more[key]); return e; };
   let box = null, paid = null, rows = { from: [], to: [] }, chosen = null, who = null, on = { from: true, to: true }, asked = null, lights = null, told = null, shape = null;
+  let newest = null, base = null, timed = null;   // the build's own budget with its rows, and the one of the day the reader has gone to (twin_time.js)
   const { bn, change, key, kr, off, part, table, NOT_MORE, SOURCES } = pyramidMoney.words;
   const sum = (some, year) => some.reduce((all, r) => all + r[year], 0), all = year => sum(rows.to, year);
 
   // ---- the figures, and where each row stands --------------------------------------------------------------------------------
   function read(budget) {
-    paid = budget && (budget.receivers || []).length ? budget : null; chosen = who = asked = null;
+    newest = paid = budget && (budget.receivers || []).length ? budget : null; chosen = who = asked = timed = null; sort(); base = rows;
+  }
+  function sort() {
     const made = (list, groups, side) => {
       const left = new Set(groups.map(g => g.id)), out = list.map(r => { const own = r.of.map(id => groups.find(g => g.id === id)).filter(Boolean); own.forEach(g => left.delete(g.id)); return { ...r, side, own }; });
       for (const id of left) { const g = groups.find(o => o.id === id); out.push({ id, title: g.title, of: [id], side, own: [g] }); }   // a group this page does not know yet stands by itself, so that nothing is left out
-      return out.map(r => ({ ...r, before: sum(r.own, "before"), now: sum(r.own, "now") })).filter(r => r.now || r.before);
+      return out.map(r => ({ ...r, before: sum(r.own, "before"), now: sum(r.own, "now") })).filter(r => r.now || r.before || timed);
     };
     rows = paid ? { from: made(FROM, paid.income.filter(g => g.counted), "from"), to: made(TO, paid.receivers, "to") } : { from: [], to: [] };
   }
+  // The budget of another year in the same picture, on one scale for all years, or null for the newest. `words`: whether what is written beside the picture follows too.
+  function at(b, words) {
+    if (!newest) return;
+    const held = chosen && keyOf(chosen), own = (list, given) => list.filter(g => given.has(g.id)).map(g => { const [before, now, drawn] = given.get(g.id); return { ...g, before, now, drawn, note: b.year === newest.year ? g.note : null }; });
+    if (!b && !timed) return;
+    timed = b; paid = b ? { ...newest, year: b.year, year_before: b.before, income: own(newest.income, b.income), receivers: own(newest.receivers, b.receivers), balance: [] } : newest; sort();
+    if (held) chosen = [...rows.from, ...rows.to].find(r => keyOf(r) === held) || null;
+    if (words) { if (chosen) row(chosen); else if (who) both(who); else overview(); }
+    const legend = $("rtop").querySelector(".rkey"); if (legend) legend.replaceWith(legendOf()); paint();
+  }
+  const sizeOf = r => timed ? r.own.reduce((n, g) => n + g.drawn, 0) : r.now;   // in the first days of a year a band is on its way from the year before
   // The places in a wide picture. `k`: height for each krone, as large as the names leave room for. A row has room for its band or its name, the one that is larger.
   // The pyramid stands between the two gates, `mid` is its left edge and its width.
   function wide(W, H) {
-    const total = Math.max(all("now"), sum(rows.from, "now")), within = (low, n, high) => Math.max(low, Math.min(high, n)), left = within(162, W * 0.135, 220), right = within(226, W * 0.17, 300), band = within(36, Math.min(W * 0.09, (W - 700) * 0.2), 200), head = 30;
-    const need = (list, k, least) => list.reduce((n, r) => n + Math.max(r.now * k, least), 0) + 3 * (list.length - 1), room = H - head - 6;
-    let k = room / total; while (k > 0 && (need(rows.to, k, 34) > room || need(rows.from, k, 52) > room)) k *= 0.98;
-    const deep = total * k, gates = [left + band, W - right - band - GATE], top = head + (room - deep) / 2;
-    const stand = (list, least) => { const gap = (room - need(list, k, least)) / Math.max(1, list.length - 1) + 3; let y = head, at = top; return list.map(r => { const h = r.now * k, slot = Math.max(h, least), p = { r, h, y: y + (slot - h) / 2, mid: y + slot / 2, slot, at }; y += slot + gap; at += h; return p; }); };
+    const total = Math.max(all("now"), sum(rows.from, "now"), timed ? timed.most : 0), within = (low, n, high) => Math.max(low, Math.min(high, n)), left = within(162, W * 0.135, 220), right = within(226, W * 0.17, 300), band = within(36, Math.min(W * 0.09, (W - 700) * 0.2), 200), head = 30;
+    const need = (list, k, least) => list.reduce((n, r) => n + Math.max(sizeOf(r) * k, least), 0) + 3 * (list.length - 1), room = H - head - 6;
+    let k = room / total; const newestNeeds = (list, least) => !timed || !base ? 0 : base[list].reduce((n, r) => n + Math.max(r.now * k, least), 0) + 3 * (base[list].length - 1);   // so that the scale is the same every year
+    while (k > 1e-12 && (Math.max(need(rows.to, k, 34), newestNeeds("to", 34)) > room || Math.max(need(rows.from, k, 52), newestNeeds("from", 52)) > room)) k *= 0.98;
+    const deep = (timed ? Math.max(rows.to.reduce((n, r) => n + sizeOf(r), 0), rows.from.reduce((n, r) => n + sizeOf(r), 0)) : total) * k, gates = [left + band, W - right - band - GATE], top = head + (room - deep) / 2;
+    const stand = (list, least) => { const gap = (room - need(list, k, least)) / Math.max(1, list.length - 1) + 3; let y = head, at = top; return list.map(r => { const h = sizeOf(r) * k, slot = Math.max(h, least), p = { r, h, y: y + (slot - h) / 2, mid: y + slot / 2, slot, at }; y += slot + gap; at += h; return p; }); };
     return { k, deep, gates, top, left, right: W - right, W, mid: [gates[0] + GATE, gates[1] - gates[0] - GATE], from: stand(rows.from, 52), to: stand(rows.to, 34), H };
   }
 
   // ---- the picture ----------------------------------------------------------------------------------------------------------
   const colour = side => side === "from" ? "var(--inn)" : "var(--ut)";
-  const keyOf = r => r.side + ":" + r.id, light = r => lights ? lights.get(keyOf(r)) || null : null;
+  const keyOf = r => r.side + ":" + r.id, light = r => { const o = lights ? lights.get(keyOf(r)) || null : null; return o && timed && paid.year !== newest.year ? { ...o, now: r.now, weak: true } : o; };   // how much of a row is meant is known for the newest budget only
   // How much of a row is meant, from 0 to 1, and whether the tie is a weak one. Without a choice every row stands as it is.
   const lit = r => !lights || !!light(r), share = r => { const o = light(r); return o ? Math.max(0, Math.min(1, r.now ? o.now / r.now : 1)) : 0; };
-  const amounts = r => `${bn(r.before)} → ${bn(r.now)}`;
+  // The budgets before 2019 do not tell these apart: tax from companies stood with the tax people pay, and housing support with other posts.
+  const LATE = 2019, mixed = r => !!timed && paid.year < LATE && ["companies", "home"].includes(r.id), unlike = r => !!timed && (!r.now || !r.before || mixed(r) || paid.year === LATE && ["companies", "home", "people"].includes(r.id));
+  const amounts = r => mixed(r) ? r.id === "companies" ? "står under «Folk»" : "ikke skilt ut" : unlike(r) ? bn(r.now) : `${bn(r.before)} → ${bn(r.now)}`, grew = r => unlike(r) ? "" : ` (${change(r.now, r.before)})`;
   const meant = r => { const o = light(r); return o && o.now < r.now ? `${kr(o.now)} av ${bn(r.now)} mrd.` : null; };   // a part of the row
   // The band ends in a bar: filled for the amount in both years, striped for what is more than the year before, an empty dashed box for what is less.
   function bar(x, y, across, r, k) {
-    const c = colour(r.side), out = [], same = Math.min(r.now, r.before) * k, more = (r.now - r.before) * k;
+    const c = colour(r.side), out = []; if (timed) return [draw("rect", { x, y, width: across, height: Math.max(sizeOf(r) * k, 0.5), fill: c })];
+    const same = Math.min(r.now, r.before) * k, more = (r.now - r.before) * k;
     out.push(draw("rect", { x, y, width: across, height: Math.max(same, 0.5), fill: c }));
     if (more > 0.4) out.push(draw("rect", { x, y: y + same, width: across, height: more, fill: `url(#xp-r${r.side})`, stroke: c, "stroke-width": 0.75 }));
     if (more < -0.4) out.push(draw("rect", { x: x + 0.5, y: y + same, width: across - 1, height: -more, fill: "none", stroke: c, "stroke-dasharray": "3 2" }));
@@ -76,7 +94,7 @@ const budgetRiver = (() => {
   }
   function label(r, style, small) {
     const some = meant(r);
-    return el("button", { type: "button", class: `rname ${r.side}${lit(r) ? lights ? " lit" : "" : " dim"}`, "data-rr": keyOf(r), "aria-pressed": String(chosen === r), style }, el("b", {}, r.title), el("span", {}, some || `${amounts(r)} (${change(r.now, r.before)})`),
+    return el("button", { type: "button", class: `rname ${r.side}${lit(r) ? lights ? " lit" : "" : " dim"}`, "data-rr": keyOf(r), "aria-pressed": String(chosen === r), style }, el("b", {}, r.title), el("span", {}, some || amounts(r) + grew(r)),
       small ? el("i", { class: "rmeter", "aria-hidden": "true" }, el("i", { style: `width:${r.now / Math.max(...rows[r.side].map(o => o.now)) * 100}%` }, el("i", { class: light(r) && light(r).weak ? "weak" : "", style: `width:${(lights ? share(r) : 1) * 100}%` }))) : null);
   }
   // Wide: names, a band for each and the two gates. Narrow: the two sides as lists beside each other, each row with a bar on one scale.
@@ -91,7 +109,8 @@ const budgetRiver = (() => {
       const curve = (x, a, b, z, c, d) => { const m = (x + z) / 2; return `M${x} ${a}C${m} ${a} ${m} ${c} ${z} ${c}L${z} ${d}C${m} ${d} ${m} ${b} ${x} ${b}Z`; }, [g0, g1] = at.gates;
       const band = (p, x, z, from) => { const c = colour(p.r.side), [a, b] = from ? [p.y, p.at] : [p.at, p.y], part = share(p.r), o = light(p.r);
         svg.append(draw("path", { d: curve(x, a, a + p.h, z, b, b + p.h), fill: c, opacity: lights ? 0.12 : 0.42, "data-rr": keyOf(p.r) }));
-        if (o) svg.append(draw("path", { d: curve(x, a, a + Math.max(1.5, p.h * part), z, b, b + Math.max(1.5, p.h * part)), fill: o.weak ? `url(#xp-r${p.r.side})` : c, opacity: o.weak ? 0.55 : 0.8, "data-rr": keyOf(p.r) })); };
+        if (o) svg.append(draw("path", { d: curve(x, a, a + Math.max(1.5, p.h * part), z, b, b + Math.max(1.5, p.h * part)), fill: o.weak ? `url(#xp-r${p.r.side})` : c, opacity: o.weak ? 0.55 : 0.8, "data-rr": keyOf(p.r) }));
+        if (timed && p.h > 1.5) for (let j = 0, n = Math.max(1, Math.min(5, Math.round(p.h / 12))); j < n; j++) { const f = p.h * (j + 0.5) / n, m = (x + z) / 2; svg.append(draw("path", { class: "rflow", d: `M${x} ${a + f}C${m} ${a + f} ${m} ${b + f} ${z} ${b + f}`, style: `--off:${j * 5}`, opacity: lights && !o ? 0.15 : 0.7 })); } };
       if (on.from) for (const p of at.from) { band(p, at.left, g0, true); svg.append(...bar(at.left - 10, p.y, 10, p.r, at.k)); names.push(label(p.r, `left:0;width:${at.left - 14}px;top:${p.mid - p.slot / 2}px;height:${p.slot}px`)); }
       if (on.to) for (const p of at.to) { band(p, g1 + GATE, at.right, false); svg.append(...bar(at.right, p.y, 10, p.r, at.k)); names.push(label(p.r, `left:${at.right + 14}px;right:0;top:${p.mid - p.slot / 2}px;height:${p.slot}px`)); }
       // Behind the pyramid the money is one: the budget does not say which income pays for what.
@@ -117,6 +136,7 @@ const budgetRiver = (() => {
   const step = r => r.now - r.before, largest = (list, sign) => list.reduce((a, b) => sign * step(b) > sign * step(a) ? b : a);
   function overview() {
     chosen = who = null;
+    if (timed && !paid.year_before) { show(title("Budsjettet for " + paid.year), el("p", {}, `Staten skulle bruke ${kr(all("now"))} i ${paid.year}. Det er det første budsjettet vi har.`), SOURCES()); return; }
     const now = all("now"), before = all("before"), up = largest(rows.to, 1), down = largest(rows.from, -1), fund = paid.income.find(g => g.id === "fund"), oil = paid.income.find(g => g.id === "petroleum"), field = (paid.balance || []).find(b => b.year === paid.year);
     show(title(`Budsjettet: ${paid.year_before} og ${paid.year}`),
       el("p", {}, `Staten skal bruke ${kr(now)} i ${paid.year}. Det er ${moved(now, before)} enn i ${paid.year_before}.`),
@@ -132,6 +152,7 @@ const budgetRiver = (() => {
   }
   // The posts one row is made of, asked for the first time a reader opens one. Each year's amount has the link to where it was read.
   function parts(r) {
+    if (paid.year !== newest.year) return el("p", { class: "xnote" }, `Postene viser vi bare for ${newest.year_before} og ${newest.year}.`);
     const inside = el("div", {}, el("p", { class: "xnote", role: "status" }, "Henter …"));
     const fill = () => { asked = asked || api("/state-budget"); asked.then(answer => {
       const from = r.side === "from", own = answer.data[from ? "income_lines" : "spending_lines"].filter(l => r.of.includes(from ? l.income_group : l.receiver)), whole = own.length > 14, held = new Map();
@@ -150,7 +171,7 @@ const budgetRiver = (() => {
       el("p", {}, el("button", { type: "button", class: "btn pri", "data-rmore": "1" }, "Se alle detaljer og kilder"))),
       r.who ? el("p", {}, el("button", { type: "button", class: "btn", "data-rwho": r.who }, `Se begge veier: ${WHO[r.who].title.toLowerCase()}`)) : null, from ? null : sorting());
   }
-  const saidOf = r => el("p", {}, `${kr(r.now)} i ${paid.year}, mot ${kr(r.before)} i ${paid.year_before}. Endringen er ${change(r.now, r.before)}. Det er ${part(r.now, all("now"))} av ${r.side === "from" ? "alt som kommer inn" : "utgiftene"}.`);
+  const saidOf = r => unlike(r) ? el("p", {}, mixed(r) ? `Budsjettet for ${paid.year} skiller ikke ut dette.` + (r.id === "companies" ? " Skatten fra selskaper står under «Folk betaler direkte»." : "") : `${kr(r.now)} i ${paid.year}. Vi har ikke tall å sammenligne med for året før.`) : el("p", {}, `${kr(r.now)} i ${paid.year}, mot ${kr(r.before)} i ${paid.year_before}. Endringen er ${change(r.now, r.before)}. Det er ${part(r.now, all("now"))} av ${r.side === "from" ? "alt som kommer inn" : "utgiftene"}.`);
   // Everything about one row, for the window: what it is, what it is made of, what it hangs together with (`ties`, from twin_links.js), and the sources.
   function whole(ties) {
     if (who) { const shown = [...bothWays(who)].flat(Infinity).filter(n => n && n.id !== "xp-rname"); exploreView.window(WHO[who].title + ": inn og ut", shown, null, true); return; }
@@ -190,16 +211,16 @@ const budgetRiver = (() => {
     const r = rows[sel.kind === "inntekt" ? "from" : "to"].find(o => o.id === sel.id); if (!r) return false;
     row(r); return true;
   }
+  const legendOf = () => el("ul", { class: "rkey", "aria-label": "Hva tegnene betyr" }, el("li", {}, "Mrd. kr, " + (paid.year_before ? paid.year_before + " → " : "") + paid.year), timed ? el("li", {}, "Ikke justert for prisstigning") : [key("rmore", "Mer enn i " + paid.year_before), key("rless", "Mindre")], el("li", {}, "Hvem som får pengene: sortert av KI, ikke validert"));
   // `into`: the picture, with the place for the pyramid in it. `tell`: who is told of a choice.
   function open(into, tell) {
     if (box) { paint(); return !!paid; }
     read(pyramidMoney.budget); told = tell;
     if (!paid) { $("rstage").replaceChildren(el("p", { class: "xnote" }, "Vi fikk ikke hentet statsbudsjettet.")); return false; }
     box = into; const chip = (side, words) => el("button", { type: "button", class: "pchip", "data-rside": side }, el("span", { class: "xdot", style: `--dot:${colour(side)}` }), words);
-    $("rtop").replaceChildren(el("div", { class: "pchips", role: "group", "aria-label": "Vis eller skjul pengene" }, chip("from", "Inntekter"), chip("to", "Utgifter")),
-      el("ul", { class: "rkey", "aria-label": "Hva tegnene betyr" }, el("li", {}, `Mrd. kr, ${paid.year_before} → ${paid.year}`), key("rmore", "Mer enn i " + paid.year_before), key("rless", "Mindre"), el("li", {}, "Hvem som får pengene: sortert av KI, ikke validert")));
+    $("rtop").replaceChildren(el("div", { class: "pchips", role: "group", "aria-label": "Vis eller skjul pengene" }, chip("from", "Inntekter"), chip("to", "Utgifter")), legendOf());
     for (const part of [into, $("rtop"), $("rpanel")]) part.addEventListener("click", onPress);
     overview(); paint(); return true;
   }
-  return { open, read, wide, select, paint, meets, whole, light(map) { lights = map; paint(); }, press: onPress, nameOf: s => s.kind === "begge" ? WHO[s.id].title : (rows[s.kind === "inntekt" ? "from" : "to"].find(r => r.id === s.id) || {}).title, get rows() { return rows; }, get on() { return on; } };
+  return { open, read, at, unlike, mixed, wide, select, paint, meets, whole, light(map) { lights = map; paint(); }, press: onPress, nameOf: s => s.kind === "begge" ? WHO[s.id].title : (rows[s.kind === "inntekt" ? "from" : "to"].find(r => r.id === s.id) || {}).title, get rows() { return rows; }, get on() { return on; } };
 })();
