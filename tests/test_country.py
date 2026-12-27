@@ -251,6 +251,7 @@ def test_the_answer_has_the_summary_and_the_sums_and_a_build_without_the_summary
 
 def test_a_change_after_the_summary_was_written_is_told_in_its_mark(tmp_path: Path):
     build = built(tmp_path, {"edited_on": "2026-12-26"})
+    assert [c["check"] for c in build.checks if not c["passed"]] == []
     shown = get(Api(load(build.write(tmp_path / "builds"), tmp_path / "served")), "/v1/country")["data"]["brief"]
     assert (shown["written_on"], shown["edited_on"]) == ("2026-12-24", "2026-12-26") and shown["mark"] == "Oppsummert av KI (Prøvemodell 1, 24.12.2026), endret av KI 26.12.2026. Ikke validert."
 
