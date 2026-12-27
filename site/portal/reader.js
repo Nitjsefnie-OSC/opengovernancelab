@@ -689,6 +689,10 @@ async function staticApi(path, params) {
     const found = all.find(t => t.id === parts[1]);
     if (!found) throw new Error("Ingen tjenestetype har id " + parts[1] + " i dette bygget");
     if (parts[2] === "build-basis") return envelope(await file("build_basis/" + parts[1].replace(/^service_type:/, "") + ".json").catch(missing("Dette bygget har ikke byggegrunnlag for tjenester")), "service_build_basis");
+    if (parts[2] === "kommune-pages") {  // the pages on the kommuner's own websites a language model found it on
+      if (!(await file("build.json")).service_sources.kommuner_read) throw new Error("Dette bygget har ikke sider fra kommunenes nettsteder");
+      return envelope(found.kommune_sites && found.kommune_sites.pages ? await file("service_pages/" + parts[1].replace(/^service_type:/, "") + ".json") : [], "kommune_pages");
+    }
     return envelope(found, "service_type");
   }
   if (parts[0] === "consequences") {  // what rests on some sections, or on a whole law or regulation, if it is changed (ogl_publish.consequence)
@@ -750,10 +754,12 @@ async function staticApi(path, params) {
   if (parts[0] === "topics" && !parts[1]) return envelope(await file("topics.json").catch(missing("Dette bygget har ikke tall for temaene")), "topics");
   if (parts[0] === "topics" && parts[2] === "kommuner") return envelope(await file("topics/" + encodeURIComponent(parts[1]) + ".json").catch(missing("Dette bygget har ikke temaet " + parts[1])), "topic_kommuner");
   if (parts[0] === "kommuner" && /^\d{4}$/.test(parts[1] || "") && parts[2] === "topics") return envelope(await file("kommune_topics/" + parts[1] + ".json").catch(missing("Dette bygget har ikke tall for temaene i kommune " + parts[1])), "kommune_topics");
-  if (parts[0] === "kommuner" && /^\d{4}$/.test(parts[1] || "") && (parts[2] === "service-forms" || parts[2] === "local-regulations")) {  // one file for the two; a kommune with neither has none
-    const forms = parts[2] === "service-forms";
-    if (!(await file("build.json"))[forms ? "has_regelide_kommune" : "has_local_regulations"]) throw new Error(forms ? "Dette bygget har ikke skjemaer fra kommunene" : "Dette bygget har ikke lokale forskrifter");
-    const own = await file("kommune_local/" + parts[1] + ".json").catch(error => { if (error.failed) throw error; return { service_forms: [], local_regulations: [] }; });
+  if (parts[0] === "kommuner" && /^\d{4}$/.test(parts[1] || "") && ["service-forms", "local-regulations", "service-pages"].includes(parts[2])) {  // one file for the three; a kommune with none of them has none
+    const forms = parts[2] === "service-forms", pages = parts[2] === "service-pages";
+    if (pages) { if (!((await file("build.json")).service_sources || {}).kommuner_read) throw new Error("Dette bygget har ikke sider fra kommunenes nettsteder"); }
+    else if (!(await file("build.json"))[forms ? "has_regelide_kommune" : "has_local_regulations"]) throw new Error(forms ? "Dette bygget har ikke skjemaer fra kommunene" : "Dette bygget har ikke lokale forskrifter");
+    const own = await file("kommune_local/" + parts[1] + ".json").catch(error => { if (error.failed) throw error; return { service_forms: [], local_regulations: [], service_pages: [] }; });
+    if (pages) return envelope(own.service_pages, "kommune_pages");
     return envelope(forms ? own.service_forms : own.local_regulations, forms ? "kommune_service_forms" : "local_regulations");
   }
   if (parts[0] === "kommuner" && !parts[1]) {  // every kommune beside the others: residents today and in 2040, and what each line of cost came to

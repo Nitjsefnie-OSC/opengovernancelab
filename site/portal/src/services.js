@@ -50,7 +50,9 @@ const fromRegelide = t => (t.sources || []).filter(s => s.source === "regelide_k
 // Where KI found a service of the state, or a state body's page about a service of the kommune.
 const FOUND_AT = { own_page: "virksomhetens egen side", catalogue_service: "Felles datakatalog", form: "Oppgaveregisteret", tilskudd_no: "tilskudd.no", regelide: "Regel-IDEs katalog" };
 const foundAt = t => (t.sources || []).filter(s => FOUND_AT[s.source]), listedOf = words => words.length < 2 ? words.join("") : words.slice(0, -1).join(", ") + " og " + words[words.length - 1];
-const sourceWords = t => [madeHere(t) ? "lovteksten, lest av KI for oss" : null, fromRegelide(t).length ? "Regel-IDE" : null, ...new Set(foundAt(t).map(s => FOUND_AT[s.source]))].filter(Boolean);
+// What KI found on the websites of the kommuner it read. The others were not read, so it is always "at least".
+const onSites = t => t.kommune_sites && t.kommune_sites.pages ? t.kommune_sites : null, siteCount = s => number(s.kommuner) + " av de " + number(s.kommuner_read) + " kommunene vi har lest";
+const sourceWords = t => [madeHere(t) ? "lovteksten, lest av KI for oss" : null, fromRegelide(t).length ? "Regel-IDE" : null, onSites(t) ? "kommunenes nettsider" : null, ...new Set(foundAt(t).map(s => FOUND_AT[s.source]))].filter(Boolean);
 const sourceNames = t => listedOf(sourceWords(t));
 const kommunerWithForm = n => n === 1 ? "1 kommune" : number(n) + " kommuner";
 const servicesNamed = rows => rows.map((s, i) => [i ? ", " : "", link("service-type/" + enc(s.id), s.label)]);
@@ -58,21 +60,24 @@ function serviceTypeItem(t) {   // one service in the list, with the narrower se
   return el("li", {}, link("service-type/" + enc(t.id), t.label), t.level === "kommune" ? null : el("span", { class: "tag", style: "margin-left:8px" }, ofState(t) ? providedBy(t) : "ytes av " + providedBy(t)),
     t.recipients ? el("div", {}, "For: " + t.recipients) : null,
     t.parts.length ? el("div", {}, "Deler av tjenesten: ", servicesNamed(t.parts)) : null,
-    el("div", { class: "soft" }, [t.legal_basis.length ? null : "Vi har ingen paragraf for den", t.state && t.state.read === "title" ? "KI har bare lest tittelen på siden" : null, t.kommuner_with_a_form ? "Skjema funnet hos " + kommunerWithForm(t.kommuner_with_a_form) : null,
+    el("div", { class: "soft" }, [t.legal_basis.length ? null : "Vi har ingen paragraf for den", t.state && t.state.read === "title" ? "KI har bare lest tittelen på siden" : null, t.kommuner_with_a_form ? "Skjema funnet hos " + kommunerWithForm(t.kommuner_with_a_form) : null, onSites(t) ? "Funnet på nettsidene til " + siteCount(onSites(t)) : null,
       (t.registered_services || []).length ? number(t.registered_services.length) + " registrert av kommuner i Felles datakatalog" : null, (sourceWords(t).length > 1 ? "Kilder: " : "Kilde: ") + sourceNames(t)].filter(Boolean).join(" · ")));
 }
 const REGELIDE_RIGHT = { legal_basis: "hjemlene", local_level: "hva kommunen kan bestemme selv", purpose_and_result: "formål og resultat", form: "koblingene mellom skjema og tjeneste" };
+const checkedBy = rows => [...new Set(rows.flatMap(t => t.legal_basis).filter(b => b.checked_by).map(b => b.checked_by.model + " " + b.checked_by.version))].join(", ");
 // What the list is made from, who made each part, and how often each was right where someone has counted. Said on the list itself.
 function listSources(body) {
-  const { entries, measured_by_regelide: measured, more_of_the_state: more } = body.page.sources, theirs = body.data.flatMap(fromRegelide), state = body.data.filter(ofState), placed = readBy(theirs.map(s => ({ read_by: s.placed_by, read_on: s.placed_on })));
+  const { entries, measured_by_regelide: measured, more_of_the_state: more, kommuner_read } = body.page.sources, theirs = body.data.flatMap(fromRegelide), state = body.data.filter(ofState), shown = body.data.filter(onSites), found = body.data.filter(t => t.kommune_sites && t.kommune_sites.reading !== "in"), placed = readBy(theirs.map(s => ({ read_by: s.placed_by, read_on: s.placed_on })));
   return el("details", { class: "more", id: "tjenestekilder" }, el("summary", {}, "Slik er oversikten laget, og hvor sikker den er"),
     el("ul", { class: "list" },
       el("li", {}, el("strong", {}, "Lovteksten, lest av KI for oss: " + number(entries.own) + " tjenester."), " Skrevet av KI (" + aiWrote(body.data.filter(madeHere)) + ") ut fra lover og noen sentrale forskrifter."),
       theirs.length ? el("li", {}, el("strong", {}, "Regel-IDE: " + number(entries.regelide_kommune) + " tjenester."), " Listen er laget av KI hos Regel-IDE, datert " + day(theirs[0].written_on) + ". De oppgir ikke hvilken modell. ", outside(theirs[0].url, "Se listen hos Regel-IDE"), ". ",
         measured.length ? "Regel-IDE har latt KI kontrollere stikkprøver. Riktig var " + measured.map(m => number(m.right) + " av " + number(m.drawn) + " for " + (REGELIDE_RIGHT[m.what] || m.what)).join(", ") + "." : null) : null,
-      state.length ? el("li", {}, el("strong", {}, "Statlige virksomheters egne nettsider: " + number(state.length) + " tjenester."), " KI (" + aiWrote(state) + ") har lest sidene, valgt tjenestene og koblet dem til paragrafer. En annen KI-modell (" + [...new Set(state.flatMap(t => t.legal_basis).filter(b => b.checked_by).map(b => b.checked_by.model + " " + b.checked_by.version))].join(", ") + ") har kontrollert koblingene. Den kalte mange av dem delvise, og det står ved paragrafen. ",
+      shown.length ? el("li", {}, el("strong", {}, "Kommunenes egne nettsider: " + number(shown.length) + " tjenester."), " KI (" + readBy(shown.map(t => ({ read_by: t.kommune_sites.generated_by, read_on: t.kommune_sites.written_on }))) + ") har lest nettsider hos " + number(kommuner_read) + " kommuner. " + number(found.length) + " av tjenestene hadde vi ikke fra før. "
+        + "En annen KI-modell (" + checkedBy(body.data.filter(t => t.kommune_sites)) + ") har kontrollert paragrafene KI fant til dem. De andre kommunene er ikke lest. ", outside(REPO + "/blob/main/docs/lab/2026-12-27-kommune-services.md", "Se hvordan de er valgt og kontrollert"), ". ", notReviewed()) : null,
+      state.length ? el("li", {}, el("strong", {}, "Statlige virksomheters egne nettsider: " + number(state.length) + " tjenester."), " KI (" + aiWrote(state) + ") har lest sidene, valgt tjenestene og koblet dem til paragrafer. En annen KI-modell (" + checkedBy(state) + ") har kontrollert koblingene. Den kalte mange av dem delvise, og det står ved paragrafen. ",
         outside(REPO + "/blob/main/docs/lab/2026-12-27-state-services.md", "Se hvordan de er valgt og kontrollert"), ". ", notReviewed()) : null,
-      more ? el("li", {}, el("strong", {}, "Flere statlige tjenester: " + number(more) + "."), " KI har skrevet dem ut fra virksomhetenes nettsider, Felles datakatalog, Oppgaveregisteret og tilskudd.no. Vi har ikke lett etter paragrafer for dem ennå. ", notReviewed()) : null,
+      more ? el("li", {}, el("strong", {}, "Flere statlige tjenester: " + number(more) + "."), " KI (Claude Opus 5.6) har skrevet dem ut fra virksomhetenes nettsider, Felles datakatalog, Oppgaveregisteret og tilskudd.no. Vi har ikke lett etter paragrafer for dem ennå. ", notReviewed()) : null,
       theirs.length ? el("li", {}, el("strong", {}, "Slått sammen av KI"), " (" + placed + "), som har vurdert hvilke oppføringer som er samme tjeneste. Derfor er oversikten kortere enn listene til sammen. ", notReviewed()) : null,
       theirs.length ? el("li", {}, el("strong", {}, "Skjemaene:"), " KI (Claude Opus 5.6) leste for oss 60 tilfeldige koblinger mellom skjema og tjeneste 26.12.2026. Etter KI-ens vurdering passet 57, én passet delvis og to passet ikke. Ingen person har kontrollert det. ",
         outside(REPO + "/blob/main/docs/lab/2026-12-26-regel-ide-form-links.md", "Se alle 60"), ".") : null));
@@ -105,7 +110,7 @@ function stateMoreBlock(rows, asks) {
   const by = [...new Set(rows.map(r => r.body))].sort((x, y) => x.localeCompare(y, "nb")).map(b => [b, rows.filter(r => r.body === b)]);
   const known = rows.filter(r => r.service_type_id).length;   // these are on the list as a kommune's, and are not counted once more
   const head = el("h2", { class: "small", id: "flere-statlige" }, "Flere statlige tjenester (" + number(rows.length - known) + ")"), made = "KI (" + aiWrote(rows.map(r => ({ generated_by: r.generated_by, drafted: r.written_on }))) + ") har skrevet dem ut fra virksomhetenes nettsider og offentlige registre. ";
-  if (asks) return el("section", { class: "group" }, head, el("p", { class: "soft" }, made, notReviewed()),
+  if (asks) return el("section", { class: "group" }, head, el("p", { class: "soft" }, made, "Vi har ikke lett etter paragrafer for dem ennå. ", notReviewed()),
     el("ul", { class: "list" }, rows.slice(0, MORE_SHOWN).map(r => { const item = stateMoreItem(r); item.append(el("div", { class: "soft" }, r.body)); return item; })),
     rows.length > MORE_SHOWN ? el("p", {}, "Her er de første " + number(MORE_SHOWN) + ". Skriv flere ord for å finne resten.") : null);
   return el("section", { class: "group" }, head, el("p", {}, made, "Vi har ikke lett etter paragrafer for dem ennå. Lenken går til virksomhetens egen side eller til registeret. ", known ? number(known) + " til står også i oversikten som kommunale tjenester, og er ikke talt med i overskriften. " : null, notReviewed()),
@@ -191,7 +196,7 @@ function stateBlock(t) {
       : el("p", {}, "Enhetsregisteret oppgir ikke noe departement over " + s.body + "."));
 }
 function leftOut(t) {
-  const rows = t.state ? t.state.left_out : [], count = reason => rows.filter(r => r.reason === reason).length, lost = count("quote_not_in_section"), other = rows.length - lost, some = n => number(n) + (n === 1 ? " paragraf" : " paragrafer");
+  const rows = (t.state || t.kommune_sites || { left_out: [] }).left_out, count = reason => rows.filter(r => r.reason === reason).length, lost = count("quote_not_in_section"), other = rows.length - lost, some = n => number(n) + (n === 1 ? " paragraf" : " paragrafer");
   return !rows.length ? null : el("p", { class: "soft" }, lost ? some(lost) + " vises ikke, fordi ordene KI bygget på, ikke lenger står der. " : null, other ? some(other) + " vises ikke, fordi " + (other === 1 ? "den" : "de") + " ikke gjelder i dag." : null);
 }
 function foundBlock(t) {
@@ -200,6 +205,17 @@ function foundBlock(t) {
     el("ul", { class: "list" }, rows.map(s => el("li", {}, outside(s.url, s.title), el("div", { class: "soft" }, "Fra " + FOUND_AT[s.source] + ".")))),
     t.state && t.state.read === "title" ? el("p", {}, "KI har bare lest tittelen på siden, ikke resten av teksten.") : null,
     el("p", { class: "soft" }, "Koblet til tjenesten av KI (" + readBy(rows.map(s => ({ read_by: s.placed_by, read_on: s.placed_on }))) + "). ", notReviewed()));
+}
+// The pages on the kommuner's own websites. A kommune that is not here is never said to lack the service.
+const SITES_SHOWN = 6;
+function sitesBlock(t, body) {
+  const s = onSites(t);
+  if (!s || !body || !body.data.length) return null;
+  const by = [...body.data.reduce((m, p) => m.set(p.kommune_code, [...(m.get(p.kommune_code) || []), p]), new Map()).values()];
+  const items = rows => el("ul", { class: "list" }, rows.map(of => el("li", {}, el("strong", {}, of[0].kommune + ": "), of.map((p, i) => [i ? ", " : "", outside(p.url, p.title)]))));
+  return el("section", { class: "group", id: "kommunenes-sider" }, el("h2", { class: "small" }, "Slik skriver kommunene om tjenesten"),
+    el("p", {}, "KI (" + readBy([{ read_by: s.generated_by, read_on: s.written_on }]) + ") fant tjenesten på nettsidene til " + siteCount(s) + ". Flere kommuner kan ha den. ", notReviewed()),
+    items(by.slice(0, SITES_SHOWN)), by.length > SITES_SHOWN ? el("details", { class: "more" }, el("summary", {}, by.length - SITES_SHOWN === 1 ? "Vis én kommune til" : "Vis " + number(by.length - SITES_SHOWN) + " kommuner til"), items(by.slice(SITES_SHOWN))) : null);
 }
 const PLACED = { in: "KI mener dette er samme tjeneste", part: "KI mener dette er en del av en større tjeneste", own: "En tjeneste vi ikke hadde fra før, mener KI" };
 function sourcesBlock(t) {
@@ -304,6 +320,7 @@ async function serviceTypeView(id) {
   const quote = r => { const node = lawQuote(r, askAgain); if (r.failed) waiting.set(node, r.basis); return node; };
   const askAgain = () => { const now = [...waiting]; waiting.clear(); return Promise.all(now.map(async ([node, b]) => node.replaceWith(quote(await readOrFailed(b))))); };
   const build = ofState(t) ? null : await buildBasisBlock(t.id);   // null when the build has none; it is for what a kommune or fylkeskommune provides
+  const sites = onSites(t) ? await api("/service-types/" + enc(id) + "/kommune-pages").catch(notThere) : null;
   const lists = await checklistsOn(t.id);   // null for a service without checklists
   visit(short(t.label, 30));
   const heard = el("div", {});   // open hearings with words for the service (hearings.js)
@@ -312,6 +329,7 @@ async function serviceTypeView(id) {
     ours ? typeDescription(t.description) : purposeBlock(t),
     t.recipients ? el("p", {}, "For: " + t.recipients) : null,
     t.state ? stateBlock(t) : null,
+    t.result && t.kommune_sites && t.kommune_sites.reading !== "in" ? el("p", {}, el("strong", {}, "Resultat: "), t.result) : null,
     t.part_of ? el("p", {}, "En del av ", servicesNamed([t.part_of]), ".") : null,
     t.parts.length ? el("p", {}, "Deler av tjenesten: ", servicesNamed(t.parts), ".") : null,
     reviewIt(),
@@ -321,12 +339,13 @@ async function serviceTypeView(id) {
     el("section", { class: "group" }, el("h2", { class: "small" }, "Paragrafene tjenesten bygger på (" + number(t.legal_basis.length) + ")"),
       t.legal_basis.length ? [el("p", { class: "soft" }, "Det er KI som har valgt paragrafene og vurdert hva de handler om. Det er ikke noe loven eller en myndighet har sagt."),
         el("ul", { class: "list" }, t.legal_basis.map(typeBasisItem))]
-        : t.state ? el("p", {}, "Vi har ingen paragraf for tjenesten. ", t.state.why_none ? ["KI skriver: «" + t.state.why_none + "» ", notReviewed()] : null)
-        : el("p", {}, "Vi har ingen paragraf for tjenesten. " + (t.kommuner_with_a_form ? "Den er med fordi kommuner har skjema for den. " : "") + "Hver kommune kan ha sine egne regler, og det kan finnes statlige regler vi ikke har koblet til den."),
+        : (t.state || t.kommune_sites || {}).why_none || t.state ? el("p", {}, "Vi har ingen paragraf for tjenesten. ", (t.state || t.kommune_sites).why_none ? ["KI skriver: «" + (t.state || t.kommune_sites).why_none + "» ", notReviewed()] : null)
+        : el("p", {}, "Vi har ingen paragraf for tjenesten. " + (t.kommuner_with_a_form ? "Den er med fordi kommuner har skjema for den. " : onSites(t) ? "Den er med fordi kommuner skriver om den på nettsidene sine. " : "") + "Hver kommune kan ha sine egne regler, og det kan finnes statlige regler vi ikke har koblet til den."),
       leftOut(t)),
     localChoiceBlock(t),
     sourcesBlock(t),
     foundBlock(t),
+    sitesBlock(t, sites),
     read.length ? el("section", { class: "group" }, el("h2", { class: "small" }, "Lovteksten i disse paragrafene"),
       el("p", { class: "soft", "data-in-full": "" }, "Her er lovteksten ord for ord, fra Lovdatas åpne filer. Vi har ikke skrevet om eller kortet ned noe."),   // the short note may cut it
       el("p", { class: "soft" }, "Under står forskriftene som er gitt med hjemmel i paragrafen. Det kan stå krav til tjenesten i andre paragrafer og forskrifter også. De vises ikke her."),
@@ -337,9 +356,9 @@ async function serviceTypeView(id) {
     t.reasoning_text_id ? reasoningBlock(t) : null,
     groupingBlock(t),
     ofState(t) ? null : t.kostra_functions.length ? el("p", { class: "soft", "data-in-full": "" }, "KOSTRA-funksjon " + t.kostra_functions.join(", ") + " (prosjektets lesning av funksjonsnavnene, ikke kontrollert mot KOSTRA-veilederen).") : el("p", { class: "soft" }, "Vi har ikke funnet ut hvilken KOSTRA-funksjon tjenesten hører til."),
-    caveats(body));
+    caveats(body), sites && sites.data.length ? caveats(sites) : null);
   putHearingsAbout(heard, "service", t.id);
-  foot(quotedOnly(body), build && build.body, lists && lists.body);
+  foot(quotedOnly(body), build && build.body, lists && lists.body, sites);
 }
 async function catalogueView() {
   const rows = [];

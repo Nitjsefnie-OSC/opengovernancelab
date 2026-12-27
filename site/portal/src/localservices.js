@@ -20,15 +20,21 @@ const lawWords = bases => bases.map(b => docName(b.document_title, b.document_sh
 // One kommune: what it has a form for, and what it has made regulations on.
 async function kommuneLocalView(code) {
   if (!/^\d{4}$/.test(code || "")) { location.replace("#kommune"); return; }
-  const [whole, forms, rules] = await Promise.all([api("/kommuner/" + code), api("/kommuner/" + code + "/service-forms").catch(notThere), api("/kommuner/" + code + "/local-regulations").catch(notThere)]);
+  const [whole, forms, rules, seen] = await Promise.all([api("/kommuner/" + code), api("/kommuner/" + code + "/service-forms").catch(notThere), api("/kommuner/" + code + "/local-regulations").catch(notThere), api("/kommuner/" + code + "/service-pages").catch(notThere)]);
   const name = whole.data.region_name, services = forms ? forms.data : [], rows = services.flatMap(s => s.forms.map(f => ({ ...f, service: s.service_type ? s.service_type.label : s.title, at: s.service_type && s.service_type.id, area: s.under_law ? s.area : "Kommunens egne ordninger" })));
   visit("Skjemaer og forskrifter: " + short(name, 20));
+  const shown = seen ? seen.data : [], pages = shown.flatMap(s => s.pages.map(p => ({ ...p, service: s.label, at: s.id, area: s.field || "Andre tjenester" })));
   show(trailBar(), el("p", { class: "not-in-note" }, link("kommune/" + enc(code), "Tilbake til " + name)),
-    el("p", { class: "overline" }, name), el("h1", { class: "small" }, "Skjemaer og lokale forskrifter i " + name),
-    el("p", { class: "lead" }, forms ? rows.length ? "Vi har lenker til " + number(rows.length) + (rows.length === 1 ? " skjema" : " skjemaer") + " for " + number(services.length) + (services.length === 1 ? " tjeneste. " : " tjenester. ")
+    el("p", { class: "overline" }, name), el("h1", { class: "small" }, "Tjenester, skjemaer og lokale forskrifter i " + name),
+    el("p", { class: "lead" }, shown.length ? "KI har funnet " + number(shown.length) + (shown.length === 1 ? " tjeneste" : " tjenester") + " på kommunens egne nettsider. " : null, forms ? rows.length ? "Vi har lenker til " + number(rows.length) + (rows.length === 1 ? " skjema" : " skjemaer") + " for " + number(services.length) + (services.length === 1 ? " tjeneste. " : " tjenester. ")
       : "Vi har ingen lenker til skjemaer fra " + name + ". Det betyr ikke at kommunen ikke har noen. " : null,
       rules ? rules.data.length ? "Norsk Lovtidend har kunngjort " + number(rules.data.length) + (rules.data.length === 1 ? " forskrift" : " forskrifter") + " fra kommunen siden 2001. Den nyeste er fra " + day(rules.data[0].date) + "."
         : "Vi fant ingen forskrifter fra kommunen i Norsk Lovtidend siden 2001, med det navnet kommunen har i dag." : null),
+    shown.length ? el("section", { class: "group", id: "l-tjenester", tabindex: "-1" }, el("h2", { class: "small" }, "Tjenester på kommunens nettsider"),
+      el("p", {}, "KI (" + readBy(shown.map(s => ({ read_by: s.generated_by, read_on: s.written_on }))) + ") har lest sidene og koblet dem til tjenestene. ", notReviewed()),
+      el("details", { class: "more" }, el("summary", {}, "Vis " + (shown.length === 1 ? "tjenesten" : "de " + number(shown.length) + " tjenestene")), dataTable("Sider der kommunen skriver om en tjeneste. Kommunen kan ha flere tjenester enn disse.", [
+        { head: "Side hos kommunen", value: r => r.title, cell: r => outside(r.url, r.title) }, { head: "Tjeneste", value: r => r.service, cell: r => link("service-type/" + enc(r.at), r.service) }, { head: "Område", value: r => r.area }],
+        pages, { id: "l-tjeneste", label: "Søk i tjenestene", hint: "f.eks. ledsagerbevis" })), caveats(seen)) : null,
     forms && rows.length ? el("section", { class: "group", id: "l-skjemaer", tabindex: "-1" }, el("h2", { class: "small" }, "Skjemaer"), regelideKommuneMark(forms),
       el("p", {}, "KI har koblet hvert skjema til en tjeneste. ", link("service-types", "Se alle tjenestene og paragrafene bak")),
       dataTable("Skjemaer på kommunens egne nettsider, slik Regel-IDE fant dem. Koblingen til tjenesten er ikke validert.", [
@@ -42,8 +48,8 @@ async function kommuneLocalView(code) {
         { head: "I kraft fra", value: r => r.date_in_force_raw, cell: r => (r.date_in_force_raw || "–").replace(/\d{4}-\d{2}-\d{2}/g, d => day(d)) },
         { head: "Hjemmel", value: r => lawWords(r.legal_basis), cell: r => r.legal_basis.length ? lawLinks(r.legal_basis) : "Finnes ikke i dataene våre" }],
         rules.data, { id: "l-forskrift", label: "Søk i forskriftene", hint: "f.eks. gebyr" }), caveats(rules)) : null,
-    forms || rules ? null : el("p", {}, "Dette bygget har verken skjemaer eller lokale forskrifter."));
-  foot(...(forms || rules ? [forms, rules].filter(Boolean) : [whole]));   // the sources of what the page shows, not of all the kommune's figures
+    forms || rules || seen ? null : el("p", {}, "Dette bygget har verken tjenester, skjemaer eller lokale forskrifter."));
+  foot(...(forms || rules || seen ? [forms, rules, shown.length ? seen : null].filter(Boolean) : [whole]));   // the sources of what the page shows, not of all the kommune's figures
 }
 
 // The block on a section's page.

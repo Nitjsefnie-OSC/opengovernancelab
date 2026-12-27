@@ -159,6 +159,10 @@ def test_the_figures_in_the_note_the_page_links_to_are_those_of_the_committed_li
     assert f"{sum(bool(x['legal_basis']) for x in own)} of the {len(own)} new services have a section. The other {sum(bool(x['why_none']) for x in own)} say why" in note
     assert f"That gave {len(state)} services from {len({x['body'] for x in state})} bodies" in note
     assert f"For {sum(x['read'] == 'page' for x in state)} of the {len(state)} the AI read the body's page. For {sum(x['read'] == 'title' for x in state)} it read only the title" in note
+    more = [x for x in lines if x["kind"] == "state_service_more"]
+    read, bodies = Counter(x["read"] for x in more), {x["body"] for x in more}
+    assert f"found {len(more):,} more services at {len(bodies)} bodies" in note and f"so the list has {sum(x['service_type'] is None for x in more):,} new ones" in note
+    assert [f"{read[k]:,}" for k in ("page", "title", "register")] == re.findall(r"^\| (?:The body's page|Only [^|]*) \| ([\d,]+) \|$", note, re.M)
 
 
 # --- the pages ---------------------------------------------------------------------------------------------------

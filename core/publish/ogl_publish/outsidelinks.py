@@ -100,6 +100,8 @@ def collect(dist: Path) -> dict[str, Link]:
             page = "#document/" + document if document else _PAGES[file] + row if file in _PAGES and row else None
             if file.startswith("data/kommune_local/"):
                 page = "#kommune-lokalt/" + path.stem
+            elif file.startswith("data/service_pages/"):
+                page = "#service-type/service_type:" + path.stem
             link = add(url, file, name or None, row, page)
             if link and file == "data/forms.json" and name == "web_address" and owner:
                 link.forms.append((owner.get("number"), owner.get("title")))

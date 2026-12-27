@@ -49,17 +49,17 @@ The file has 812 ties, 485 whole and 327 part. The way from 801 to 812:
 
 ## The rest that were found
 
-The same reading found 3,794 more services at 139 bodies. They are on the list under the body that has them, without sections. Nobody has looked for the law behind them, so none of them is said to lack one.
+The same reading found 3,793 more services at 139 bodies. They are on the list under the body that has them, without sections. Nobody has looked for the law behind them, so none of them is said to lack one.
 
 | What the AI saw | Services |
 |---|---|
-| The body's page | 3,104 |
+| The body's page | 3,103 |
 | Only the title of the page | 462 |
 | Only an entry in a public register | 228 |
 
-- 4 of them are services a kommune provides that were on the list already. They lead there and are not counted once more, so the list has 3,790 new ones.
+- 4 of them are services a kommune provides that were on the list already. They lead there and are not counted once more, so the list has 3,789 new ones.
 - The list is not complete. Of the services the bodies themselves have in public registers, the reading found about two in three on the pages. Ten sites were closed to programs or did not answer, regjeringen.no among them. Large sites are only partly read. Universities, colleges and hospitals are not included.
-- A second reading of 160, without the first one's answers, agreed for 152 on whether our list had the service from before. How often a name, a recipient or a result is right has not been measured.
+- A second reading of 160 by the same model (Claude Opus 5.6), without the first answers, agreed for 152 on whether our list had the service from before. How often a name, a recipient or a result is right has not been measured.
 - On 27 December 457 of the addresses were opened: those where only the title had been read, and six without https. 424 answered. Of the other 33, 12 are closed to programs by robots.txt, and 21 gave no usable answer, which can be the network we asked from. The weekly link check reads the rest.
 
 ## What the build does with them
