@@ -53,7 +53,7 @@ def places(linker: Linker, pages: list[Mapping[str, Any]], names: Mapping[str, s
                 for r in linker.tie(passages, page.get("last_changed") or page["published"], names)]
         rows += [(section, words, heading, "refused") for _, section, words, heading in linker.refused]
         for section, words, heading, group in rows:
-            around = next(p["text"] for p in passages if words in " ".join(p["text"].split()) and p["heading"] == heading)
+            around = next(p["text"] for p in passages if " ".join(words.split()) in " ".join(p["text"].split()) and p["heading"] == heading)
             found.setdefault(f"{page['id']}|{section}", {"group": group, "section": section, "words": words, "passage": around, "page": page["page_url"],
                                                          "document": page["document_title"], "page_last_changed": page.get("last_changed") or page["published"]})
     return found
