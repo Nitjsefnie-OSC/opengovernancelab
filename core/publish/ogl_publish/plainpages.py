@@ -64,6 +64,7 @@ OUTDATED_NOT_FOUND = {
 OUTDATED_ANSWER = {"outdated": "utdatert", "right": "riktig som den står", "unsure": "usikker"}  # outdated.js CHECKED
 FAULT_TYPE = {"instruks": "Instruks", "logikk": "Logikk", "tall": "Tall", "henvisning": "Henvisning", "ordlyd": "Ordlyd", "navn": "Navn på organ"}  # faults.js FAULT_TYPES; a test holds the four alike
 FAULT_WEIGHT = {1: "Kan gi feil svar", 2: "Sender leseren feil", 3: "Bør ryddes"}  # faults.js FAULT_WEIGHTS
+FAULT_HARM = {"case": "En sak kan bli behandlet feil", "money": "Feil beløp", "sanction": "Uklart hva som gir straff eller gebyr", "deadline": "Frist, klage eller rett kan glippe", "unclear": "Uklart hvilken regel som gjelder"}  # faults_picture.js FAULT_HARMS
 FAULT_BASIS = {"source_says": "Kilden sier det selv", "text_shows": "Teksten viser det", "models_agree": "KI mener det"}  # faults.js FAULT_BASES
 FAULT_STATE = {"open": "Står der fortsatt", "text_changed": "Teksten er endret", "fixed": "Rettet", "not_a_fault": "Ikke en feil likevel"}  # faults.js FAULT_STATES
 MONTHS = ("januar", "februar", "mars", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "desember")
@@ -1476,9 +1477,10 @@ def _fault(pages: _Pages, here: str, r: dict[str, Any]) -> str:
         state = f"Ordene står ikke lenger i teksten fra {day(r['held_on'])}. Ingen har lest den nye teksten ennå, så vi vet ikke om feilen er rettet."
     else:
         state = ("Sto i kilden da den sist ble lest, " if r["source_kind"] == "other" else "Står i Lovdatas tekst fra ") + day(r["held_on"]) + "."
+    harm = f" Hva kan gå galt, sortert av KI ({escape(r['harm']['generated_by']['model'])} {escape(r['harm']['generated_by']['version'])}, {day(r['harm']['sorted_on'])}): {FAULT_HARM[r['harm']['kind']]}." if r.get("harm") else ""
     by = f"{r['generated_by']['model']} {r['generated_by']['version']}" + (f", kontrollert av {r['checked_by']['model']} {r['checked_by']['version']}" if r["checked_by"] else "")
     return (f"<strong>{cited(r, where)}</strong> {DRAFT} {FAULT_TYPE[r['type']]}. {FAULT_WEIGHT[r['weight']]}. {FAULT_BASIS[r['basis']]}.<br>Fra kilden: «{escape(r['quote'])}»{against}"
-            f"<br>Analyse fra KI: {escape(r['wrong_nb'])}{note} {escape(r['why_nb'])}<br>Forslag fra KI: {escape(r['fix_nb'])}" + (f"<br>Forslag til endringstekst: {escape(r['amendment_nb'])}" if r["amendment_nb"] else "")
+            f"<br>Analyse fra KI: {escape(r['wrong_nb'])}{note} {escape(r['why_nb'])}{harm}<br>Forslag fra KI: {escape(r['fix_nb'])}" + (f"<br>Forslag til endringstekst: {escape(r['amendment_nb'])}" if r["amendment_nb"] else "")
             + (f"<br>{escape(r['coming_nb'])}" if r["coming_nb"] else "") + f"<br>{state} Kan rettes av {escape(', '.join(r['responsible']))}. Skrevet av {escape(by)}, {day(r['written_on'])}. "
             + pages.portal(here, "mulige-feil/" + r["id"].removeprefix("rule-fault-"), "Åpne i portalen") + ".")
 
