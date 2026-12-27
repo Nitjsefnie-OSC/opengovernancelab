@@ -109,7 +109,7 @@ async function changesView() {
   visit("Sist endret");
   show(trailBar(), el("p", { class: "overline" }, "Første steg mot varsling"), el("h1", { class: "small" }, "Sist endrede lover og forskrifter"),
     el("p", { class: "lead" }, "Dokumentene er ordnet etter dagen siste endring gjelder fra, nyeste først, med det som henger på hvert av dem. Listen bygger på det Lovdatas filer selv sier om endringer."),
-    el("p", { class: "soft" }, "For lover står det hvor mange paragrafer som nevner endringen i sin note. For forskrifter står det ikke: notene under forskrifter er ikke lest. ",
+    el("p", { class: "soft" }, "For hver av dem står det hvor mange paragrafer som nevner endringen i sin note. En note under et kapittel eller et vedlegg er ikke talt. ",
       link("changed-sections", "Se paragrafene samlet, med skjemaene som hviler på dem"), ". ", link("kommende-endringer/alle", "Se det som er vedtatt, men ennå ikke gjelder"), "."),
     feeds.length ? el("p", {}, el("strong", {}, "Følg med: "), "listen finnes som feed (Atom) du kan abonnere på i et feed-program: ",
       feeds.map((f, i) => [i ? " · " : "", el("a", { href: f, type: "application/atom+xml" }, feedWords[f] || f)]),
@@ -118,53 +118,74 @@ async function changesView() {
   foot(body);
 }
 // What rests on a changed section, in words. The service types and the duty candidates are the project's own drafts and are marked.
+// The forms are named: the first three, and the rest where the reader opens them.
+const FORMS_SHOWN = 3;
 function restsOn(r) {
-  const parts = [];
+  const parts = [], forms = r.resting_forms || [], item = f => el("li", {}, link("form/" + enc(f.form_id), f.title), " (" + f.owner_name + ")");
   if (r.forms) parts.push(el("strong", {}, number(r.forms) + (r.forms === 1 ? " skjema oppgir" : " skjemaer oppgir") + " paragrafen som lovhjemmel"));
   if (r.service_types) parts.push([number(r.service_types) + (r.service_types === 1 ? " tjenestetype er" : " tjenestetyper er") + " lest ut av den ", el("span", { class: "tag warn merke-ikke-validert" }, "Ikke validert")]);
   if (r.duty_candidates) parts.push(["mulig kommuneplikt ", el("span", { class: "tag warn merke-ikke-validert" }, "Ikke validert")]);
-  return parts.length ? parts.map((x, i) => [i ? " · " : "", x]) : null;
+  if (!parts.length) return null;
+  return [parts.map((x, i) => [i ? " · " : "", x]), forms.length ? el("ul", {}, forms.slice(0, FORMS_SHOWN).map(item)) : null,
+    forms.length > FORMS_SHOWN ? el("details", {}, el("summary", {}, "Vis " + number(forms.length - FORMS_SHOWN) + (forms.length === FORMS_SHOWN + 1 ? " skjema til" : " skjemaer til")), el("ul", {}, forms.slice(FORMS_SHOWN).map(item))) : null];
+}
+// Where the day of a changed section is read, when it is not the note under the section, and the other days when parts of the change have their own.
+function dayWords(r) {
+  const head = r.kind === "law" ? "hodet i loven" : "hodet i forskriften", others = r.other_days.map(day);
+  return (r.day_from === "header" ? "Noten oppgir ingen dato, så datoen er fra " + head + ". " : r.day_from ? "" : "Noten oppgir ingen dato for når endringen gjelder fra. ")
+    + (others.length ? "Deler av endringen har " + (others.length === 1 ? "en annen dato: " : "andre datoer: ") + others.join(", ") + ". " : "");
 }
 const sectionWords = r => /^art\.?\s/i.test(r.section_title || "") ? sectionName(r.number) : sectionLabel(r.number, r.section_title, "art. ");
 const CHANGED_ON = { forms: "med skjema", "service-types": "med tjenestetype (utkast)", duties: "mulig kommuneplikt (utkast)" };
-async function changedSectionsView(on) {
-  if (on && !CHANGED_ON[on]) on = null;
+const CHANGED_KIND = { lov: ["law", "lover"], forskrift: ["forskrift", "forskrifter"] };
+async function changedSectionsView(on, kind) {
+  if (!CHANGED_ON[on]) on = null;
+  if (!CHANGED_KIND[kind]) kind = null;
   const list = el("ul", { class: "list" }), wrap = el("div", {}, list);
   const load = async (after, button) => {
-    const body = await api("/changed-sections", { limit: 100, after, ...(on ? { on } : {}) });
-    list.append(...body.data.map(r => el("li", {}, r.in_force ? el("span", { class: "tag" }, day(r.in_force)) : null, link("section/" + enc(r.section_id), sectionWords(r)),
+    const body = await api("/changed-sections", { limit: 100, after, ...(on ? { on } : {}), ...(kind ? { kind: CHANGED_KIND[kind][0] } : {}) });
+    list.append(...body.data.map(r => el("li", {}, r.applies_from ? el("span", { class: "tag" }, day(r.applies_from)) : null, el("span", { class: "tag" }, KIND[r.kind] || r.kind), link("section/" + enc(r.section_id), sectionWords(r)),
       " i ", link("document/" + enc(r.document_id), docName(r.title, r.short_title)),
-      el("div", { class: "soft" }, "Noten nevner " + changeWords("law", r.act_href) + roleWords(r.roles) + ". ", restsOn(r)), consequence.way(r.section_id))));
+      el("div", { class: "soft" }, "Noten nevner " + changeWords(r.kind, r.act_href) + roleWords(r.roles) + ". " + dayWords(r)), restsOn(r) ? el("div", { class: "soft" }, restsOn(r)) : null, consequence.way(r.section_id))));
     if (button) button.remove();
     const next = more(body, load); if (next) wrap.append(next);
     return body;
   };
-  const body = await load(null, null), t = body.page;
-  const counts = { forms: t.with_forms, "service-types": t.with_service_types, duties: t.with_duty_candidates };
-  const choice = (key, words, n) => (key || null) === (on || null) ? el("strong", {}, words + " (" + number(n) + ")") : link("changed-sections" + (key ? "/" + key : ""), words + " (" + number(n) + ")");
+  const body = await load(null, null), t = body.page, laws = t.laws, regs = t.regulations, column = { forms: "with_forms", "service-types": "with_service_types", duties: "with_duty_candidates" };
+  const of = k => k ? (k === "lov" ? laws : regs) : t, n = (o, k) => o ? of(k)[column[o]] : of(k).sections, there = k => n(k, null) !== null && n(k, null) !== undefined;
+  const at = (o, k) => "changed-sections" + (o || k ? "/" + (o || "alle") : "") + (k ? "/" + k : "");
+  const choice = (o, k, words) => o === on && k === kind ? el("strong", { "aria-current": "true" }, words + " (" + number(n(o, k) || 0) + ")") : link(at(o, k), words + " (" + number(n(o, k) || 0) + ")");
+  const plural = (count, one, many) => number(count) + " " + (count === 1 ? one : many);
   visit("Endrede paragrafer");
-  show(trailBar(), el("p", { class: "overline" }, "Varsel når en lov endres"), el("h1", { class: "small" }, "Paragrafer der noten nevner lovens siste endring"),
-    el("p", { class: "lead" }, "Lovens hode sier hvilken lov som endret den sist, og noten under en paragraf sier hvilke lover som har endret paragrafen. Her står paragrafene der de to nevner samme lov: "
-      + number(t.sections) + " paragrafer i " + number(t.laws) + " lover, nyeste endring først."),
+  show(trailBar(), el("p", { class: "overline" }, "Varsel når en regel endres"), el("h1", { class: "small" }, "Paragrafer der noten nevner den siste endringen"),
+    el("p", { class: "lead" }, "Hodet i en lov eller forskrift sier hva som endret den sist, og noten under en paragraf sier hva som har endret paragrafen. Her står paragrafene der de to nevner samme endring, nyeste dato først: "
+      + plural(laws.sections, "paragraf", "paragrafer") + " i " + plural(laws.documents, "lov", "lover") + " og " + plural(regs.sections, "paragraf", "paragrafer") + " i " + plural(regs.documents, "sentral forskrift", "sentrale forskrifter") + "."),
+    there("forms") ? el("p", {}, "Skjemaer oppgir " + number(laws.with_forms || 0) + " av paragrafene" + " i lover og " + number(regs.with_forms || 0) + " av paragrafene i forskrifter som lovhjemmel. Det gjelder " + plural(laws.forms, "skjema", "skjemaer") + " for lover og " + plural(regs.forms, "skjema", "skjemaer") + " for forskrifter.") : null,
     el("p", {}, "Eier du et skjema eller en tjeneste som hviler på en av dem, er det endringen du bør lese. Tallene sier bare at noe er knyttet til paragrafen, ikke at endringen betyr noe for det."),
-    el("p", {}, el("strong", {}, "Vis: "), choice(null, "alle", t.sections),
-      Object.keys(CHANGED_ON).filter(k => counts[k] !== null && counts[k] !== undefined).map(k => [" · ", choice(k, CHANGED_ON[k], counts[k])])),
-    el("p", { class: "soft" }, "Filene fra én dag er lest; to dager er ikke sammenlignet. En paragraf som endringsloven opphevet helt, kan være borte og står da ikke her. Forskrifter er ikke med. ",
-      link("changes", "Se alle sist endrede lover og forskrifter, og feedene"), "."),
-    counts.forms ? el("p", {}, link("arbeidsbenk/naering", "Lag et kundevarsel om en endring et skjema bygger på")) : null,
+    el("p", {}, el("strong", {}, "Vis: "), choice(null, kind, "alle"), Object.keys(CHANGED_ON).filter(there).map(o => [" · ", choice(o, kind, CHANGED_ON[o])])),
+    el("p", {}, el("strong", {}, "Fra: "), choice(on, null, "lover og forskrifter"), Object.keys(CHANGED_KIND).map(k => [" · ", choice(on, k, CHANGED_KIND[k][1])])),
+    el("details", {}, el("summary", {}, "Dette ser ikke listen"), el("ul", {},
+      el("li", {}, "I " + plural(laws.documents_with_no_section_listed, "lov", "lover") + " og " + plural(regs.documents_with_no_section_listed, "sentral forskrift", "sentrale forskrifter") + " nevner ingen note under en paragraf den siste endringen. For " + number(laws.of_them_with_a_note_on_a_larger_part) + " av lovene" + " og " + number(regs.of_them_with_a_note_on_a_larger_part)
+        + " av forskriftene står den i en note under et kapittel, et vedlegg eller hele dokumentet. Den noten sier ikke hvilke paragrafer det gjelder."),
+      el("li", {}, "En paragraf som ble opphevet helt, kan være borte fra filene og står da ikke her. At en paragraf eller en forskrift mangler, betyr ikke at den er opphevet."),
+      el("li", {}, "Bare den siste endringen i hver lov og forskrift er med. Lokale forskrifter er ikke med."),
+      there("forms") ? el("li", {}, "Et skjema som bare oppgir hele loven eller forskriften, og ingen paragraf, er ikke koblet til noen paragraf her.") : null,
+      el("li", {}, "Filene fra én dag er lest. To dager er ikke sammenlignet."))),
+    el("p", { class: "soft" }, link("changes", "Se alle sist endrede lover og forskrifter, og feedene"), "."),
+    laws.with_forms ? el("p", {}, link("arbeidsbenk/naering", "Lag et kundevarsel om en lovendring et skjema bygger på")) : null,
     caveats(body), wrap);
   foot(body);
 }
 async function changedDocumentView(id) {
   const [doc, body] = await Promise.all([api("/documents/" + enc(id)), api("/documents/" + enc(id) + "/changed-sections")]);
-  const d = doc.data, first = body.data[0];
+  const d = doc.data, first = body.data[0], it = d.kind === "law" ? "loven" : "forskriften", days = [...new Set(body.data.map(r => r.applies_from))].sort();
   visit(short(docName(d.title, d.short_title), 24) + " · endrede paragrafer");
-  show(trailBar(), el("p", { class: "overline" }, "Paragrafer der noten nevner lovens siste endring"), el("h1", { class: "small" }, link("document/" + enc(id), docName(d.title, d.short_title))),
+  show(trailBar(), el("p", { class: "overline" }, "Paragrafer der noten nevner den siste endringen av " + it), el("h1", { class: "small" }, link("document/" + enc(id), docName(d.title, d.short_title))),
     atLovdata(d),
-    first ? el("p", { class: "lead" }, "Lovdatas noter nevner ", [...new Set(body.data.map(r => r.act_href))].map((href, i) => [i ? ", " : "", announced(href, changeWords("law", href))]), " under " + number(body.data.length)
-        + (body.data.length === 1 ? " paragraf" : " paragrafer") + (first.in_force ? ". Endringen gjelder fra " + day(first.in_force) + "." : "."))
-      : el("p", { class: "lead" }, "Ingen note under en paragraf nevner lovens siste endring. Det sier ikke at ingenting ble endret: en paragraf som er opphevet helt, kan være borte fra filene, og notene under forskrifter er ikke lest."),
-    el("ul", { class: "list" }, body.data.map(r => el("li", {}, link("section/" + enc(r.section_id), sectionWords(r)), roleWords(r.roles) ? el("span", { class: "soft" }, " (nevnt" + roleWords(r.roles) + ")") : null, restsOn(r) ? el("div", { class: "soft" }, restsOn(r)) : null, consequence.way(r.section_id)))),
+    first ? el("p", { class: "lead" }, "Lovdatas noter nevner ", [...new Set(body.data.map(r => r.act_href))].map((href, i) => [i ? ", " : "", announced(href, changeWords(d.kind, href))]), " under " + number(body.data.length)
+        + (body.data.length === 1 ? " paragraf" : " paragrafer") + (days.length === 1 && days[0] ? ". Endringen gjelder fra " + day(days[0]) + "." : days.length > 1 ? ". Datoen er ikke den samme for alle, og står ved hver paragraf." : "."))
+      : el("p", { class: "lead" }, "Ingen note under en paragraf nevner den siste endringen av " + it + ". Det sier ikke at ingenting ble endret. En paragraf som er opphevet helt, kan være borte fra filene, og en note under et kapittel eller et vedlegg sier ikke hvilke paragrafer den gjelder."),
+    el("ul", { class: "list" }, body.data.map(r => el("li", {}, days.length > 1 && r.applies_from ? el("span", { class: "tag" }, day(r.applies_from)) : null, link("section/" + enc(r.section_id), sectionWords(r)), roleWords(r.roles) ? el("span", { class: "soft" }, " (nevnt" + roleWords(r.roles) + ")") : null, dayWords(r) ? el("div", { class: "soft" }, dayWords(r)) : null, restsOn(r) ? el("div", { class: "soft" }, restsOn(r)) : null, consequence.way(r.section_id)))),
     body.data.length ? consequence.ofChange(body.data.map(r => r.section_id)) : null,
     caveats(body));
   foot(body);

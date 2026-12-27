@@ -828,10 +828,11 @@ async function staticApi(path, params) {
     const [rows, page] = paged(params.on ? all.rows.filter(r => r.levels.includes(params.on)) : all.rows, params);
     return envelope(rows, "coming_changes", { ...page, ...all.totals, patterns: all.patterns });
   }
-  if (parts[0] === "changed-sections") {  // sections whose note names the act that changed the law last, with what rests on each
+  if (parts[0] === "changed-sections") {  // sections whose note names the act that changed the law or regulation last, with what rests on each
     const all = await file("changed_sections.json"), column = { forms: "forms", "service-types": "service_types", duties: "duty_candidates" }[params.on];
     if (params.on && !column) throw new Error("on må være forms, service-types eller duties");
-    const [rows, page] = paged(column ? all.rows.filter(r => r[column] > 0) : all.rows, params);
+    if (params.kind && !["law", "forskrift"].includes(params.kind)) throw new Error("kind må være law eller forskrift");
+    const [rows, page] = paged(all.rows.filter(r => (!column || r[column] > 0) && (!params.kind || r.kind === params.kind)), params);
     return envelope(rows, "changed_sections", { ...page, ...all.totals });
   }
   if (parts[0] === "changes") {  // documents by when their last change took effect, newest first

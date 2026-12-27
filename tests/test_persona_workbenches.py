@@ -380,12 +380,14 @@ PLACED = {"to_id": "s1", "to_kind": "section", "section_number": "2", "to_docume
 @needs_node
 def test_a_forms_basis_is_told_as_the_register_states_it_and_as_the_data_holds_it():
     m = form_matter([{**OLD, "reference_as_written": "§ 3"}, {**OLD, "reference_as_written": "§ 4"}, {"title_as_written": "Uklar lov", "target_status": "unresolved"},
-                     {"title_as_written": "Prøveloven", "reference_as_written": "§ 2", **PLACED}], [{"section_id": "s1", "in_force": "2027-01-01"}, {"section_id": "s9", "in_force": "2027-01-01"}])
+                     {"title_as_written": "Prøveloven", "reference_as_written": "§ 2", **PLACED}], [{"section_id": "s1", "kind": "law", "applies_from": "2027-01-01"}, {"section_id": "s9", "kind": "law", "applies_from": "2027-01-01"}])
     assert m["short"]["text"] == "Skjemaet oppgir 3 ulike hjemler. 1 av dem finnes ikke i dataene: lov 3.6.1994 nr. 15 («Lov om noe gammelt»). 1 av dem klarte vi ikke å lese: «Uklar lov»."
     assert [f["text"] for f in m["stated"]] == ["Registeret oppgir denne hjemmelen: «Lov om noe gammelt», «§ 3».", "Registeret oppgir denne hjemmelen: «Lov om noe gammelt», «§ 4».", "Registeret oppgir denne hjemmelen: «Uklar lov».", "Registeret oppgir denne hjemmelen: «Prøveloven», «§ 2»."]
     assert [f["text"] for f in m["found"]] == ["Registeret viser til lov 3.6.1994 nr. 15 for «Lov om noe gammelt». Den finnes ikke i dataene, som har gjeldende lover og sentrale forskrifter.", "Vi klarte ikke å lese hvilken lov eller forskrift registeret viser til for «Uklar lov».",
                                                "Oppgitt hjemmel finnes i dataene: § 2 i Prøveloven."]
     assert [f["text"] for f in m["news"]] == ["Den siste endringen av loven, i kraft 1.1.2027, nevner § 2 i Prøveloven. Vi vet ikke om endringen betyr noe for skjemaet."]
+    (news,) = form_matter([{"title_as_written": "Prøveloven", "reference_as_written": "§ 2", **PLACED}], [{"section_id": "s1", "kind": "forskrift", "applies_from": None}])["news"]
+    assert news["text"].startswith("Den siste endringen av forskriften nevner § 2 i Prøveloven.")   # a regulation is not called a law, and no day is made up
     assert m["stated"][0]["refs"][0]["url"] == "https://data.brreg.no/oppgaveregisteret/oppslag/skjema/1" and m["stated"][0]["refs"][0]["date"] == "Slik registeret sto 16.12.2026"
 
 
@@ -597,7 +599,7 @@ def test_the_note_has_the_newest_changes_and_says_how_many_are_left():
 @needs_node
 def test_a_section_of_a_regulation_is_told_as_that_and_not_as_one_that_was_never_changed():
     told = background("note()", changes=None, isLaw=False)
-    assert "Fakta: Paragrafen står i en forskrift, ikke i en lov." in told and "Endringer av paragrafer i forskrifter er ikke med i dataene." in told
+    assert "Fakta: Paragrafen står i en forskrift, ikke i en lov." in told and "Endringer av paragrafer i forskrifter er ikke med her." in told
 
 
 @needs_node
@@ -675,7 +677,7 @@ def test_the_choice_decides_which_text_it_is():
 def test_missing_forms_and_missing_changes_are_told_as_what_they_are():
     assert "Vi har ikke data om skjemaene nå." in notice("letter()", [act(1)], forms=None)
     assert "Ingen skjemaer i Oppgaveregisteret oppgir paragrafen som hjemmel." in notice("letter()", [act(1)])
-    assert "Endringer av paragrafer i forskrifter er ikke med i dataene." in notice("letter()", changes=None, isLaw=False)
+    assert "Endringer av paragrafer i forskrifter er ikke med her." in notice("letter()", changes=None, isLaw=False)
 
 
 @needs_node

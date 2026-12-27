@@ -330,7 +330,7 @@ Object.assign(WALKS, {
     await go("arbeidsbenk/naering");
     const shown = await page.locator("#view section.group:not(:has(form)) li").evaluateAll(all => all.map(l => ({ id: decodeURIComponent(l.querySelector("a").getAttribute("href").split("/").pop()), text: l.textContent, day: (l.querySelector(".tag") || { textContent: "" }).textContent, group: l.closest("section").querySelector("h2").textContent })));
     // What the page tells, held against the build's own answers: the sections, the forms on each, and Lovdata's note under it.
-    const held = await page.evaluate(async () => { const rows = (await everyRow("/changed-sections", { on: "forms" })).data, links = (await everyRow("/form-links")).data;
+    const held = await page.evaluate(async () => { const rows = (await everyRow("/changed-sections", { on: "forms", kind: "law" })).data, links = (await everyRow("/form-links")).data;
       return Promise.all(rows.map(async r => ({ id: r.section_id, forms: links.filter(l => l.to_id === r.section_id).map(l => l.form_title), notes: (await api("/sections/" + encodeURIComponent(r.section_id) + "/changes")).data.map(x => x.note || "").join(" ") }))); });
     const MONTH = ["jan", "feb", "mars", "apr", "mai", "juni", "juli", "aug", "sep", "okt", "nov", "des"], of = id => held.find(h => h.id === id), inNote = s => { const [d, m, y] = s.day.split(".").map(Number); return new RegExp("(i kraft|ikr\\.?) " + d + "\\.? " + MONTH[m - 1] + "\\p{L}* " + y, "u").test(of(s.id).notes); };
     const time = s => { const [d, m, y] = s.day.split(".").map(Number); return new Date(y, m - 1, d); }, dated = shown.filter(s => s.day), ahead = s => s.group.startsWith("Gjelder fra en dato som kommer");

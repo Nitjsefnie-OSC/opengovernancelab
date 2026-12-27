@@ -156,7 +156,7 @@ const basisLinks = bases => bases.flatMap((b, i) => [i ? ", " : "", b.in_build ?
 async function changedAll() {   // every section with a service type resting on it, all pages, so the window can be drawn over all of them
   const rows = [];
   let body = null;
-  for (let after = null, first = true; first || after; first = false) { body = await api("/changed-sections", { on: "service-types", limit: 200, after }); rows.push(...body.data); after = body.page.next_after; }
+  for (let after = null, first = true; first || after; first = false) { body = await api("/changed-sections", { on: "service-types", kind: "law", limit: 200, after }); rows.push(...body.data); after = body.page.next_after; }
   return { data: rows, page: body.page };
 }
 // Which services a reader's words find (issue #303): every word must stand in the service's own words (name, who it is for, its area) or in

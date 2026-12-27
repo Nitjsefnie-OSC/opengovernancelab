@@ -18,7 +18,7 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/eu_acts.json          every EU act linked, with the documents that link it
     data/coming_changes.json  the laws and regulations that are about to change, by document, act and day, and what a language model has written about some of them
     data/coming_words.json     the new words of each coming change, by the change's id
-    data/changed_sections.json  the sections of laws whose note names the act that changed the law last, with what rests on each
+    data/changed_sections.json  the sections of laws and central regulations whose note names the act that changed the document last, with what rests on each
     data/service_area_forecasts.json  SSB's projection of each line's age group per kommune, with the cost carried forward
     data/section_services.json  for each section the services it is about, by itself or by its chapter or document (unreviewed), with SSB's spending and users
     data/farekart.json         the schools and nursing homes in flood, landslide and storm surge zones, counted for each kommune, when the export is given the hazard map;
