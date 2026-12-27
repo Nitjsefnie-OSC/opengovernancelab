@@ -8,6 +8,8 @@ async function run() {
   for (const [name, hash] of Object.entries(PAGES)) {
     frame.remove(); await new Promise(r => { frame.onload = r; frame.src = "index.html?" + name + "#" + hash; document.body.append(frame); });
     await wait(() => at("#view .takeaway"), name);
+    // The buttons come with the page, but what rests on a section is fetched after it. A copy made before it has come does not hold it (issue #898).
+    await Promise.all([...frame.contentDocument.querySelectorAll("#view .consequence")].map(n => n.ready));
     const w = frame.contentWindow, copied = []; w.faults = []; w.addEventListener("unhandledrejection", e => w.faults.push(String(e.reason && e.reason.stack || e.reason)));
     // Plain stand-ins: a real Blob is read outside the clock that Chrome runs fast here, and the wait below could end first.
     w.Blob = class { constructor(parts) { this.words = parts.join(""); } }; w.ClipboardItem = class { constructor(held) { Object.assign(this, held); } };

@@ -8,7 +8,7 @@ const rolePage = (() => {
   const ON = { folkevalgt: ["formotet", "Gjør deg klar til møtet"], departement: ["arbeidsbenk/departement", "Lag et oppdrag til en etat"],
     utreder: ["arbeidsbenk/paragraf", "Utred alternativene for en paragraf på arbeidsbenken"], horingsinstans: ["horinger", "Velg en høring og skriv svaret på arbeidsbenken"], storting: ["arbeidsbenk/stortinget", "Lag et bakgrunnsnotat om en paragraf"],
     naering: ["arbeidsbenk/naering", "Lag et kundevarsel om en endring"], jurist: ["arbeidsbenk/jurist", "Gå gjennom pliktene i en lov"], skjemaeier: ["arbeidsbenk/skjema", "Gå gjennom skjemaene på arbeidsbenken"],
-    bedrift: ["forms", "Se skjemaene staten krever av næringslivet"], innbygger: ["service-types", "Finn tjenesten det gjelder, og paragrafen som gir rett til den"] };
+    bedrift: ["arbeidsbenk/bedrift", "Lag en plan for rapporteringen"], innbygger: ["arbeidsbenk/innbygger", "Få et utkast til et spørsmål eller en klage"] };
   const law = r => docName(r.title, r.short_title), changed = r => "Loven sist endret" + (r.in_force ? " med virkning fra " + day(r.in_force) : "");
   const row = (to, words, under, ...more) => el("li", {}, to ? link(to, words) : words, under ? el("div", { class: "soft" }, under) : null, more);
   const sectionRow = (under, at = "section/") => r => row(at + enc(r.section_id), law(r) + " " + sectionHead(r.number) + (sectionOwnTitle(r.number, r.section_title) ? " " + sectionOwnTitle(r.number, r.section_title) : ""), changed(r) + under(r));

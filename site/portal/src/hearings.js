@@ -26,6 +26,9 @@ function kommuneSigns(h) {
   const list = laws.length ? [el("div", { class: "soft" }, "Lover teksten nevner: ", laws.map((l, i) => [i ? ", " : "", l]), ".", h.may_concern_kommuner ? null : [" ", notReviewed()]),
     el("div", { class: "soft not-in-note" }, "Hvem påvirkes, og hva koster tjenestene, hvis loven endres? ", h.laws.map((l, i) => [i ? ", " : "", link("konsekvens/" + enc(l.document_id), l.as_written)]))] : null;
   if (!h.may_concern_kommuner) return list;
+  const cited = h.cited_by || [];   // the summaries of kommuner that take this consultation up: AI made the link, and the row says so
+  if (cited.length) parts.push(["KI har tatt den med i oppsummeringen av ", cited.slice(0, 3).map((c, i) => [i ? (i === Math.min(cited.length, 3) - 1 && cited.length <= 3 ? " og " : ", ") : "", link("kommune/" + enc(c.region_code), c.kommune || c.region_code)]),
+    cited.length > 3 ? " og " + number(cited.length - 3) + (cited.length === 4 ? " kommune til" : " kommuner til") : null, " (" + aiWrote(cited.map(c => ({ generated_by: c.generated_by, drafted: c.written_on }))) + ")"]);
   return [el("div", { class: "soft" }, el("strong", {}, "Kan angå kommuner"), " ", notReviewed(), " ",
     parts.length ? [parts.map((p, i) => [i ? "; " : "", p]), ".", h.service_words.length ? " Tjenestelisten er skrevet av KI (" + aiWrote(h.service_words) + ")." : null] : "teksten nevner en lov med mange mulige kommuneplikter."), list];
 }
@@ -62,9 +65,9 @@ function openWords(open, sent, ending = "") {
 function ministriesNote(sent) {
   if (!sent) return ministriesMissing();
   const saved = listSaved(sent);
-  return saved ? el("p", { class: "soft" }, "Høringene fra departementene er fra ", outside("https://www.regjeringen.no/no/dokument/hoyringar/id1763/", "listen hos regjeringen.no"), savedWords(saved) + ONLY_TITLES) : null;
+  return saved ? el("p", { class: "soft" }, "Høringene fra departementene er fra ", outside("https://www.regjeringen.no/no/dokument/hoyringar/id1763/", "listen hos regjeringen.no"), savedWords(saved) + onlyTitles(sent)) : null;
 }
-const ONLY_TITLES = " Listen har bare titler, så merket «kan angå kommuner» bygger bare på tittelen.";
+const onlyTitles = sent => " Listen har bare titler, så merket «kan angå kommuner» bygger bare på tittelen" + (sent.some(c => (c.cited_by || []).length) ? ", eller på at KI har tatt høringen med i oppsummeringen av en kommune." : ".");
 // The day Stortinget's lists were read, from the answer's own provenance: null in a build made without it, and then nothing is said. The ministries' list has its own day (ministriesNote).
 const stortingListed = body => ((body.provenance || []).find(p => p.input === "storting_hearings" && p.retrieved_at) || {}).retrieved_at || null;
 const stortingWords = body => stortingListed(body) ? "Høringene i Stortinget er lest " + day(stortingListed(body)) + ". Nye høringer og endrede frister etter den dagen er ikke med." : null;
@@ -72,7 +75,7 @@ const stortingNote = body => stortingWords(body) ? el("p", { class: "soft" }, st
 // Where one list has both: the two days in one text, each with its own source, so that neither is taken for the other's. `site` is the way to the ministries' list.
 const bothDays = (body, site) => ["Høringene i Stortinget er lest " + day(stortingListed(body)) + ". Departementenes er fra ", site, ", lagret " + day(listSaved(body.data.ministry_consultations)) + ". Nye høringer og endrede frister etter de dagene er ikke med."];
 const hasBothDays = body => Boolean(stortingListed(body) && listSaved(body.data.ministry_consultations));
-const readNotes = body => hasBothDays(body) ? el("p", { class: "soft" }, bothDays(body, outside("https://www.regjeringen.no/no/dokument/hoyringar/id1763/", "listen hos regjeringen.no")), ONLY_TITLES) : [stortingNote(body), ministriesNote(body.data.ministry_consultations)];
+const readNotes = body => hasBothDays(body) ? el("p", { class: "soft" }, bothDays(body, outside("https://www.regjeringen.no/no/dokument/hoyringar/id1763/", "listen hos regjeringen.no")), onlyTitles(body.data.ministry_consultations)) : [stortingNote(body), ministriesNote(body.data.ministry_consultations)];
 const listSaved = sent => (sent || []).map(c => c.list_saved).filter(Boolean).sort().pop();
 const savedWords = saved => ", lagret " + day(saved) + ". Nye høringer og endrede frister etter den dagen er ikke med.";
 const ministriesMissing = () => el("p", {}, "Vi fikk ikke hentet høringene fra departementene da siden ble bygget. Det kan finnes åpne høringer som ikke står her. ", outside("https://www.regjeringen.no/no/dokument/hoyringar/id1763/", "Se dem hos regjeringen.no"), ".");
@@ -100,7 +103,7 @@ function kommuneHearings(body, chosen, types, areas, own, now = Date.now()) {
     open.length ? list(open.slice(0, SHOWN)) : null,
     open.length > SHOWN ? el("details", {}, el("summary", {}, "Vis " + number(open.length - SHOWN) + " til"), list(open.slice(SHOWN))) : null,
     undatedFold(ministries, now, spent), readNotes(body),
-    el("p", { class: "soft" }, "Et program har valgt høringene ut fra ordene i tittelen og omtalen. Det kan ta feil, og en høring som ikke står her, kan også angå kommuner. ", link("horinger", "Se alle høringene"), "."));
+    el("p", { class: "soft" }, "Et program har valgt høringene ut fra ordene i tittelen og omtalen" + ((sent || []).some(c => (c.cited_by || []).length) ? " og fra KI-oppsummeringene av kommuner" : "") + ". Det kan ta feil, og en høring som ikke står her, kan også angå kommuner. ", link("horinger", "Se alle høringene"), "."));
   return { count: open.length, section };
 }
 // On the front page and the page of the Storting's decisions: what can be answered now, the nearest deadlines first. For a role in a kommune only those that may concern kommuner.
@@ -155,7 +158,7 @@ async function hearingsView(only) {
       noDate.length && !dated ? " Under står også de " + number(noDate.length) + " nyeste høringene fra departementene; " + number(marked(noDate)) + " av dem kan angå kommuner." : null),
     el("p", {}, el("strong", {}, "Vis: "), choice("horinger", !sent ? "åpne i Stortinget" : dated ? "alle åpne" : "åpne i Stortinget og nyeste fra departementene", total, !kommune), " · ", choice("horinger/kommune", "kan angå kommuner", forKommuner, kommune)),
     dated ? el("p", { class: "tabs" }, part("fra-stortinget", "Fra Stortinget (" + number(storting.length) + ")"), part("fra-departementene", "Fra departementene (" + number(ministries.length) + ")")) : null,
-    el("p", { class: "soft" }, "Titler, frister og omtaler er kildenes egne. «Kan angå kommuner» er vår egen leting etter ord, ikke en vurdering. En høring uten merket kan også angå kommuner."),
+    el("p", { class: "soft" }, "Titler, frister og omtaler er kildenes egne. «Kan angå kommuner» er vår egen leting etter ord, eller en kobling KI har gjort, ikke en vurdering. En høring uten merket kan også angå kommuner."),
     el("section", { class: "group", id: "fra-stortinget", tabindex: "-1" }, el("h2", { class: "small" }, "Stortinget: åpen frist, den nærmeste først (" + number(storting.length) + ")"), stortingNote(body),
       storting.length ? el("ul", { class: "list" }, storting.map(h => hearingItem(h, now))) : el("p", { class: "soft" }, "Ingen med åpen frist i dette utvalget.")),
     el("section", { class: "group", id: "fra-departementene", tabindex: "-1" }, el("h2", { class: "small" }, dated ? "Departementene: åpen frist, den nærmeste først (" + number(ministries.length) + ")" : sent ? "Departementene: nyeste først (" + number(newest.length) + ")" : "Departementene"),

@@ -13,6 +13,8 @@ import pytest
 
 from ogl_publish.portal import join
 
+from portal_no_build import NO_BUILD, READER
+
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "site" / "portal" / "src"
 PAGE = (SRC / "page.html").read_text("utf-8")
@@ -114,7 +116,7 @@ def seen(tmp_path_factory) -> dict:
             pytest.fail("Chrome or Chromium is needed to measure the header")
         pytest.skip("Chrome or Chromium is needed to measure the header")
     tmp = tmp_path_factory.mktemp("header")
-    (tmp / "index.html").write_text(join(SRC).replace('<script src="reader.js"></script>', ""), "utf-8")
+    (tmp / "index.html").write_text(join(SRC).replace(READER, NO_BUILD), "utf-8")
     (tmp / "run.html").write_text(RUN, "utf-8")
     done = subprocess.run([CHROME, "--headless", "--no-sandbox", "--disable-gpu", "--no-proxy-server", "--allow-file-access-from-files", "--window-size=2000,1200", f"--user-data-dir={tmp / 'profile'}",
                            "--virtual-time-budget=30000", "--dump-dom", (tmp / "run.html").as_uri()], capture_output=True, text=True, timeout=120)
