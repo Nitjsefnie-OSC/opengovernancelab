@@ -44,7 +44,7 @@ const clientNotice = (() => {
     if (f.industries.length) who.push("Oppgitte næringer: " + names(f.industries.map(i => i.title || i.code)) + ".");
     const often = f.occasions.map(o => [o.kind || "Innsending", o.times_per_year ? timesWords(o.times_per_year) : "", o.deadlines.length ? "frist " + joined(o.deadlines.map(dayMonth)) : "", o.event && !o.event.startsWith("(") ? lowerFirst(o.event) : ""].filter(Boolean).join(", ")), each = f.minutes_electronic || f.minutes_paper;
     return { id: f.id, title: f.title, owner: f.owner_name, form: f, comes: fact("Skjemaet kommer fra " + f.owner_name + ".", of), who: who.length ? fact(who.join(" "), of) : null, often: often.length ? fact("Når det sendes inn: " + once(often, x => x).join("; ") + ".", of) : null,
-      time: each ? fact("Etaten anslår i registeret at én innsending tar " + minutesWords(each) + ", og at det er " + count(f.submissions_per_year, "innsending", "innsendinger") + " i året.", of) : null,
+      time: each ? fact("Etaten anslår i registeret at én innsending tar " + minutesWords(each) + (f.submissions_per_year ? ", og at det er " + count(f.submissions_per_year, "innsending", "innsendinger") + " i året." : "."), of) : null,
       page: f.web_address && !linkNote(f.web_address) ? fact("Skjemaet har en side hos etaten.", [{ publisher: f.owner_name, title: f.title, url: f.web_address, date: "Adressen er den registeret oppgir" }]) : null };
   }
 
@@ -114,7 +114,7 @@ async function noticeHome(says) {
   const group = (key, title, lead, order) => { const own = items.filter(i => i.group === key).sort(order); return own.length ? el("section", { class: "group" }, el("h2", { class: "small" }, title + " (" + number(own.length) + ")"), lead ? el("p", { class: "soft" }, lead) : null, el("ul", { class: "list" }, own.map(item))) : null; };
   const soonest = (a, b) => a.on.localeCompare(b.on), newest = (a, b) => b.on.localeCompare(a.on);
   visit("Arbeidsbenk: næringsliv");
-  show(el("p", { class: "overline" }, "Arbeidsbenk · næringsliv"), el("h1", { class: "small" }, "Hvilken endring vil du varsle kundene om?"), says ? el("p", { class: "note" }, says) : null,
+  show(el("p", { class: "overline" }, "Arbeidsbenk · Næringsrådgivning"), el("h1", { class: "small" }, "Hvilken endring vil du varsle kundene om?"), says ? el("p", { class: "note" }, says) : null,
     el("p", { class: "lead" }, "Her er endrede paragrafer som et rapporteringsskjema bygger på. Velg én, og få et kort varsel du kan lime inn i en e-post eller i kundesystemet."), draftList(saved, at),
     items.length ? [group("ahead", "Gjelder fra en dato som kommer", "", soonest), group("open", "Datoen er ikke satt", "Loven er vedtatt.", newest), group("now", "Gjelder alt", "", newest),
       el("p", { class: "soft" }, "Listen har bare paragrafer der Lovdatas note nevner lovens siste endring. Forskrifter er ikke med. At et skjema bygger på paragrafen, betyr ikke at skjemaet blir endret.")] : el("p", { class: "note" }, body ? "Ingen endrede paragrafer i dataene har et skjema knyttet til seg." : "Vi har ikke data om endrede paragrafer nå."),
@@ -156,6 +156,6 @@ async function noticeBench(id) {
   return workbench.bench({ key: "naering." + id, m, areas: [], first: N.empty, parts, textOf: N.textOf, missingOf: N.missingOf, into: "e-posten eller kundesystemet", pick: "", words: true, nameOf: () => m.title,
     tidy: s => { s.skip = s.skip.filter(x => (m.forms || []).some(f => f.id === x)); if (s.choice && !N.alternativesOf(s).some(a => a.id === s.choice && a.on)) s.choice = ""; },
     redraw: (ui, where) => { if (where === "alt-own") choice.draw(ui); if (["alt-own", "valg"].includes(where)) showFor(ui); }, filled: ui => { choice.clear(); choice.draw(ui); showFor(ui); }, visited: "Kundevarsel: " + short(m.name, 24), bodies: [body, links, forms, history, changed, written].filter(Boolean),
-    heads: () => [el("p", {}, link("arbeidsbenk/naering", "Velg en annen endring"), " · ", link("section/" + enc(id), "Paragrafen i Forvaltningstvilling Norge")), el("p", { class: "overline" }, "Arbeidsbenk · næringsliv"), el("h1", { class: "small" }, "Hvem skal dere varsle, om hva, og når?"), el("p", { class: "lead" }, m.name + (m.own ? ": " + m.own : "")),
+    heads: () => [el("p", {}, link("arbeidsbenk/naering", "Velg en annen endring"), " · ", link("section/" + enc(id), "Paragrafen i Forvaltningstvilling Norge")), el("p", { class: "overline" }, "Arbeidsbenk · Næringsrådgivning"), el("h1", { class: "small" }, "Hvem skal dere varsle, om hva, og når?"), el("p", { class: "lead" }, m.name + (m.own ? ": " + m.own : "")),
       first ? el("p", { class: "wb-when" }, el("strong", {}, "Når: "), first.st.date ? "Endringen gjelder fra " + day(first.st.date) + "." : first.st.several ? "Deler av endringen har ulik dato." : first.st.open ? "Datoen er ikke satt." : "Lovdata oppgir ingen egen dato for denne paragrafen.") : null] });
 }

@@ -81,7 +81,7 @@ def test_weeks_and_days_are_norways(tmp_path):
 def test_the_list_of_pages_is_the_routers_and_every_page_has_its_words(tmp_path):
     [pages] = run(tmp_path, {"pages": True})
     known = set(re.findall(r'name === "([a-z-]+)"', ROUTER[ROUTER.index("function route()"):])) - {"feedback", "for"} | {"front"}
-    roles = set(re.findall(r'^  ([a-z]+): \{ letter:', (SRC / "front.js").read_text("utf-8"), re.M))
+    roles = set(re.findall(r'^  ([a-z]+): \{ group:', (SRC / "front.js").read_text("utf-8"), re.M))
     benches = set(re.findall(r'if \(code === "([a-z]+)"\)', (SRC / "workbench.js").read_text("utf-8")))
     assert roles and benches and len(pages) == len(set(pages))
     assert set(pages) == known | {"for/" + r for r in roles} | {"arbeidsbenk/" + b for b in benches}

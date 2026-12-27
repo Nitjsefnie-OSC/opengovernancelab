@@ -58,7 +58,7 @@ const NOW = [
     text: "Se hvilke lover som har endret en paragraf, nyeste først, slik Lovdata oppgir det i noten under paragrafen. For lover fra 2001 står proposisjonen, innstillingen og Stortingets lovvedtak ved siden av.",
     go: ["section/" + encodeURIComponent("section:2005-06-17-64:kapittel-4-paragraf-6"), "Se eksempel: barnehageloven § 16"],
     limits: "Gjelder lover, ikke forskrifter. Hva hver endring gikk ut på, er ikke med. Stortingets vedtak er med for lover kunngjort fra 2001, slik Lovdata oppgir det; saken og voteringene er med for de to nyeste sesjonene." },
-  { thing: "tjenester", title: "Hvilke tjenester yter kommunen, og hvor står det i loven?", roles: ["kommuneleder", "jurist"], draft: true,
+  { thing: "tjenester", title: "Hvilke tjenester yter kommunen, og hvor står det i loven?", roles: ["kommuneleder", "jurist", "innbygger"], draft: true,
     text: "Et utkast: tjenester kommuner og fylkeskommuner yter, hver med paragrafene den bygger på. I tillegg tjenestene offentlige organer selv har registrert i Felles datakatalog.",
     go: ["service-types", "Se tjenestene og paragrafene"],
     limits: "Listen er skrevet av KI og er ikke validert av noen som kjenner fagfeltet. Modell og dato står ved listen. Den er ikke fullstendig. I Felles datakatalog oppgir nesten ingen tjenester en lovhjemmel." },
@@ -66,11 +66,11 @@ const NOW = [
     text: "For sju tjenesteområder, som barnehage, grunnskole og barnevern: en paragraf prosjektet har koblet tjenesten til, hvor mange brukere SSB teller, og hva kommunene brukte i regnskapet, for landet og kommune for kommune.",
     go: ["service-areas", "Se tjenesteområdene"],
     limits: "Koblingen fra paragraf til tjenesteområde er prosjektets egen og er ikke validert. Tallene gjelder hele tjenesteområdet, ikke paragrafen. Statens utgifter er ikke med." },
-  { thing: "lovendringer", title: "Hva endres i lovene, og når?", roles: ["kommuneleder", "horingsinstans", "storting", "utreder", "departement", "jurist", "naering"], draft: true,
+  { thing: "lovendringer", title: "Hva endres i lovene, og når?", roles: ["kommuneleder", "horingsinstans", "storting", "utreder", "departement", "jurist", "naering", "bedrift"], draft: true,
     text: "Se alt som er på vei, det nærmeste først: endringer med en dato, endringer uten dato, lovforslag i Stortinget og høringer du kan svare på. Velg kommune og tjenesteområde.",
     go: ["lovendringer", "Se lovendringene"],
     limits: "Hva en endring vil koste, er ikke regnet ut. Merket for kommuner og koblingen til tjenester er ikke validert. Lokale forskrifter og rundskriv er ikke med." },
-  { thing: "lovendringer", title: "Hvilke høringer kan jeg svare på nå?", roles: ["horingsinstans", "kommuneleder", "storting"], draft: true,
+  { thing: "lovendringer", title: "Hvilke høringer kan jeg svare på nå?", roles: ["horingsinstans", "kommuneleder", "storting", "innbygger", "bedrift"], draft: true,
     text: "Høringene i Stortingets komiteer og fra departementene, med den nærmeste fristen først. Høringer som kan angå kommuner, er merket med ordene merket bygger på.",
     go: ["horinger", "Se høringene"],
     limits: "Departementenes høringer hentes ikke hver dag, så de nyeste kan mangle. Merket for kommuner er prosjektets egen leting etter ord og er ikke validert. Høringer fra direktorater er ikke med." },
@@ -90,7 +90,7 @@ const NOW = [
     text: "Én sak om gangen: hva som skal avgjøres, det som ikke er vurdert, hva som er åpent for dere, og hva du kan gjøre før, i og etter møtet. To sider å skrive ut, med kilder.",
     go: ["formotet", "Gjør deg klar til møtet"],
     limits: "Sakene er skrevet av KI og ikke validert. Vi har dem bare for noen få kommuner ennå. Kommunen kan ha egne regler for møtet." },
-  { thing: "kommune", title: "Hva må kommunen levere, hvordan og hvorfor?", roles: ["kommuneleder", "jurist"], draft: true,
+  { thing: "kommune", title: "Hva må kommunen levere, hvordan og hvorfor?", roles: ["kommuneleder", "jurist", "innbygger"], draft: true,
     text: "Tjenestene vi har funnet i lovene, hver med hva den er, paragrafene som gir retten eller plikten, og paragrafene om saksbehandlingen. Velg din kommune og se hva den brukte, og hvordan tjenesten er løst.",
     go: ["kommune", "Se kommunens oppgaver"],
     limits: "Listen er skrevet av KI og er ikke validert av noen som kjenner fagfeltet. Modell og dato står ved listen. Den er ikke fullstendig. Forskrifter, rundskriv og veiledere er ikke lest." },
@@ -102,7 +102,7 @@ const NOW = [
     text: "Hver side kan kopieres med overskrifter, tabeller, forbehold og kilde, til Word eller saken du arbeider med. Eller som et utdrag med regler og oppgave til Copilot, Gemini, ChatGPT eller en annen assistent.",
     go: ["assistant", "Se hvordan"],
     limits: "Forvaltningstvilling Norge sender ingenting til noen assistent og skriver ingen svar. Det assistenten svarer, må du selv holde opp mot kilden." },
-  { thing: "lovendringer", title: "Hva er endret sist?", roles: ["horingsinstans", "naering", "kommuneleder", "departement"],
+  { thing: "lovendringer", title: "Hva er endret sist?", roles: ["horingsinstans", "naering", "kommuneleder", "departement", "bedrift"],
     text: "Se hvilke lover og forskrifter som sist ble endret, og hvor mye som viser til hver av dem.",
     go: ["changes", "Se listen over sist endrede dokumenter"],
     limits: "Bygger på filene fra Lovdata og følger ikke med før et nytt bygg er lagt ut. Listen kan følges som feed." },
@@ -114,7 +114,7 @@ const NOW = [
     text: "Se paragrafene der Lovdatas note nevner lovens siste endring, og hvilke skjemaer som oppgir akkurat den paragrafen som lovhjemmel.",
     go: ["changed-sections", "Se paragrafene"],
     limits: "Leser Lovdatas noter i filene fra én dag; to dager er ikke sammenlignet. Bare lover, og bare siste endring. En paragraf som er opphevet helt, kan mangle. Hva endringen gikk ut på, står ikke der." },
-  { thing: "skjemaer", title: "Hvilke skjemaer hviler på en lov?", roles: ["naering", "skjemaeier"],
+  { thing: "skjemaer", title: "Hvilke skjemaer hviler på en lov?", roles: ["naering", "skjemaeier", "bedrift"],
     text: "Se hvilke rapporteringsskjemaer fra statlige etater som oppgir en paragraf eller en lov som hjemmel, og hvilke som oppgir en hjemmel som ikke finnes i dataene våre.",
     go: ["forms", "Se skjemaene og lovhjemlene de oppgir"],
     limits: "Gjelder skjemaer til næringslivet i Oppgaveregisteret." },
@@ -156,45 +156,53 @@ const keep = { get(key) { try { return localStorage.getItem("lovgraf." + key); }
                set(key, value) { kept[key] = value; try { value ? localStorage.setItem("lovgraf." + key, value) : localStorage.removeItem("lovgraf." + key); } catch (error) { /* kept for this visit only */ } } };
 // The kommune the reader has chosen as their own, or null (kommune.js has the rest).
 const mineKommune = () => keep.get("kommune") ? { code: keep.get("kommune"), name: keep.get("kommune-navn") || "" } : null;
+// The areas of work the portal has a page for. They were named after a person in a post ("Kommuneleder"); the owner on 26 Dec 2026 asked for the
+// function instead, and for citizens and business management. The keys are in addresses (#for/<key>), in drafts and in readers' browsers, so they stay as they were.
+const AREA_GROUPS = [["kommune", "Kommune"], ["stat", "Stat"], ["naering", "Næringsliv"], ["innbygger", "Innbyggere"]];
 const ROLES = {
-  kommuneleder: { letter: "K", name: "Kommuneleder", issue: "Budsjettet skal legges uten ett sted som viser hva loven krever, hva det koster, og hva som er på vei.", choice: "Hva dere gjør når behovene endrer seg raskere enn budsjettet", title: "Hva må kommunen levere, og hva koster det?", start: () => ["kommune" + (keep.get("kommune") ? "/" + enc(keep.get("kommune")) : ""), "Finn kommunen din"],
+  kommuneleder: { group: "kommune", name: "Kommunalledelse", issue: "Budsjettet skal legges uten ett sted som viser hva loven krever, hva det koster, og hva som er på vei.", choice: "Hva dere gjør når behovene endrer seg raskere enn budsjettet", title: "Hva må kommunen levere, og hva koster det?", start: () => ["kommune" + (keep.get("kommune") ? "/" + enc(keep.get("kommune")) : ""), "Finn kommunen din"],
     text: "For den som legger budsjett og økonomiplan eller leder et tjenesteområde: økonomien, befolkningen og lovkravene for din egen kommune på én side. Lovkravene er et utkast, ikke validert." },
-  folkevalgt: { letter: "F", name: "Folkevalgt", issue: "Administrasjonen styrer budsjettarbeidet i de fleste kommuner, men kommunestyret skal selv vedta budsjettet.", choice: "Hva du skal spørre om, foreslå og stemme for", title: "Hva skal avgjøres, og hva bør jeg spørre om?", start: () => ["formotet", "Gjør deg klar til møtet"],
+  folkevalgt: { group: "kommune", name: "Kommunalpolitikk", issue: "Administrasjonen styrer budsjettarbeidet i de fleste kommuner, men kommunestyret skal selv vedta budsjettet.", choice: "Hva du skal spørre om, foreslå og stemme for", title: "Hva skal avgjøres, og hva bør jeg spørre om?", start: () => ["formotet", "Gjør deg klar til møtet"],
     text: "For deg som sitter i kommunestyret: saken kort, spørsmål å ta med, hva som er åpent, og hva loven lar deg gjøre før, i og etter møtet." },
-  departement: { letter: "D", name: "Departementsleder", issue: "Etatene skal gi mer for pengene, men departementet mangler oversikt over hva pengene gir.", choice: "Hva etatene skal prioritere og vise, og hvilke regler og krav som kan bli enklere", title: "Hva skal etatene prioritere, og hva kan bli enklere?", start: () => ["arbeidsbenk/departement", "Lag et oppdrag til en etat"],
-    text: "For den som leder et departement eller en avdeling i det: lovene departementet har ansvar for, hva de krever av kommunene, og hva Stortinget og Riksrevisjonen venter av styringen." },
-  utreder: { letter: "U", name: "Utreder", issue: "Regelen skal skrives på kort tid, og alternativene rekker ofte ikke å bli utredet.", choice: "Hvilke alternativer som skal utredes, og hvem de berører", title: "Hvilke alternativer skal utredes, og hvem berører de?", start: () => ["arbeidsbenk/paragraf", "Utred en regelendring"],
-    text: "For den som skriver forskrift eller lov og må beskrive konsekvensene: hva som er gitt med hjemmel i en paragraf, hva som viser til den, skjemaer og tjenester som hviler på den, og brukere og kostnad i kommunene." },
-  horingsinstans: { letter: "H", name: "Høringsinstans", issue: "Fristene kan være korte, og bare et mindretall av innbyggerne tror at innspill blir tatt hensyn til.", choice: "Hvilke høringer som er verdt et svar, og hva dere skal foreslå", title: "Hvilke høringer er verdt et svar, og hva skal dere foreslå?", start: () => ["horinger", "Se høringene du kan svare på"],
-    text: "For den som svarer på høringer: høringene som er åpne, hva som henger på paragrafene et forslag gjelder, og veien fra forslag til vedtak i Stortinget." },
-  storting: { letter: "S", name: "Stortingsrådgiver", issue: "Et forslag skal skrives på kort tid, uten utredningen som følger regjeringens forslag.", choice: "Hva dere skal spørre om, foreslå eller støtte", title: "Hva bør dere spørre om, foreslå eller støtte?", start: () => ["arbeidsbenk/stortinget", "Lag et bakgrunnsnotat"],
-    text: "For rådgivere og representanter: hva som har endret en paragraf, proposisjonen, innstillingen og vedtaket, saken og voteringene med tall for de to nyeste sesjonene, og hvor mye som henger på en lov." },
-  naering: { letter: "N", name: "Næringsrådgiver", issue: "En ny plikt må oppdages i tide for mange kunder samtidig.", choice: "Hvem som skal varsles, om hva, og når", title: "Hvem må varsles, om hva, og når?", start: () => ["arbeidsbenk/naering", "Lag et kundevarsel om en endring"],
-    text: "For regnskapsførere, bransjeorganisasjoner og andre som følger pliktene til næringslivet: rapporteringsskjemaene per lovhjemmel, og endringene i lovene de hviler på." },
-  jurist: { letter: "J", name: "Kommunejurist", issue: "Kommunen skal sikre at lover følges, men staten har ikke en samlet oversikt over kravene.", choice: "Hvilke plikter dere kontrollerer først, og hvem som følger dem opp", title: "Hvilke plikter må kontrolleres først, og hvem følger dem opp?", start: () => ["arbeidsbenk/jurist", "Gå gjennom pliktene i en lov"],
+  jurist: { group: "kommune", name: "Juss og internkontroll", issue: "Kommunen skal sikre at lover følges, men staten har ikke en samlet oversikt over kravene.", choice: "Hvilke plikter dere kontrollerer først, og hvem som følger dem opp", title: "Hvilke plikter må kontrolleres først, og hvem følger dem opp?", start: () => ["arbeidsbenk/jurist", "Gå gjennom pliktene i en lov"],
     text: "For jurister og dem som har internkontrollen: paragrafene der et program har funnet «kommunen skal», og tjenestene prosjektet har lest ut av lovene. Alt er utkast, merket «Ikke validert»." },
-  skjemaeier: { letter: "E", name: "Skjemaeier", issue: "Flere etater kan spørre om det samme, og hjemmelen kan være utdatert.", choice: "Om skjemaet skal rettes, forenkles, slås sammen eller avvikles", title: "Skal skjemaet rettes, forenkles, slås sammen eller avvikles?", start: () => ["arbeidsbenk/skjema", "Finn skjemaene til etaten din"],
+  storting: { group: "stat", name: "Stortingspolitikk", issue: "Et forslag skal skrives på kort tid, uten utredningen som følger regjeringens forslag.", choice: "Hva dere skal spørre om, foreslå eller støtte", title: "Hva bør dere spørre om, foreslå eller støtte?", start: () => ["arbeidsbenk/stortinget", "Lag et bakgrunnsnotat"],
+    text: "For rådgivere og representanter: hva som har endret en paragraf, proposisjonen, innstillingen og vedtaket, saken og voteringene med tall for de to nyeste sesjonene, og hvor mye som henger på en lov." },
+  departement: { group: "stat", name: "Statlig styring", issue: "Etatene skal gi mer for pengene, men departementet mangler oversikt over hva pengene gir.", choice: "Hva etatene skal prioritere og vise, og hvilke regler og krav som kan bli enklere", title: "Hva skal etatene prioritere, og hva kan bli enklere?", start: () => ["arbeidsbenk/departement", "Lag et oppdrag til en etat"],
+    text: "For den som leder et departement eller en avdeling i det: lovene departementet har ansvar for, hva de krever av kommunene, og hva Stortinget og Riksrevisjonen venter av styringen." },
+  utreder: { group: "stat", name: "Regelutvikling", issue: "Regelen skal skrives på kort tid, og alternativene rekker ofte ikke å bli utredet.", choice: "Hvilke alternativer som skal utredes, og hvem de berører", title: "Hvilke alternativer skal utredes, og hvem berører de?", start: () => ["arbeidsbenk/paragraf", "Utred en regelendring"],
+    text: "For den som skriver forskrift eller lov og må beskrive konsekvensene: hva som er gitt med hjemmel i en paragraf, hva som viser til den, skjemaer og tjenester som hviler på den, og brukere og kostnad i kommunene." },
+  skjemaeier: { group: "stat", name: "Skjemaforvaltning", issue: "Flere etater kan spørre om det samme, og hjemmelen kan være utdatert.", choice: "Om skjemaet skal rettes, forenkles, slås sammen eller avvikles", title: "Skal skjemaet rettes, forenkles, slås sammen eller avvikles?", start: () => ["arbeidsbenk/skjema", "Finn skjemaene til etaten din"],
     text: "For den som eier et rapporteringsskjema eller forvalter Oppgaveregisteret: hjemlene skjemaene oppgir, og de som peker på noe som ikke finnes i dataene våre." },
+  bedrift: { group: "naering", name: "Bedriftsledelse", issue: "I en undersøkelse fra 2024 oppga små bedrifter at de bruker mange timer på rapportering, og mange at de melder det samme til flere etater.", choice: "Hvilke plikter som gjelder dere, hvem som følger dem opp, og hva systemet kan gjøre", title: "Hva må bedriften gjøre, når, og hva kan gjøres enklere?", start: () => ["forms", "Se skjemaene til næringslivet"],
+    text: "For deg som driver eller leder en bedrift: skjemaene staten krever, hva etatene selv sier om tiden de tar, og endringene som kommer." },
+  naering: { group: "naering", name: "Næringsrådgivning", issue: "En ny plikt må oppdages i tide for mange kunder samtidig.", choice: "Hvem som skal varsles, om hva, og når", title: "Hvem må varsles, om hva, og når?", start: () => ["arbeidsbenk/naering", "Lag et kundevarsel om en endring"],
+    text: "For regnskapsførere, bransjeorganisasjoner og andre som følger pliktene til næringslivet: rapporteringsskjemaene per lovhjemmel, og endringene i lovene de hviler på." },
+  innbygger: { group: "innbygger", name: "Rettigheter og tjenester", issue: "Loven gir deg rett til veiledning og begrunnelse. Likevel klager få på kommunens helse- og omsorgstjenester, og noen kan mangle informasjon om at de kan.", choice: "Om du skal søke, be om en forklaring, klage eller få hjelp til det", title: "Hva har du rett til, og hva gjør du når svaret er feil?", start: () => ["service-types", "Finn tjenesten det gjelder"],
+    text: "For deg som trenger en tjeneste, eller hjelper noen som gjør det: hva loven gir rett til, hva kommunen skal svare på, og hvordan du klager." },
+  horingsinstans: { group: "innbygger", name: "Demokrati og medbestemmelse", issue: "Fristene kan være korte, og bare et mindretall av innbyggerne tror at innspill blir tatt hensyn til.", choice: "Hva du vil påvirke, og om du skal svare på en høring, samle underskrifter eller be om innsyn", title: "Hva er åpent nå, og hvordan kan du påvirke det?", start: () => ["horinger", "Se høringene du kan svare på"],
+    text: "For innbyggere, organisasjoner og kommuner som vil påvirke en beslutning: høringene som er åpne, hva som henger på paragrafene et forslag gjelder, og veien fra forslag til vedtak i Stortinget." },
 };
-const ISSUES_BY = "Utfordringene er skrevet av KI (Claude Opus 5.6, 24.12.2026) ut fra offentlige rapporter. Ikke validert.";   // stands wherever `issue` and `choice` do
+const ISSUES_BY = "Utfordringene er skrevet av KI (Claude Opus 5.6, 24. og 26.12.2026) ut fra offentlige rapporter. Ikke validert.";   // stands wherever `issue` and `choice` do
+const areasIn = group => Object.entries(ROLES).filter(([, r]) => r.group === group);
 const lens = () => (ROLES[keep.get("rolle")] ? keep.get("rolle") : "");
 // The roles on the start page. On a phone the choice of role lay behind "Meny", and a reader who did not open the menu never saw that there
 // are roles (the owner, 22 Dec 2026). The owner still did not see the personas and their challenges (24 Dec), so before a role is chosen
 // each stands with what makes the work hard and what has to be decided. Once one is chosen the others lie one press away, so that
-// the page opens with what it says to that role. The buttons and the menu "Rolle" (rolemenu.js) are one choice, and the keyboard stays on what was pressed.
+// the page opens with what it says to that role. The buttons and the menu "Område" (rolemenu.js) are one choice, and the keyboard stays on what was pressed.
 function roleChoice(now) {
   const choose = key => { keep.set("rolle", key); showRole(key);
     if (location.hash) history.pushState(null, "", location.pathname);   // from #for/<role> to the start page, which shows the role chosen now
     route(); const b = document.getElementById("rolle-" + (key || "alle")), at = b && b.closest("details:not([open])") ? document.getElementById("rolle-bytt") : b; if (at) at.focus({ preventScroll: true }); };
-  const button = (key, name) => el("button", { type: "button", id: "rolle-" + (key || "alle"), "aria-pressed": String(key === now), onclick: () => choose(key) }, name), roles = Object.entries(ROLES);
-  if (now) { const all = el("div", { role: "group", "aria-label": "Velg rolle" }, button("", "Alle"), roles.map(([key, r]) => button(key, r.name)));
-    return now === "kommuneleder" ? el("section", { class: "roles", "aria-labelledby": "roller-tittel" }, el("h2", { class: "small", id: "roller-tittel" }, "Hvem er du?"), all)
-      : el("details", { class: "roles bytt not-in-note" }, el("summary", { id: "rolle-bytt" }, "Bytt rolle"), all); }
-  return el("section", { class: "roles", "aria-labelledby": "roller-tittel" }, el("h2", { class: "small", id: "roller-tittel" }, "Hvem er du?"),
-    el("p", { class: "soft" }, "Velg en rolle og se hva som er på vei, hva du må ta stilling til, og hvilke alternativer som finnes. Ingenting blir skjult. ", ISSUES_BY),
+  const button = (key, name) => el("button", { type: "button", id: "rolle-" + (key || "alle"), "aria-pressed": String(key === now), onclick: () => choose(key) }, name);
+  if (now) { const all = el("div", { class: "areas" }, el("div", { role: "group", "aria-label": "Alle områder" }, button("", "Alle")), AREA_GROUPS.map(([g, name]) => el("div", { role: "group", "aria-label": name }, el("span", { class: "soft", "aria-hidden": "true" }, name), areasIn(g).map(([key, r]) => button(key, r.name)))));
+    return now === "kommuneleder" ? el("section", { class: "roles", "aria-labelledby": "roller-tittel" }, el("h2", { class: "small", id: "roller-tittel" }, "Velg område"), all)
+      : el("details", { class: "roles bytt not-in-note" }, el("summary", { id: "rolle-bytt" }, "Bytt område"), all); }
+  return el("section", { class: "roles", "aria-labelledby": "roller-tittel" }, el("h2", { class: "small", id: "roller-tittel" }, "Velg område"),
+    el("p", { class: "soft" }, "Velg et område og se hva som er på vei, hva du må ta stilling til, og hvilke alternativer som finnes. Ingenting blir skjult. ", ISSUES_BY),
     el("div", { role: "group", "aria-labelledby": "roller-tittel" }, button("", "Alle")),
-    el("ul", { class: "rolecards" }, roles.map(([key, r]) => el("li", {}, button(key, r.name), el("p", {}, r.issue), el("p", {}, el("strong", {}, "Du må velge: "), r.choice[0].toLowerCase() + r.choice.slice(1) + ".")))),
-    el("p", { class: "soft" }, "Kildene til utfordringene står på siden til hver rolle. Vi har ikke intervjuet noen i rollene."));
+    AREA_GROUPS.map(([g, name]) => [el("h3", { id: "omrade-" + g }, name), el("ul", { class: "rolecards", "aria-labelledby": "omrade-" + g }, areasIn(g).map(([key, r]) => el("li", {}, button(key, [roleIcon(key), r.name]), el("p", {}, r.issue), el("p", {}, el("strong", {}, "Du må velge: "), r.choice[0].toLowerCase() + r.choice.slice(1) + "."))))]),
+    el("p", { class: "soft" }, "Kildene til utfordringene står på siden til hvert område. Vi har ikke intervjuet noen som arbeider med dem."));
 }
 // A task as the start page shows it (issue #299): what the reader wants to do, whether it can be used or is a first draft,
 // the way in, and what it does not cover. The limits stand with the task, so nothing is promised that the page behind does not hold.
@@ -203,7 +211,7 @@ const taskItem = c => el("li", { class: "task" }, el("h4", {}, c.title, " ", c.d
 // The five things the data holds, as the menu names them, and the tools. Each group's heading leads to that thing's own start.
 const THINGS = [["lover", "Lover", "lover"], ["tjenester", "Tjenester", "service-types"], ["kommune", "Kommune", "kommune"], ["stortinget", "Stortinget", "law-decisions"],
   ["lovendringer", "Lovendringer", "lovendringer"], ["skjemaer", "Skjemaer", "forms"], ["verktoy", "Verktøy", null]];
-const FIRST_THING = { kommuneleder: "kommune", folkevalgt: "kommune", departement: "stortinget", utreder: "lover", horingsinstans: "lovendringer", storting: "stortinget", naering: "skjemaer", jurist: "kommune", skjemaeier: "skjemaer" };
+const FIRST_THING = { kommuneleder: "kommune", folkevalgt: "kommune", departement: "stortinget", utreder: "lover", horingsinstans: "lovendringer", storting: "stortinget", naering: "skjemaer", jurist: "kommune", skjemaeier: "skjemaer", bedrift: "skjemaer", innbygger: "tjenester" };
 const REPORT = { thing: "verktoy", title: "Si fra om feil, og kom med ideer", draft: true, go: ["feedback", "Gå til skjemaet"],
   limits: "Det du skriver, blir en offentlig sak på GitHub. Ikke skriv personopplysninger. Det krever ingen konto. Er noe i innholdet feil, trenger vi en lenke til kilden som viser det." };
 function taskGroups(tasks, first) {
@@ -244,10 +252,10 @@ async function home(asked) {   // asked: the role in the address #for/<role>, sh
   const answer = el("div", {});   // the hearings that can be answered now, when they are there
   const since = el("div", {});   // what has changed since the reader was here, when the answers are there
   show(
-    as ? el("section", { class: "workspace", "aria-label": "Arbeidsflate for " + as.name }, el("span", { class: "mark not-in-note", "aria-hidden": "true" }, as.letter),
+    as ? el("section", { class: "workspace", "aria-label": "Arbeidsflate for " + as.name }, el("span", { class: "mark not-in-note", "aria-hidden": "true" }, roleIcon(role)),
       el("div", {}, el("p", { class: "overline" }, as.name + " · arbeidsflate"), el("h1", { class: "small" }, as.title), el("p", {}, own ? as.issue : as.text), own ? el("p", { class: "soft" }, ISSUES_BY) : null,
         role === "kommuneleder" && mineKommune() && mineKommune().name ? el("p", {}, el("a", { class: "open", href: "#kommune/" + enc(mineKommune().code) }, "Åpne " + mineKommune().name)) : el("p", {}, el("a", { class: role === "kommuneleder" ? "open" : null, href: "#" + as.start()[0] }, as.start()[1])),
-        own ? roleChoice(role) : el("p", { class: "soft" }, "Rollen setter oppgavene dine først. Alt annet står under, og ingenting er skjult. Valget ligger i din egen nettleser."))) : null,
+        own ? roleChoice(role) : el("p", { class: "soft" }, "Området setter oppgavene dine først. Alt annet står under, og ingenting er skjult. Valget ligger i din egen nettleser."))) : null,
     own ? own.nodes : null,
     as ? null : el("div", { class: "hero beside" },
       el("p", { class: "overline" }, "Åpen kunnskapsgraf over norsk regelverk"),
@@ -259,11 +267,11 @@ async function home(asked) {   // asked: the role in the address #for/<role>, sh
     startSearch("start-q", EXAMPLES),
     since, seenList(),   // straight after the search, where a reader who comes back sees it without scrolling
     answer,
-    as ? el("section", { class: "block", id: "bruk", "aria-labelledby": "mine-tittel" }, el("p", { class: "overline" }, "For " + as.name.toLowerCase()), el("h2", { id: "mine-tittel" }, "Oppgavene dine først"),
+    as ? el("section", { class: "block", id: "bruk", "aria-labelledby": "mine-tittel" }, el("p", { class: "overline" }, as.name), el("h2", { id: "mine-tittel" }, "Oppgavene dine først"),
       el("ul", { class: "tasks" }, mine.map(taskItem))) : null,
     el("section", { class: "block", id: as ? "annet" : "bruk", "aria-labelledby": "bruk-tittel" },
       el("h2", { id: "bruk-tittel" }, as ? "Alt annet du kan gjøre" : "Dette kan du gjøre nå"),
-      as ? null : el("p", { class: "soft" }, "Oppgavene står under det de gjelder. Velger du en rolle over, står oppgavene for den først."),
+      as ? null : el("p", { class: "soft" }, "Oppgavene står under det de gjelder. Velger du et område over, står oppgavene for det først."),
       taskGroups(rest, FIRST_THING[role])),
     el("p", { class: "soft" }, "Tallene, kildene og det vi arbeider med, står under ", link("om-dataene", "Om dataene"), ". Hvem som har laget portalen, og hvorfor, står under ", link("om-prosjektet", "Om prosjektet"), "."), own ? null : el("div", { "data-sources-here": "" }));
   if (role !== "horingsinstans") hearingsNow(answer, FIRST_THING[role] === "kommune").catch(error => { if (!error || !error.failed) throw error; });   // that role's own list holds them; the menu still leads there

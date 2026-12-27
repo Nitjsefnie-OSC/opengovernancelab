@@ -156,7 +156,7 @@
   /* A very wide screen, the office screen the portal is made for: the search, the role and day/night stand in the first row
      too, and the second row is only the slim line of links and the day of the data. */
   @media (min-width: 118rem) {
-    .top .wrap { gap: 0 14px; } .top nav.fold ul { gap: 4px 8px; }   /* the items and "Departementsleder" as the role keep one row at 1920 pixels also in a font wider than Inter */
+    .top .wrap { gap: 0 14px; } .top nav.fold ul { gap: 4px 8px; }   /* the items and a long name as the area keep one row at 1920 pixels also in a font wider than Inter */
     .top nav.fold { flex: 0 1 auto; } #search { flex: 1 1 14rem; max-width: none; }
     .about-row { flex-basis: 100%; justify-content: flex-end; margin-top: -2px; }
   }
@@ -221,13 +221,15 @@
   @media (max-width: 699.98px) {
     .fpyr { margin-top: 8px; } .fpyr canvas { height: 240px; }
   }
-  /* the menu "Rolle" (rolemenu.js) */
+  /* the menu "Område" (rolemenu.js) */
   .lens { position: relative; flex: none; }
   .lens #vis-som { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 14px 6px 12px; border-radius: 22px; font-size: .92rem; white-space: nowrap; }
   .lens #vis-som:not([value=""]) { border-color: var(--accent); background: var(--tint); }
   .roleicon { width: 22px; height: 22px; flex: none; fill: none; stroke: var(--link); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   .chevron { width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); } [aria-expanded="true"] > .chevron { transform: translateY(2px) rotate(225deg); }
-  .lens [role=menu] { position: absolute; left: 0; top: calc(100% + 6px); z-index: 31; width: 16rem; max-height: calc(100vh - 11rem); overflow-y: auto; background: var(--bg); border: 1px solid var(--soft); border-radius: 14px; padding: 6px; }
+  .lens [role=menu] { position: absolute; left: 0; top: calc(100% + 6px); z-index: 31; width: 19rem; max-height: calc(100vh - 11rem); overflow-y: auto; background: var(--bg); border: 1px solid var(--soft); border-radius: 14px; padding: 6px; }
+  .menuhead { padding: 10px 12px 2px; font-size: .8rem; font-weight: 600; color: var(--soft); }
+  .lens .rolename { max-width: 8.5rem; overflow: hidden; text-overflow: ellipsis; }   /* the whole name stands in the menu, and a screen reader gets it from the button */
   .lens [role=menu].end { left: auto; right: 0; }
   .lens [role=menu] button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 6px 12px; border: 0; border-radius: 8px; background: none; font-weight: 400; text-align: left; }
   .lens [role=menu] button:hover { background: var(--panel); } .lens [role=menu] button:focus-visible { outline-offset: -3px; box-shadow: none; }
@@ -235,6 +237,7 @@
   #tema { min-height: 44px; padding: 6px 12px; font-size: .92rem; display:inline-flex; align-items:center; gap: 8px; }
   #tema[aria-pressed="true"] { background: var(--panel); border-color: var(--line); color: var(--ink); }
   .workspace { border: 1px solid var(--infoline); background: var(--infobg); border-radius: 8px; padding: 18px 20px; margin: 8px 0 4px; display:grid; grid-template-columns: auto 1fr; gap: 14px; align-items: start; }
+  .workspace .mark .roleicon { stroke: currentColor; }
   .workspace .mark { width: 40px; height: 40px; border-radius: 6px; background: var(--accent); color: var(--on-accent); display:grid; place-items:center; font-weight: 600; }
   .workspace h1, .workspace h2 { margin: 2px 0 6px; }
   .workspace p { margin: 4px 0; }
@@ -291,7 +294,7 @@
   .card.later { background: var(--panel); }
   /* the start page (issue #299): the search, then the tasks under the thing each is about */
   .roles { margin: 22px 0 8px; } .roles h2 { margin: 0 0 2px; } .roles p { margin: 0 0 10px; }
-  .roles div { display:flex; flex-wrap: wrap; gap: 8px; } .roles button { min-height: 44px; padding: 8px 14px; border-radius: 999px; }
+  .roles div { display:flex; flex-wrap: wrap; gap: 8px; } .roles .areas { display: grid; gap: 10px; } .roles .areas > div { align-items: center; } .roles .areas span { flex: 0 0 6.5rem; font-size: .9rem; } .roles h3 { margin: 18px 0 0; } .roles h3 + .rolecards { margin-top: 8px; } .roles button { min-height: 44px; padding: 8px 14px; border-radius: 999px; } .rolecards button { display: inline-flex; align-items: center; gap: 8px; }
   .rolecards { list-style: none; margin: 12px 0 10px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 12px; }
   .rolecards li { border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; background: var(--bg); } .rolecards p { margin: 8px 0 0; font-size: .95rem; }
   details.roles { margin: 10px 0 0; } details.roles > div { margin-top: 10px; }
