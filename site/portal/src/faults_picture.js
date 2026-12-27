@@ -1,8 +1,8 @@
 // ---- the possible faults in one picture (issue #941): a triangle with one dot for each, the most serious at the top ----
 // The numbers are the list's own. How serious a fault is and what can go wrong are AI's judgement, and the picture says so under itself.
 // It never says how many people a fault reaches: that is not known.
-const FAULT_HARMS = { case: ["En sak kan bli behandlet feil", "Et rundskriv leder kommunen til noe annet enn det loven sier."], money: ["Feil beløp", "Noen kan regne med, få eller betale et galt beløp."],
-  sanction: ["Uklart hva som gir straff eller gebyr", "Det går ikke tydelig fram hva som er forbudt, eller når noen må betale."], deadline: ["Frist, klage eller rett kan glippe", "Noen kan komme for sent, klage til feil sted eller bli for lenge."],
+const FAULT_HARMS = { case: ["En sak kan bli behandlet feil", "Den som følger teksten, kan gjøre noe annet enn det loven sier."], money: ["Feil beløp", "Noen kan regne med, få eller betale et galt beløp."],
+  sanction: ["Uklart hva som gir straff eller gebyr", "Det går ikke tydelig fram hva som er forbudt, eller når noen må betale."], deadline: ["Frist, klage eller rett kan glippe", "Noen kan komme for sent, klage til feil sted eller bli værende for lenge."],
   unclear: ["Uklart hvilken regel som gjelder", "Den som skal følge regelen, finner ikke vilkåret eller unntaket den viser til."] };
 const FAULT_COLOURS = { henvisning: "--accent", navn: "--v-barnehage", ordlyd: "--ghost", tall: "--v-helse", instruks: "--error", logikk: "--reg" };
 const FAULT_LEVELS = [1, 2, 3], faultHarm = r => r.harm ? r.harm.kind : "";
@@ -34,7 +34,7 @@ function faultPicture(rows, inList) {
   const top = rows.filter(r => r.weight === 1), sorted = top.filter(r => r.harm), count = (key, value) => rows.filter(r => (key === "harm_kind" ? faultHarm(r) : r[key]) === value).length;
   let chosen = null, one = null;   // chosen: [key, value], one: a dot
   const buttons = [], button = (key, value, attrs, ...inside) => { const b = el("button", { type: "button", "aria-pressed": "false", ...attrs, onclick: () => choose(key, value) }, ...inside); buttons.push([key, value, b]); return b; };
-  const ring = svg("circle", { r: 8, class: "fault-ring", visibility: "hidden" }), nodes = dots.map(d => svg("circle", { cx: d.x.toFixed(1), cy: d.y.toFixed(1), r: d.r, style: "fill:var(" + FAULT_COLOURS[d.row.type] + ")" }));
+  const ring = svg("circle", { r: 8, class: "fault-ring", visibility: "hidden" }), nodes = dots.map(d => svg("circle", { cx: d.x.toFixed(1), cy: d.y.toFixed(1), r: d.r, style: "fill:var(" + FAULT_COLOURS[d.row.type] + ")" }, svg("title", {}, faultPlace(d.row))));
   const drawing = svg("svg", { viewBox: "0 0 " + Math.round(width) + " " + Math.round(height), tabindex: "0", role: "application", "aria-label": "Trekant med én prikk for hver mulige feil. Bruk piltastene for å gå fra feil til feil. De samme tallene står på knappene." }, nodes, ring);
   const says = el("div", { class: "fault-says", "aria-live": "polite" });
   const harms = () => !sorted.length ? null : el("div", {}, el("h3", {}, "Hva kan gå galt?"), el("p", { class: "soft" }, "De " + number(top.length) + " som kan gi feil svar:"),
