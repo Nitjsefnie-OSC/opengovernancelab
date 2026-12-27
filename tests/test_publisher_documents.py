@@ -23,7 +23,7 @@ from pathlib import Path
 import pytest
 
 from ogl_publish.citedin import Linker, binding_words
-from ogl_publish.steps import billremarks, legalsources, rundskrivcomments
+from ogl_publish.steps import billremarks, euchanges, legalsources, rundskrivcomments
 
 from test_citedin import CHANGES, DOCUMENTS, SECTIONS
 
@@ -176,7 +176,7 @@ def test_a_list_the_build_would_stop_at_is_never_kept_not_even_the_first_time(tm
 
 
 def test_every_source_is_an_input_of_the_build():
-    assert {s.input for s in pd.SOURCES} == {p.input for p in rundskrivcomments.DOCUMENTS} | set(legalsources.INPUTS) | {billremarks.BILLS}
+    assert {s.input for s in pd.SOURCES} == {p.input for p in rundskrivcomments.DOCUMENTS} | set(legalsources.INPUTS) | {billremarks.BILLS, euchanges.INPUT}
     assert {s.input for s in pd.SOURCES} <= set(pd.FEWEST)   # the ministries' circulars travel with the code and are read by no program
 
 
@@ -422,6 +422,17 @@ def test_an_old_source_is_called_old_and_a_kept_one_says_why(tmp_path, before):
     line = next(x for x in pd.report(index, "2027-01-11") if x.startswith("udir_guidance"))
     assert "22 days ago; OLD: more than 21 days; the last run kept it from before (Refused: answered 403)" in line
     assert "OLD" not in next(x for x in pd.report(index, "2027-01-10") if x.startswith("udir_guidance"))
+
+
+def test_the_eu_is_asked_only_when_its_robots_txt_allows_it_and_the_rules_are_read_where_the_office_has_them(tmp_path, monkeypatch):
+    from eurlex import __main__ as eurlex
+    ran = []
+    monkeypatch.setattr(eurlex, "run_new_acts", lambda out: ran.append(out) or {"ok": True})
+    asked = pd.Asked(get=lambda url, *_: ran.append(url) or (200, "User-agent: *\nDisallow: /webapi/\n"))
+    with pytest.raises(pd.Refused, match="robots.txt disallows"):
+        pd._eu_new_acts(tmp_path, tmp_path, asked, [])
+    assert ran == ["https://op.europa.eu/robots.txt"]
+    assert pd._eu_new_acts(tmp_path, tmp_path, pd.Asked(get=lambda url, *_: (200, "User-agent: *\nDisallow: /search/\n")), []) == {"ok": True} and ran[-1] == tmp_path
 
 
 def test_the_same_content_gives_the_same_file(before):

@@ -138,6 +138,8 @@ Route: `/v1/hearings`, both lists whole. The page `#horinger` shows open deadlin
 
 **Bills on their way.** `steps/pendingbills.py` makes `pending_bill` from the cases read with `--law-cases`: those Stortinget has not finished, and those it has passed that no announced act names yet. On 26 December 2026 that was 21 unfinished cases. A case is read from the newest session only, and the same search for words says whether it may concern kommuner. Route: `/v1/pending-bills`. The page `#lovendringer` shows them between the adopted changes and the open hearings, and the menu leads there.
 
+**On its way from the EU.** `steps/euchanges.py` makes `eu_change` from the acts read with `--eu-new-acts` (issue #577). It joins three statements: the EU says which act a new one amends or repeals, a Norwegian law or regulation says which act it carries out (`eu_act_mention`), and the Joint Committee's decisions name acts. On 27 December 2026, with the packs of 24 December, 448 of 2,503 acts were kept: 91 by the European Parliament and the Council, 43 named by a decision, and 14 behind a document that may put a duty on a kommune.
+
 What it is not: consultations from directorates; the text of a consultation paper; what came of a consultation.
 
 ## Reporting forms (issue #117)

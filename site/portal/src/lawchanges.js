@@ -1,10 +1,11 @@
 // ---- "Lovendringer": every change on its way in one place, the nearest first (asked for by the owner, 26 Dec 2026) ----
-// Four lists the build already has, in the order of how close a change is: adopted with a day, adopted without one, in Stortinget, and open for input.
+// Lists the build already has, in the order of how close a change is: adopted with a day, adopted without one, in Stortinget, open for input, and new acts from the EU.
+// The last is there only when the build has read it (/eu-changes, issue #577).
 // Nothing is weighed or ranked. A step a bill is at, and whether a deadline is open, is read against the reader's own clock. The pages behind each
 // step keep their addresses: #kommende-endringer (coming.js), #horinger (hearings.js) and #law-decisions (storting.js).
 // What a change is tied to is said as it is known: a law by its name in a title, a service area by the laws it rests on. Both are unreviewed.
 const lawChanges = (() => {
-  const ADDRESS = "lovendringer", DATES = 3, EACH = 6, STEPS = ["trer-i-kraft", "uten-dato", "i-stortinget", "pa-horing"];
+  const ADDRESS = "lovendringer", DATES = 3, EACH = 6, STEPS = ["trer-i-kraft", "uten-dato", "i-stortinget", "pa-horing", "fra-eu"];
   const inWords = date => { const [y, m, d] = date.split("-").map(Number); return d + ". " + MONTH_NAMES[m - 1] + " " + y; };
   const hrefOf = id => String(id).replace(/^law:/, "lov/").replace(/^forskrift:/, "forskrift/");
   const plural = (n, one, many) => number(n) + " " + (n === 1 ? one : many);
@@ -16,7 +17,7 @@ const lawChanges = (() => {
   function areasBy(areas, types) {
     const byLaw = new Map(), byType = new Map(types.map(t => [t.id, t.service_area_id]));
     for (const a of areas) for (const l of a.laws || []) byLaw.set(l.document_id, [...(byLaw.get(l.document_id) || []), a.id]);
-    return { change: e => new Set(byLaw.get(e.document_id) || []),
+    return { eu: r => new Set(r.documents.flatMap(d => byLaw.get(d) || [])), change: e => new Set(byLaw.get(e.document_id) || []),
       titled: r => new Set([...r.laws.flatMap(l => byLaw.get(l.document_id) || []), ...r.service_words.map(s => byType.get(s.service_type_id)).filter(Boolean)]) };
   }
   // Everything on its way, sorted into the steps, after what the reader has chosen. `day` is today in Norway.
@@ -25,18 +26,20 @@ const lawChanges = (() => {
     const changes = given.coming.filter(e => (!kommune || e.levels.includes("kommune")) && (!area || tied.change(e).has(area)) && (!e.date || e.date > today));
     const titled = rows => rows.filter(r => (!kommune || r.may_concern_kommuner) && (!area || tied.titled(r).has(area)));
     const bills = titled(given.bills).map(b => ({ ...b, next: b.events.filter(e => e.date > today).sort((x, y) => x.date.localeCompare(y.date))[0] || null, last: b.events.filter(e => e.date <= today).pop() || null }));
-    return { today, tied, dated: changes.filter(e => e.date), undated: changes.filter(e => !e.date), passed: bills.filter(b => b.state === "not_announced"),
+    const eu = (given.eu ? given.eu.acts : []).filter(r => (!kommune || r.may_concern_kommuner) && (!area || tied.eu(r).has(area)));
+    return { today, tied, eu, euNames: given.eu ? given.eu.documents : {}, dated: changes.filter(e => e.date), undated: changes.filter(e => !e.date), passed: bills.filter(b => b.state === "not_announced"),
       bills: bills.filter(b => b.state === "in_storting").sort((x, y) => (x.next ? x.next.date : "9999").localeCompare(y.next ? y.next.date : "9999") || x.case_id.localeCompare(y.case_id)),
       open: titled(openOnes(given.hearings, now)), sentWithoutDeadline: titled(undated(given.hearings)) };
   }
   // The laws that more than one step names. No single source shows this: Lovdata has the adopted changes, Stortinget the bills, the ministries the consultations.
   function several(s) {
     const laws = new Map();
-    const add = (id, name, step) => { const l = laws.get(id) || { id, name, adopted: 0, bills: 0, open: 0 }; l[step] += 1; if (step === "adopted") l.name = name; laws.set(id, l); };
+    const add = (id, name, step) => { const l = laws.get(id) || { id, name, adopted: 0, bills: 0, open: 0, eu: 0 }; l[step] += 1; if (step === "adopted") l.name = name; laws.set(id, l); };
     for (const e of [...s.dated, ...s.undated]) if (e.kind === "law") add(e.document_id, docName(e.title, e.short_title), "adopted");
     for (const [rows, step] of [[s.bills, "bills"], [s.open, "open"]]) for (const r of rows) for (const l of r.laws) add(l.document_id, l.as_written[0].toUpperCase() + l.as_written.slice(1), step);
-    const steps = l => (l.adopted > 0) + (l.bills > 0) + (l.open > 0);
-    return [...laws.values()].filter(l => steps(l) > 1).sort((x, y) => steps(y) - steps(x) || (y.adopted + y.bills + y.open) - (x.adopted + x.bills + x.open) || x.name.localeCompare(y.name, "nb"));
+    for (const r of s.eu) for (const d of r.documents) if (d.startsWith("law:")) add(d, s.euNames[d], "eu");
+    const steps = l => (l.adopted > 0) + (l.bills > 0) + (l.open > 0) + (l.eu > 0);
+    return [...laws.values()].filter(l => steps(l) > 1).sort((x, y) => steps(y) - steps(x) || (y.adopted + y.bills + y.open + y.eu) - (x.adopted + x.bills + x.open + x.eu) || x.name.localeCompare(y.name, "nb"));
   }
 
   const DOES = [["starts", () => "begynner å gjelde"], ["starts_in_part", () => "får flere deler som begynner å gjelde"], ["ends", n => n > 1 ? plural(n, "", "deler slutter å gjelde") : "slutter å gjelde"], ["change", n => plural(n, "del endres", "deler endres")],
@@ -73,21 +76,48 @@ const lawChanges = (() => {
       kommuneSigns(b));
   }
 
+  // One act from the EU: its number, the EU's own English words for what it is about, and the Norwegian documents behind the acts it changes.
+  function euRow(r, names, shown = 3) {
+    const documents = r.documents.map(d => link("document/" + enc(d), names[d] || d)), joined = nodes => nodes.map((n, i) => [i ? ", " : "", n]), last = r.decisions[r.decisions.length - 1];
+    return el("li", {}, outside(r.url, r.designation), r.subject ? [": ", el("span", { lang: "en" }, r.subject)] : null,
+      el("div", { class: "soft" }, "Vedtatt i EU " + day(r.adopted) + (r.end_of_validity ? ", gjelder til " + day(r.end_of_validity) : "") + ". ", last ? ["Nevnt i ", outside(last.url, "EØS-komiteens beslutning" + (last.decided ? " av " + day(last.decided) : "")), "."] : "Vi har ikke funnet noen beslutning fra EØS-komiteen om den."),
+      documents.length ? el("div", {}, "Endrer EU-regler bak: ", joined(documents.slice(0, shown)), documents.length > shown ? " og " + number(documents.length - shown) + " til" : "", ". ", notReviewed()) : null,
+      r.may_concern_kommuner ? el("div", { class: "soft" }, el("strong", {}, "Berører regler som kan gi kommunen en plikt"), " ", notReviewed()) : null);
+  }
+  // The Commission's detailed rules are many and alike, so they stand under the Norwegian law or regulation they touch, the one with the most first.
+  function byDocument(rows, names) {
+    const held = new Map();
+    for (const r of rows) for (const d of r.documents) held.set(d, [...(held.get(d) || []), r]);
+    return [...held].map(([id, acts]) => ({ id, name: names[id] || id, acts })).sort((x, y) => y.acts.length - x.acts.length || x.name.localeCompare(y.name, "nb"));
+  }
+  function euGroup(g, names) {
+    const rest = el("ul", { class: "list" }), box = el("details", {}, el("summary", {}, plural(g.acts.length, "ny EU-regel", "nye EU-regler") + ", den nyeste fra " + day(g.acts[0].adopted)), rest);
+    box.addEventListener("toggle", () => { if (box.open && !rest.childNodes.length) rest.append(...g.acts.map(r => euRow({ ...r, documents: [], may_concern_kommuner: false }, names))); });
+    return el("li", {}, link("document/" + enc(g.id), g.name), box);
+  }
+  function euPart(rows, names) {
+    const laws = rows.filter(r => r.by_parliament_and_council).sort((x, y) => (y.documents.length > 0) - (x.documents.length > 0) || y.adopted.localeCompare(x.adopted)), detailed = rows.filter(r => !r.by_parliament_and_council), groups = byDocument(detailed, names);
+    return [el("p", { class: "soft" }, "Vedtatt i EU de siste tre årene og merket av EU som relevant for EØS. Ingen norsk lov eller forskrift i dataene våre lenker til dem ennå. Titlene er EUs egne, på engelsk. I Norge gjelder de først når en norsk lov eller forskrift tar dem inn."),
+      laws.length ? [el("h3", {}, "Vedtatt av Europaparlamentet og Rådet (" + number(laws.length) + ")"), list(laws, r => euRow(r, names), n => "Vis " + number(n) + " til fra Europaparlamentet og Rådet")] : null,
+      groups.length ? [el("h3", {}, "Detaljregler, etter den norske loven eller forskriften de berører (" + number(detailed.length) + ")"), el("p", { class: "soft" }, "EU-reglene her endrer regler som den norske loven eller forskriften sier at den gjennomfører. Det betyr ikke alltid at den norske teksten må endres. En EU-regel kan stå under flere. ", notReviewed()),
+        list(groups, g => euGroup(g, names), n => "Vis " + number(n) + " lover og forskrifter til")] : null];
+  }
+
   // One row for each service area something on its way is tied to, with what the area costs: in the chosen kommune, or in all of them.
   function areaTable(s, given, scope, area, chosen, own) {
     const n = (rows, by, id) => rows.filter(r => by(r).has(id)).length;
-    const rows = given.areas.filter(a => !area || a.id === area).map(a => ({ a, adopted: n([...s.dated, ...s.undated], s.tied.change, a.id), bills: n(s.bills, s.tied.titled, a.id), open: n(s.open, s.tied.titled, a.id), cost: costOf(chosen ? own[a.id] || [] : a.cost_lines) })).filter(r => r.adopted + r.bills + r.open);
+    const rows = given.areas.filter(a => !area || a.id === area).map(a => ({ a, adopted: n([...s.dated, ...s.undated], s.tied.change, a.id), bills: n(s.bills, s.tied.titled, a.id), open: n(s.open, s.tied.titled, a.id), eu: n(s.eu, s.tied.eu, a.id), cost: costOf(chosen ? own[a.id] || [] : a.cost_lines) })).filter(r => r.adopted + r.bills + r.open + r.eu);
     if (!rows.length) return null;
-    const heads = ["Tjenesteområde", "Vedtatt", "I Stortinget", "På høring", "Netto driftsutgifter"], cell = (i, v) => el("td", { class: "num", "data-head": heads[i] }, v);
+    const heads = ["Tjenesteområde", "Vedtatt", "I Stortinget", "På høring", ...(given.eu ? ["Fra EU"] : []), "Netto driftsutgifter"], cell = (i, v) => el("td", { class: "num", "data-head": heads[i] }, v);
     return el("section", { class: "group", id: "le-omrader", tabindex: "-1" }, el("h2", { class: "small" }, "Tjenester som kan merke det"),
       el("div", { class: "datatable" }, el("table", { class: "rows plain" }, el("caption", {}, "Endringer på vei i lovene hvert tjenesteområde bygger på, og hva området kostet " + (chosen ? chosen.name : "alle kommuner til sammen") + "." + (area ? "" : " Velg et område for å se bare det.")),
         el("thead", {}, el("tr", {}, heads.map((h, i) => el("th", { scope: "col", class: i ? "num" : null }, h)))),
-        el("tbody", {}, rows.map(r => el("tr", {}, el("th", { scope: "row" }, link(address(scope, r.a.id), r.a.label)), cell(1, number(r.adopted)), cell(2, number(r.bills)), cell(3, number(r.open)), cell(4, r.cost ? kroner(r.cost.net) + " (" + r.cost.year + ")" : "–")))))),
+        el("tbody", {}, rows.map(r => el("tr", {}, el("th", { scope: "row" }, link(address(scope, r.a.id), r.a.label)), cell(1, number(r.adopted)), cell(2, number(r.bills)), cell(3, number(r.open)), given.eu ? cell(4, number(r.eu)) : null, cell(heads.length - 1, r.cost ? kroner(r.cost.net) + " (" + r.cost.year + ")" : "–")))))),
       el("p", { class: "soft" }, "Antallet sier ikke hvor mye som endres. Beløpet er hva tjenesten kostet (SSB, KOSTRA), ikke hva endringen vil koste; det har ingen regnet ut her. At området bygger på loven, er vår egen kobling. ", notReviewed()));
   }
   const severalPart = (laws, chosen) => laws.length ? el("section", { class: "group le-more", id: "le-samme-lov", tabindex: "-1" }, el("h2", { class: "small" }, "Lover som endres i flere omganger"),
     el("p", {}, plural(laws.length, "lov", "lover") + (chosen ? " i dette utvalget" : "") + " har endringer i mer enn ett steg samtidig. Den som skal svare på en høring eller forberede seg, bør se dem samlet."),
-    list(laws, l => el("li", {}, link("document/" + enc(l.id), l.name), el("div", { class: "soft" }, [l.adopted ? plural(l.adopted, "vedtatt endring", "vedtatte endringer") : null, l.bills ? plural(l.bills, "lovforslag i Stortinget", "lovforslag i Stortinget") : null, l.open ? plural(l.open, "åpen høring", "åpne høringer") : null].filter(Boolean).join(" · "))),
+    list(laws, l => el("li", {}, link("document/" + enc(l.id), l.name), el("div", { class: "soft" }, [l.adopted ? plural(l.adopted, "vedtatt endring", "vedtatte endringer") : null, l.bills ? plural(l.bills, "lovforslag i Stortinget", "lovforslag i Stortinget") : null, l.open ? plural(l.open, "åpen høring", "åpne høringer") : null, l.eu ? plural(l.eu, "ny EU-regel", "nye EU-regler") : null].filter(Boolean).join(" · "))),
       n => "Vis " + number(n) + " lover til"),
     el("p", { class: "soft" }, "Et program har telt og funnet lovens navn i titler og omtaler. Det kan ta feil, og en lov som er nevnt på en annen måte, mangler. ", notReviewed())) : null;
 
@@ -105,18 +135,18 @@ const lawChanges = (() => {
   async function open(askedScope, askedArea) {
     const get = (path, params) => api(path, params).catch(error => error && error.failed ? { failed: true } : null), code = /^\d{4}$/.test(askedScope || "") ? askedScope : null;
     const whole = async () => { const b = await get("/coming-changes", { limit: 200 }); for (let next = b && b.page && b.page.next_after; next; ) { const m = await api("/coming-changes", { limit: 200, after: next }); b.data.push(...m.data); next = m.page.next_after; } return b; };
-    const [comingBody, billsBody, hearingsBody, typesBody, areasBody] = await Promise.all([whole().catch(error => { if (error && error.failed) return { failed: true }; throw error; }), get("/pending-bills"), get("/hearings"), get("/service-types"), get("/service-areas")]);
+    const [comingBody, billsBody, hearingsBody, typesBody, areasBody, euBody] = await Promise.all([whole().catch(error => { if (error && error.failed) return { failed: true }; throw error; }), get("/pending-bills"), get("/hearings"), get("/service-types"), get("/service-areas"), get("/eu-changes")]);
     const held = b => b && !b.failed ? b.data : null, areas = held(areasBody) || [], withFigures = areas.filter(a => a.cost_lines.length), kommuner = await kommuneNames(withFigures).catch(error => { if (error && error.failed) return null; throw error; });
     const chosen = (kommuner || []).find(k => k.code === code) || null, scope = chosen ? chosen.code : code || askedScope === "kommune" ? "kommune" : "alle", area = areas.some(a => a.id === askedArea) ? askedArea : null, own = {};
     if (chosen) await Promise.all(withFigures.map(a => get("/service-areas/" + enc(a.id) + "/kommuner/" + enc(chosen.code)).then(b => { if (b && b.failed) own.lost = true; else if (b) own[a.id] = b.data.lines; })));
     const now = Date.now(), heard = held(hearingsBody) || { storting_hearings: [], ministry_consultations: null };
-    const given = { coming: held(comingBody) || [], bills: (held(billsBody) || { bills: [] }).bills, hearings: heard, areas, types: held(typesBody) || [] };
+    const given = { coming: held(comingBody) || [], bills: (held(billsBody) || { bills: [] }).bills, hearings: heard, areas, types: held(typesBody) || [], eu: held(euBody) };
     const lostNames = !kommuner || Boolean(areasBody && areasBody.failed), lostCost = Boolean(own.lost);
-    draw({ given, bodies: [comingBody, billsBody, hearingsBody, areasBody], scope, area, chosen, kommuner: kommuner || [], own, now, lostNames, lostCost, unknown: code && !chosen && !lostNames ? code : null });
+    draw({ given, bodies: [comingBody, billsBody, hearingsBody, areasBody, euBody], scope, area, chosen, kommuner: kommuner || [], own, now, lostNames, lostCost, unknown: code && !chosen && !lostNames ? code : null });
   }
 
   function draw({ given, bodies, scope, area, chosen, kommuner, own, now, unknown, lostNames, lostCost }) {
-    const [comingBody, billsBody, hearingsBody] = bodies, s = sorted(given, scope, area, now), kommune = scope !== "alle", here = area ? given.areas.find(a => a.id === area).label : null;
+    const [comingBody, billsBody, hearingsBody, , euBody] = bodies, s = sorted(given, scope, area, now), kommune = scope !== "alle", here = area ? given.areas.find(a => a.id === area).label : null;
     const lost = (body, what, none) => !body ? el("p", { class: "soft" }, none) : body.failed ? notFetched(what, () => route()) : null, there = b => b && !b.failed;
     const when = dates(s.dated, now), sent = given.hearings.ministry_consultations, soon = s.open.filter(h => daysBetween(s.today, hearingEnd(h)) <= 14);
     const to = (id, words, attrs = {}) => el("button", { type: "button", ...attrs, onclick: () => { const at = document.getElementById(id); at.scrollIntoView(); at.focus({ preventScroll: true }); } }, words);
@@ -133,9 +163,9 @@ const lawChanges = (() => {
       unknown ? el("p", { role: "status" }, "Vi fant ingen kommune med nummer " + unknown + ". Under står det som kan angå alle kommuner.") : null,
       el("p", { class: "lead" }, covers, when.onBiggest === 1 ? "Neste vedtatte endring har datoen " + inWords(when.days[0]) + ". " : when.biggest ? "Flest endringer har datoen " + inWords(when.biggest) + ": " + number(when.onBiggest) + " i lover og forskrifter. " : null,
         there(billsBody) ? (s.bills.length ? number(s.bills.length) : "Ingen") + " lovforslag" + ending + (here && kommune ? "," : "") + " er til behandling i Stortinget. " : null,
-        there(hearingsBody) ? plural(s.open.length, "høring er åpen", "høringer er åpne") + (soon.length ? ", og " + number(soon.length) + " av dem har frist innen to uker" : "") + "." : null),
+        there(hearingsBody) ? (s.open.length ? plural(s.open.length, "høring er åpen", "høringer er åpne") : "Ingen høringer er åpne") + (soon.length ? ", og " + number(soon.length) + " av dem har frist innen to uker" : "") + ". " : null, there(euBody) ? s.eu.length ? "Vi fant " + plural(s.eu.length, "ny EU-regel", "nye EU-regler") + " som ingen norsk lov eller forskrift lenker til ennå." : "Vi fant ingen nye EU-regler." : null),
       el("ol", { class: "le-steps", "aria-label": "Fra nærmest til lengst unna" }, step(0, comingBody, s.dated.length, "Trer i kraft", when.days.length ? "neste dato " + day(when.days[0]) : "ingen datoer"), step(1, comingBody, s.undated.length, "Vedtatt uten dato", "datoen er ikke bestemt"),
-        step(2, billsBody, s.bills.length, "I Stortinget", nextBill ? "neste dato " + day(nextBill.next.date) : "til behandling"), step(3, hearingsBody, s.open.length, "På høring", s.open.length ? "første frist " + day(hearingEnd(s.open[0])) : "ingen åpne frister")),
+        step(2, billsBody, s.bills.length, "I Stortinget", nextBill ? "neste dato " + day(nextBill.next.date) : "til behandling"), step(3, hearingsBody, s.open.length, "På høring", s.open.length ? "første frist " + day(hearingEnd(s.open[0])) : "ingen åpne frister"), euBody ? step(4, euBody, s.eu.length, "På vei fra EU", "ikke funnet i norske regler") : null),
       el("p", { class: "le-say not-in-note" }, el("a", { class: "le-button", href: "#horinger" + (kommune ? "/kommune" : "") }, "Si din mening om et forslag"), " ", el("span", { class: "soft" }, "Alle kan svare på en høring.")),
       el("p", {}, el("strong", {}, "Vis: "), scopes, area ? [" · ", link(address(scope), "alle områder")] : null), choices(scope, area, chosen, kommuner, given.areas),
       lostNames ? notFetched("kommunene og tjenesteområdene", () => route()) : null, lostCost ? notFetched("alle beløpene for " + chosen.name, () => route()) : null, ki, kommune ? table : null, severalPart(several(s), kommune || area),
@@ -148,16 +178,17 @@ const lawChanges = (() => {
       section(2, "I Stortinget (" + number(s.bills.length) + ")", lost(billsBody, "lovforslagene i Stortinget", "Dette bygget har ingen liste over lovforslagene i Stortinget."), there(billsBody) ? [none(s.bills, "Ingen lovforslag til behandling"),
         s.bills.length ? el("p", { class: "soft" }, "Lovforslag Stortinget ikke er ferdig med, det med den nærmeste datoen først. Merket viser hvor langt forslaget er kommet, med Stortingets egne ord. Planlagte datoer kan flyttes, og et forslag kan falle.") : null,
         list(s.bills, b => billRow(b, s.open, now), n => "Vis " + number(n) + " lovforslag til", 8), stortingRead(billsBody), el("p", { class: "go" }, link("law-decisions", "Se hva Stortinget allerede har vedtatt"))] : null),
-      section(3, "På høring (" + number(s.open.length) + ")", lost(hearingsBody, "høringene", "Dette bygget har ingen høringer."), there(hearingsBody) ? [el("p", {}, openWords(s.open, sent, ending), " Den nærmeste fristen står først. Noen høringer gjelder en plan eller en strategi, ikke en lov."),
+      section(3, "På høring (" + number(s.open.length) + ")", lost(hearingsBody, "høringene", "Dette bygget har ingen høringer."), there(hearingsBody) ? [el("p", {}, openWords(s.open, sent, ending), s.open.length ? " Den nærmeste fristen står først. Noen høringer gjelder en plan eller en strategi, ikke en lov." : null),
         list(s.open, h => hearingItem(h, now), n => "Vis " + number(n) + " høringer til"), undatedFold(s.sentWithoutDeadline, now), ministriesNote(sent), el("p", { class: "go" }, link("horinger" + (kommune ? "/kommune" : ""), "Se høringene hver for seg, også dem der fristen er ute"))] : null),
+      euBody ? section(4, "På vei fra EU (" + number(s.eu.length) + ")", lost(euBody, "de nye EU-reglene", ""), there(euBody) ? s.eu.length ? euPart(s.eu, s.euNames) : none(s.eu, "Vi fant ingen nye EU-regler") : null) : null,
       kommune ? null : table, el("p", {}, el("strong", {}, "Allerede endret: "), link("changes", "sist endrede lover og forskrifter"), " · ", link("changed-sections", "endrede paragrafer")),
-      caveats(joined(bodies.slice(0, 3))));
+      caveats(joined([comingBody, billsBody, hearingsBody, euBody])));
     const ok = bodies.filter(there); foot(ok[0], ...ok.slice(1));
   }
-  // The caveats of the three lists as one, so that the box says each once.
+  // The caveats of the lists as one, so that the box says each once.
   function joined(bodies) {
     const ok = bodies.filter(b => b && !b.failed), all = key => ok.flatMap(b => b[key] || []);
     return { caveats: all("caveats"), caveats_nb: all("caveats_nb"), caveats_nb_short: all("caveats_nb_short") };
   }
-  return { open, draw, sorted, several, billRow, changeRow, matter };
+  return { open, draw, sorted, several, billRow, changeRow, euRow, byDocument, matter };
 })();
