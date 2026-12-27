@@ -984,7 +984,7 @@ def _ministry_issues(pages: _Pages, name: str, m: dict[str, Any]) -> list[str]:
             out.append(f"<h4>{escape(topic['title'])}</h4>")
             for n, point in enumerate(topic["points"]):
                 there = f"sak-{slug(r['issue'])}-{t}-{n}"
-                out += [p(f"[{KI_STATEMENTS['analyse']}] {escape(point['text'])} (Kilde: {a('#' + there, 'kildene under punktet')})"), f'<p id="{there}">Dette bygger punktet på:</p>', ul(map(told, point["facts"]))]
+                out += [p(f"[{KI_STATEMENTS[point['kind']]}] {escape(point['text'])} (Kilde: {a('#' + there, 'kildene under punktet')})"), f'<p id="{there}">Dette bygger punktet på:</p>', ul(map(told, point["facts"]))]
             if topic["lacks"]:
                 out.append(p(f"[{KI_STATEMENTS['analyse']}] Dette fant vi ikke: {escape(topic['lacks'])} {NO_SOURCE}"))
         return out

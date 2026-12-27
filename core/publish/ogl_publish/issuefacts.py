@@ -72,9 +72,10 @@ class Facts:
         if how["op"] == "each":
             result = result / how["by"]
         elif how["op"] == "exchanged":
-            result, unit = result * parts[1][0], units[1]
+            result, unit = result * parts[1][0], f"{units[0].rpartition(' ')[0]} {units[1]}".strip()   # milliarder pund become milliarder kroner
         elif how["op"] == "how_many":
-            return _in(id_, result, units[0], units[1]) / parts[1][0], row["unit"]
+            many = _in(id_, result, units[0], units[1]) / parts[1][0]
+            return round(many / how["round_to"]) * how["round_to"] if "round_to" in how else many, row["unit"]
         elif units[-1] != units[-2]:
             raise ValueError(f"{id_}: {units[-2]} and {units[-1]} cannot be reckoned together")
         elif how["op"] == "minus":
@@ -108,11 +109,11 @@ class Facts:
 
         def figure(i: str) -> str:
             value, unit = self.value(i)
-            return f"{told(value, self.rows[i].get('decimals', 0 if self.rows[i].get('reckon', {}).get('op') == 'how_many' else 1))} {unit}"
+            return ("rundt " if self.rows[i].get("reckon", {}).get("round_to") else "") + f"{told(value, self.rows[i].get('decimals', 0 if self.rows[i].get('reckon', {}).get('op') == 'how_many' else 1))} {unit}"
         def told_how() -> str | None:
             if not how:
                 return None
             of = [figure(i) for i in how["of"]]
-            return {"minus": "{0} minus {1}", "each": "{0} delt på " + str(how.get("by")), "indexed": "{0} ganget med prisveksten, {1} delt på {2}", "how_many": "{0} delt på {1}", "exchanged": "{0} ganget med {1}"}[how["op"]].format(*of)
+            return {"minus": "{0} minus {1}", "each": "{0} delt på " + str(how.get("by")), "indexed": "{0} ganget med prisveksten, {1} delt på {2}", "how_many": "{0} delt på {1}", "exchanged": "{0} ganget med {1}"}[how["op"]].format(*of) + (f", rundet av til nærmeste {how['round_to']}" if "round_to" in how else "")
         return {"id": id_, "what": row["what"], "figure": figure(id_) if how or "value" in row else None, "how": told_how(),
                 **{part: row.get(part) for part in ("quote", "note", "publisher", "title", "url", "page")}}

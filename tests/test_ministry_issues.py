@@ -180,6 +180,10 @@ def test_how_many_of_one_the_price_of_another_gives_at_todays_prices():
     abroad = Facts([{"id": "pris", "what": "Pris", "value": 5000, "unit": "dollar", "quote": "$3,000 to $5,000", **SAID}, {"id": "kurs", "what": "Kurs", "value": 9.9504, "decimals": 2, **index, "unit": "kroner"},
                     {"id": "kroner", "what": "I kroner", "reckon": {"op": "exchanged", "of": ["pris", "kurs"]}, "unit": "kroner"}, FACTS[0], FACTS[2], FACTS[3], {"id": "saa-mange", "what": "Antall", "reckon": {"op": "how_many", "of": ["hver", "kroner"]}, "unit": "droner"}], {}.get)
     assert [(abroad.shown(i)["figure"], abroad.shown(i)["how"]) for i in ("kroner", "saa-mange")] == [("49 752 kroner", "5 000 dollar ganget med 9,95 kroner"), ("9 027 droner", "449,1 millioner kroner delt på 49 752 kroner")]
+    rough = Facts([{"id": "avtale", "what": "Avtale", "value": 10, "unit": "milliarder pund", "quote": "worth £10 billion", **SAID}, {"id": "kurs", "what": "Kurs", "value": 12.6987, "decimals": 2, **index, "unit": "kroner"},
+                   {"id": "norsk", "what": "I kroner", "reckon": {"op": "exchanged", "of": ["avtale", "kurs"]}, "unit": "milliarder kroner"}, FACTS[0], FACTS[2], FACTS[3], {"id": "omtrent", "what": "Antall", "reckon": {"op": "how_many", "of": ["norsk", "hver"], "round_to": 100}, "unit": "vogner"}], {}.get)
+    assert (rough.shown("norsk")["figure"], rough.shown("norsk")["how"]) == ("127 milliarder kroner", "10 milliarder pund ganget med 12,7 kroner")
+    assert (rough.shown("omtrent")["figure"], rough.shown("omtrent")["how"]) == ("rundt 300 vogner", "127 milliarder kroner delt på 449,1 millioner kroner, rundet av til nærmeste 100")
     with pytest.raises(ValueError):
         Facts([*rows, {"id": "feil", "what": "Feil", "reckon": {"op": "minus", "of": ["ramme", "nu"]}, "unit": "milliarder kroner"}], {}.get).value("feil")
 
@@ -199,6 +203,9 @@ def test_a_figure_typed_into_a_point_is_found_and_the_topics_give_no_sign(held):
     own = Evidence(held.rows, held.documents.values(), REQUESTS, PROPOSALS, Facts(FACTS, {}.get))
     row = shown(own, issue("koe", topics=TOPICS))["koe"]
     assert row["signs"] == [] and [f["id"] for f in row["topics"][0]["points"][0]["facts"]] == TOPICS[0]["points"][0]["facts"]
+    assert row["topics"][0]["points"][0]["kind"] == "analyse"
+    proposed, unknown = ([{**TOPICS[0], "points": [{**TOPICS[0]["points"][0], "kind": kind}]}] for kind in ("forslag", "fakta"))
+    assert shown(own, issue("koe", topics=proposed))["koe"]["topics"][0]["points"][0]["kind"] == "forslag" and "unknown_kind_of_point: fakta" in why_not(own, issue("koe", topics=unknown))
     assert "digits_in_text: Det er 54 vogner." in why_not(own, issue("koe", topics=[{**TOPICS[0], "lacks": "Det er 54 vogner."}]))
 
 

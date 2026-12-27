@@ -12,7 +12,7 @@ const issueTask = (() => {
 
   function pointSays(p) {
     const refOf = f => f.url ? [{ publisher: f.publisher, title: f.title + (f.page ? ", side " + f.page + " i PDF-en" : ""), url: f.url, date: BUILT }] : [], refs = p.facts.flatMap(refOf), unique = refs.filter((r, i) => refs.findIndex(o => o.url === r.url && o.title === r.title) === i);
-    return [{ label: LABEL.analysis, text: p.text, refs: unique }, ...p.facts.map(f => { const told = f.what + ": " + (f.figure ? f.figure + ". " : ""), note = f.note ? " " + f.note : "";
+    return [{ label: p.kind === "forslag" ? LABEL.proposal : LABEL.analysis, text: p.text, refs: unique }, ...p.facts.map(f => { const told = f.what + ": " + (f.figure ? f.figure + ". " : ""), note = f.note ? " " + f.note : "";
       return f.how ? sum(told + "Det er " + f.how + "." + note, unique) : fact((told + (f.quote ? quote(f.quote) + (/[.!?]$/.test(f.quote) ? "" : ".") : "")).trim() + note, refOf(f)); })];
   }
   // What the sources say of the issue, one piece at a time, so that the reader can take a piece out.

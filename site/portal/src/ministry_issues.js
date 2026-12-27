@@ -42,7 +42,7 @@ const ministryIssues = (() => {
   // What a choice between plans rests on: AI's points, each with the figures and quotes under it. A figure is the source's own, or says how we worked it out.
   const factLine = f => el("li", {}, el("strong", {}, f.what + ": "), f.figure ? f.figure + ". " : "", f.how ? "Vårt regnestykke: " + f.how + ". " : [f.quote ? quote(f.quote) + " " : "", outside(f.url, f.publisher + ", " + f.title), f.page ? ", side " + f.page + " i PDF-en. " : ". "], f.note || "");
   const topics = row => !(row.topics || []).length ? null : [el("h4", {}, "Grunnlaget for valget"), el("p", { class: "soft" }, "KI har skrevet punktene og valgt kildene under hvert av dem."),
-    row.topics.map(t => el("details", { class: "di-topic" }, el("summary", {}, t.title), el("div", { class: "d-in" }, t.points.map(p => [el("p", {}, kiTag("analyse"), " ", p.text), el("ul", { class: "di-facts" }, p.facts.map(factLine))]),
+    row.topics.map(t => el("details", { class: "di-topic" }, el("summary", {}, t.title), el("div", { class: "d-in" }, t.points.map(p => [el("p", {}, kiTag(p.kind), " ", p.text), el("ul", { class: "di-facts" }, p.facts.map(factLine))]),
       t.lacks ? el("p", {}, kiTag("analyse"), " ", el("strong", {}, "Dette fant vi ikke: "), t.lacks) : null)))];
 
   function item(name, row, m, on, at) {

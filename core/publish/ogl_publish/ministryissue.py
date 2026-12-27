@@ -30,6 +30,7 @@ TABLE = "ministry_issue"
 SIGNS = ("audit", "storting", "money", "change", "priority")
 SHARE, MOVED, FEWEST, MOST = 5, 5, 2, 10
 THEN = "2035"
+KINDS_OF_POINT = ("analyse", "forslag")   # a point says what the sources mean, or proposes something; the page marks each
 LISTS = ("signs", "audits", "findings", "requests", "chapters", "lines", "priority", "laws", "ways", "topics", "generated_by")   # the columns that hold JSON
 TYPES = ("utfordring", "mulighet")
 DEMANDS = "kommunekrav"   # the task of the workbench that asks for fewer demands on kommuner; any other task is an audit's
@@ -78,10 +79,11 @@ def _texts(issue: Mapping[str, Any]) -> list[str]:
 def _topics(issue: Mapping[str, Any], held: Facts) -> tuple[list[dict[str, Any]], list[str]]:
     """The points of each topic with the sources they rest on, and why they cannot be shown."""
     points = [p for topic in issue.get("topics", ()) for p in topic["points"]]
-    faults = [f"point_without_a_source: {p['text'][:60]}" for p in points if not p["facts"]] + held.faults(i for p in points for i in p["facts"])
+    faults = [f"point_without_a_source: {p['text'][:60]}" for p in points if not p["facts"]] + [f"unknown_kind_of_point: {p['kind']}" for p in points if p.get("kind", "analyse") not in KINDS_OF_POINT]
+    faults += held.faults(i for p in points for i in p["facts"])
     if faults:
         return [], faults
-    return [{"title": t["title"], "points": [{"text": p["text"], "facts": [held.shown(i) for i in p["facts"]]} for p in t["points"]], "lacks": t.get("lacks")} for t in issue.get("topics", ())], []
+    return [{"title": t["title"], "points": [{"text": p["text"], "kind": p.get("kind", "analyse"), "facts": [held.shown(i) for i in p["facts"]]} for p in t["points"]], "lacks": t.get("lacks")} for t in issue.get("topics", ())], []
 
 
 def _row(draft: Mapping[str, Any], issue: Mapping[str, Any], held: Evidence) -> tuple[dict[str, Any], list[str]]:
