@@ -73,7 +73,7 @@ const NOW = [
   { thing: "lovendringer", title: "Hvilke høringer kan jeg svare på nå?", roles: ["horingsinstans", "kommuneleder", "storting", "innbygger", "bedrift"], draft: true,
     text: "Høringene i Stortingets komiteer og fra departementene, med den nærmeste fristen først. Høringer som kan angå kommuner, er merket med ordene merket bygger på.",
     go: ["horinger", "Se høringene"],
-    limits: "Departementenes høringer hentes ikke hver dag, så de nyeste kan mangle. Merket for kommuner er prosjektets egen leting etter ord og er ikke validert. Høringer fra direktorater er ikke med." },
+    limits: "Departementenes høringer hentes ikke hver dag, så de nyeste kan mangle. Merket for kommuner bygger på leting etter ord og på KI-oppsummeringer, og er ikke validert. Høringer fra direktorater er ikke med." },
   { thing: "stortinget", title: "Hva skjedde med loven i Stortinget?", roles: ["storting", "horingsinstans"],
     text: "Se et lovvedtak sammen med forslaget, komiteens innstilling, behandlingen dato for dato og voteringene med tall, slik Stortinget oppgir dem.",
     go: ["law-decisions", "Se lovvedtakene, nyeste først"],

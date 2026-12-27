@@ -5,10 +5,12 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import sqlite3
 import subprocess
 from pathlib import Path
 
 import pytest
+from ogl_publish.api import hearings_of
 from ogl_publish.steps.hearings import DUTY_SECTIONS, SUBJECTS, Reader
 from regjeringen import feed, report
 from regjeringen.__main__ import NAMES_A_PERSON
@@ -346,3 +348,48 @@ def test_the_list_is_asked_for_only_when_robots_txt_allows_it(tmp_path: Path):
     assert not (tmp_path / "out").exists()
     found = run_fetch_list(tmp_path / "out", get=get, robots=lambda address: OPEN)
     assert Path(found["file"]).read_bytes() == LIST and len(asked) == 1 and found["rows"] == 5
+
+
+def citing(code: str, facts: list[dict], used: str) -> dict:
+    """A kommune's summary as the build has it, with one decision that rests on the fact ``used``."""
+    return {"region_code": code, "written_on": "2026-12-26", "generated_by": json.dumps(WROTE["generated_by"]), "changes": "[]", "facts": json.dumps(facts),
+            "decisions": json.dumps([{"title": "Hva svarer dere?", "why": {"facts": [used]}, "options": []}])}
+
+
+def cited(consultations: list[dict], briefs: list[dict]) -> dict[str, dict]:
+    db = sqlite3.connect(":memory:")
+    db.row_factory = sqlite3.Row
+    for table, rows in (("storting_hearing", [{"id": "x", "session": "2026-2027", "input_deadline": None, "start": None}]), ("ministry_consultation", consultations), ("kommune_brief", briefs),
+                        ("kommune_population", [{"region_code": "4032", "region_name": "Fyresdal"}, {"region_code": "3336", "region_name": "Rollag"}])):
+        db.execute(f'CREATE TABLE "{table}" ({", ".join(rows[0])})')
+        db.executemany(f'INSERT INTO "{table}" VALUES ({", ".join("?" * len(rows[0]))})', [tuple(r.values()) for r in rows])
+    return {c["id"]: c for c in hearings_of(db)["ministry_consultations"]}
+
+
+def ministry_row(number: int, title: str, **more) -> dict:
+    signs = {k: json.dumps(v) if isinstance(v, list) else v for k, v in READER.read(title).items()}
+    return {"id": f"c:{number}", "title": title, "summary": None, "published": "2026-11-02", "url": f"https://www.regjeringen.no/no/dokumenter/x/id{number}/", "ministry": "Helse- og omsorgsdepartementet",
+            "deadline": "2027-02-02", "status_as_written": "På høring", "list_saved": "2026-12-25", **signs, **more}
+
+
+def test_a_consultation_a_summary_of_a_kommune_takes_up_may_concern_kommuner_and_says_which_summary():
+    """Issue #775: the title of NOU 2026: 12 has no word for kommuner, and the report proposes to merge the small ones."""
+    report = {"id": "nou", "from": "source", "title": "NOU 2026: 12 Én helsetjeneste", "url": "https://ys.no/nou.pdf"}
+    page = {"id": "side", "from": "source", "title": "Høringen", "url": "https://www.regjeringen.no/no/dokumenter/x/id3/"}
+    unused = {"id": "annet", "from": "source", "title": "NOU 2026: 13 Matsystemet", "url": "https://example.org/13"}
+    found = cited([ministry_row(1, "Høring - NOU 2026:12 Én helsetjeneste"), ministry_row(2, "Høring – NOU 2026: 13 Matsystemet"), ministry_row(3, "Endringer i sjøloven"), ministry_row(4, "Høring - NOU 2026:1 Noe annet")],
+                  [citing("4032", [report, unused], "nou"), citing("3336", [report, page], "side")])
+    assert [found[f"c:{n}"]["may_concern_kommuner"] for n in (1, 2, 3, 4)] == [True, False, True, False]   # 13 is a source no decision rests on, and 1 is not 12
+    assert found["c:1"]["cited_by"] == [{"region_code": "4032", "kommune": "Fyresdal", "written_on": "2026-12-26", "generated_by": WROTE["generated_by"]}]
+    assert [c["kommune"] for c in found["c:3"]["cited_by"]] == ["Rollag"] and found["c:2"]["cited_by"] == []
+
+
+@pytest.mark.skipif(NODE is None, reason="node is needed to run the page's own functions")
+def test_the_kommune_page_says_that_ai_made_the_link_when_a_summary_is_why_a_hearing_is_there(tmp_path: Path):
+    row = {**consultation(1, "Høring - NOU 2026:12 Én helsetjeneste", "2027-02-02"), "may_concern_kommuner": True}
+    by = [{"region_code": str(n), "kommune": name, "written_on": "2026-12-26", "generated_by": WROTE["generated_by"]} for n, name in ((3336, "Rollag"), (4032, "Fyresdal"), (5610, "Karasjok"), (301, "Oslo"))]
+    body = lambda n: {"data": {"storting_hearings": [], "ministry_consultations": [{**row, "cited_by": by[:n]}], "sessions_read": []}}  # noqa: E731
+    two, four = (view(tmp_path, ON_KOMMUNE, body(n), None, {}, TODAY) for n in (2, 4))
+    assert "Kan angå kommuner Ikke validert KI har tatt den med i oppsummeringen av Rollag og Fyresdal (Prøvemodell 1, 26.12.2026)." in re.sub(r"\s+", " ", two)
+    assert "Rollag, Fyresdal, Karasjok og 1 kommune til" in re.sub(r"\s+", " ", four) and "mange mulige kommuneplikter" not in two
+    assert "ut fra ordene i tittelen og omtalen og fra KI-oppsummeringene av kommuner." in two and "KI-oppsummeringene" not in view(tmp_path, ON_KOMMUNE, body(0), None, {}, TODAY)
