@@ -194,6 +194,15 @@ def test_each_kind_of_file_is_read(tmp_path: Path, file: str, text: str | None, 
     assert any(fault in f for f in privacy.folder_faults(tmp_path)), privacy.folder_faults(tmp_path)
 
 
+def test_a_large_folder_is_read_whole_by_several_processes(tmp_path: Path, monkeypatch):
+    for n in range(80):
+        (tmp_path / f"{n}.json").write_text('{"first_name": "x"}' if n in (3, 70) else '{"id": 1}', "utf-8")
+    alone = privacy.folder_faults(tmp_path)
+    monkeypatch.setattr(privacy, "MANY_FILES", 50)
+    monkeypatch.setattr(privacy.os, "cpu_count", lambda: 2)
+    assert alone and privacy.folder_faults(tmp_path) == alone
+
+
 def test_the_words_of_the_law_in_the_word_index_are_not_names_of_fields(tmp_path: Path):
     (tmp_path / "data/search").mkdir(parents=True)
     (tmp_path / "data/search/w-na.json").write_text('{"navn": [1, 4], "nasjonalitet": [2]}', "utf-8")

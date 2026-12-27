@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import sqlite3
 import sys
 import tarfile
@@ -44,6 +45,25 @@ def test_the_log_says_how_many_files_were_taken_from_the_store(tmp_path, capsys)
     answers(tmp_path)
     answers(tmp_path, [FILES[0], ("b.xml", "endret"), FILES[2]])
     assert capsys.readouterr().err.splitlines() == ["[store] a-reader: 0 of 3 files taken from the store", "[store] a-reader: 2 of 3 files taken from the store"]
+
+
+def shout_and_say_where(item):
+    if item[1] == "stop":
+        raise ValueError("a reader that fails")
+    return [item[1].upper(), os.getpid()]
+
+
+@pytest.mark.parametrize("processors", [1, 2])
+def test_many_unread_files_are_shared_between_processes_and_come_back_in_order(tmp_path, monkeypatch, processors):
+    monkeypatch.setattr(kept.os, "cpu_count", lambda: processors)
+    files = [(f"{n}.xml", f"text {n}") for n in range(kept.ALONE + 100)]
+    found, _, read = answers(tmp_path, files, shout_and_say_where)
+    assert read == len(files) and [text for text, _ in found] == [text.upper() for _, text in files]
+    elsewhere = [process != os.getpid() for _, process in found]
+    assert elsewhere == [processors > 1 and n >= kept.ALONE for n in range(len(files))]
+    assert answers(tmp_path, files, shout_and_say_where) == (found, len(files), 0)   # all of it was kept
+    with pytest.raises(ValueError, match="a reader that fails"):
+        answers(tmp_path, [*((name, text + "!") for name, text in files), ("last.xml", "stop")], shout_and_say_where)
 
 
 def test_the_same_text_under_another_name_is_another_file(tmp_path):
