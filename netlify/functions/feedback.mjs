@@ -31,7 +31,7 @@ export const KINDS = { feil: "Feil i innholdet", teknisk: "Noe på siden virker 
 // The part of the portal a report is about, chosen by the reader from this list. Only the list's own words reach the issue.
 export const AREAS = { paragraf: "Paragrafer og hva som viser til dem", sok: "Søk i lovteksten", historikk: "Paragrafens historikk og Stortingets vedtak", horing: "Fra høring til vedtak",
   eu: "EU-rettsakter", skjema: "Skjemaer og lovhjemler", kommune: "Kommunens oppgaver og plikter", kostnad: "Brukere, kostnad og framskriving", lab: "Lovlab (prøv en endring)",
-  endringer: "Endringer og varsel", assistent: "Ta med videre og KI-assistent", roller: "Roller («Vis som») og forsiden", data: "Dataene, kilder og lisens" };
+  endringer: "Endringer og varsel", assistent: "Ta med videre og KI-assistent", roller: "Områder og forsiden", data: "Dataene, kilder og lisens" };
 export const MAX_MESSAGE = 4000;
 // The kinds that say the content is right or wrong. Without a source such a report is only a claim, and the project does
 // not change a connection on a claim (the owner, 23 Dec 2026, issue #536). So these are not taken without a link to the

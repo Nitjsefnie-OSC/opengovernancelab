@@ -40,7 +40,7 @@ const servicesOrSolutions = here => el("nav", { class: "twoways not-in-note", "a
 async function solutionsView() {
   const [body, known] = await Promise.all([api("/service-types"), solutionSources()]);
   visit("Løsninger");
-  const rows = body.data.map(t => ({ t, list: solutionsOf(t, known) })).sort((a, b) => a.t.label.localeCompare(b.t.label, "nb"));
+  const rows = body.data.filter(t => !ofState(t)).map(t => ({ t, list: solutionsOf(t, known) })).sort((a, b) => a.t.label.localeCompare(b.t.label, "nb"));
   const have = rows.filter(r => r.list.length), none = rows.filter(r => !r.list.length), of = type => have.filter(r => r.list.some(s => s.type === type));
   const law = none.filter(r => r.t.legal_basis.some(b => b.role === "duty" || b.role === "right")), count = type => type === "form" ? new Set(have.flatMap(r => r.t.registered_services.map(s => s.id))).size : type === "system" ? (known.basis ? known.basis.data.solutions.length : 0) : have.flatMap(r => r.list).filter(s => s.type === type).length;
   const twice = have.filter(r => new Set(r.list.filter(s => s.type === "form").map(s => s.by)).size > 1), drawn = new Set(have.flatMap(r => r.t.registered_services.filter(s => known.previewOf.has(s.id)).map(s => s.id))).size;

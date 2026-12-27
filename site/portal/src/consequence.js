@@ -29,19 +29,21 @@ const consequence = (() => {
       people: once([...services.flatMap(s => (s.counts || []).map(c => ({ id: c.id, n: c.count, words: c.words, year: c.year, table: c.ssb_table, label: c.contents_label, by: { generated_by: c.generated_by, written_on: c.drafted } }))),
         ...services.flatMap(s => s.users.map(u => ({ id: u.id, n: u.users, words: "brukere (" + lowerFirst(u.users_label) + ")", year: u.users_year, table: u.users_table ? u.users_table.replace(/^ssb:table:/, "") : null, label: u.users_label })))], r => r.id) };
   }
-  const net = rows => rows.reduce((n, r) => n + r.net, 0), levelsOf = services => new Set(services.flatMap(s => s.level.split(" og ").map(l => l === "fylkeskommune" ? l : "kommune")));
+  const net = rows => rows.reduce((n, r) => n + r.net, 0), levelsOf = services => new Set(services.flatMap(s => s.level.split(" og ").map(l => ["fylkeskommune", "stat"].includes(l) ? l : "kommune")));
 
   // The four answers in words, with what each rests on. The page draws these, and a workbench can put them in its text.
   function statements(f, g, services = f.services) {
     const t = f.target, it = t.name, names = few(services.map(s => quotes(s.label))), levels = levelsOf(services), out = [], ties = services === f.services ? readings(f) : services.flatMap(s => s.sections || [s]);
     const add = (id, answer, text, refs = [], by = []) => out.push({ id, question: QUESTIONS[id], answer, text, refs, by });
     const accounts = g && g.own.length ? [table("12367", "KOSTRA-regnskapet", g.own[0].year)] : [], county = g && g.county.length ? [table("12368", "KOSTRA-regnskapet for fylkeskommunene", g.county[0].year)] : [];
+    const stateOnly = services.length > 0 && [...levels].every(l => l === "stat");
     const notRead = " Vi har ikke undersøkt om " + it + " bare gjelder noen kommuner.";
     if (g && g.kommuner) {
       const with_ = g.kommuner.filter(k => k.net), all = with_.length === g.kommuner.length;
       add("kommuner", all ? "Alle de " + number(g.kommuner.length) + " kommunene" : number(with_.length) + " av " + number(g.kommuner.length) + " kommuner",
         "Så mange hadde utgifter eller inntekter på dette i regnskapet for " + g.year + ", regnet etter " + (g.own.length === 1 ? "KOSTRA-funksjonen " : "KOSTRA-funksjonene ") + few(g.own.map(r => quotes(r.label))) + "." + (all ? "" : " En kommune uten utgift kan likevel være berørt, for eksempel når en annen kommune gjør oppgaven for den.") + (g.county.length ? " Fylkeskommunene har også slike tjenester." : "") + notRead, accounts, ties);
-    } else if (services.length) add("kommuner", levels.has("kommune") ? (levels.has("fylkeskommune") ? "Kommunene og fylkeskommunene" : "Kommunene") : "Fylkeskommunene", "De yter tjenesten. Vi har ikke tall for hver av dem." + notRead, county, ties);
+    } else if (services.length && stateOnly && !f.duties.kommune && !f.duties.fylkeskommune) add("kommuner", "Vi har ikke funnet noen", "Tjenestene vi har koblet til " + it + ", ytes av staten. Det betyr ikke at ingen kommuner påvirkes.", [], ties);
+    else if (services.length && !stateOnly) add("kommuner", levels.has("kommune") ? (levels.has("fylkeskommune") ? "Kommunene og fylkeskommunene" : "Kommunene") : "Fylkeskommunene", "De yter tjenesten. Vi har ikke tall for hver av dem." + notRead, county, ties);
     else if (f.duties.kommune || f.duties.fylkeskommune) add("kommuner", f.duties.kommune ? "Kan gjelde kommunene" : "Kan gjelde fylkeskommunene", (whole(t) ? count(Math.max(f.duties.kommune, f.duties.fylkeskommune), "paragraf har", "paragrafer har") : "Paragrafen har") + " ord som kan legge en plikt på dem. Ingen har validert det." + notRead);
     else add("kommuner", "Det kan vi ikke svare på", "Vi har ikke funnet ord som legger en plikt på kommunen, og ikke koblet " + it + " til en tjeneste. Det betyr ikke at ingen kommuner påvirkes.");
 
