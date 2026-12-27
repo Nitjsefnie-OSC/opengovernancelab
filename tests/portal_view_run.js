@@ -50,6 +50,8 @@ const code = [
   "buildbasis.js",
   "checklists.js",
   "prototypes.js",
+  "formpreview.js",
+  "solutions.js",
   "kommune.js",
   "meetings.js",
   "storting.js",

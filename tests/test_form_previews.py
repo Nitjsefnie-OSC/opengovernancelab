@@ -1,0 +1,147 @@
+"""Previews of forms from their open definitions in Altinn: the reader, the build step, the route, the files, and what the page draws."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from altinn_resources import definitions, forms
+from ogl_publish.api import ASSERTED, FORM_PREVIEWS_ARE, NORWEGIAN, NORWEGIAN_SHORT, Api
+from ogl_publish.build import Input
+from ogl_publish.export import export
+from ogl_publish.steps import formpreviews
+from ogl_publish.store import load
+from test_portal_reader import NODE, run_reader
+from test_publish import CATALOGUE, FORM, OPEN_DOCUMENTS, get, make_build
+from test_rundskriv_comments_portal import find, needs_node, render, text
+
+APP, BASE = "nfk/klage", "https://nfk.apps.altinn.no/nfk/klage/"
+TEXTS = {"resources": [{"id": i, "value": v} for i, v in {
+    "one": "Hvem klager?", "who": "**Navn**", "who.help": "Skriv til <a href='mailto:post@example.no'>post@example.no</a>", "why": "Hva klager du på?", "a": "Vedtaket", "b": "Tiden {0} dager",
+    "child": "Barn", "extra": "Mer om saken", "gone": "Skal ikke vises", "done": "Kvittering"}.items()]}
+LAYOUTS = {
+    "two": {"data": {"layout": [{"id": "g", "type": "RepeatingGroup", "children": ["c"], "textResourceBindings": {"title": "child"}}, {"id": "c", "type": "PersonLookup", "textResourceBindings": {"title": "child"}},
+                                {"id": "n", "type": "NavigationButtons"}, {"id": "u", "type": "BrandNew", "textResourceBindings": {"title": "extra"}}]}},
+    "one": {"data": {"layout": [
+        {"id": "h", "type": "Header", "textResourceBindings": {"title": "one"}},
+        {"id": "w", "type": "Input", "required": True, "textResourceBindings": {"title": "who", "description": "who.help"}},
+        {"id": "y", "type": "RadioButtons", "optionsId": "reasons", "textResourceBindings": {"title": "why"}},
+        {"id": "m", "type": "Dropdown", "optionsId": "own", "hidden": ["equals", 1, 1], "textResourceBindings": {"title": "extra"}},
+        {"id": "x", "type": "Input", "hidden": True, "textResourceBindings": {"title": "gone"}}]}}}
+ANSWERS = {"api/v1/applicationmetadata": {"title": {"nb": "Klage på vedtak"}}, "api/layoutsets": json.dumps({"sets": [{"id": "receipt"}, {"id": "form"}]}),   # a JSON string that holds JSON, as newer apps answer
+           "api/layouts/receipt": {"r": {"data": {"layout": [{"id": "p", "type": "Paragraph", "textResourceBindings": {"title": "done"}}]}}}, "api/layouts/form": LAYOUTS,
+           "api/layoutsettings/form": {"pages": {"order": ["one", "two"]}}, "api/v1/texts/nb": TEXTS, "api/options/reasons": [{"value": "1", "label": "a"}, {"value": "2", "label": "b"}]}
+
+
+def answer(address: str) -> bytes | None:
+    found = ANSWERS.get(address.removeprefix(BASE)) if address.startswith(BASE) else None
+    return None if found is None else json.dumps(found).encode()
+
+
+def service(identifier: str, form: str = "KOMM") -> dict:
+    return {"id": identifier, "competent_authority": [{"organisation_form": form}]}
+
+
+def read(tmp_path: Path) -> tuple[dict, list[dict]]:
+    (tmp_path / "in").mkdir(parents=True)
+    services = [service("service:altinn:app_nfk_klage"), service("service:altinn:app_nfk_stoppet"), service("service:altinn:app_skd_stat", "STAT"), {**service("service:other"), "title": "a line\u2028inside"}]
+    (tmp_path / "in/s.jsonl").write_text("".join(json.dumps(s, ensure_ascii=False) + "\n" for s in services), "utf-8")
+    (tmp_path / "in/r.jsonl").write_text(json.dumps({"id": FORM, "web_addresses": [BASE + "#/start"]}) + "\n" + json.dumps({"id": "x", "web_addresses": ["https://www.example.no/skjema"]}) + "\n", "utf-8")
+    manifest = forms.run(tmp_path / "in/s.jsonl", tmp_path / "in/r.jsonl", tmp_path / "out", answer, "2026-12-27T09:00:00Z")
+    return manifest, [json.loads(line) for line in (tmp_path / "out" / forms.OUT).read_text("utf-8").split("\n") if line]
+
+
+def test_a_definition_becomes_pages_with_the_forms_own_words(tmp_path: Path):
+    manifest, [record] = read(tmp_path)
+    assert manifest["ok"] and (manifest["apps_asked"], manifest["definitions"], manifest["without_a_definition"]) == (2, 1, ["nfk/stoppet"])   # the state's app is not asked for
+    assert record["id"] == "altinn-app:nfk:klage" and record["title"] == "Klage på vedtak" and record["definition_address"] == BASE + "api/layouts/form"
+    assert record["services"] == ["service:altinn:app_nfk_klage"] and record["forms"] == [FORM] and record["fields"] == 5
+    first, second = record["pages"]   # in the order the form's settings give
+    heading, who, why, more = first["fields"]   # the field that is always hidden is not there
+    assert heading == {"kind": "heading", "label": "Hvem klager?", "help": None}
+    assert who == {"kind": "short", "label": "Navn", "help": "Skriv til " + definitions.NO_EMAIL, "required": True}
+    assert why["options"] == ["Vedtaket", "Tiden … dager"]
+    assert more["sometimes"] is True and more["options"] is None   # the list is for the one who is signed in
+    assert [f["kind"] for f in second["fields"]] == ["repeated", "other"] and second["fields"][0]["fields"][0]["kind"] == "person"
+
+
+@pytest.mark.parametrize(("address", "app"), [
+    (BASE, APP), ("https://nfk.apps.altinn.no/NFK/klage?x=1", APP), ("https://skd.apps.altinn.no/nfk/klage", None), ("http://nfk.apps.altinn.no/nfk/klage", None),
+    ("https://nfk.apps.altinn.no.example.com/nfk/klage", None), (None, None)])
+def test_only_an_app_at_its_owners_own_address_is_read(address, app):
+    assert definitions.app_of_address(address) == app
+
+
+def test_a_run_that_finds_almost_nothing_says_that_it_failed(tmp_path: Path):
+    (tmp_path / "s.jsonl").write_text(json.dumps(service("service:altinn:app_nfk_klage")) + "\n", "utf-8")
+    assert forms.run(tmp_path / "s.jsonl", None, tmp_path / "out", lambda address: None, "2026-12-27T09:00:00Z")["failures"] == ["too_few_definitions"]
+
+
+def with_preview(build, folder: Path, record: dict | None = None):
+    """The build with one form drawn from its definition."""
+    path = folder / "forms_in_altinn.jsonl"
+    path.write_text(json.dumps(record or read(folder / "altinn")[1][0], ensure_ascii=False) + "\n", "utf-8")
+    given = Input(name=formpreviews.INPUT, path=str(path), source=formpreviews.SOURCE, licence=None, licence_verified=False, reuse_basis=OPEN_DOCUMENTS, attribution=formpreviews.ATTRIBUTION,
+                  retrieved_at=formpreviews.read_on(path), content_sha256=formpreviews.records_sha256(path), sha256_covers=formpreviews.COVERS)
+    build.inputs.append(given)
+    build.input_sha256[given.name] = given.content_sha256
+    formpreviews.run(build, {})
+    return build
+
+
+def built(tmp_path: Path, **change):
+    _, [record] = read(tmp_path)
+    return with_preview(make_build(tmp_path), tmp_path, {**record, "services": [CATALOGUE[0]["id"], "service:gone"], **change})
+
+
+def test_the_route_the_files_and_the_reader_give_the_same(tmp_path: Path):
+    build = built(tmp_path)
+    assert [c["check"] for c in build.checks if not c["passed"]] == [] and build.notes["form_previews"]["fields"] == 5
+    database, dist = load(build.write(tmp_path / "builds"), tmp_path / "served"), tmp_path / "dist"
+    api = Api(database)
+    export(database, dist)
+    listed, one = get(api, "/v1/form-previews"), get(api, "/v1/form-previews/altinn-app:nfk:klage")
+    [row] = listed["data"]
+    assert row["services"] == [CATALOGUE[0]["id"]] and row["forms"] == [FORM] and "pages" not in row   # a service the build does not have is not named
+    assert (row["page_count"], row["field_count"]) == (2, 5) and one["data"]["pages"][0]["fields"][1]["label"] == "Navn"
+    assert listed["caveats"] == one["caveats"] == [FORM_PREVIEWS_ARE] and listed["statements"] == ASSERTED
+    assert FORM_PREVIEWS_ARE in NORWEGIAN and len(NORWEGIAN_SHORT[FORM_PREVIEWS_ARE].split()) <= 20
+    assert json.loads((dist / "data/form_previews.json").read_text("utf-8")) == listed["data"]
+    assert json.loads((dist / "data/form_preview/altinn-app-nfk-klage.json").read_text("utf-8")) == one["data"]
+    assert json.loads((dist / "data/build.json").read_text("utf-8"))["has_form_previews"] is True
+    assert "X-Frame-Options: SAMEORIGIN" in (dist / "_headers").read_text("utf-8")   # the pop-up shows a demo of this site in a frame, and no other site may
+    assert api.answer("GET", "/v1/form-previews/altinn-app:nfk:annen", "")[0] == 404
+    if NODE is None:
+        pytest.skip("node is not here: the reader is not run")
+    answers, _ = run_reader(dist, [("/form-previews", {}), ("/form-previews/altinn-app:nfk:klage", {}), ("/form-previews/altinn-app:nfk:annen", {})])
+    for got, theirs in zip(answers, (listed, one)):
+        assert got["ok"] and all(got["body"][k] == theirs[k] for k in ("data", "build", "caveats", "caveats_nb", "provenance", "statements"))
+    assert not answers[2]["ok"]
+
+
+@pytest.mark.parametrize(("change", "check"), [({"web_address": "https://example.no/"}, "own address"), ({"pages": [{"title": None, "fields": [{"kind": "guess", "label": "x"}]}]}, "kind the page can draw"),
+                                               ({"pages": [{"title": None, "fields": [{"kind": "text", "label": "x"}]}]}, "something to fill in")])
+def test_what_stops_the_build(tmp_path: Path, change: dict, check: str):
+    assert any(check in c["check"] for c in built(tmp_path, **change).checks if not c["passed"])
+
+
+# --- the page ----------------------------------------------------------------------------------------------------------------
+@needs_node
+def test_a_field_is_drawn_and_can_not_be_filled_in():
+    node = render("formField", {"kind": "one", "label": "Hva klager du på?", "help": "Velg én", "required": True, "sometimes": True, "options": ["Vedtaket", "Tiden"]})
+    assert text(node) == "Hva klager du på?Må fylles utVises bare ved visse svarVelg énVedtaketTiden"
+    assert not any(find(node, tag) for tag in ("input", "select", "textarea", "button"))
+    assert "henter valgene selv" in text(render("formField", {"kind": "list", "label": "Barn", "help": None, "options": None}))
+    group = render("formField", {"kind": "repeated", "label": "Barn", "help": None, "fields": [{"kind": "date", "label": "Født", "help": None}]})
+    assert "Kan fylles ut flere ganger" in text(group) and "FødtDato" in text(group)
+    assert "vi ikke kan tegne" in text(render("formField", {"kind": "new kind", "label": "x", "help": None}))
+
+
+@needs_node
+def test_a_solution_with_a_preview_is_a_button_and_one_without_is_a_link_that_says_so():
+    groups = render("solutionGroups", {"__args": [[{"type": "form", "title": "Klage", "by": "Brønnøy kommune", "open": None, "page": "https://data.norge.no/2"},
+                                                  *({"type": "system", "title": f"S{i}", "by": "KS", "open": True} for i in range(5))]]})
+    assert "Ingen forhåndsvisning" in text(groups) and [a["attrs"]["href"] for a in find(groups, "a")] == ["https://data.norge.no/2"]
+    assert len(find(groups, "button")) == 5 and "Systemer (5)" in text(groups) and "Vis 2 til" in text(groups)

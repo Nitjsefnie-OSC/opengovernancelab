@@ -307,6 +307,7 @@ const MENU_OF = {
   "law-decision": "stortinget",
   "law-decisions": "stortinget",
   lesertall: "om",
+  losninger: "tjenester",
   lovendringer: "lovendringer",
   lover: "lover",
   "more-duties": "kommune",
@@ -439,6 +440,7 @@ function route() {
     : name === "law-decision" ? lawDecisionView(args[0])
     : name === "law-decisions" ? lawDecisionsView()
     : name === "lesertall" ? readersView()
+    : name === "losninger" ? solutionsView()
     : name === "lovendringer" ? lawChanges.open(args[0], args[1])
     : name === "lover" ? lawsView()
     : name === "more-duties" ? moreDutiesView(args[0])
@@ -514,6 +516,7 @@ const AREA_OF = {
   landet: "kommune",
   "law-decision": "historikk",
   "law-decisions": "historikk",
+  losninger: "kommune",
   lovendringer: "endringer",
   "more-duties": "kommune",
   "mulige-feil": "paragraf",
