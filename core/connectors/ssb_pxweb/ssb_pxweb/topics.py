@@ -6,6 +6,10 @@ a figure belongs to and what it is called on the page is decided in ``ogl_ontolo
 
 A table SSB cannot give today is left out and named on a line of the run's log: the accounts the rest of the portal
 stands on are not to fail with it. A refusal (401 or 403) is not passed over.
+
+SSB keeps the years before a kommune got a new number under the old one. Where only the number changed, they are read there, and
+``read_under`` on the record says which (issue #891). Four of the tables outside KOSTRA write 0, and not a mark, for a number in the years
+it was not in use; such a zero is no figure and is left out.
 """
 
 from __future__ import annotations
@@ -16,7 +20,7 @@ from typing import Any
 
 from public_services.http import Refused, SourceError
 
-from . import pxweb
+from . import klass, pxweb
 from .population import LICENCE
 from .users import NATIONAL, REGION
 
@@ -85,10 +89,33 @@ def expected() -> set[str]:
     return {cell_id(table, c, dict(zip(SELECT.get(table, {}), values))) for table, contents in TABLES.items() for c in contents for values in product(*SELECT.get(table, {}).values())}
 
 
-def read(kommuner: Sequence[Mapping[str, str]], get, retrieved_at: str) -> tuple[list[dict[str, Any]], list[str]]:
-    """One record per kommune, and the tables SSB did not give. A cell without a figure is not in the record, so it can never be read as zero."""
+def joined(code: str, changes: Sequence[Mapping[str, str]], found: Mapping[str, Mapping[str, Mapping[str, Any]]]) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, str]]]:
+    """The figures of one kommune with the years before it only changed its number, and which old number each of those was read under.
+
+    A year the number was not in use has no figure under it: SSB's zero there is dropped. Any other figure SSB gives under today's number stands."""
+    figures: dict[str, dict[str, Any]] = {}
+    under: dict[str, dict[str, str]] = {}
+    numbers = [code, *(c["code"] for c in changes if c["how"] == klass.NEW_NUMBER)]
+    for key in dict.fromkeys(key for number in numbers for key in found.get(number, {})):
+        for year in sorted({year for number in numbers for year in found.get(number, {}).get(key, {})}):
+            own, number = found[code].get(key, {}).get(year), klass.number_in(code, changes, year)
+            if own or (own is not None and number == code):
+                figures.setdefault(key, {})[year] = own
+            elif number not in (None, code) and (then := found.get(number, {}).get(key, {}).get(year)) is not None:
+                figures.setdefault(key, {})[year] = then
+                under.setdefault(key, {})[year] = number
+    return figures, under
+
+
+def read(kommuner: Sequence[Mapping[str, str]], get, retrieved_at: str, earlier: Mapping[str, Sequence[Mapping[str, str]]] | None = None) -> tuple[list[dict[str, Any]], list[str]]:
+    """One record per kommune, and the tables SSB did not give. A cell without a figure is not in the record, so it can never be read as zero.
+
+    ``earlier`` is ``klass.earlier_numbers``."""
     wanted = {k["code"]: k for k in kommuner}
-    found: dict[str, dict[str, dict[str, Any]]] = {code: {} for code in wanted}
+    earlier = {code: list(changes) for code, changes in (earlier or {}).items() if code in wanted}
+    old = {c["code"] for changes in earlier.values() for c in changes if c["how"] == klass.NEW_NUMBER}
+    found: dict[str, dict[str, dict[str, Any]]] = {code: {} for code in {*wanted, *old}}
+    first = "9999"   # the oldest year any of the tables gives
     country: dict[str, dict[str, Any]] = {}
     updated: dict[str, Any] = {}
     not_read = []
@@ -102,14 +129,20 @@ def read(kommuner: Sequence[Mapping[str, str]], get, retrieved_at: str) -> tuple
             not_read.append(table)
             continue
         updated[table] = dataset.get("updated")
+        first = min(first, *pxweb.codes(dataset, "Tid"))
         for codes, value in pxweb.cells(dataset):
             cell = dict(zip(dataset["id"], codes))
             region = cell[region_name]
-            if value is None or (region != national and region not in wanted):
+            if value is None or (region != national and region not in found):
                 continue
             key = cell_id(table, cell["ContentsCode"], {name: cell[name] for name in SELECT.get(table, {})})
             (country if region == national else found[region]).setdefault(key, {})[cell["Tid"]] = value
     provenance = {"source": "ssb", "source_url": pxweb.BASE + "/tables", "licence": LICENCE["claimed"], "licence_verified": LICENCE["verified"], "attribution": LICENCE["attribution"], "retrieved_at": retrieved_at}
-    return [{"type": RECORD_TYPE, "id": f"ssb:topics:{code}", "table": None, "tables_updated": updated,
-             "region_klass": 131, "region_code": code, "region_name": k["name"], "region_valid_from": k["valid_from"], "figures": found[code], "country": country, "provenance": provenance}
-            for code, k in sorted(wanted.items())], not_read
+    records = []
+    for code, k in sorted(wanted.items()):
+        changes = [c for c in earlier.get(code, ()) if c["changed_on"][:4] > first]
+        figures, under = joined(code, changes, found)
+        records.append({"type": RECORD_TYPE, "id": f"ssb:topics:{code}", "table": None, "tables_updated": updated,
+                        "region_klass": 131, "region_code": code, "region_name": k["name"], "region_valid_from": k["valid_from"], "figures": figures, "country": country,
+                        **({"earlier_numbers": changes, "read_under": under} if changes else {}), "provenance": provenance})
+    return records, not_read
