@@ -448,3 +448,6 @@ Twice today (11:50–12:17 and 17:41–18:08), QA left the last test before a me
 
 ## 27 Dec 2026: an issue opened from an old build
 QA opened #927 (the reader drops paragraphs after a lettered item) from its own build of 22 Dec. Two PRs merged on 23 Dec had already mended the reader, so the fault was not on main. **Check:** before opening an issue about data, read the same section in a build from current main or in the live data. Name the build's day in the issue.
+
+## 27 Dec 2026: comparing two readers without a graph build
+For #960 (a change to the citation reader), the tester ran the reader steps over the rows of an existing real `portal.sqlite`, once with main's reader and once with the PR's. Main's run gave the build's own counts exactly, so the diff between the two runs is the PR's effect alone (139 added, 0 lost). **Check:** for a change to a reading rule, run old and new over a current real build's rows and diff, before trusting a sample.
