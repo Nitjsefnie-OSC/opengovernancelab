@@ -83,3 +83,9 @@ def test_the_picture_itself_says_that_ai_made_it_and_nobody_has_checked_it():
     row = {"id": "a", "label": "Barnehageplass", "level": "kommune", "field": "Barnehage", "legal_basis": [], "purpose": "En plass.", "state": None}
     words = text(render("(rows => servicePicture.draw(rows, () => {}).node)", {"__args": [[row]]}))
     assert "Laget av KI" in words and "Ikke validert" in words
+
+
+def test_no_heading_over_the_table_runs_into_the_next():
+    heads, columns = run("rows => [servicePicture.HEADS, servicePicture.table(rows).columns]", listed())
+    room = [b[0] - a[0] for a, b in zip(columns, [*columns[1:], [500, 0]])]
+    assert all(len(line) * 10 < wide for lines, wide in zip(heads, room) for line in lines) and len(heads) == len(columns)   # a letter is under ten wide
