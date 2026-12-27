@@ -830,6 +830,37 @@ def past_year_changes(request: Request) -> Answer:
     return Answer(past_year_of(request.db), ("past_year_change",), statements=PAST_YEAR_STATEMENTS, caveats=(PAST_YEAR_IS, PAST_YEAR_FROM))
 
 
+SINCE_2014_IS = ("The same as the list of the last twelve months, back to 1 January 2014. Older years look quieter than they were: of a regulation only the last change is known, and laws and regulations that no longer apply are not "
+                 "in the data. Where no day is known for an act, the change stands on the day the act was adopted, and says so.")
+BUDGET_YEARS_ARE = ("Each budget is the one Stortinget adopted in December before the year, in kroner of that year and not adjusted for prices. Every year is sorted by the same rules, and a chapter stands with the ministry that has it "
+                    "today. Before 2019 the budget does not tell all taxes and housing support apart as it does now, so a few groups cannot be compared with later years. Who gets the money is an AI model's sorting, unreviewed.")
+SINCE_ORIGIN, SINCE_READ = ("storting", "ministry", "eu"), ("header", "note", "own_day", "adopted")
+TWIN_TIME_STATEMENTS = {"link_class": "derived", "review_status": None, "derivation": "stated_by_the_source",
+                        "meaning": "the acts, the days and the amounts are the sources' own; who made a change is read from the kind of act; the groups of the budget are this project's own sorting, and who gets the money is an AI's, unreviewed (receivers_by)"}
+
+
+def twin_time_of(db: sqlite3.Connection) -> dict[str, Any]:
+    """The changes and the budgets since 2014, for the time line of the Twin. Close to ten thousand changes, so each is a short list and the ids stand once."""
+    rows = list(db.execute('SELECT * FROM "law_change_since_2014" ORDER BY date, document_id, act_id'))
+    documents, acts = sorted({r["document_id"] for r in rows}), sorted({r["act_id"] for r in rows if not r["is_new"]})
+    at, by = {d: i for i, d in enumerate(documents)}, {a: i for i, a in enumerate(acts)}
+    note = manifest_of(db)["notes"]["law_change_since_2014"]
+    changes = [[r["date"], at[r["document_id"]], None if r["is_new"] else by[r["act_id"]], SINCE_ORIGIN.index(r["came_from"]), SINCE_READ.index(r["read_from"])] for r in rows]
+    budgets = statebudget.through_time(ministry_figures.rows_of(db)(statebudget.YEARS)) if _has_table(db, statebudget.YEARS) else None
+    return {"from": note["from"], "to": note["to"], "documents": documents, "acts": acts, "came_from": list(SINCE_ORIGIN), "read_from": list(SINCE_READ), "columns": ["date", "document", "act", "came_from", "read_from"], "changes": changes, "budgets": budgets}
+
+
+def twin_time_tables(db: sqlite3.Connection) -> tuple[str, ...]:
+    return ("law_change_since_2014", *([statebudget.YEARS] if _has_table(db, statebudget.YEARS) else []))
+
+
+def twin_time(request: Request) -> Answer:
+    """What changed in the laws and the budget since 2014 (issue #946)."""
+    if not _has_table(request.db, "law_change_since_2014"):
+        raise ApiError(404, "this build has no list of changes since 2014")
+    return Answer(twin_time_of(request.db), twin_time_tables(request.db), statements=TWIN_TIME_STATEMENTS, caveats=(SINCE_2014_IS, BUDGET_YEARS_ARE))
+
+
 EU_CHANGES_ARE = ("An act here was adopted by the EU in the last three years, the EU's own data mark it as relevant for the EEA, and no law or central regulation in this build names it. It is here because "
                   "it was adopted by the European Parliament and the Council, or because it amends or repeals an EU act that a Norwegian document says it carries out. The Commission's detailed rules that do neither are left out.")
 EU_CHANGES_STATE = ("Whether an act is part of the EEA Agreement is not said. The EEA Joint Committee's decisions are published months after they are made, so an act without a decision can have one, and a decision that "
@@ -4555,6 +4586,10 @@ NORWEGIAN: dict[str, str] = {
                      "vedtatt av Europaparlamentet og Rådet, eller fordi den endrer eller opphever en EU-rettsakt som en norsk lov eller forskrift sier at den gjennomfører. EU-kommisjonens detaljregler som ikke gjør noen av delene, er ikke med."),
     EU_CHANGES_STATE: ("Vi sier ikke om en rettsakt er en del av EØS-avtalen. EØS-komiteens beslutninger blir publisert måneder etter at de er tatt, så en rettsakt uten beslutning kan ha fått en, og en beslutning som "
                        "nevner en rettsakt, tar den ikke alltid inn. En norsk lov eller forskrift kan også gjennomføre en rettsakt uten å lenke til den."),
+    SINCE_2014_IS: ("Det samme som listen over de siste tolv månedene, tilbake til 1. januar 2014. Eldre år ser roligere ut enn de var: for en forskrift kjenner vi bare den siste endringen, og lover og forskrifter som ikke gjelder lenger, er ikke med. "
+                    "Der vi ikke kjenner dagen en endring begynte å gjelde, står den på dagen den ble vedtatt, og det står ved den."),
+    BUDGET_YEARS_ARE: ("Hvert budsjett er det Stortinget vedtok i desember året før, i kroner for det året og uten justering for prisstigning. Alle årene er sortert etter de samme reglene, og et kapittel står hos departementet som har det i dag. "
+                       "Før 2019 skiller ikke budsjettet alle skatter og bostøtten fra hverandre slik det gjør nå, så noen få grupper kan ikke sammenlignes med senere år. KI har sortert hvem som får pengene, og det er ikke validert."),
     PAST_YEAR_IS: ("En rad er en lov eller sentral forskrift som begynte å gjelde eller ble endret de siste tolv månedene. Datoen står i dokumentets topptekst eller i parentesen rett etter endringslovens navn i en note. "
                    "Endringer der noten ikke har noen dato, er ikke med. For forskrifter kjenner vi bare den siste endringen, så tidligere endringer i samme år mangler."),
     PAST_YEAR_FROM: ("Lover og lovendringer er vedtatt av Stortinget. Forskrifter er laget av regjeringen eller et organ under den. EU er bare nevnt for nye forskrifter der toppteksten sier hvilke EU-regler de gjennomfører. "
@@ -4746,6 +4781,8 @@ NORWEGIAN: dict[str, str] = {
 # The point of each caveat in one sentence, for the box that says "read this first" (issue #415): what is left out, or what the figure cannot be
 # used for. It says nothing the long form does not say, and the long form is always shown beside it. At most 20 words.
 NORWEGIAN_SHORT: dict[str, str] = {
+    SINCE_2014_IS: "Eldre år ser roligere ut enn de var, for noen endringer er ikke i dataene.",
+    BUDGET_YEARS_ARE: "Budsjettene er ikke justert for prisstigning, og KI har sortert hvem som får pengene.",
     OUTSIDE_TEXT_IS: "Teksten står utenfor paragrafene, og navn eller tekst som kan gjelde privatpersoner, holdes tilbake når et program finner det.",
     DECREES_ARE: "Forskriftene er funnet på tittelen, uten å lese paragrafene; en lov uten treff kan likevel være satt i kraft.",
     KOSTRA_FUNCTIONS_ARE: "Tallene er regnskap for hele landet per KOSTRA-funksjon, ikke hva en tjeneste koster.",
@@ -5082,6 +5119,8 @@ ROUTES: tuple[Route, ...] = (
           ("storting_hearing", "ministry_consultation")),
     Route("/v1/past-year-changes", "The laws and central regulations that changed or were new in the last twelve months, with the day and where each change came from", past_year_changes, (),
           ("past_year_change",)),
+    Route("/v1/twin-time", "Every change in the laws and central regulations since 2014 the build knows of, and every state budget since 2014 in the same groups, for the time line of the Twin", twin_time, (),
+          ("law_change_since_2014",)),
     Route("/v1/documents/{id}/later-law", "A later law with the same name that is made and not in force, or null (issue #202)", later_law, (), ("document",)),
     Route("/v1/eu-changes", "EU acts of the last three years on their way to Norway: marked as relevant for the EEA and not named by a Norwegian document yet, with the laws and regulations they touch", eu_changes, (),
           ("eu_change",)),
