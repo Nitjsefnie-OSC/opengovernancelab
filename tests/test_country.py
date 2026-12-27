@@ -249,6 +249,12 @@ def test_the_answer_has_the_summary_and_the_sums_and_a_build_without_the_summary
     assert get(Api(load(plain.write(tmp_path / "builds2"), tmp_path / "served2")), "/v1/country")["data"]["brief"] is None
 
 
+def test_a_change_after_the_summary_was_written_is_told_in_its_mark(tmp_path: Path):
+    build = built(tmp_path, {"edited_on": "2026-12-26"})
+    shown = get(Api(load(build.write(tmp_path / "builds"), tmp_path / "served")), "/v1/country")["data"]["brief"]
+    assert (shown["written_on"], shown["edited_on"]) == ("2026-12-24", "2026-12-26") and shown["mark"] == "Oppsummert av KI (Prøvemodell 1, 24.12.2026), endret av KI 26.12.2026. Ikke validert."
+
+
 @pytest.mark.parametrize("name, was, now, same", [("rules:duty_sections", 3068, 3099, True), ("rules:duty_sections", 3068, 3100, False), ("rules:circular_requirements", 1005, 1850, False),
                                                   ("rules:laws_with_duties", 145, 149, True), ("rules:circulars", 22, 24, True), ("rules:circulars", 22, 30, False), ("rules:circulars", 0, 9, True),
                                                   ("pop:80+:2040", 462112, 462113, False), ("services:share", 88, 89, False)])

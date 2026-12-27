@@ -202,7 +202,7 @@ const workbench = (() => {
   const statement = (st, as = "li") => el(as, {}, tag(st.label), " ", st.text, sourcesOf(st.refs));
   const own = whole => kiMarked(whole.data.brief) ? whole.data.brief : null;   // a text that does not say how AI made it is not used at all, as in kiBlock
   const inBox = (kind, b, about, ...body) => kiBlock(kind, { ...b, mark: null }, { about }, ...body);   // the brief's own mark names the summary, and this box may hold a part of it that is a proposal
-  const madeBy = b => b.generated_by.model + " " + b.generated_by.version + ", " + day(b.written_on);
+  const madeBy = b => kiMade(b);
 
   async function listView(code) {
     const [whole, areas, all] = await Promise.all([api("/kommuner/" + enc(code)), api("/service-areas"), api("/decision-sheets").catch(notThere)]);

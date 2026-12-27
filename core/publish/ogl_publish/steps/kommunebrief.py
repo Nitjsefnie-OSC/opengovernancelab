@@ -23,6 +23,7 @@ FIGURES = ("kommune_population", "kommune_key_figure", "service_area_cost_kommun
 BRIEF_COLUMNS = (
     Column("region_code", nullable=False),
     Column("written_on", nullable=False, description="the day the model wrote the brief (YYYY-MM-DD)"),
+    Column("edited_on", description="null, or the day AI changed some of the text after it was written (YYYY-MM-DD); the mark says it too. A brief written again has a new written_on"),
     Column("generated_by", "json", nullable=False, description="model and version"),
     Column("review_status", nullable=False, description="unreviewed on every row; a hard check holds it there"),
     Column("mark", nullable=False, description="the words that stand beside the text wherever it is shown: AI wrote it, model, date, not validated"),

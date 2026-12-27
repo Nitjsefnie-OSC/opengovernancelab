@@ -312,7 +312,7 @@ MINISTRY_PARTS = ("budget", "staff", "lines", "audits", "brief")
 def ministry_pages(db: sqlite3.Connection) -> dict[str, dict[str, Any]]:
     """What a ministry's page shows beside its laws (issue #634), by ministry: budget, staff, lines, audits and the brief a model wrote. A part the build lacks is None."""
     rows = ministry_figures.rows_of(db)
-    briefs = {r["ministry"]: {f: r[f] if f in ("written_on", "review_status", "mark") else json.loads(r[f]) for f in (*_BRIEF, *ministrybrief.MORE)} | {"edited_on": r["edited_on"]}
+    briefs = {r["ministry"]: {f: r[f] if f in _BRIEF_AS_IT_IS else json.loads(r[f]) for f in (*_BRIEF, *ministrybrief.MORE)}
               for r in db.execute(f'SELECT * FROM "{ministrybrief.KIND}"')} if _has_table(db, ministrybrief.KIND) else {}
     held = {name: rows(name) for name in ministry_figures.TABLES}   # read once for all sixteen
     return {m: {**ministry_figures.landing_of(held.get, m), "brief": briefs.get(m)} for m in ministry_figures.MINISTRIES}
@@ -1368,7 +1368,8 @@ STATE_GRANTS_ARE = ("The amounts are the ministry's own (KDD), in 1,000 kroner, 
                     "The proposal is the government's of October. The ministry then found an error in it, and the correction is a line of its own. What the state hands out during the year is not in the amounts. "
                     "The grant is not compared with this year's, since tasks and tax may have changed.")
 KOMMUNE_TABLES = ("kommune_key_figure", "kommune_population", "kommune_buildings", "kommune_earlier_number", "kommune_brief", "kommune_outlook_measure", "kommune_outlook_figure", "kommune_outlook_tie", "robek_register", "robek_kommune", "state_grant_year", "state_grant_kommune", "kommune_source", "kommune_meeting")
-_BRIEF = ("written_on", "generated_by", "review_status", "mark", "headline", "summary", "changes", "patterns", "decisions", "unsure", "facts")
+_BRIEF_AS_IT_IS = ("written_on", "edited_on", "review_status", "mark")   # not JSON in the table
+_BRIEF = ("written_on", "edited_on", "generated_by", "review_status", "mark", "headline", "summary", "changes", "patterns", "decisions", "unsure", "facts")
 KOMMUNE_STATEMENTS = {"link_class": "asserted", "review_status": None, "meaning": "figures as SSB gives them; ages are added together to groups by this project. The brief is a language model's and carries its own mark"}
 
 
@@ -1396,7 +1397,7 @@ def kommuner_of(db: sqlite3.Connection, code: str | None = None) -> dict[str, di
     if _has_table(db, "kommune_brief"):
         for row in db.execute(f'SELECT * FROM "kommune_brief" {where} ORDER BY region_code', args):
             if row["region_code"] in found:
-                found[row["region_code"]]["brief"] = {**{f: row[f] if f in ("written_on", "review_status", "mark") else json.loads(row[f]) for f in _BRIEF},
+                found[row["region_code"]]["brief"] = {**{f: row[f] if f in _BRIEF_AS_IT_IS else json.loads(row[f]) for f in _BRIEF},
                                                       "council_unread": json.loads(row["council_unread"]) if row["council_unread"] else None}
     if _has_table(db, "kommune_outlook_figure"):
         ties: dict[str, list[dict[str, Any]]] = {}
@@ -1474,7 +1475,7 @@ def country_caveats(db: sqlite3.Connection) -> tuple[str, ...]:
 def country_of(db: sqlite3.Connection) -> dict[str, Any]:
     """The whole country: what ``ogl_publish.country`` adds up, and the summary a model wrote of it, or None."""
     row = db.execute(f'SELECT * FROM "{countrybrief.KIND}"').fetchone() if _has_table(db, countrybrief.KIND) else None
-    brief = {f: row[f] if f in ("written_on", "review_status", "mark") else json.loads(row[f]) for f in _BRIEF} if row else None
+    brief = {f: row[f] if f in _BRIEF_AS_IT_IS else json.loads(row[f]) for f in _BRIEF} if row else None
     refused = (manifest_of(db)["notes"].get(countrybrief.KIND) or {}).get("refused")
     return {"brief": brief, "brief_left_out": bool(refused) and brief is None, **country.country_of(country.rows_of(db))}
 
@@ -2579,7 +2580,7 @@ ROLE_BRIEFS_SAY = {"link_class": "suggested", "review_status": "unreviewed", "me
 
 def role_briefs_of(db: sqlite3.Connection) -> list[dict[str, Any]]:
     """The brief of each role, by the role's name."""
-    return [{"role": r["role"], **{f: r[f] if f in ("written_on", "review_status", "mark") else json.loads(r[f]) for f in _BRIEF}} for r in db.execute('SELECT * FROM "role_brief" ORDER BY role')]
+    return [{"role": r["role"], **{f: r[f] if f in _BRIEF_AS_IT_IS else json.loads(r[f]) for f in _BRIEF}} for r in db.execute('SELECT * FROM "role_brief" ORDER BY role')]
 
 
 def role_briefs(request: Request) -> Answer:

@@ -261,10 +261,11 @@ def marking_faults(brief: Mapping[str, Any]) -> list[str]:
         date.fromisoformat(brief["written_on"])
     except (KeyError, TypeError, ValueError):
         faults.append("written_on")
-    if "edited_on" in brief:   # a brief of a ministry whose text was changed after it was written (issue #709)
+    if "edited_on" in brief:   # some of the text was changed after it was written (issues #709 and #841); a text written again has a new written_on in its place
         try:
-            date.fromisoformat(brief["edited_on"])
-        except (TypeError, ValueError):
+            if date.fromisoformat(brief["edited_on"]) <= date.fromisoformat(brief["written_on"]):
+                faults.append("edited_on")
+        except (KeyError, TypeError, ValueError):
             faults.append("edited_on")
     return faults
 
@@ -294,7 +295,7 @@ def check(brief: Mapping[str, Any], figures: Any, key: str = "region_code", more
 
     ``key`` is the field that says whom the brief is for (a kommune here, a role in ``ogl_publish.rolebrief``, a ministry in
     ``ogl_publish.ministrybrief``), and ``more`` the parts this kind has beside the common ones."""
-    if set(brief) - ({UNREAD} if brief.get("kind") == KIND else set()) - ({"edited_on"} if key == "ministry" else set()) != FIELDS - {"region_code"} | {key, *more} or not isinstance(brief["facts"], Mapping):
+    if set(brief) - ({UNREAD} if brief.get("kind") == KIND else set()) - {"edited_on"} != FIELDS - {"region_code"} | {key, *more} or not isinstance(brief["facts"], Mapping):
         return None, ["brief_not_read"]   # a text in a field nothing checks would pass unread
     try:
         return _check(brief, figures, key, more)
@@ -378,6 +379,5 @@ def _check(brief: Mapping[str, Any], figures: Any, key: str, more: tuple[str, ..
     made = {k: brief["generated_by"][k] for k in ("model", "version")}
     changes = [{k: c.get(k) for k in ("title", "when", "status", "until", "fact", "here")} for c in brief["changes"]]
     return {key: code, "written_on": brief["written_on"], "generated_by": made, "review_status": REVIEW_STATUS, "mark": mark("summary", made, brief["written_on"], brief.get("edited_on")),
-            **({"edited_on": brief.get("edited_on")} if key == "ministry" else {}),
-            **{k: filled(brief[k]) for k in ("headline", "summary")}, "changes": filled(changes), **{k: filled(brief[k]) for k in ("patterns", "decisions", "unsure", *more)},
+            "edited_on": brief.get("edited_on"), **{k: filled(brief[k]) for k in ("headline", "summary")}, "changes": filled(changes), **{k: filled(brief[k]) for k in ("patterns", "decisions", "unsure", *more)},
             "facts": facts, **({UNREAD: brief.get(UNREAD)} if brief["kind"] == KIND else {})}, []
