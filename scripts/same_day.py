@@ -4,6 +4,7 @@
     python scripts/same_day.py take --store FOLDER --out FOLDER SESSION [SESSION]
     python scripts/same_day.py keep --store FOLDER --out FOLDER SESSION [SESSION]
     python scripts/same_day.py older --store FOLDER --out FOLDER SESSION [SESSION]
+    python scripts/same_day.py keep|older --what hearing-lists --store FOLDER --out FOLDER SESSION [SESSION]
     python scripts/same_day.py take|keep --what state-budget|storting-budget|storting-audits|state-services --store FOLDER --out FOLDER [SESSION]
 
 Every build asks Stortinget for every law case of two sessions: about 300 calls, one after another, which is longer than
@@ -19,6 +20,8 @@ asks DFØ, Stortinget and SSB for none of them again.
 **older** is for when Stortinget could not be read, in a deploy preview or a build on someone's own machine and nowhere else (issue #832). It takes
 the newest stored answers whatever day they are from, and prints that day; the portal shows it as the day Stortinget was read. They may come from an
 earlier version of the connector, but must be whole. Production and the nightly build are refused: they stop, and the live site stays as it was.
+The lists of committee hearings (``--what hearing-lists``, issue #881) are kept for this alone: they are two requests, a hearing or a deadline can come
+any hour, and every build asks for them. ``take`` refuses them.
 **keep** stores the files the connector has just written. It never stops a build: what cannot be stored is asked for again.
 """
 
@@ -51,9 +54,10 @@ class What(NamedTuple):
     manifest: str
 
 
-LAW_CASES = "law-cases"
+LAW_CASES, HEARING_LISTS = "law-cases", "hearing-lists"
 ASKED = {
     LAW_CASES: What("stortinget-today.json.gz", "Stortinget", "stortinget", "stortinget_law_cases_{session}.jsonl", "stortinget_law_cases_{session}.manifest.json"),
+    HEARING_LISTS: What("stortinget-hearings-kept.json.gz", "Stortinget", "stortinget", "stortinget_hearing_list_{session}.jsonl", "stortinget_hearing_list_{session}.manifest.json"),
     "storting-budget": What("storting-budget-today.json.gz", "Stortinget", "stortinget", "stortinget_decisions_{session}.jsonl", "stortinget_{session}.manifest.json"),
     "storting-audits": What("storting-audits-today.json.gz", "Stortinget", "stortinget", "storting_audits.jsonl", "storting_audits.manifest.json"),
     "state-budget": What("state-budget-today.json.gz", "DFØ", "dfo_statsregnskap", "state_budget_lines.jsonl", "state_budget.manifest.json"),
@@ -98,6 +102,8 @@ def checked(files: Mapping[str, str], sessions: list[str], today: str, what: str
 
 
 def take(store: Path, out: Path, sessions: list[str], today: str, what: str = LAW_CASES) -> None:
+    if what == HEARING_LISTS:
+        raise NotToday("the lists of hearings are asked for in every build")
     kept = store / ASKED[what].kept_as
     if not kept.exists():
         raise NotToday("nothing is kept")
@@ -173,7 +179,7 @@ def main(argv: list[str] | None = None, today: str | None = None) -> int:
     except Exception as error:  # any doubt: the source is asked
         print(f"[store] {said}: {'asked' if args.command == 'take' else 'not kept'}, {error if isinstance(error, NotToday) else f'{type(error).__name__}: {error}'}")
         return 1 if args.command == "take" else 0
-    print(f"[store] {said}: {'the answers of earlier today are used' if args.command == 'take' else 'kept for the rest of the day'}")
+    print(f"[store] {said}: {'the answers of earlier today are used' if args.command == 'take' else 'kept, for when Stortinget cannot be read' if args.what == HEARING_LISTS else 'kept for the rest of the day'}")
     return 0
 
 
