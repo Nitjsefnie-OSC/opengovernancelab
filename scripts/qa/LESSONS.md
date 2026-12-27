@@ -470,3 +470,11 @@ Two testers ran the kommune and country summary steps over rows read back out of
 ## 27 Dec 2026: testers share one checkout's refs
 
 A tester's fetched `refs/tester/pr982` was overwritten by another tester while it was still working. **Check:** each tester names its refs with its own suffix (`refs/tester/pr982-<tag>`), and deletes only those. `ss` is not installed here, so a "port is free" check must use `curl -s 127.0.0.1:PORT` or a Python socket.
+
+## 27 Dec 2026: a disk clean-up removed a running tester's worktree
+
+To free disk, QA removed `wt*` folders by pattern (`wtY28*`, `wtY29[a-u]`, `wtlive27`) and pruned. `wtlive27` was still in use by the live sweep, which had to fall back to `git show`. **Check:** before removing a worktree folder, check that no running process has it as its working directory (`ls -l /proc/*/cwd 2>/dev/null | grep <dir>`) and that no running agent was given that path. Remove only folders named in a finished run's report.
+
+## 27 Dec 2026: a slow view can draw over a newer one (#1045)
+
+The live sweep found that when `/data/*` is slow, a view the reader has already left replaces the one they moved to. **Check:** in the desk check, delay `/data/*` by 2 s, open one view and then another within a second, and assert that the address, the menu and the content agree.
