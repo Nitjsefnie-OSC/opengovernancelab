@@ -8,7 +8,7 @@ const rolePage = (() => {
   const ON = { folkevalgt: ["formotet", "Gjør deg klar til møtet"], departement: ["arbeidsbenk/departement", "Lag et oppdrag til en etat"],
     utreder: ["arbeidsbenk/paragraf", "Utred alternativene for en paragraf på arbeidsbenken"], horingsinstans: ["horinger", "Velg en høring og skriv svaret på arbeidsbenken"], storting: ["arbeidsbenk/stortinget", "Lag et bakgrunnsnotat om en paragraf"],
     naering: ["arbeidsbenk/naering", "Lag et kundevarsel om en endring"], jurist: ["arbeidsbenk/jurist", "Gå gjennom pliktene i en lov"], skjemaeier: ["arbeidsbenk/skjema", "Gå gjennom skjemaene på arbeidsbenken"],
-    bedrift: ["forms", "Se skjemaene staten krever av næringslivet"], innbygger: ["service-types", "Finn tjenesten det gjelder, og paragrafen som gir rett til den"] };
+    bedrift: ["arbeidsbenk/bedrift", "Lag en plan for rapporteringen"], innbygger: ["arbeidsbenk/innbygger", "Få et utkast til et spørsmål eller en klage"] };
   const law = r => docName(r.title, r.short_title), changed = r => "Loven sist endret" + (r.in_force ? " med virkning fra " + day(r.in_force) : "");
   const row = (to, words, under, ...more) => el("li", {}, to ? link(to, words) : words, under ? el("div", { class: "soft" }, under) : null, more);
   const sectionRow = (under, at = "section/") => r => row(at + enc(r.section_id), law(r) + " " + sectionHead(r.number) + (sectionOwnTitle(r.number, r.section_title) ? " " + sectionOwnTitle(r.number, r.section_title) : ""), changed(r) + under(r));
@@ -26,10 +26,10 @@ const rolePage = (() => {
     utreder: async get => { const body = await get("/changed-sections", { limit: SHOWN });
       return { title: "Paragrafer som nylig er endret", lead: "Velg en og se hva som bygger på den, hvem den berører, og alternativene.", all: ["changed-sections", "Se alle endrede paragrafer"],
         rows: body.data.map(r => row("arbeidsbenk/paragraf/" + enc(r.section_id), law(r) + " " + sectionHead(r.number), changed(r))) }; },
-    horingsinstans: async get => { const d = (await get("/hearings")).data, now = Date.now(), sent = d.ministry_consultations, dated = (sent || []).some(c => c.deadline), saved = listSaved(sent);
+    horingsinstans: async get => { const body = await get("/hearings"), d = body.data, now = Date.now(), sent = d.ministry_consultations, dated = (sent || []).some(c => c.deadline), saved = listSaved(sent);
       return { title: "Høringer du kan svare på", lead: dated ? "Åpne høringer i Stortinget og fra departementene, den nærmeste fristen øverst." : "Åpne høringer i Stortinget først, den nærmeste fristen øverst. Så de nyeste fra departementene. Der står fristen hos regjeringen.no, og den kan ha gått ut.", all: ["horinger", "Se alle høringene"], more: el("p", {}, "Er det ingen høring om saken? Innbyggere kan også sende et ", link("section/" + enc("section:2018-06-22-83:kapittel-3-kapittel-1-paragraf-1"), "innbyggerforslag"), " til kommunestyret."),
         without: sent ? null : "Vi fikk ikke hentet høringene fra departementene da siden ble bygget. Det kan finnes åpne høringer som ikke står her.",
-        none: openWords([], sent), note: saved ? "Høringene fra departementene er fra listen hos regjeringen.no" + savedWords(saved) : null,
+        none: openWords([], sent), note: hasBothDays(body) ? bothDays(body, "listen hos regjeringen.no").join("") : saved ? "Høringene fra departementene er fra listen hos regjeringen.no" + savedWords(saved) : stortingWords(body),
         rows: [...openOnes(d, now).slice(0, SHOWN).map(h => row("arbeidsbenk/horing/" + enc(h.id), hearingTitle(h), (h.committee || h.ministry) + " · frist " + dayAndHour(hearingEnd(h)) + ", " + daysLeft(hearingEnd(h), now))),
           ...(dated ? [] : undated(d).slice(0, SHOWN)).map(c => row("arbeidsbenk/horing/" + enc(c.id), c.title, "Lagt ut " + day(c.published)))] }; },
     storting: async get => { const body = await get("/law-decisions", { limit: SHOWN });

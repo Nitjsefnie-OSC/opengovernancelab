@@ -76,6 +76,7 @@ _AUTHORITY = "a public body, or a class of them such as \"Kommune (hver for sitt
 _POINT = "a point of the checklists for building permits, in the publisher's words"
 _OWNS_POINT = "the public body that owns a checklist point: DiBK, KOSTRA or a kommune"
 _INVENTED = "a figure or a yes or no in an invented test case of a demo, about nobody"
+_APP = "where a form in Altinn, or the definition its owner publishes, is opened"
 NAMED: dict[tuple[str, str], str] = {
     ("table catalogue_service", "authority_name"): _BODY,
     ("data/catalogue_services.json", "authority_name"): _BODY,
@@ -86,6 +87,12 @@ NAMED: dict[tuple[str, str], str] = {
     ("data/form_links.json", "owner_name"): _BODY,
     ("table form", "web_address"): _WEB,
     ("data/forms.json", "web_address"): _WEB,
+    ("table form_preview", "web_address"): _APP,
+    ("table form_preview", "definition_address"): _APP,
+    ("data/form_previews.json", "web_address"): _APP,
+    ("data/form_previews.json", "definition_address"): _APP,
+    ("data/form_preview/*.json", "web_address"): _APP,
+    ("data/form_preview/*.json", "definition_address"): _APP,
     ("table kor_duty", "owner_name"): _MANAGES,
     ("data/kor_duties.json", "owner_name"): _MANAGES,
     ("table kor_duty", "web_address"): _REPORTS_AT,
@@ -101,6 +108,7 @@ NAMED: dict[tuple[str, str], str] = {
     ("table topic_figure_kommune", "region_name"): _KOMMUNE,
     ("data/topics/*.json", "region_name"): _KOMMUNE,
     ("data/kommune_topics/*.json", "region_name"): _KOMMUNE,
+    ("data/kommune_topics/*.json", "old_name"): _KOMMUNE,
     ("table state_grant_kommune", "region_name"): _KOMMUNE,
     ("data/kommune/*.json", "region_name"): _KOMMUNE,
     ("data/country.json", "region_name"): _KOMMUNE,
@@ -141,7 +149,7 @@ NAMED: dict[tuple[str, str], str] = {
 }
 # (file, field) whose value is a map from a value of the data to a count, so that its keys are not names of fields: a
 # rundskriv's slug may say "helse". The map's own name is still judged, and so is what stands under each key.
-KEYED_BY_DATA = {("data/build.json", field) for field in ("by_basis", "by_chain_level", "by_change", "by_issuer_level", "by_kind_of_duty", "by_level", "by_relation", "by_role", "by_rundskriv", "by_status", "by_timing")}
+KEYED_BY_DATA = {("data/build.json", field) for field in ("by_basis", "by_chain_level", "by_change", "by_issuer_level", "by_kind_of_duty", "by_level", "by_reading", "by_relation", "by_role", "by_rundskriv", "by_status", "by_timing")}
 # Where an e-mail address may stand: the words of an official text, kept as its publisher writes them. Regulations give the
 # mailboxes a report is to be sent to.
 _FORM = "the purpose of a form and what it asks for, as Oppgaveregisteret writes it"
@@ -300,7 +308,7 @@ def table_faults(table: Any, rows: Iterable[Mapping[str, Any]], sources: Iterabl
 
 def place_of(relative: str) -> str:
     """The name one kind of exported file has here: ``data/doc/law-2005-06-17-64.json`` is ``data/doc/*.json``."""
-    for folder, prefix in (("data/doc/", ""), ("data/kommune/", ""), ("data/kommune_local/", ""), ("data/section_local/", ""), ("data/service_production/", ""), ("data/kostra_functions/", ""), ("data/kommune_topics/", ""), ("data/farekart/", ""), ("data/outside_text/", ""), ("data/section_versions/", ""), ("data/earlier_law/", ""), ("data/search/", "w-"), ("data/search/", "s-"), ("data/search/", "o-"), ("data/search/", "t-"), ("data/topics/", "")):
+    for folder, prefix in (("data/doc/", ""), ("data/kommune/", ""), ("data/kommune_local/", ""), ("data/form_preview/", ""), ("data/section_local/", ""), ("data/service_production/", ""), ("data/kostra_functions/", ""), ("data/kommune_topics/", ""), ("data/farekart/", ""), ("data/outside_text/", ""), ("data/section_versions/", ""), ("data/earlier_law/", ""), ("data/search/", "w-"), ("data/search/", "s-"), ("data/search/", "o-"), ("data/search/", "t-"), ("data/topics/", "")):
         if relative.startswith(folder + prefix) and relative.endswith(".json"):
             return f"{folder}{prefix}*.json"
     for folder in ("les/dokument/", "les/tjeneste/", "les/skjemaer/"):

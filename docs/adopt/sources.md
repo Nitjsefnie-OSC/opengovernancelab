@@ -52,6 +52,7 @@ Statistics offices in several countries [use the same system as Norway, PxWeb](h
 | What you need | In Norway | Connector |
 | --- | --- | --- |
 | Forms businesses must fill in, with their legal basis | Oppgaveregisteret | [oppgaveregisteret](../../core/connectors/oppgaveregisteret/README.md) |
+| What each form asks, page by page | The open definitions of apps in Altinn 3 | [altinn_resources](../../core/connectors/altinn_resources/README.md) |
 | What municipalities must report to the state | KOR | [kor](../../core/connectors/kor/README.md) |
 | The state budget, line by line | DFØ | [dfo_statsregnskap](../../core/connectors/dfo_statsregnskap/README.md) |
 | Digital services in use | Altinn's resource registry | [altinn_resources](../../core/connectors/altinn_resources/README.md) |

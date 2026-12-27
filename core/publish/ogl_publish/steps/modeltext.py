@@ -11,7 +11,7 @@ The drafts can come in several files, which are read as one.
 model made, and only ``model_text`` may, so a later step cannot take model text past the gate. The exceptions are named
 one by one in ``NOT_THROUGH_THE_GATE``, each with why, and the contract lists the same tables: the tables of the accuracy
 count (issue #198), the decision sheets (issue #464), the kommuner's briefs and the ideas for services (issue #160) and the texts on coming changes (issue #568), which have gates of their own,
-Regel-IDE's catalogue and its list of kommune services (issues #209, #866), the build bases and their list of solutions (issue #191), the list of services (issue #495),
+Regel-IDE's catalogue and its list of kommune services (issues #209, #866), the sources of each service on the list, the build bases and their list of solutions (issue #191), the list of services (issue #495),
 the ties beside a section and those from SSB's counts to services (issue #191), the sections AI found a duty in (issues #327, #375), and what two models read out of
 circulars (issue #152), the readings of DiBK's checklists and the doubts about them (issue #637), the demos (issue #638), the
 possible faults in the rules (issue #697), and what SIM Norge takes for granted. ``MARKS_HELD_BY`` names the hard check that holds the marks of each;
@@ -20,6 +20,7 @@ without that check, passed, the table is stopped too.
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import replace
@@ -35,6 +36,7 @@ from .. import (  # one to a line, in alphabetical order (issue #620)
     groups,
     kommunebrief,
     ministrybrief,
+    ministryissue,
     perspectives,
     rolebrief,
     serviceideas,
@@ -48,8 +50,12 @@ from ..api import (  # one to a line, in alphabetical order (issue #620)
     BACKGROUND_WAY_ID,
     CHANGE_ALTERNATIVES,
     CHANGE_ALTERNATIVE_ID,
+    CITIZEN_WAYS,
+    CITIZEN_WAY_ID,
     DEMAND_WAYS,
     DEMAND_WAY_ID,
+    FIRM_WAYS,
+    FIRM_WAY_ID,
     HAZARD_QUESTIONS,
     HAZARD_QUESTION_ID,
     HAZARD_WAYS,
@@ -60,6 +66,8 @@ from ..api import (  # one to a line, in alphabetical order (issue #620)
     NOTICE_QUESTION_ID,
     NOTICE_WAYS,
     NOTICE_WAY_ID,
+    SECTION_WAY_ID,
+    SECTION_WAY_SIDES,
     TOPIC_ASK_ID,
     TOPIC_DECIDES_ID,
     TOPIC_ID,
@@ -67,6 +75,7 @@ from ..api import (  # one to a line, in alphabetical order (issue #620)
     TOPIC_WAYS,
     TOPIC_WAY_ID,
     TOPIC_WAY_PARTS,
+    section_way_key,
 )
 from ..build import Build
 from ..modeltext import OUTCOMES, REVIEW_STATUS, Sources, check_draft, mark, marking_faults
@@ -76,12 +85,12 @@ from .topics import SPENT
 
 INPUT = "model_drafts"
 # Kinds of line another step takes, each with the table it goes to.
-OTHER_KINDS = {decisionsheet.KIND: decisionsheet.KIND, kommunebrief.KIND: kommunebrief.KIND, countrybrief.KIND: countrybrief.KIND, ministrybrief.KIND: ministrybrief.KIND, rolebrief.KIND: rolebrief.KIND, serviceideas.KIND: serviceideas.KIND, groups.KIND: groups.KIND, perspectives.TIE: perspectives.TIE, perspectives.BRIEF: perspectives.BRIEF,
+OTHER_KINDS = {decisionsheet.KIND: decisionsheet.KIND, kommunebrief.KIND: kommunebrief.KIND, countrybrief.KIND: countrybrief.KIND, ministrybrief.KIND: ministrybrief.KIND, ministryissue.KIND: ministryissue.TABLE, rolebrief.KIND: rolebrief.KIND, serviceideas.KIND: serviceideas.KIND, groups.KIND: groups.KIND, perspectives.TIE: perspectives.TIE, perspectives.BRIEF: perspectives.BRIEF,
                moreduties.KIND: "more_duty", dutyservices.KIND: "duty_service", "service_type": "service_type", "service_build_basis": "service_build_basis", "service_solution": "service_solution",
-               "service_type_description": "service_type_description", "service_type_catalogue_service": "service_type_catalogue_service",
+               "service_type_description": "service_type_description", "service_type_source": "service_type_source", "service_type_field": "service_type", "service_type_catalogue_service": "service_type_catalogue_service",
                "section_service_tie": "section_service_tie", "service_count_tie": "service_count",
-               "budget_tie": "budget_tie", "scenario_law": "scenario_law",
-               circularrequirements.KIND: "circular_requirement", "change_brief": "change_text", "change_pattern": "change_text", READING: READING, DOUBT: DOUBT, "service_prototype": "service_prototype", "rule_fault": "rule_fault", "simulator_assumption": "simulator_assumption", "simulator_plan": "simulator_plan", "simulator_event": "simulator_event"}
+               "budget_tie": "budget_tie", "lab_case": "lab_case", "lab_case_section": "lab_case_section", "scenario_law": "scenario_law",
+               circularrequirements.KIND: "circular_requirement", "change_brief": "change_text", "change_pattern": "change_text", READING: READING, DOUBT: DOUBT, "service_prototype": "service_prototype", "rule_fault": "rule_fault", "simulator_assumption": "simulator_assumption", "simulator_plan": "simulator_plan", "simulator_event": "simulator_event", "simulator_floor": "simulator_floor"}
 
 MODEL_TEXT = Table(
     name="model_text", sources=(INPUT, "law_graph"),
@@ -126,6 +135,8 @@ NOT_THROUGH_THE_GATE: dict[str, str] = {
                        "(ogl_publish.kommunebrief) with the figures of ogl_publish.countrybrief. steps/countrybrief.py holds every row unreviewed, with model, version and the AI mark.",
     ministrybrief.KIND: "the summary of a ministry (issue #634): figures of the build and named sources, as a kommune's brief, and through the same gate "
                         "(ogl_publish.kommunebrief) with the figures of ogl_publish.ministrybrief. steps/ministrybrief.py holds every row unreviewed, with model, version and the AI mark.",
+    ministryissue.TABLE: "the issues a ministry should look at first: why each matters and ways to solve it, tied to audits, decisions, budget chapters and counts, and not to sections. ogl_publish.ministryissue "
+                         "looks each of them up in the build. steps/ministryissue.py holds every row unreviewed, with model, version and the AI mark.",
     rolebrief.KIND: "a brief for one role (issue #159): the same shape and the same gate as a kommune's brief, and every quote from the law is looked up in the build, by "
                     "ogl_publish.rolebrief. steps/rolebrief.py holds every row unreviewed, with model, version and the AI mark.",
     "service_type": "the list of services (issue #495): a name, who gets it and the sections it is read from, not a list of claims. steps/services.py holds "
@@ -138,6 +149,8 @@ NOT_THROUGH_THE_GATE: dict[str, str] = {
                       "unreviewed, with model, version and day.",
     perspectives.BRIEF: "what a model makes of SSB's figures for one perspective of the Twin: it rests on figures and not on law, so it has a gate of its own, "
                         "ogl_publish.perspectives. steps/perspectives.py holds every row unreviewed, with model, version and day.",
+    "service_type_source": "where each service on the list comes from (issue #866): ids, and what another's published list says of the service in its own words. steps/servicesources.py holds every "
+                           "placing to a line of the drafts and every row unreviewed, with what made it and the day.",
     "service_type_description": "which sentences say what a service is (issue #527): the words are a law's or a public body's, looked up in the source, and a model "
                                 "only picked them. steps/services.py holds every line unreviewed, with model, version and day.",
     "service_type_catalogue_service": "which service types a registered service is read as (issue #527): ids and no sentence. steps/services.py holds every line "
@@ -157,6 +170,10 @@ NOT_THROUGH_THE_GATE: dict[str, str] = {
                         "behind every claim, cannot read it. steps/buildbasis.py holds every row unreviewed, with model and day.",
     "budget_tie": "which posts of the state budget pay for what a law is about: the budget's own titles, looked up in the build, and a line on how the two belong together. The gate, which asks for a "
                   "section behind every claim, cannot read a pair for a whole law. steps/budgetties.py holds every row unreviewed, with model, version and day.",
+    "lab_case": "one goal in Lovlab and what an AI model proposes to change in the rules to reach it: it rests on published reports as well as on law, and proposes law that is not there, which the gate cannot read. "
+                "steps/labcases.py holds every claim to a section or a source, every number to what the claim rests on, and every row unreviewed, with model, version and day.",
+    "lab_case_section": "what a section protects and what it means for a case in Lovlab, and for a few new words: a reading and a proposal, not a list of claims. steps/labcases.py looks the words it rests on up in "
+                        "the section and holds every row unreviewed, with model, version and day.",
     "scenario_law": "which section a choice in the simulator touches: it says what would have to change, which is no claim about the law as it stands. steps/scenariolaws.py looks the words it rests on "
                     "up in the section and holds every row unreviewed, with model, version and day.",
     READING: "which place in the law a checklist's words name (issue #637): ids and no sentence. steps/buildingchecklists.py holds every line unreviewed, with model, version and day.",
@@ -172,14 +189,19 @@ NOT_THROUGH_THE_GATE: dict[str, str] = {
                       "out what follows. steps/simulator.py holds every row unreviewed, with model, version and the AI mark.",
     "simulator_event": "something large that may happen, for SIM Norge: what is known, with a source behind each point, and the questions people must answer. The gate asks for a section behind every claim, and most of "
                        "these rest on reports. steps/simulator.py looks the words from each law up in the build, leaves a law out when they no longer stand there, and holds every row unreviewed with the AI mark.",
+    "simulator_floor": "the game in two layers: needs, projects, numbers and proposed wordings. Most of it rests on figures and on judgement and not on law, so the gate cannot read it. steps/simulator.py looks the "
+                       "words from each law up in the build, leaves a law out when they no longer stand there, and holds every row unreviewed with the AI mark.",
 }
 MARKS_HELD_BY: dict[str, str] = {
     "budget_tie": "budget ties: every pair names the model that made it, is unreviewed and says why",
+    "lab_case": "lab cases: every text names the model that made it, is unreviewed and says so",
+    "lab_case_section": "lab cases: every text names the model that made it, is unreviewed and says so",
     "scenario_law": "scenario laws: every tie names the model that made it, is unreviewed and says why",
     **{t.name: accuracy.MARKING for t in accuracy.TABLES if any(c.name == "generated_by" for c in t.columns)},
     decisionsheet.KIND: "decision sheet: every row carries generated_by, review_status unreviewed and the AI mark",
     kommunebrief.KIND: "kommune brief: every row carries generated_by, review_status unreviewed and the AI mark",
     ministrybrief.KIND: "ministry brief: every row carries generated_by, review_status unreviewed and the AI mark",
+    ministryissue.TABLE: "ministry issues: every row carries generated_by, review_status unreviewed and the AI mark",
     countrybrief.KIND: "country brief: every row carries generated_by, review_status unreviewed and the AI mark",
     rolebrief.KIND: "role brief: every row carries generated_by, review_status unreviewed and the AI mark",
     serviceideas.KIND: "service ideas: every row carries generated_by, review_status unreviewed and the AI mark",
@@ -201,11 +223,13 @@ MARKS_HELD_BY: dict[str, str] = {
     "service_prototype": "service prototypes: every row is unreviewed and says which model wrote it and when",
     "rule_fault": "rule faults: every row is unreviewed and says which models wrote and checked it, and when",
     "service_type": "services: every service type is a line of the drafts given with --model-drafts, and says which model wrote it and when",
+    "service_type_source": "services: every source of a service is unreviewed and says what made the entry, and which model placed it and when",
     "service_type_description": "services: every choice of sentences is a line of the drafts for a service type, once, and says which model made it and when",
     "service_type_catalogue_service": "services: every reading of a registered service is a line of the drafts, once, and says which model made it and when",
     "simulator_assumption": "simulator: every assumption carries generated_by, review_status unreviewed and the AI mark",
     "simulator_plan": "simulator: every plan carries generated_by, review_status unreviewed and the AI mark",
     "simulator_event": "simulator: every event carries generated_by, review_status unreviewed and the AI mark",
+    "simulator_floor": "simulator: every part of the floor carries generated_by, review_status unreviewed and the AI mark",
 }
 
 
@@ -242,11 +266,22 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
 
     build.check_none("model text: every draft names its model and version, its day and review_status unreviewed", badly_marked)
     build.check_none("model text: no draft is there twice", twice)
-    # The workbenches find these by their id (api.change_alternatives_of, api.background_texts_of, api.notice_texts_of, api.hazard_texts_of, api.ministry_texts_of): one with another name would be shown nowhere, and nobody would know.
-    two_sided = [f"{start}{kind}" for start, kinds in ((CHANGE_ALTERNATIVE_ID, CHANGE_ALTERNATIVES), (BACKGROUND_WAY_ID, BACKGROUND_WAYS), (NOTICE_WAY_ID, NOTICE_WAYS), (HAZARD_WAY_ID, HAZARD_WAYS), (ASSIGNMENT_WAY_ID, ASSIGNMENT_WAYS), (DEMAND_WAY_ID, DEMAND_WAYS)) for kind in kinds]
+    # The workbenches find these by their id (api.change_alternatives_of, api.background_texts_of, api.notice_texts_of, api.hazard_texts_of, api.ministry_texts_of, api.area_texts_of): one with another name would be shown nowhere, and nobody would know.
+    two_sided = [f"{start}{kind}" for start, kinds in ((CHANGE_ALTERNATIVE_ID, CHANGE_ALTERNATIVES), (BACKGROUND_WAY_ID, BACKGROUND_WAYS), (NOTICE_WAY_ID, NOTICE_WAYS), (HAZARD_WAY_ID, HAZARD_WAYS), (ASSIGNMENT_WAY_ID, ASSIGNMENT_WAYS), (DEMAND_WAY_ID, DEMAND_WAYS), (FIRM_WAY_ID, FIRM_WAYS), (CITIZEN_WAY_ID, CITIZEN_WAYS)) for kind in kinds]
     named = {f"{name}-{side}" for name in two_sided for side in ("for", "against")} | {start + kind for start, kinds in ((BACKGROUND_QUESTION_ID, BACKGROUND_QUESTIONS), (NOTICE_QUESTION_ID, NOTICE_QUESTIONS), (HAZARD_QUESTION_ID, HAZARD_QUESTIONS)) for kind in kinds}
     build.check_none("model text: every draft on an alternative is for or against one the workbench has, and is marked as a proposal",
-                     [d["id"] for d in drafts if isinstance(d, dict) and str(d.get("id")).startswith((CHANGE_ALTERNATIVE_ID, "background-", "notice-", "hazard-", "assignment-", "demand-")) and (d["id"] not in named or d.get("kind") != "proposal")])
+                     [d["id"] for d in drafts if isinstance(d, dict) and str(d.get("id")).startswith((CHANGE_ALTERNATIVE_ID, "background-", "notice-", "hazard-", "assignment-", "demand-", "firm-", "citizen-")) and (d["id"] not in named or d.get("kind") != "proposal")])
+    # An alternative written for one section (api.section_ways_of): what it could be there, for and against. One for a section this build lacks is told of in the notes.
+    way = re.compile(rf"{SECTION_WAY_ID}({'|'.join(CHANGE_ALTERNATIVES)})-({'|'.join(SECTION_WAY_SIDES)})-(\d{{4}}-\d{{2}}-\d{{2}}-\d+-p-[a-z0-9-]+)")
+    ours = [(d, way.fullmatch(str(d.get("id")))) for d in drafts if isinstance(d, dict) and str(d.get("id")).startswith(SECTION_WAY_ID)]
+    build.check_none("model text: every draft of an alternative for one section says what, for or against, and which section, is a proposal, and names the text it was written from",
+                     [d["id"] for d, m in ours if not m or d.get("kind") != "proposal" or not all(isinstance(x, dict) and x.get("text_version") for c in d.get("claims") or [] if isinstance(c, dict) for x in c.get("citations") or [])])
+    marks: dict[str, set[str]] = {}
+    for r in rows:
+        if m := way.fullmatch(r["id"]):
+            marks.setdefault(m[1] + "-" + m[3], set()).add(r["mark"])
+    build.check_none("model text: the three parts of an alternative for one section have the same model and day", sorted(k for k, v in marks.items() if len(v) > 1))
+    keys = {section_way_key(s["document_id"], s["number"]) for s in build.rows("section") if s["number"]}
     build.check_none("model text: both sides of an alternative have the same model and day, since one mark stands for the two",
                      sorted(name for name in two_sided if len({r["mark"] for r in rows if r["id"] in (f"{name}-for", f"{name}-against")}) > 1))
     build.check_none("model text: a question to the minister or an agency is one question", [r["id"] for r in rows if r["id"].startswith((BACKGROUND_QUESTION_ID, NOTICE_QUESTION_ID, HAZARD_QUESTION_ID)) and (len(r["claims"]) != 1 or not r["claims"][0]["text"].endswith("?"))])
@@ -278,6 +313,7 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     build.notes["model_text"] = {
         "drafts": len(drafts), "shown": len(rows), "refused": sorted(refused, key=lambda r: r["id"]),
         "refused_by_reason": dict(sorted(Counter(reason for r in refused for reason in r["reasons"]).items())),
+        "alternatives_for_a_section_not_here": sorted({m[3] for _, m in ours if m} - keys),
         "shown_with_a_corrected_premise": sum(1 for r in rows if r["premise_findings"]), "reviewed": 0,
         "what_the_gate_does_not_see": "whether a claim follows from the section it cites, whether it names the right one of the section's ledd, a letter or number under a ledd, a ledd inside a numbered part (\"nr. 4 sjette ledd\"), and a false premise about what a section says",
     }
@@ -295,6 +331,6 @@ def guard(build: Build, options: Mapping[str, Any]) -> None:
         build.check_none("model text: the draft a service type's description names is among the drafts",
                          [r["model_text_id"] for r in build.rows("service_type_description") if r["model_text_id"] and r["model_text_id"] not in known])
         # Issue #455: why each service rests on its sections. One the gate refused is shown nowhere and told of in the notes; one nobody wrote stops the build.
-        named = {r["reasoning_text_id"] for r in build.rows("service_type")}
+        named = {r["reasoning_text_id"] for r in build.rows("service_type") if r["reasoning_text_id"]}
         build.check_none("model text: every service type has its reasoning among the drafts, and no reasoning is for another",
                          sorted(named - known) + sorted(k for k in known - named if k.startswith(REASONING_ID)))

@@ -112,7 +112,6 @@ REQUESTS: list[tuple[str, dict]] = [
     (f"/sections/{S2}/service-types", {}), (f"/sections/{R1}/service-types", {}),
     ("/explore", {}), ("/pyramid", {}),
     ("/catalogue-services", {"limit": 200}), ("/catalogue-services", {"limit": 1, "after": "1"}), ("/catalogue-services", {"authority": "Prøvingsetaten", "limit": 200}),
-    ("/regelide-kommune-services", {}), (f"/sections/{S1}/regelide-kommune-services", {}), (f"/sections/{R1}/regelide-kommune-services", {}),
     ("/kommuner/1820/service-forms", {}), ("/kommuner/0301/service-forms", {}), ("/kommuner/1820/local-regulations", {}), ("/kommuner/0301/local-regulations", {}),
     (f"/sections/{S1}/local-regulations", {}), (f"/sections/{R1}/local-regulations", {}),
     ("/regelide-services", {}), (f"/sections/{S1}/regelide-services", {}), (f"/sections/{R1}/regelide-services", {}), (f"/sections/{S2}/regelide-services", {}),
@@ -420,14 +419,14 @@ def test_the_lab_and_the_page_for_a_kommune_say_what_they_are_and_work_nothing_o
     """What can be read from the source: both views are routed, the lab's percent is the reader's own, and a lower
     figure is not called a saving. The drafts are marked, and a card says when a part of it is out."""
     page = portal_page(ROOT / "site" / "portal")
-    assert 'name === "lab" ? (args[0] === "scenario" ? labScenario.open(args[1]) : args[0] === "felt" ? labField.open(args[1]) : args.length ? labView(args[0], args.slice(1)) : labHome())' in page and 'name === "kommune" ? kommuneView(args[0])' in page
+    assert 'name === "lab" ? (args[0] === "scenario" ? labScenario.open(args[1]) : args[0] === "felt" ? labField.open(args[1]) : args[0] === "sak" ? labCase.open(args[1]) : args.length ? labView(args[0], args.slice(1)) : labHome())' in page and 'name === "kommune" ? kommuneView(args[0])' in page
     assert 'link("lab/" + enc(s.id), "Prøv en endring i lovlaben")' in page                       # the way in from a section's page
-    assert "Laben regner ikke ut hva en lovendring vil bety, og den foreslår ingen endring." in page
+    assert "Laben regner ikke ut hva en lovendring vil bety. Den viser hva noen må se på. Forslagene i den er skrevet av KI og er ikke validert" in page and "foreslår ingen endring" not in page
     assert "Prosenten er din egen. Dataene sier ikke om en endring i paragrafen endrer kostnaden, eller med hvor mye." in page
     assert "ikke paragrafen, og et lavere tall er ikke en innsparing noen har funnet." in page
     assert '"aria-pressed"' in page and 'role: "status"' in page
     assert "Hva må en kommune levere, hvordan og hvorfor?" in page and '"Hva: "' in page and '"Hvorfor: "' in page and '"Hvordan: "' in page
-    assert "Ingen som kjenner fagfeltet, har validert den, og den er ikke fullstendig. Rollen ved hver paragraf er prosjektets lesning." in page
+    assert "Ingen som kjenner fagfeltet, har validert den, og den er ikke fullstendig. Det som står i parentes ved hver paragraf, er KI-ens vurdering." in page
     assert "part: true" not in page and '"Delvis lagt ut"' in page   # read from the issues now (issue #645)
     lab = page[page.index("async function labHome()"):page.index("// ---- for a kommune")]
     for word in ("innsparing du", "sparer", "besparelse", "anbefal", "forslag til"):
@@ -510,7 +509,7 @@ def test_a_service_types_page_opens_with_what_the_service_is_and_marks_a_text_ai
     """Issue #450: the description stands right under the name, before who gets the service; AI's mark stands beside AI's words."""
     services = (ROOT / "site" / "portal" / "src" / "services.js").read_text("utf-8")
     view = services[services.index("function serviceTypeView"):]
-    assert view.index('t.label),\n    typeDescription(t.description)') < view.index('"For: " + t.recipients')
+    assert view.index('t.label),\n    ours ? typeDescription(t.description) : purposeBlock(t)') < view.index('"For: " + t.recipients')
     block = services[services.index("const wordsOfAI"):services.index("// A service a kommune has registered")]
     assert 'd.source_type === "model" ? wordsOfAI(d)' in block and "describedBy(p.sections[0])" in block   # rendered in tests/test_service_guides.py
 
@@ -523,7 +522,7 @@ def test_a_service_types_page_lists_the_rest_of_each_chapter_without_giving_it_a
     assert '"Resten av kapitlene paragrafene står i"' in block and "chapterBlock(t)," in page
     assert "De andre har ingen rolle fra prosjektet; les teksten selv." in block
     assert '"Ikke med her: paragrafene utenfor kapitlene som er listet nedenfor ("' in page   # the note above no longer says the whole rest of the law is left out
-    assert 's.basis_roles.length ? el("span", { class: "tag", style: "margin-left:8px" }, "handler om "' in block   # a role only where the draft gives one
+    assert "s.basis_roles.length ? " in block and "basisRole(s.basis_roles)" in block   # a role only where the draft gives one
     assert 'c.outside_chapters ? "paragrafene som ikke står i et kapittel"' in block and "Uten kapittel" not in block
 
 

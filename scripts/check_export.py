@@ -25,7 +25,7 @@ from urllib.parse import urlencode
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "core" / "publish"))
 
-from ogl_publish.api import Api  # noqa: E402
+from ogl_publish.api import Api, all_section_ways  # noqa: E402
 
 # The lists that come in one piece in the export and in pages from the API. One to a line, in alphabetical order (issue #620).
 PAGED = (
@@ -100,6 +100,7 @@ def main(argv: list[str]) -> int:
         requests += [("/duty-candidates", {"kind_of_duty": "plan", "limit": 200}), ("/duty-candidates", {"kind": "forskrift", "chain_level": "input", "limit": 200})]
     whole = []  # routes whose whole answer must be the same from the folder and from the database
     named = db.execute('SELECT ministries FROM "document" WHERE ministries IS NOT NULL ORDER BY json_array_length(ministries) DESC, id LIMIT 1').fetchone()
+    whole += [(f"/documents/{on}/later-law", {}) for on, in db.execute("SELECT id FROM \"document\" WHERE kind = 'law' ORDER BY id LIKE 'law:1967-02-10%' DESC, id LIMIT 2")]   # the administration act has one
     whole += [("/country", {}), ("/ministries", {})] + [(f"/ministries/{name}", {}) for name in (json.loads(named[0]) if named else [])]
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ministry_budget'").fetchone():   # one with a page of its own
         whole += [(f"/ministries/{name}", {}) for name, in db.execute('SELECT ministry FROM "ministry_budget" ORDER BY ministry LIMIT 1')]
@@ -199,6 +200,9 @@ def main(argv: list[str]) -> int:
         whole.append(("/decision-sheets", {}))
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'model_text'").fetchone() and db.execute("SELECT 1 FROM \"model_text\" WHERE id LIKE 'change-alternative-%'").fetchone():
         whole.append(("/change-alternatives", {}))
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'model_text'").fetchone() and db.execute("SELECT 1 FROM \"model_text\" WHERE id LIKE 'section-way-%'").fetchone():
+        written = next(iter(all_section_ways(db)), None)
+        whole += [(f"/sections/{on}/change-alternatives", {}) for on in ([written] if written else []) + [section]]
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'role_brief'").fetchone():
         whole.append(("/role-briefs", {}))
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'model_text'").fetchone() and db.execute("SELECT 1 FROM \"model_text\" WHERE id LIKE 'meeting-step-%'").fetchone():
@@ -213,6 +217,9 @@ def main(argv: list[str]) -> int:
         whole += [("/building-checklists", {})] + [(f"/sections/{on}/checklist-points", {}) for on in ([named[0]] if named else []) + [section]]
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'service_prototype'").fetchone():
         whole.append(("/service-prototypes", {}))
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'form_preview'").fetchone():
+        one = db.execute('SELECT id FROM "form_preview" ORDER BY id LIMIT 1').fetchone()
+        whole += [("/form-previews", {})] + ([(f"/form-previews/{one[0]}", {})] if one else [])
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'model_text'").fetchone() and db.execute("SELECT 1 FROM \"model_text\" WHERE id LIKE 'background-%'").fetchone():
         whole.append(("/background-texts", {}))
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'model_text'").fetchone() and db.execute("SELECT 1 FROM \"model_text\" WHERE id LIKE 'notice-%'").fetchone():
@@ -221,6 +228,8 @@ def main(argv: list[str]) -> int:
         whole.append(("/hazard-texts", {}))
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'model_text'").fetchone() and db.execute("SELECT 1 FROM \"model_text\" WHERE id LIKE 'assignment-%'").fetchone():
         whole.append(("/ministry-texts", {}))
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'model_text'").fetchone() and db.execute("SELECT 1 FROM \"model_text\" WHERE id LIKE 'firm-%'").fetchone():
+        whole.append(("/area-texts", {}))
     with_links = bool(db.execute("SELECT 1 FROM sqlite_master WHERE name = 'link_status'").fetchone())
     if with_links:
         requests += [("/link-status", {"limit": 200}), ("/link-status", {"verdict": "noted", "limit": 200}), ("/link-status", {"verdict": "refused", "limit": 200})]

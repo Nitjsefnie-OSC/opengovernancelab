@@ -867,6 +867,19 @@
       "W-12"
      ],
      "passes": "Possible duties are called possible and not validated, the text says that the list is not complete, and no law is called unnecessary by the page."
+    },
+    {
+     "id": "WB-D3",
+     "task": "Lag et notat til ledelsen om en sak fra departementets liste.",
+     "given": "One ministry and one issue from its list, also one without an audit behind it",
+     "proves": [
+      "W-01",
+      "W-02",
+      "W-03",
+      "W-04",
+      "W-08"
+     ],
+     "passes": "Every sign the build counted for the issue stands in the text as the source's own words or figure with its source, the ways AI has written each have for and against and are marked as AI's with the model and the day, none is chosen beforehand, and the text says that the sources do not show that a way works or what has been done."
     }
    ],
    "ground": [
@@ -1063,7 +1076,7 @@
    "name": "Bedriftsledelse",
    "area": "Næringsliv",
    "issue_number": 851,
-   "state": "not built",
+   "state": "built",
    "key_issue": "Duties come from many agencies, and nobody in a small firm has the job of seeing them together.",
    "evidence": [
     {
@@ -1159,7 +1172,7 @@
    "name": "Rettigheter og tjenester",
    "area": "Innbyggere",
    "issue_number": 851,
-   "state": "not built",
+   "state": "built",
    "key_issue": "The law gives a right to guidance, reasons and a new look at a decision, and few use it.",
    "evidence": [
     {
@@ -1247,7 +1260,7 @@
    "missing": [
     {
      "what": "Rules on complaints that are special for one service, such as Nav's benefits",
-     "today": "the page gives the general rules and says that the decision itself names where to complain",
+     "today": "the page uses the time limit of pasient- og brukerrettighetsloven where the right rests on it, says to follow the earliest day where the letter gives another, and leaves out services with rules of their own",
      "issue": null
     }
    ]

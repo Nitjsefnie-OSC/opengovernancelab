@@ -130,7 +130,7 @@ const ministryTask = (() => {
     p("Teksten sier ikke at en lov eller et krav er unødvendig. Dataene viser hvor kravene kan stå, ikke hva de koster kommunene eller hva de gir innbyggerne.");
     return list();
   }
-  return { WAYS, DEMAND_WAYS, DEMANDS, LETTER, NOTE, KINDS, NOT_ALL, keyOf, adviceOf, figureOf, ideasOn, findingOf, empty, alternativesOf, missingOf, textOf, demandsOf, emptyDemands, missingDemands, demandsText, ideaWords };
+  return { WAYS, DEMAND_WAYS, DEMANDS, LETTER, NOTE, KINDS, NOT_ALL, OPEN, need, keyOf, adviceOf, figureOf, ideasOn, findingOf, empty, alternativesOf, missingOf, textOf, demandsOf, emptyDemands, missingDemands, demandsText, ideaWords };
 })();
 
 const ministryKi = (kind, brief, about, ...body) => kiBlock(kind, { ...brief, mark: null }, { about }, ...body);   // the brief's own mark names the summary, and this box holds one part of it
@@ -150,7 +150,7 @@ async function ministryMatters(name, says) {
   if (!body || !body.data.own_page) return ministryChoose("Vi fant ikke departementet i adressen.");
   const audits = body.data.audits, item = a => el("li", {}, link(ministryAt(name, ministryTask.keyOf(a)), a.title), el("div", { class: "soft" }, ministry.auditName(a)));
   visit("Arbeidsbenk: " + short(name, 20));
-  show(el("p", {}, link("arbeidsbenk/departement", "Velg et annet departement"), " · ", link("departementer/" + enc(name), "Siden om departementet")), el("p", { class: "overline" }, "Arbeidsbenk · " + name), el("h1", { class: "small" }, "Hva vil du ta tak i?"), says ? el("p", { class: "note" }, says) : null, ministrySaved(ministryDrafts(name)),
+  show(el("p", {}, link("arbeidsbenk/departement", "Velg et annet departement"), " · ", link("departementer/" + enc(name), "Siden om departementet")), el("p", { class: "overline" }, "Arbeidsbenk · " + name), el("h1", { class: "small" }, "Hva vil du ta tak i?"), says ? el("p", { class: "note" }, says) : null, ministrySaved(ministryDrafts(name)), ministryIssues.draw(name, body.data),
     el("section", { class: "group" }, el("h2", { class: "small" }, "Et funn fra Riksrevisjonen"), !audits ? el("p", { class: "note" }, "Vi har ikke data om rapportene fra Riksrevisjonen nå.") : audits.length ? [el("p", { class: "soft" }, "Velg en rapport, og få en tekst til tildelingsbrevet eller et notat til ledelsen. De nyeste står først."), el("ul", { class: "list" }, audits.map(item))] : el("p", {}, "Vi har ikke funnet noen rapport som gjelder dette departementet. Vi har sett på rapporter Stortinget har behandlet siden høsten 2023.")),
     el("section", { class: "group" }, el("h2", { class: "small" }, "Krav til kommunene"), el("ul", { class: "list" }, el("li", {}, link(ministryAt(name, ministryTask.DEMANDS), "Hvilke krav til kommunene kan bli færre eller enklere?"), el("div", { class: "soft" }, "Velg blant lovene og forskriftene departementet har ansvar for, og lag et oppdrag.")))));
   foot(body);
@@ -163,7 +163,22 @@ const MINISTRY_RULES = { letter: ["section:2003-12-12-1939:kapittel-2-kapittel-5
 async function ministryBench(name, matter) {
   if (!name) return ministryChoose();
   if (!matter) return ministryMatters(name);
-  return matter === ministryTask.DEMANDS ? ministryDemands(name) : ministryCase(name, matter);
+  return matter === ministryTask.DEMANDS ? ministryDemands(name) : issueTask.isIssue(matter) ? ministryIssueBench(name, matter) : ministryCase(name, matter);
+}
+// What the reader makes, and the fields of the task: the same for one of Riksrevisjonen's reports and for an issue on the ministry's list. What the reader has chosen decides which of them the text needs.
+function ministryForm(more) {
+  const T = ministryTask, only = {};
+  const showFor = ui => { const keep = ui.s.choice === "keep"; only.task.hidden = keep; only.keep.hidden = !keep; only.agency.hidden = ui.s.kind !== T.LETTER; if (more) more(ui); };
+  const own = (ui, label, k, size = 2) => ui.field(label, () => ui.s[k], v => { ui.s[k] = v; }, k, size);
+  function draw(ui) {
+    const kinds = el("div", { class: "wb-options" }, T.KINDS.map(([k, words]) => { const r = el("input", { type: "radio", name: "wb-kind", value: k }); r.addEventListener("change", () => { ui.s.kind = k; showFor(ui); ui.changed("saken"); }); ui.controls.push(() => { r.checked = ui.s.kind === k; }); return el("label", { class: "wb-tick" }, r, words); }));
+    only.agency = el("div", {}, ui.ownPart("mottaker", own(ui, "Hvilken etat er teksten til?", "agency", 0)));
+    only.task = el("div", {}, el("h3", {}, "Oppdraget"), ui.ownPart("oppdraget", own(ui, "Hva vil dere oppnå?", "goal"), own(ui, "Hvordan vil dere se om det blir bedre?", "measure"), own(ui, "Hva skal etaten gjøre?", "task", 3), own(ui, "Når og hvordan skal etaten melde tilbake?", "report")), el("p", { class: "soft" }, "Skriv et mål som kan måles likt fra år til år. KI har ikke skrevet dette for dere."));
+    only.keep = el("p", { class: "note", hidden: "" }, "Dere fortsetter som i dag. Da er det ikke noe oppdrag å skrive.");
+    return { what: [el("fieldset", { class: "wb-choice" }, el("legend", {}, "Hva skal du lage?"), kinds), only.agency], task: [only.keep, only.task] };
+  }
+  const picked = (ui, choice, why) => { const box = el("div", {}, choice.box(ui, why)); for (const does of ["change", "click"]) box.addEventListener(does, () => showFor(ui)); return box; };
+  return { draw, own, showFor, picked };
 }
 async function ministryCase(name, key) {
   const body = await api("/ministries/" + enc(name)).catch(notThere);
@@ -172,21 +187,15 @@ async function ministryCase(name, key) {
   if (!audit) return ministryMatters(name, "Vi fant ikke rapporten i adressen.");
   const dated = lawDated(body.build), [written, rule] = await Promise.all([api("/ministry-texts").catch(notThere), quotedRule(MINISTRY_RULES.letter, dated)]), brief = kiMarked(body.data.brief) ? body.data.brief : null, T = ministryTask;
   const m = { ...T.findingOf(name, audit, { lines: body.data.lines, brief, texts: written ? written.data.findings.filter(kiMarked) : [], dated, rule }), code: "", areas: [], duties: null, lawSource: {} };
-  const choice = sectionChoice(T.alternativesOf, "Hvordan vil dere følge opp?", ""), only = {}, showFor = ui => { const keep = ui.s.choice === "keep"; only.task.hidden = keep; only.keep.hidden = !keep; only.agency.hidden = ui.s.kind !== T.LETTER; };
-  const picked = (ui, why) => { const box = el("div", {}, choice.box(ui, why)); for (const does of ["change", "click"]) box.addEventListener(does, () => showFor(ui)); return box; };   // the choice decides which fields the text needs
+  const choice = sectionChoice(T.alternativesOf, "Hvordan vil dere følge opp?", ""), form = ministryForm(), { showFor } = form;
   const parts = ui => {
-    const { field, tick, ownPart, statement } = ui, facts = rows => el("ul", { class: "wb-facts" }, rows.filter(Boolean).map(f => statement(f))), own = (label, k, size = 2) => field(label, () => ui.s[k], v => { ui.s[k] = v; }, k, size);
+    const { field, tick, ownPart, statement } = ui, facts = rows => el("ul", { class: "wb-facts" }, rows.filter(Boolean).map(f => statement(f))), asked = form.draw(ui);
     const ownWay = (label, k, size = 2) => field(label, () => ui.s.own[k], v => { ui.s.own[k] = v; }, "alt-own", size);
     const keepIt = (x, i, what) => el("li", {}, statement(x, "div"), tick("Ta med i teksten", () => !ui.s.skip.includes(x.id), on => { ui.s.skip = on ? ui.s.skip.filter(y => y !== x.id) : [...ui.s.skip, x.id]; }, x.id, "Ta med i teksten: " + what + " " + (i + 1)));
     const held = (list, k, words) => [tick(words, () => ui.s[k].includes(list.id), on => { ui.s[k] = on ? [...ui.s[k], list.id] : ui.s[k].filter(x => x !== list.id); }, (k === "take" ? "f-" : "i-") + list.id, words + ": " + list.title)];
     const idea = i => el("div", {}, ministryKi("proposal", brief, "til en idé", el("h4", {}, i.title), i.what ? el("p", {}, i.what) : null, el("p", {}, el("strong", {}, "Dette kan det gi: "), i.gives), el("p", {}, el("strong", {}, "Dette krever det: "), i.needs), kiGrounds(brief, i.facts)), held(i, "ideas", "Ta med ideen"));
-    const kinds = el("div", { class: "wb-options" }, T.KINDS.map(([k, words]) => { const r = el("input", { type: "radio", name: "wb-kind", value: k }); r.addEventListener("change", () => { ui.s.kind = k; showFor(ui); ui.changed("saken"); }); ui.controls.push(() => { r.checked = ui.s.kind === k; }); return el("label", { class: "wb-tick" }, r, words); }));
-    only.agency = el("div", {}, ownPart("mottaker", own("Hvilken etat er teksten til?", "agency", 0)));
-    only.task = el("div", {}, el("h3", {}, "Oppdraget"), ownPart("oppdraget", own("Hva vil dere oppnå?", "goal"), own("Hvordan vil dere se om det blir bedre?", "measure"), own("Hva skal etaten gjøre?", "task", 3), own("Når og hvordan skal etaten melde tilbake?", "report")), el("p", { class: "soft" }, "Skriv et mål som kan måles likt fra år til år. KI har ikke skrevet dette for dere."));
-    only.keep = el("p", { class: "note", hidden: "" }, "Dere fortsetter som i dag. Da er det ikke noe oppdrag å skrive.");
     return [
-      [facts([m.report, ...m.grades, m.rule]), m.elsewhere ? el("p", { class: "soft" }, "Rapporten har også kritikk som ikke navngir dette departementet. Den er ikke med her.") : null, el("p", { class: "note" }, "Vi vet ikke hva departementet eller etaten har gjort etter rapporten. Kontroller det først."),
-        el("fieldset", { class: "wb-choice" }, el("legend", {}, "Hva skal du lage?"), kinds), only.agency],
+      [facts([m.report, ...m.grades, m.rule]), m.elsewhere ? el("p", { class: "soft" }, "Rapporten har også kritikk som ikke navngir dette departementet. Den er ikke med her.") : null, el("p", { class: "note" }, "Vi vet ikke hva departementet eller etaten har gjort etter rapporten. Kontroller det først."), asked.what],
       [el("h3", {}, "Dette fant Riksrevisjonen"), el("p", { class: "soft" }, "Sitatene er hentet fra innstillingen, der komiteen på Stortinget gjengir rapporten."), m.found.length ? el("ul", { class: "wb-facts" }, m.found.map((x, i) => keepIt(x, i, "funn"))) : el("p", {}, "Innstillingen gjengir ingen konklusjoner vi har kunnet hente. Åpne rapporten."),
         m.advice.length ? el("details", {}, el("summary", {}, "Dette anbefaler Riksrevisjonen (" + number(m.advice.length) + ")"), el("ul", { class: "wb-facts" }, m.advice.map((x, i) => keepIt(x, i, "anbefaling")))) : null,
         m.patterns.length ? [el("h3", {}, "Hva KI ser på tvers av kildene"), m.patterns.map(x => ministryKi("analysis", brief, "til et mønster", el("h4", {}, x.title), el("p", {}, x.text), kiGrounds(brief, x.facts)))] : null,
@@ -195,7 +204,7 @@ async function ministryCase(name, key) {
         T.WAYS.map(([k, title]) => el("article", { class: "wb-alt" }, el("h3", {}, title), sectionSides(m, title, sectionReport.textFor(m, k)))),
         el("article", { class: "wb-alt" }, el("h3", {}, "Vårt eget alternativ"), ownPart("eget alternativ", ownWay("Hva vil dere gjøre?", "title", 0), ownWay("Hva taler for?", "gives"), ownWay("Hva taler mot?", "costs")), el("p", { class: "soft" }, "Kommer med i notatet når du har skrevet hva dere vil gjøre. I teksten til tildelingsbrevet kommer det med når du velger det.")),
         el("h3", {}, "Ideer fra KI som bygger på denne rapporten"), m.ideas.length ? [el("p", {}, "Ingen er valgt på forhånd."), m.ideas.map(idea)] : el("p", {}, "KI har ikke skrevet ideer som bygger på denne rapporten. ", link("departementer/" + enc(name), "Se det KI har skrevet om departementet"), "."),
-        picked(ui, own("Hvorfor?", "why")), el("p", { class: "soft" }, "Begrunnelsen kommer bare med i notatet."), only.keep, only.task]];
+        form.picked(ui, choice, form.own(ui, "Hvorfor?", "why")), el("p", { class: "soft" }, "Begrunnelsen kommer bare med i notatet."), asked.task]];
   };
   return workbench.bench({ key: "departement." + name + "." + key, m, areas: [], first: T.empty, parts, textOf: T.textOf, missingOf: T.missingOf, into: "saks- og arkivsystemet", pick: "", words: true, nameOf: () => name + ": " + audit.title,
     tidy: s => { if (!T.KINDS.some(([k]) => k === s.kind)) s.kind = T.LETTER; s.ideas = s.ideas.filter(x => m.ideas.some(i => i.id === x)); s.take = s.take.filter(x => m.numbers.some(f => f.id === x)); if (s.choice && !T.alternativesOf(s).some(a => a.id === s.choice && a.on)) s.choice = ""; },
@@ -210,12 +219,13 @@ async function ministryDemands(name) {
   const T = ministryTask, dated = lawDated(body.build), [written, principle, asked, reporting, powers, moreLaws, moreRules] = await Promise.all([api("/ministry-texts").catch(notThere), quotedRule(MINISTRY_RULES.principle, dated), name === "Kommunal- og distriktsdepartementet" ? null : quotedRule(MINISTRY_RULES.asked, dated),
     everyRow("/reporting-duties").catch(notThere), everyRow("/supervision-powers").catch(notThere), everyRow("/more-duties", { kind: "law" }).catch(notThere), everyRow("/more-duties", { kind: "forskrift" }).catch(notThere)]);
   const m = { ...T.demandsOf(name, { documents: body.data.documents, reporting: reporting && reporting.data, powers: powers && powers.data, more: moreLaws && moreRules ? [...moreLaws.data, ...moreRules.data] : null, texts: written ? written.data.demands.filter(kiMarked) : [], dated, principle, asked, asOf: body.build.law_data_as_of }), code: "", areas: [], duties: null, lawSource: {} }, FEW = 8;
+  const affected = new Map(m.rows.map(r => { const it = kindOfId(r.id) === "law" ? "loven" : "forskriften"; return [r.id, consequence.fold({ document: r.id, name: it }, { bare: true, words: "Hvis " + it + " endres: hvem påvirkes, og hva koster det?" })]; }));   // made once: the workbench draws its parts again
   const parts = ui => {
     const { field, tick, ownPart, statement } = ui, own = (label, k, size = 2) => field(label, () => ui.s[k], v => { ui.s[k] = v; }, k, size), { count } = sectionReport;
     const flip = (k, id) => [() => ui.s[k].includes(id), on => { ui.s[k] = on ? [...ui.s[k], id] : ui.s[k].filter(x => x !== id); }];
     const listed = (rows, words) => rows.length ? el("details", {}, el("summary", {}, words + " (" + number(rows.length) + ")"), el("ul", { class: "list" }, rows.map(r => el("li", {}, link("section/" + enc(r.section_id), sectionLabel(r.section_number, r.section_title)), r.statements.map(x => el("div", { class: "soft" }, "«" + x.sentence + "»")))))) : null;
     const law = r => el("article", { class: "wb-alt" }, el("h3", {}, r.name), el("p", {}, count(r.first, "paragraf", "paragrafer") + " på den første listen over mulige plikter" + (r.more ? ", og " + number(r.more) + " til er funnet med flere ordregler og av KI" : "") + ". ", notReviewed(), " ", link("duties-doc/" + enc(r.id), "Se paragrafene")), r.shared.length ? el("p", { class: "soft" }, "Lovdata oppgir også " + r.shared.join(", ") + ".") : null,
-      listed(r.reports, "Kan kreve rapport, dokumentasjon eller register"), listed(r.powers, "Kan gi staten tilsyn eller sanksjoner"), tick("Ta med i oppdraget", ...flip("laws", r.id), "lover", "Ta med i oppdraget: " + r.name));
+      listed(r.reports, "Kan kreve rapport, dokumentasjon eller register"), listed(r.powers, "Kan gi staten tilsyn eller sanksjoner"), affected.get(r.id), tick("Ta med i oppdraget", ...flip("laws", r.id), "lover", "Ta med i oppdraget: " + r.name));
     return [
       [el("ul", { class: "wb-facts" }, [m.size, m.principle].filter(Boolean).map(f => statement(f))), m.lacks.length ? el("p", { class: "note" }, "Vi har ikke data om dette nå: " + m.lacks.join(", ") + ".") : null, ownPart("mottaker", own("Hvem er oppdraget til?", "to", 0))],
       [el("p", {}, "Velg reglene du vil ha vurdert. Ingen er valgt på forhånd. De med flest mulige plikter står først. Det betyr ikke at de er mest krevende."), m.rows.length ? [m.rows.slice(0, FEW).map(law), m.rows.length > FEW ? el("details", { class: "more" }, el("summary", {}, "Vis " + number(m.rows.length - FEW) + " til"), m.rows.slice(FEW).map(law)) : null] : el("p", {}, "Programmet og KI har ikke funnet krav til kommunene i reglene til dette departementet. Det betyr ikke at det ikke finnes noen."), el("p", { class: "soft" }, T.NOT_ALL)],

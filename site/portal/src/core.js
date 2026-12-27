@@ -191,6 +191,7 @@ const LICENCE_NOTES = {
 const SOURCE_PAGES = [
   ["lovdata", "Lovdata", "https://api.lovdata.no/"],
   ["brreg-oppgaveregisteret", "Oppgaveregisteret", "https://data.brreg.no/oppgaveregisteret/oppslag/"],
+  ["altinn-apps", "Altinn, skjemadefinisjoner", "https://docs.altinn.studio/nb/altinn-studio/v8/reference/ux/"],
   ["brreg-kor", "Kommunalt rapporteringsregister", "https://data.brreg.no/kommunalt-rapporteringsregister/oppslag/rapporteringsplikter"],
   ["ssb-kostra", "SSB, KOSTRA", "https://www.ssb.no/offentlig-sektor/kostra"],
   ["kdd-kostra-veileder", "Veileder til kontoplanen i KOSTRA", "https://www.regjeringen.no/contentassets/42f1f4bc92904f65abf65a7a355d7d57/veileder-til-kontoplanen-i-kostra-for-2025.docx"],
@@ -248,6 +249,7 @@ const REUSE_GROUNDS = {
   "åndsverkloven § 14 første ledd; offentleglova § 7; åndsverkloven § 29": "forslag og uttalelser fra offentlige organer om loven og hvordan den brukes, er uten opphavsrett (åndsverkloven § 14), og dokumentene er åpne (offentleglova § 7)",
   "offentleglova/vidarebruk": "dokumenter fra offentlige organer er åpne (offentleglova § 7)",
   "åndsverkloven § 14": "lover, forskrifter, vedtak og rettsavgjørelser er uten opphavsrett (åndsverkloven § 14)",
+  "åndsverkloven § 29": "korte sitater fra det som er publisert, er lov når kilden er oppgitt (åndsverkloven § 29)",
 };
 
 // Lovdata's pack of regulations holds other kinds of document too (issue #570). plainpages.py has the same words.
@@ -326,7 +328,7 @@ function dataTable(caption, columns, rows, options) {
         if (x === null || x === undefined || x === "") return 1; if (y === null || y === undefined || y === "") return -1;
         return (down ? -1 : 1) * (c.number ? x - y : String(x).localeCompare(String(y), "nb", { numeric: true })); });   // numbers inside words by their size: § 2 before § 10
     }
-    heads.forEach((h, i) => h.setAttribute("aria-sort", sort === i ? (down ? "descending" : "ascending") : "none"));
+    heads.forEach((h, i) => h.setAttribute("aria-sort", sort === i ? (down ? "descending" : "ascending") : "none")); if (o.sorted) o.sorted(sort, down);
     const pages = Math.max(1, Math.ceil(seen.length / TABLE_ROWS)); if (page >= pages) page = 0;
     body.replaceChildren(...seen.slice(page * TABLE_ROWS, (page + 1) * TABLE_ROWS).map(r => el("tr", {}, columns.map((c, i) =>
       el(i ? "td" : "th", { scope: i ? null : "row", class: c.number ? "num" : null, "data-head": i ? c.head : null }, c.cell ? c.cell(r) : c.number ? said(c.value(r) === null || c.value(r) === undefined ? null : number(c.value(r))) : said(c.value(r)))))));
@@ -337,9 +339,10 @@ function dataTable(caption, columns, rows, options) {
       " Side " + (page + 1) + " av " + pages + " ", el("button", { type: "button", disabled: page >= pages - 1 ? "" : null, onclick: () => { page++; draw(); } }, "Neste")] : []));
   }
   field.addEventListener("input", () => { text = field.value; page = 0; draw(); });
-  const node = el("div", { class: "datatable" }, el("div", { class: "tablebar" }, el("label", { for: id + "-filter" }, o.label || "Avgrens", field), o.extra || null, count),
+  const node = el("div", { class: "datatable" }, el("div", { class: "tablebar" }, o.bare ? null : el("label", { for: id + "-filter" }, o.label || "Avgrens", field), o.extra || null, count),
     el("div", { class: "figures-wrap" }, el("table", { class: "rows" }, el("caption", {}, caption), el("thead", {}, el("tr", {}, heads)), body)), pager);
   node.redraw = () => { page = 0; draw(); };
+  node.order = (i, turn) => { down = turn ? !down : !!columns[i].number; sort = i; page = 0; draw(); };   // the same as pressing a heading; `turn`: the other way round
   node.rows = () => seen;   // every row the reader has narrowed to, in the order shown, also those on other pages
   draw();
   return node;

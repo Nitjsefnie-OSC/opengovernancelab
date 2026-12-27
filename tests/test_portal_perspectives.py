@@ -150,4 +150,4 @@ console.log(JSON.stringify({{ panel: P.panel(0).map(n => n && n.text).join("\\n"
 
 def test_each_perspective_has_an_address_and_a_button():
     pyramid, explore = ((ROOT / f"site/portal/src/{name}.js").read_text("utf-8") for name in ("pyramid", "explore"))
-    assert "pyramidView.perspective(picture)" in explore and re.search(r"dataset\.pv|data-pv", pyramid)
+    assert 'out.sel = { kind: "syn", id: picture }' in explore and re.search(r"dataset\.pv|data-pv", pyramid)

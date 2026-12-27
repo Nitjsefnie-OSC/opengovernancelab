@@ -118,6 +118,7 @@ const coverageList = data => el("ul", { class: "coverage" }, data.parts.map(p =>
 
 // The short note (issue #463) takes the heading, who wrote it and the summary. The rest is long and belongs in the full copy.
 function shortBlock(node, keep) { for (const part of [...node.children].slice(keep)) part.setAttribute("data-in-full", ""); return node; }
+const notYet = data => (data.parts.some(p => p.part === "sections" && p.state !== "missing") ? "Ikke ennå. Lovteksten er her, men ingen har" : "Ikke ennå. Vi har ingen lovtekst for tjenesten, og ingen har") + " skrevet ned forretningsreglene, saksgangen, hvilke data tjenesten trenger, eller testtilfeller.";   // never that the law's text is here for a service without a section
 async function buildBasisBlock(id) {   // null when the build has none; the rest of the page then stands as before
   const body = await api("/service-types/" + enc(id) + "/build-basis").catch(error => error && error.failed ? { failed: true } : null);
   if (!body) return null;
@@ -127,7 +128,7 @@ async function buildBasisBlock(id) {   // null when the build has none; the rest
   }
   const data = body.data, b = data.basis;
   if (!b) return { body, node: shortBlock(el("section", { class: "group" }, el("h2", {}, "Kan tjenesten bygges fra det vi har?"),
-    el("p", { class: "lead" }, "Ikke ennå. Lovteksten er her, men ingen har skrevet ned forretningsreglene, saksgangen, hvilke data tjenesten trenger, eller testtilfeller."), coverageList(data),
+    el("p", { class: "lead" }, notYet(data)), coverageList(data),
     el("p", {}, "En KI-agent kan lage første utkast. Oppdraget under gir den alt vi har, og ber om en kilde for hver regel. En fagperson må lese det før noe bygges. ", link("service-type/service_type:redusert-foreldrebetaling-i-barnehage", "Se en tjeneste som er tatt hele veien")),
     basisActions(data), solutionsFold(data), costFold(data)), 2) };
   const src = basisSources(b, data), by = b.generated_by;

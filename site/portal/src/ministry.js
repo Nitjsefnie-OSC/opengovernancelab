@@ -2,7 +2,7 @@
 // The AI summary stands first, in its box, with the decisions, the alternatives and the ideas. Under it are the figures and the findings it rests on, each with its
 // source (ogl_publish.ministry). Riksrevisjonen's words are quoted from the committee's rendering; which counts speak to a ministry is our choice, and the page says so. The laws come last.
 const ministry = (() => {
-const PLACES = ["riksrevisjonen", "horinger", "brukere", "budsjett", "ansatte", "lover"], MAIN = "MMM";
+const PLACES = ["saker", "riksrevisjonen", "horinger", "brukere", "budsjett", "ansatte", "lover"], MAIN = "MMM";
 const GROUP = { operations: "Drift", investment: "Investeringer", transfers_within_state: "Overføringer til andre deler av staten", transfers_to_kommuner: "Overføringer til kommuner og fylkeskommuner", transfers_to_others: "Overføringer til personer, foretak, organisasjoner og andre" };
 const heading = (id, words) => el("h2", { id: "d-" + id, tabindex: "-1" }, words), kr = amount => kroner(amount / 1000), source = (...parts) => el("p", { class: "soft source" }, "Kilde: ", parts);
 const percent = (now, before) => before ? Math.round((now - before) / before * 1000) / 10 : null;
@@ -107,7 +107,7 @@ function hearingsPart(name, documents, body, now = Date.now()) {
     el("h3", {}, dated ? "Andre høringer som nevner en lov under departementet" : "Høringer som nevner en lov under departementet"),
     el("p", {}, others.length || fed.length ? [dated ? "Fra Stortinget eller andre departementer. " : null, "Lovdata oppgir dette departementet for loven. Et program har funnet lovens navn i tittelen eller omtalen. Det kan ta feil. ", notReviewed()]
       : "Vi fant ingen åpne høringer " + (dated ? "fra Stortinget eller andre departementer" : "i Stortinget") + " som nevner en lov der Lovdata oppgir dette departementet."),
-    list(others), undatedFold(fed, now), ministriesNote(sent), el("p", { class: "go" }, link("horinger", "Se alle høringene")));
+    list(others), undatedFold(fed, now), readNotes(body), el("p", { class: "go" }, link("horinger", "Se alle høringene")));
 }
 // Set in after the page is drawn, so that the page does not wait for the list or fall with it.
 async function putHearings(place, name, documents) {
@@ -132,10 +132,11 @@ async function openMinistry(...args) {
   const place = args.length > 1 && PLACES.includes(args.at(-1)) ? args.pop() : null, name = args.join("/");
   const body = await api("/ministries/" + enc(name)), m = body.data, held = [m.budget, m.staff, m.lines, m.audits].some(Boolean);
   visit(short(name, 30));
-  const parts = !held ? [] : [["riksrevisjonen", "Riksrevisjonen"], m.own_page ? ["horinger", "Høringer"] : null, !m.lines || m.lines.length ? ["brukere", "Brukere og framtid"] : null, ["budsjett", "Budsjett"], ["ansatte", "Ansatte"], ["lover", "Lover og forskrifter"]].filter(Boolean);
+  const issues = held ? ministryIssues.draw(name, m) : null;
+  const parts = !held ? [] : [issues ? ["saker", "Saker å se på først"] : null, ["riksrevisjonen", "Riksrevisjonen"], m.own_page ? ["horinger", "Høringer"] : null, !m.lines || m.lines.length ? ["brukere", "Brukere og framtid"] : null, ["budsjett", "Budsjett"], ["ansatte", "Ansatte"], ["lover", "Lover og forskrifter"]].filter(Boolean);
   const heard = m.own_page ? el("div", {}, el("section", {}, heading("horinger", "Høringer med åpen frist"), el("p", { class: "soft" }, "Henter høringene."))) : null;
   show(trailBar(), el("div", { class: "landet" }, el("p", { class: "overline" }, m.own_page ? "Departement" : "Lover og forskrifter"), el("h1", { class: "small" }, name),
-    held ? glance(name, m) : null,
+    held ? glance(name, m) : null, issues,
     m.brief ? brief.draw(m.brief, name, null, null, [], { build: "tall fra denne siden eller SSB", figures: "Tall uten lenke til denne siden eller SSB er fortalt med ord her og står hos kilden." }) : null, absent(name, m),
     parts.length ? el("nav", { class: "l-jump", "aria-label": "På denne siden" }, el("ul", {}, parts.map(([id, words]) => el("li", {}, link(at(name, id), words))))) : null,
     held ? auditsPart(name, m.audits) : null, heard, held ? [linesPart(m.lines), budgetPart(m.budget), staffPart(m.staff)] : null,

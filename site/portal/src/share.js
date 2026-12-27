@@ -7,7 +7,7 @@ const BLOCK = "p, li, h1, h2, h3, h4, tr, summary, figcaption, caption";
 const HOLDS_BLOCKS = BLOCK + ", div, section, ul, ol, table, tbody, thead, details, figure, dl";
 function plain(node) {   // the text of a node; a mark such as "Ikke validert" is kept in brackets, a block inside starts a new line
   if (node.nodeType === 3) return node.nodeValue;
-  if (node.nodeType === 1 && node.matches("thead th button, .openline")) return node.textContent;   // a heading that sorts is still the column's name, and a line that opens the line's
+  if (node.nodeType === 1 && node.matches("thead th button, .openline, .chip")) return node.textContent;   // a heading that sorts is still the column's name, and a line that opens the line's
   if (node.nodeType !== 1 || node.matches(LEFT_OUT)) return "";
   const inner = [...node.childNodes].map(plain).join("");
   if (node.matches("del, ins")) return node.closest(".difflegend") ? inner : " [" + inner.replace(/\s+/g, " ").trim().replace(/: ¶$/, ": linjeskift").replace(/ ?¶/g, "") + "] ";   // lines through and under words are lost in a note; the word for them stands first
@@ -104,7 +104,7 @@ function noteText() { return asText(view) + "\n\n" + sourceLine() + "\n\nOm data
 function noteHtml() {
   const copy = view.cloneNode(true);
   for (const n of copy.querySelectorAll("[data-note]")) n.replaceWith(el("p", {}, n.dataset.note));
-  for (const n of copy.querySelectorAll("thead th button, .openline")) n.replaceWith(document.createTextNode(n.textContent));
+  for (const n of copy.querySelectorAll("thead th button, .openline, .chip")) n.replaceWith(document.createTextNode(n.textContent));
   for (const n of copy.querySelectorAll(LEFT_OUT)) n.remove();
   for (const a of copy.querySelectorAll("a[href^='#']")) a.setAttribute("href", PORTAL + a.getAttribute("href"));
   for (const t of copy.querySelectorAll(".tag")) t.replaceWith(document.createTextNode(" [" + t.textContent.trim() + "] "));
@@ -307,6 +307,7 @@ const MENU_OF = {
   "law-decision": "stortinget",
   "law-decisions": "stortinget",
   lesertall: "om",
+  losninger: "tjenester",
   lovendringer: "lovendringer",
   lover: "lover",
   "more-duties": "kommune",
@@ -317,7 +318,6 @@ const MENU_OF = {
   personvern: "om",
   produksjon: "kommune",
   regelide: "tjenester",
-  "regelide-kommune": "tjenester",
   reporting: "kommune",
   screening: "lover",
   "screening-doc": "lover",
@@ -385,13 +385,15 @@ function halfLoaded() {
   arrived("");
 }
 let turns = 0;
+const MOVED = { "regelide-kommune": "service-types" };   // a page that is now a part of another: an old link leads there (issue #866)
 function route() {
   ownAddress();
   if (typeof api !== "function") { halfLoaded(); return; }
   const [name, ...rest] = location.hash.replace(/^#/, "").split("/");
+  if (Object.hasOwn(MOVED, name)) { location.replace("#" + MOVED[name]); return; }
   const args = rest.map(decodeURIComponent);
   // A workbench stands under the menu item of what it is about. The feedback form lies under the view that is shown, which keeps its mark.
-  if (name !== "feedback") markMenu(name === "arbeidsbenk" ? { skjema: "forms", horing: "horinger", stortinget: "law-decisions", naering: "forms", motet: "kommune", jurist: "duties", departement: "departementer", paragraf: "lab" }[args[0]] || name : name);
+  if (name !== "feedback") markMenu(name === "arbeidsbenk" ? { skjema: "forms", horing: "horinger", stortinget: "law-decisions", naering: "forms", motet: "kommune", bedrift: "forms", innbygger: "service-types", jurist: "duties", departement: "departementer", paragraf: "lab" }[args[0]] || name : name);
   const turn = ++turns;   // a view the reader has already left when it is ready is not counted
   if (name === "utforsk") teller.opened(name, args);
   if (name === "utforsk") { exploreView.open(args[0]); return; }  // the full-screen view lies over the page; every other address closes it
@@ -442,11 +444,12 @@ function route() {
     : name === "kor-duty" ? korDutyView(args.join("/"))
     : name === "kostra-functions" ? kostraFunctionsView(args[0])
     : name === "krav" ? demandsView(args[0], args[1], args[2])
-    : name === "lab" ? (args[0] === "scenario" ? labScenario.open(args[1]) : args[0] === "felt" ? labField.open(args[1]) : args.length ? labView(args[0], args.slice(1)) : labHome())
+    : name === "lab" ? (args[0] === "scenario" ? labScenario.open(args[1]) : args[0] === "felt" ? labField.open(args[1]) : args[0] === "sak" ? labCase.open(args[1]) : args.length ? labView(args[0], args.slice(1)) : labHome())
     : name === "landet" ? country.open(args[0])
     : name === "law-decision" ? lawDecisionView(args[0])
     : name === "law-decisions" ? lawDecisionsView()
     : name === "lesertall" ? readersView()
+    : name === "losninger" ? solutionsView()
     : name === "lovendringer" ? lawChanges.open(args[0], args[1])
     : name === "lover" ? lawsView()
     : name === "more-duties" ? moreDutiesView(args[0])
@@ -457,7 +460,6 @@ function route() {
     : name === "personvern" ? privacyView()
     : name === "produksjon" ? productionView(args[0])
     : name === "regelide" ? regelideView()
-    : name === "regelide-kommune" ? regelideKommuneView()
     : name === "reporting" ? reportingView()
     : name === "screening" ? screeningView(args[0], null)
     : name === "screening-doc" ? screeningDocument(args[0], args[1])
@@ -470,7 +472,7 @@ function route() {
     : name === "service-areas" ? serviceAreasView()
     : name === "service-type" ? serviceTypeView(args[0])
     : name === "service-types" ? serviceTypesView()
-    : name === "simnorge" ? simPage.open(args[0], args.slice(1))
+    : name === "simnorge" ? (args[0] === "gulvet" ? floorPage.open(args.slice(1)) : simPage.open(args[0], args.slice(1)))
     : name === "slik-er-det-bygget" ? builtView()
     : name === "supervision" ? supervisionView()
     : name === "tilgjengelighet" ? accessibilityView()
@@ -522,13 +524,13 @@ const AREA_OF = {
   landet: "kommune",
   "law-decision": "historikk",
   "law-decisions": "historikk",
+  losninger: "kommune",
   lovendringer: "endringer",
   "more-duties": "kommune",
   "mulige-feil": "paragraf",
   "outdated-references": "paragraf",
   produksjon: "kostnad",
   regelide: "kommune",
-  "regelide-kommune": "kommune",
   screening: "paragraf",
   search: "sok",
   section: "paragraf",
