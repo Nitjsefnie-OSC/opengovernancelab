@@ -154,8 +154,8 @@ def _title(text: str) -> str:
     return re.sub(r"\s*(\.\.\.|:)?\s*$", "", text).replace(" ,", ",")
 
 
-def post_rows(dfo: Iterable[Mapping[str, Any]], decisions: Iterable[Mapping[str, Any]] = (), placed: Mapping[str, str] | None = None) -> list[dict[str, Any]]:
-    """Every post of the newest budget and the one before it, spending and income. ``placed`` is the ministry of each spending chapter, as ``ministry_budget`` has it.
+def post_rows(dfo: Iterable[Mapping[str, Any]], decisions: Iterable[Mapping[str, Any]] = (), placed: Mapping[str, str] | None = None, every_year: bool = False) -> list[dict[str, Any]]:
+    """Every post of the newest budget and the one before it, or of every budget in the file, spending and income. ``placed`` is the ministry of each spending chapter, as ``ministry_budget`` has it.
 
     DFØ writes an income as a negative amount and Stortinget as a positive; here it is positive.
     """
@@ -179,7 +179,7 @@ def post_rows(dfo: Iterable[Mapping[str, Any]], decisions: Iterable[Mapping[str,
         row["amount"] += amount
 
     for r in lines:
-        if r["year"] in (last, last - 1) and r["adopted_rows"]:
+        if (every_year or r["year"] in (last, last - 1)) and r["adopted_rows"]:
             put(r["year"], r["kapittel"], int(r["post"]), r["kapittel_name"], r["post_name"], -r["adopted"] if r["side"] == "income" else r["adopted"], "dfo", ministry.DFO_PAGE)
     for year, d, a in adopted:
         if year == last > newest:
@@ -195,6 +195,39 @@ def balance(rows: Iterable[Mapping[str, Any]]) -> dict[str, int]:
     return {"spending": out[ORDINARY], "income": into[ORDINARY], "from_fund": into[FUND], "left_over": into[ORDINARY] + into[FUND] - out[ORDINARY],
             "petroleum_income": into[PETROLEUM], "petroleum_spending": out[PETROLEUM], "to_fund": out[FUND], "petroleum_left_over": into[PETROLEUM] - out[PETROLEUM] - out[FUND],
             "lent": out[LOANS], "paid_back_and_borrowed": into[LOANS]}
+
+
+YEARS = "state_budget_year"
+
+
+def year_rows(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """The sums the Twin shows for each year: per group of income, per receiver and per ministry, by the same sorting as the newest budget."""
+    held: dict[tuple[int, str, str], int] = {}
+    for r in rows:
+        keys = []
+        if r["side"] == INCOME:
+            keys.append(("income", r["income_group"]))
+        else:
+            keys.append(("receiver", receiver(r["chapter"], r["post"], r["post_group"], r["ministry"])))
+            if r["part"] in (ORDINARY, PETROLEUM):
+                keys.append(("ministry", r["ministry"]))
+        for kind, key in keys:
+            if key:
+                held[r["year"], kind, key] = held.get((r["year"], kind, key), 0) + r["amount"]
+    return [{"year": year, "kind": kind, "group": key, "amount": amount} for (year, kind, key), amount in sorted(held.items())]
+
+
+def through_time(rows: Iterable[Mapping[str, Any]]) -> dict[str, Any] | None:
+    """The rows of ``state_budget_year`` as one series for each group, in the order a page shows them. A year without the group has 0."""
+    held = {(r["kind"], r["group"], r["year"]): r["amount"] for r in rows}
+    if not held:
+        return None
+    years = sorted({year for _, _, year in held})
+    series = lambda kind, ids: [{"id": key, "amounts": [held.get((kind, key, year), 0) for year in years]} for key in ids]
+    income = series("income", [key for key, _, _ in GROUPS if key != "petroleum"])
+    receivers = series("receiver", [key for key, _, _ in RECEIVERS])
+    return {"years": years, "unit": "kroner", "income": income, "receivers": receivers, "ministries": series("ministry", sorted({key for kind, key, _ in held if kind == "ministry"})),
+            "left_over": [sum(g["amounts"][i] for g in income) - sum(g["amounts"][i] for g in receivers) for i in range(len(years))], "receivers_by": RECEIVERS_BY}
 
 
 def of(rows: Iterable[Mapping[str, Any]] | None) -> dict[str, Any] | None:
