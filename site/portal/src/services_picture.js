@@ -24,7 +24,7 @@ const classesOf = rows => rows.some(t => serviceClass(t) === "andre") ? [...SERV
 const givenBy = rows => SERVICE_GIVERS.map(([, name, , has]) => [name.toLowerCase(), rows.filter(has).length]).filter(g => g[1]).map(([name, n]) => name + " " + number(n)).join(" · ");
 
 const servicePicture = (() => {
-  const W = 500, MID = 212, EDGE = 170, HOLE = 40, NARROW = 13, rad = degrees => degrees * Math.PI / 180;
+  const W = 500, MID = 212, EDGE = 162, HOLE = 40, NARROW = 13, rad = degrees => degrees * Math.PI / 180;
   const VIEWS = [["Hjul", "Du i midten, tjenestene rundt", "Én prikk for hver tjeneste. Innerst kommunen, så fylkeskommunen, ytterst staten."], ["Tabell", "Hvem gir hva", "Én prikk for hver tjeneste, område for område."]];
 
   // A sector is as wide as its class needs, and never so narrow that its name has no room. The dots are as large as the fullest sector lets them be.
@@ -77,7 +77,8 @@ const servicePicture = (() => {
         under.replaceChildren(...way.sectors.filter(a => a.id === chosen).map(a => svg("path", { class: "sv-on", d: "M" + at(a.from, HOLE - 6) + "L" + at(a.from, out) + "A" + out + " " + out + " 0 " + (a.to - a.from > 180 ? 1 : 0) + " 1 " + at(a.to, out) + "L" + at(a.to, HOLE - 6) + "Z" })),
           ...way.sectors.map(a => svg("path", { class: "sv-line", d: "M" + at(a.from, HOLE - 6) + "L" + at(a.from, out) })), ...way.rings.map((r, w) => svg("circle", { class: "sv-edge", cx: W / 2, cy: MID, r: r.toFixed(1), style: "--c:var(" + SERVICE_GIVERS[w][2] + ")" })),
           svg("path", { class: "sv-you", d: "M" + (W / 2 - 14) + " " + (MID + 18) + "a14 14 0 0 1 28 0zM" + (W / 2 - 8) + " " + (MID - 8) + "a8 8 0 1 0 16 0a8 8 0 1 0 -16 0z" }));
-        over.replaceChildren(...way.sectors.map(a => { const middle = rad((a.from + a.to) / 2), side = Math.cos(middle), up = Math.sin(middle); return words(W / 2 + (out + 9) * side, MID + (out + 9) * up + 5 + up * 6, Math.abs(side) < .25 ? "middle" : side > 0 ? "start" : "end", name(a.id)[1], a.id === chosen ? "sv-name on" : "sv-name"); }));
+        over.replaceChildren(...way.sectors.map(a => { const middle = rad((a.from + a.to) / 2), side = Math.cos(middle), up = Math.sin(middle); const anchor = Math.abs(side) < .25 ? "middle" : side > 0 ? "start" : "end", room = name(a.id)[1].length * 9.8, x = W / 2 + (out + 9) * side;   // the name keeps inside the picture on a phone too
+          return words(anchor === "end" ? Math.max(x, room) : anchor === "start" ? Math.min(x, W - room) : x, MID + (out + 9) * up + 5 + up * 6, anchor, name(a.id)[1], a.id === chosen ? "sv-name on" : "sv-name"); }));
       } else {
         under.replaceChildren(...way.lines.filter(l => l.id === chosen).map(l => svg("rect", { class: "sv-on", x: 0, y: l.y, width: W, height: l.high })), ...way.lines.map(l => svg("path", { class: "sv-line", d: "M0 " + l.y + "H" + W })));
         over.replaceChildren(...SERVICE_GIVERS.map((g, w) => words(way.columns[w][0] - 4, 19, "start", w === 1 ? "Fylke" : g[1], "sv-name on")), ...way.lines.map(l => words(1, l.y + 18, "start", name(l.id)[1], "sv-name on")));
