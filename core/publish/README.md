@@ -136,6 +136,8 @@ Route: `/v1/hearings`, both lists whole. The page `#horinger` shows open deadlin
 - **`may_concern_kommuner` is a search for words** (`steps/hearings.py` has the three signs and the list of words), unreviewed, and how often it is right is not measured. Every row is shown with the words it rests on.
 - **Who took part or answered is not read.**
 
+**Bills on their way.** `steps/pendingbills.py` makes `pending_bill` from the cases read with `--law-cases`: those Stortinget has not finished, and those it has passed that no announced act names yet. On 26 December 2026 that was 21 unfinished cases. A case is read from the newest session only, and the same search for words says whether it may concern kommuner. Route: `/v1/pending-bills`. The page `#lovendringer` shows them between the adopted changes and the open hearings, and the menu leads there.
+
 What it is not: consultations from directorates; the text of a consultation paper; what came of a consultation.
 
 ## Reporting forms (issue #117)

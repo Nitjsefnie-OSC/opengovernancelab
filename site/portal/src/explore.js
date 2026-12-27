@@ -97,7 +97,7 @@ const exploreView = (() => {
     root.replaceChildren(
       el("div", { id: "xp-app" },
         el("div", { class: "news", role: "region", "aria-label": "Siste endringer" }, el("b", {}, "Siste endringer ", el("small", { id: "xp-asof" })), el("div", { class: "tick", id: "xp-tick" }),
-          button("hear", "Høringer", "hear"), button("tema", "", "hear"), el("a", { class: "close", href: "#" }, "Lukk Tvillingen")),
+          button("hear", "Lovendringer", "hear"), button("tema", "", "hear"), el("a", { class: "close", href: "#" }, "Lukk Tvillingen")),
         el("section", { id: "xp-pyramid", "aria-labelledby": "xp-title" },
           el("div", { class: "phead" }, el("h1", { id: "xp-title", tabindex: "-1" }, "Lovpyramiden"), el("nav", { class: "pictures", "aria-label": "Velg visning" }, PICTURES.map(([at, words]) => el("a", { href: "#" + at }, words)))),
           el("div", { id: "xp-pbody" }), el("div", { id: "xp-river" }), el("div", { id: "xp-table" }))),
@@ -133,7 +133,7 @@ const exploreView = (() => {
     }
     // A change in the strip that has focus is brought wholly into the strip: the browser leaves one that shows a sliver at the edge.
     $("tick").addEventListener("focusin", e => e.target.scrollIntoView({ block: "nearest", inline: "nearest" }));
-    $("hear").addEventListener("click", () => { location.hash = "horinger"; });
+    $("hear").addEventListener("click", () => { location.hash = "lovendringer"; });
   }
 
   function open(picture) {
