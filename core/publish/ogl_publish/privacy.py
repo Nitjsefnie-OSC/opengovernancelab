@@ -22,9 +22,11 @@ What the checks cannot see: a person's name in a field whose name says something
 from __future__ import annotations
 
 import json
+import os
 import re
 import urllib.parse
 from collections.abc import Iterable, Iterator, Mapping
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree
@@ -32,6 +34,7 @@ from xml.etree import ElementTree
 from law_graph_agent.private_persons import ELEVEN_DIGITS, is_national_id
 
 SMALLEST_CELL = 10
+MANY_FILES = 1000  # a folder with fewer is read by one process
 SMALL = f"under {SMALLEST_CELL}"
 
 # Words in a field's name that say it is about a person. A phrase is words next to each other.
@@ -337,5 +340,14 @@ def file_faults(path: Path, relative: str) -> Iterator[str]:
 
 
 def folder_faults(folder: Path) -> list[str]:
-    """What is wrong in the exported folder, every file of it read: each fault once, in order."""
-    return sorted({fault for path in folder.rglob("*") if path.is_file() for fault in file_faults(path, path.relative_to(folder).as_posix())})
+    """What is wrong in the exported folder, every file of it read: each fault once, in order. A large folder is read by one process per processor."""
+    files = [(path, path.relative_to(folder).as_posix()) for path in folder.rglob("*") if path.is_file()]
+    processors = os.cpu_count() or 1
+    if len(files) < MANY_FILES or processors < 2:
+        return sorted({fault for file in files for fault in _faults_of(file)})
+    with ProcessPoolExecutor(processors) as pool:
+        return sorted({fault for faults in pool.map(_faults_of, files, chunksize=32) for fault in faults})
+
+
+def _faults_of(file: tuple[Path, str]) -> list[str]:
+    return list(file_faults(*file))
