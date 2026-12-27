@@ -451,3 +451,6 @@ QA opened #927 (the reader drops paragraphs after a lettered item) from its own 
 
 ## 27 Dec 2026: comparing two readers without a graph build
 For #960 (a change to the citation reader), the tester ran the reader steps over the rows of an existing real `portal.sqlite`, once with main's reader and once with the PR's. Main's run gave the build's own counts exactly, so the diff between the two runs is the PR's effect alone (139 added, 0 lost). **Check:** for a change to a reading rule, run old and new over a current real build's rows and diff, before trusting a sample.
+
+## 27 Dec 2026: a PR title can carry the skip mark into the publishing merge
+#958's title ends in "[skip netlify]". GitHub's merge API puts the PR title in the merge commit's message when no `commit_message` is given, and Netlify skips a build when the mark stands anywhere in the head commit's message. So a publishing merge of #958 with only `commit_title` set would not publish. **Check:** for the publishing merge, pass `-f commit_message=` with text that has no mark, and after the merge read `git log -1 --format=%B origin/main` before waiting for Netlify.
