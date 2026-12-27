@@ -203,4 +203,5 @@ def test_the_demos_own_link_back_opens_the_service_and_not_the_list(tmp_path: Pa
         server.server_close()
     found = re.search(r'<pre id="out">(.+?)</pre>', done.stdout, re.S)
     assert found, done.stderr[-2000:]
-    assert json.loads(html.unescape(found.group(1))) == {"at": "#service-type/service_type:skjenkebevilling", "stepsBack": 0}
+    there = ["#service-type/service_type:skjenkebevilling", False]   # where the reader is, and whether the pop-up still had a step of its own when it closed
+    assert json.loads(html.unescape(found.group(1))) == {"./": there, "index.html": there}
