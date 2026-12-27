@@ -659,12 +659,18 @@ def test_a_build_from_the_readers_store_is_the_same_build(tmp_path: Path, monkey
     monkeypatch.delenv(kept.ENVIRONMENT, raising=False)
     without = make_build(tmp_path / "a").write(tmp_path / "without")
     monkeypatch.setenv(kept.ENVIRONMENT, str(tmp_path / "store"))
-    read = []
-    monkeypatch.setattr(euacts, "mentions_in", lambda name, html, real=euacts.mentions_in: read.append(name) or real(name, html))
+    noted = tmp_path / "read"  # a file, since the packs are read in processes of their own (issue #900)
+
+    def note(name, html, real=euacts.mentions_in):
+        with noted.open("a", encoding="utf-8") as out:
+            out.write(name + "\n")
+        return real(name, html)
+
+    monkeypatch.setattr(euacts, "mentions_in", note)
     first = make_build(tmp_path / "b").write(tmp_path / "first")
-    assert len(read) == 2
+    assert len(noted.read_text("utf-8").splitlines()) == 2
     second = make_build(tmp_path / "c").write(tmp_path / "second")
-    assert len(read) == 2  # neither file was read again
+    assert len(noted.read_text("utf-8").splitlines()) == 2  # neither file was read again
     assert without.name == first.name == second.name and files(without) == files(first) == files(second)
     assert sorted(p.name for p in (tmp_path / "store").iterdir()) == ["coming-changes-laws-pack.sqlite", "coming-changes-regulations-pack.sqlite", "eu-acts-laws-pack.sqlite", "eu-acts-regulations-pack.sqlite", "section-notes.sqlite"]
 
