@@ -870,7 +870,7 @@
     },
     {
      "id": "WB-D3",
-     "task": "Lag et notat til ledelsen om en av de viktigste sakene for departementet.",
+     "task": "Lag et notat til ledelsen om en sak fra departementets liste.",
      "given": "One ministry and one issue from its list, also one without an audit behind it",
      "proves": [
       "W-01",
