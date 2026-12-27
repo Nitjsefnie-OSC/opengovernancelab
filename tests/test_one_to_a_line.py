@@ -59,7 +59,7 @@ def test_what_the_export_says_of_each_view_stands_one_to_a_line():
     export = (ROOT / "core/publish/ogl_publish/export.py").read_text("utf-8")
     entries = _entries(export, '"statements": {  # one to a line, in alphabetical order (issue #620); those that depend on the build come last\n', "\n        },")
     plain = [entry for entry in entries if not entry.startswith("**")]
-    keys = [re.fullmatch(r'"([a-z_]+)": .+', entry) for entry in plain]
+    keys = [re.fullmatch(r'"([a-z_]+)": [^",]+', entry) for entry in plain]
     assert len(plain) > 50 and all(keys), plain
     names = [key.group(1) for key in keys]
     assert names == sorted(set(names)) and entries[:len(plain)] == plain
