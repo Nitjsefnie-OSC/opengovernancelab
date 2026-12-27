@@ -38,7 +38,7 @@ const ministryIssues = (() => {
     const { counted, others, whole } = paid(row, m), chapter = c => outside(c.url, "kapittel " + Number(c.chapter) + " " + c.chapter_title);
     return [counted.length ? el("li", {}, el("strong", {}, "Utgifter i " + m.budget.year + ": "), counted.map(({ c, post, amount }, i) => [i ? " · " : "", chapter(c), (post ? ", " + postName(post) : "") + ", " + kroners(amount)]),
         ". " + (counted.length > 1 ? "Til sammen " : "Det er ") + pct(row.share) + " av departementets utgifter. " + (whole > 1 ? "Kapitlene betaler også for annet." : whole ? (counted.length > 1 ? "Kapittelet uten post betaler" : "Kapittelet betaler") + " også for annet." : "")) : null,
-      ...others.map(c => el("li", {}, el("strong", {}, "Betales også fra: "), chapter(c), ". " + NO_POST))];
+      ...others.map(c => el("li", {}, el("strong", {}, "Betales også fra: "), chapter(c), (c.chapter_title.endsWith(".") ? " " : ". ") + NO_POST))];
   }
   function changeSign(row, m) {
     const at = Object.fromEntries((m.lines || []).map(l => [l.id, l]));

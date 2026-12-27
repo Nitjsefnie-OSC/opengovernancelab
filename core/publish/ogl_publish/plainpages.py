@@ -970,7 +970,8 @@ def _ministry_issues(pages: _Pages, name: str, m: dict[str, Any]) -> list[str]:
             elif posts:
                 out += [f"{said}, post {post['post']} {escape(post['title'])}, {_money(post['amount'])} millioner kroner." for post in posts]
             else:
-                out.append(f"{said}. Kapittelet betaler mest for annet. KI fant ingen egen post for saken, så beløpet teller ikke her.")
+                stop = "" if x["chapter_title"].endswith(".") else "."   # a name may end in "mv."
+                out.append(f"{said}{stop} Kapittelet betaler mest for annet. KI fant ingen egen post for saken, så beløpet teller ikke her.")
         for move in r["lines"]:
             if x := lines.get(move["id"]):
                 ahead = "" if move["ahead"] is None else f", og {number(move['ahead'])} i {move['ahead_year']} " + ("etter SSBs framskriving" if x["kind"] == "right" else "etter vårt regnestykke")

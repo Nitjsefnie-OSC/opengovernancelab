@@ -313,6 +313,8 @@ def test_the_page_says_which_posts_count_and_which_chapter_does_not(served):
     none = "Kapittelet betaler mest for annet. KI fant ingen egen post for saken, så beløpet teller ikke her."
     assert first["chapter_title"] + ", post 70 Tilskudd til køen" in words and "Det er 7,0 % av departementets utgifter." in words and none in words and "betaler også for annet" not in words
     assert "Flere kilder bak teksten" in words and "«Det gjelder 54 stridsvogner.»" in words
+    short = {**data, "issues": [row], "budget": {**data["budget"], "chapters": [{**c, "chapter_title": "Tiltak mv."} for c in data["budget"]["chapters"]]}}
+    assert "Tiltak mv. " + none in text(render("ministryIssues.draw", {"__args": [HOD, short]}))
     whole = {**row, "chapters": [first["chapter"], third["chapter"]], "posts": {first["chapter"]: [post]}}
     assert "Kapittelet uten post betaler også for annet." in text(render("ministryIssues.draw", {"__args": [HOD, {**data, "issues": [whole]}]}))
 
