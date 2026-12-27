@@ -35,6 +35,7 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/budget_ties.json      which posts of the state budget pay for what a law or a section is about, an AI model's pairs, for the money in Lovlab
     data/pyramid.json          every law and regulation with what stands under it, by layer and ministry, for the pyramid in Utforsk
     data/state_budget.json     the state budget by chapter and post, spending and income, this year and the next; only when the build has it
+    data/simulator.json        what SIM Norge starts from: figures with their sources, and every assumption an AI wrote; only when the build has it
     data/catalogue_services.json  the services registered in Felles datakatalog
     data/regelide_services.json   Regel-IDE's open service catalogue, each service with the sections it names (a machine proposal)
     data/decision_sheets.json  decision sheets a language model wrote, whole and unreviewed; only when the build was given drafts (issue #464)
@@ -60,6 +61,7 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/kommune_spending.json  what each kommune spent on each KOSTRA function a service names (SSB), and its residents
     data/service_areas.json    service areas linked to sections (unreviewed), with users and cost per area and per kommune
     data/hearings.json         the hearings of Stortinget's committees and the ministries' newest consultations
+    data/pending_bills.json    the bills Stortinget has not finished, and those it has passed that no announced act names yet
     data/law_decisions.json    the law decisions of the sessions read from Stortinget, each with its acts, cases, events and votes
     data/outside_links.json    every outside address in the files but Lovdata's, with where it stands: what the link check asks for
     data/search/index.json     which file holds the words that begin with a given two or three letters
@@ -93,7 +95,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from . import address, api, buildbasis, consequence, ministry, outsidelinks, plainpages, privacy, pyramid, sectionhistory, statebudget
+from . import address, api, buildbasis, consequence, ministry, outsidelinks, plainpages, privacy, pyramid, sectionhistory, simulator, statebudget
 from .store import manifest_of, open_readonly
 
 MAX_FILE_BYTES = 15 * 1024 * 1024  # for every file of the folder; the largest today is about 3 MB
@@ -473,6 +475,10 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         keys = [r[0] for r in db.execute('SELECT DISTINCT law_decision_id FROM "storting_case_decision" ORDER BY law_decision_id DESC')]
         writer.write("data/law_decisions.json", {"sessions_read": api._sessions_read(db), "decisions": [api.law_decision_of(db, key) for key in keys]})
 
+    has_pending = api._has_table(db, "pending_bill")
+    if has_pending:
+        writer.write("data/pending_bills.json", api.pending_bills_of(db))
+
     # --- hearings and consultations, whole (only when the build has them) ---
     has_hearings = api._has_table(db, "storting_hearing")
     if has_hearings:
@@ -540,6 +546,9 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
     budget = statebudget.of(ministry.rows_of(db)(statebudget.TABLE))
     if budget:
         writer.write("data/state_budget.json", budget)
+    simulated = simulator.of(ministry.rows_of(db), budget)
+    if simulated:
+        writer.write("data/simulator.json", simulated)
 
     # --- what the build has for building each service, and the brief for a team or an AI agent (only when the build has them) ---
     has_build_basis = api._has_table(db, "service_build_basis")
@@ -727,6 +736,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         **({name: list(api.coming_caveats(db)) for name in ("coming_changes", "document_coming_changes")} if has_coming else {}),
         "law_decisions": [api.LAW_CASES_ARE, api.ORIGIN_IS], "law_decision": [api.LAW_CASES_ARE, api.ORIGIN_IS],
         "hearings": ([api.HEARINGS_ARE, api.HEARINGS_READING] if has_hearings else []),
+        **({"pending_bills": [api.PENDING_BILLS_ARE, api.PENDING_BILLS_READING]} if has_pending else {}),
         "service_types": [api.SERVICE_TYPES_ARE, api.CURRENT_LAW_ONLY], "service_type": [api.SERVICE_TYPES_ARE], "section_services": list(api.section_services_caveats(db)),
         "consequences": list(api.consequence_caveats()), "kommune_spending": [api.KOMMUNE_SPENDING_IS],
         "build_basis": [api.BUILD_BASIS_IS, api.SOLUTIONS_ARE, api.SERVICE_TYPES_ARE], "service_build_basis": [api.BUILD_BASIS_IS, api.SOLUTIONS_ARE, api.NOT_LEGAL_ADVICE], "catalogue_services": [api.CATALOGUE_IS],
@@ -776,6 +786,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         **({"scenario_laws": [api.SCENARIO_LAWS_ARE]} if api._has_table(db, "scenario_choice") else {}),
         **({"budget_ties": [api.BUDGET_TIES_ARE]} if api._has_table(db, "budget_tie") else {}),
         **({"state_budget": [api.STATE_BUDGET_IS]} if budget else {}),
+        **({"simulator": [api.SIMULATOR_IS, api.STATE_BUDGET_IS]} if simulated else {}),
         "pyramid": [api.PYRAMID_IS, *([api.MINISTRY_BUDGET_IS] if "ministry_budget" in pyramid.tables(db) else []), *([api.STATE_BUDGET_IS] if budget else []), *([api.PYRAMID_GROUPS_ARE] if "group_tie" in pyramid.tables(db) else []), *([api.PERSPECTIVES_ARE] if "perspective_figure" in pyramid.tables(db) else []), api.SERVICE_TYPES_ARE, api.CURRENT_LAW_ONLY],
         "section_comments": ([*api.comments_say(db)[1], *comments_not_read] if has_comments else []),
         **({"section_court_decisions": [api.RULINGS_ARE]} if "court_decisions" in legal_sources else {}),
@@ -827,6 +838,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                        "ministries": provenance(*api.ministry_tables(db)),
                        "country": provenance(*api.country_tables(db)),
                        **({"hearings": provenance(*api.hearing_tables(db))} if has_hearings else {}),
+                       **({"pending_bills": provenance(*api.PENDING_BILL_TABLES)} if has_pending else {}),
                        **{"duties" + mark: provenance("duty_candidate", "document") for _, mark in duty_marks},
                        **{"document_duties" + mark: provenance("duty_candidate", "section") for _, mark in duty_marks},
                        **({"more_duties": provenance("more_duty", "document"), "document_more_duties": provenance("more_duty", "section")} if has_more_duties else {}),
@@ -840,6 +852,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                        "explore": provenance(*api.EXPLORE_TABLES),
                        "pyramid": provenance(*pyramid.tables(db)),
                        **({"state_budget": provenance(statebudget.TABLE)} if budget else {}),
+                       **({"simulator": provenance(*api.SIMULATOR_TABLES)} if simulated else {}),
                        **({"scenario_laws": provenance("scenario_choice", "scenario_law", "section", "document")} if api._has_table(db, "scenario_choice") else {}),
                        **({"budget_ties": provenance("budget_tie")} if api._has_table(db, "budget_tie") else {}),
                        **({"section_comments": provenance("rundskriv_comment")} if has_comments else {}),
@@ -866,6 +879,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         "has_origin": has_origin,
         "has_law_cases": has_cases,
         "has_hearings": has_hearings,
+        "has_pending_bills": has_pending,
         "has_service_areas": has_service_areas,
         "has_services": has_services,
         "has_build_basis": has_build_basis,
@@ -899,12 +913,12 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         "caveats_nb": {kind: [api.NORWEGIAN.get(c) or local.get(c) or c for c in lines] for kind, lines in caveats.items()},
         "caveats_nb_short": {kind: [api.NORWEGIAN_SHORT.get(c) or local_short.get(c) or c for c in lines] for kind, lines in caveats.items()},
         "statements": {"references": api.ASSERTED, "eu_acts": api.EU_STATEMENTS, "changes": api.ASSERTED, "section_changes": api.ASSERTED,
-                       "consequences": api.CURATED_TYPES, "kommune_spending": api.ASSERTED, "document_changes": api.ASSERTED, "document_origin": api.ASSERTED, "law_decisions": api.ASSERTED, "law_decision": api.ASSERTED, "hearings": api.HEARINGS_STATEMENTS, "service_areas": api.CURATED, "service_area": api.CURATED, "service_types": api.CURATED_TYPES, "service_type": api.CURATED_TYPES, "section_services": api.CURATED_TYPES,
+                       "consequences": api.CURATED_TYPES, "kommune_spending": api.ASSERTED, "document_changes": api.ASSERTED, "document_origin": api.ASSERTED, "law_decisions": api.ASSERTED, "law_decision": api.ASSERTED, "hearings": api.HEARINGS_STATEMENTS, **({"pending_bills": api.HEARINGS_STATEMENTS} if has_pending else {}), "service_areas": api.CURATED, "service_area": api.CURATED, "service_types": api.CURATED_TYPES, "service_type": api.CURATED_TYPES, "section_services": api.CURATED_TYPES,
                        "build_basis": api.BUILD_BASIS_STATEMENTS, "service_build_basis": api.BUILD_BASIS_STATEMENTS,
                        "catalogue_services": api.CATALOGUE_STATEMENTS, "regelide_services": api.REGELIDE_STATEMENTS, "regelide_section": api.REGELIDE_STATEMENTS, "kostra_function": api.KOSTRA_STATEMENTS, "decision_sheets": api.DECISION_SHEETS_SAY, "meeting_steps": api.MEETING_STEPS_SAY, "document_who_can_change": api.WHO_CAN_CHANGE_SAY, "role_briefs": api.ROLE_BRIEFS_SAY, "service_ideas": api.SERVICE_IDEAS_SAY, "change_alternatives": api.CHANGE_ALTERNATIVES_SAY, "background_texts": api.BACKGROUND_TEXTS_SAY, "hazard_texts": api.HAZARD_TEXTS_SAY, "notice_texts": api.NOTICE_TEXTS_SAY, "ministry_texts": api.MINISTRY_TEXTS_SAY, "kostra_functions": api.KOSTRA_STATEMENTS, "link_status": api.LINKS_STATEMENTS, "section_kostra_indicators": api.KOSTRA_INDICATOR_STATEMENTS, "changed_sections": api.CHANGED_STATEMENTS, "document_changed_sections": api.CHANGED_STATEMENTS, "coming_changes": api.COMING_STATEMENTS, "document_coming_changes": api.COMING_STATEMENTS,
                        "accuracy": api.ACCURACY_STATEMENTS, "building_checklists": api.CHECKLIST_STATEMENTS, "section_checklist_points": api.CHECKLIST_STATEMENTS, "service_prototypes": api.PROTOTYPE_STATEMENTS,
                        "topics": api.TOPIC_STATEMENTS, "topic_kommuner": api.TOPIC_STATEMENTS, "kommune_topics": api.TOPIC_STATEMENTS, "service_production": api.PRODUCTION_STATEMENTS, "service_production_kommune": api.PRODUCTION_STATEMENTS, "service_area_kommuner": api.COUNTED_FROM_SSB, "service_area_kommune": api.FORECAST_STATEMENTS, "kommune": api.KOMMUNE_STATEMENTS, "kommuner": api.COUNTED_FROM_SSB, "screening": api.COUNTED, "document_screening": api.COUNTED, "forms": api.FORMS_STATEMENTS, "forms_list": api.FORMS_STATEMENTS, "form": api.FORMS_STATEMENTS,
-                       "forms_outside": api.FORMS_STATEMENTS, "form_links": api.FORMS_STATEMENTS, "explore": api.EXPLORE_STATEMENTS, "pyramid": api.PYRAMID_STATEMENTS, "state_budget": api.STATE_BUDGET_STATEMENTS, "budget_ties": api.BUDGET_TIE_STATEMENTS, "scenario_laws": api.SCENARIO_LAW_STATEMENTS,
+                       "forms_outside": api.FORMS_STATEMENTS, "form_links": api.FORMS_STATEMENTS, "explore": api.EXPLORE_STATEMENTS, "pyramid": api.PYRAMID_STATEMENTS, "state_budget": api.STATE_BUDGET_STATEMENTS, "budget_ties": api.BUDGET_TIE_STATEMENTS, "scenario_laws": api.SCENARIO_LAW_STATEMENTS, "simulator": api.SIMULATOR_STATEMENTS,
                        "ministries": api.MINISTRY_STATEMENTS,
                        "country": api.COUNTRY_STATEMENTS,
                        "section_comments": api.comments_say(db)[0] if has_comments else api.ASSERTED, "section_court_decisions": api.FOUND_BY_CITATION, "section_preparatory_works": api.FOUND_BY_ACT, "section_bill_remarks": api.FOUND_BY_HEADING, "circular_requirements": api.FOUND_BY_TWO_MODELS,

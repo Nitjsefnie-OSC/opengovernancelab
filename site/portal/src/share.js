@@ -58,6 +58,7 @@ const PLAIN_LISTS = {
   "kostra-functions": "tjenesteomrader",
   lab: "lovlab",
   "law-decisions": "stortinget",
+  lovendringer: "lovendringer",
   lover: "lover",
   "mulige-feil": "mulige-feil",
   "om-dataene": "om-dataene",
@@ -136,6 +137,7 @@ const ASSISTANT_TASKS = {
   document: ["Lag en oversikt over hva som viser til loven og hva som er gitt med hjemmel i den, slik det står i utdraget."],
   "law-decision": ["Lag en tidslinje fra forslag til vedtak slik utdraget viser den.", "Gjengi voteringene med tallene slik de står."],
   "changed-sections": ["Skriv et kort varsel til dem som eier skjemaene og tjenestene som er nevnt, om hvilke paragrafer som er endret."],
+  lovendringer: ["Lag en liste over det som må være klart før neste dato, med lov og lenke, slik det står i utdraget.", "Skriv et kort notat om høringene med nærmest frist, og hvem hos oss som bør svare.", "Hvilke av lovene endres i flere steg, og hva bør vi avklare før vi svarer på en høring?"],
   konsekvens: ["Skriv et utkast til avsnittet om konsekvenser for kommunene, og si tydelig hva utdraget ikke har tall for.", "Lag en liste over tjenestene som må sjekkes, og hvem som bør få vite om endringen."],
   "kommende-endringer": ["Lag en liste over endringene med dato, paragraf og hvem i kommunen som bør få vite om dem, slik de står i utdraget.", "Skriv et kort notat til kommuneledelsen om hva som må være klart før neste dato, og hva som er KI-tekst som ikke er kontrollert."],
   changes: ["Lag en liste over endringene som kan angå en kommune, slik de står i utdraget."],
@@ -276,9 +278,9 @@ const MENU_OF = {
   bidra: "bidra",
   "build-basis": "tjenester",
   catalogue: "tjenester",
-  "changed-doc": "lover",
-  "changed-sections": "lover",
-  changes: "lover",
+  "changed-doc": "lovendringer",
+  "changed-sections": "lovendringer",
+  changes: "lovendringer",
   decision: "kommune",
   departementer: "stortinget",
   document: "lover",
@@ -292,8 +294,8 @@ const MENU_OF = {
   formotet: "kommune",
   forms: "skjemaer",
   "forms-outside": "skjemaer",
-  horinger: "horinger",
-  "kommende-endringer": "kommune",
+  horinger: "lovendringer",
+  "kommende-endringer": "lovendringer",
   kommune: "kommune",
   konsekvens: "lovlab",
   "kor-duty": "kommune",
@@ -304,6 +306,7 @@ const MENU_OF = {
   "law-decision": "stortinget",
   "law-decisions": "stortinget",
   lesertall: "om",
+  lovendringer: "lovendringer",
   lover: "lover",
   "more-duties": "kommune",
   "mulige-feil": "feil",
@@ -427,11 +430,12 @@ function route() {
     : name === "kor-duty" ? korDutyView(args.join("/"))
     : name === "kostra-functions" ? kostraFunctionsView(args[0])
     : name === "krav" ? demandsView(args[0], args[1], args[2])
-    : name === "lab" ? (args[0] === "scenario" ? labScenario.open(args[1]) : args.length ? labView(args[0], args.slice(1)) : labHome())
+    : name === "lab" ? (args[0] === "scenario" ? labScenario.open(args[1]) : args[0] === "felt" ? labField.open(args[1]) : args.length ? labView(args[0], args.slice(1)) : labHome())
     : name === "landet" ? country.open(args[0])
     : name === "law-decision" ? lawDecisionView(args[0])
     : name === "law-decisions" ? lawDecisionsView()
     : name === "lesertall" ? readersView()
+    : name === "lovendringer" ? lawChanges.open(args[0], args[1])
     : name === "lover" ? lawsView()
     : name === "more-duties" ? moreDutiesView(args[0])
     : name === "mulige-feil" ? faultsView(...args)
@@ -503,6 +507,7 @@ const AREA_OF = {
   landet: "kommune",
   "law-decision": "historikk",
   "law-decisions": "historikk",
+  lovendringer: "endringer",
   "more-duties": "kommune",
   "mulige-feil": "paragraf",
   "outdated-references": "paragraf",

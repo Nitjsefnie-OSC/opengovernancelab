@@ -149,6 +149,9 @@ def test_the_mark_stays_when_the_reader_changes_or_copies_the_ai_wording_and_is_
 
 
 def test_tries_and_judgements_are_kept_in_the_browser(used):
+    # The answer's findings follow its wording into the new try, and say that they were written about another one. The first try keeps its own.
+    assert len(used["findings"]) == len(used["carried"]) == 1 and "Skrevet om «Forsøk 1», før denne ordlyden ble prøvd." in used["carried"][0] and "Skrevet om" not in used["findings"][0]
+    assert "Skrevet om «Forsøk 1»" in used["aiPaper"]
     assert used["again"]["tries"] == used["tried"]["tries"] and used["kept"] and "vurdert 1 av" in used["judged"] and "vurdert 1 av" in used["judgedAgain"]
     assert "Forsøkene dine" in used["home"]
 
@@ -156,3 +159,9 @@ def test_tries_and_judgements_are_kept_in_the_browser(used):
 def test_an_ai_in_the_browser_goes_through_the_same_gate(used):
     assert "motstanderen" in used["pack"] and "[K1]" in used["pack"] and "FORSØKET MITT" in used["pack"]
     assert used["handed"].startswith("1 funn og 0 forslag") and "Oppdiktet." in used["handed"]
+
+
+def test_who_and_what_rests_on_the_section_goes_with_the_copy_and_the_package(used):
+    for text in (used["aiPaper"], used["aiPack"]):
+        line = next(x for x in text.split("\n") if x.startswith("- Hvor mange innbyggere kan bli berørt?"))
+        assert "ikke validert" in line and "Kilde: SSB" in line
