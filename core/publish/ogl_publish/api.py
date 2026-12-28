@@ -22,6 +22,7 @@ import threading
 import traceback
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 from pathlib import Path
 from urllib.parse import parse_qs, unquote
@@ -34,7 +35,7 @@ from . import ministry as ministry_figures
 from . import ministrybrief, ministryissue, serviceuse, simulator, statebudget
 from .rulefaults import STATES as RULE_FAULT_STATES
 from .rulepower import passes_on
-from .steps import stategrants
+from .steps import lawstack, stategrants
 from .store import manifest_of, open_readonly
 
 MAX_LIMIT = 200
@@ -832,6 +833,31 @@ def past_year_changes(request: Request) -> Answer:
     if not _has_table(request.db, "past_year_change"):
         raise ApiError(404, "this build has no list of the last twelve months' changes")
     return Answer(past_year_of(request.db), ("past_year_change",), statements=PAST_YEAR_STATEMENTS, caveats=(PAST_YEAR_IS, PAST_YEAR_FROM))
+
+
+LAW_STACK_IS = ("A law that has applied at some time since 1 January 2001. Acts that only change other laws are not here, nor laws made for a time only, nor laws that have not begun to apply. The day a law went is the day the act that repeals it began to apply, by the act itself or the decree that starts it. Where that is in parts or not known, the day is not sure, and the law says so. "
+                "Where no such act was found the law is left out, so there may have been a few more laws in the early years.")
+LAW_STACK_LENGTHS = ("The length of a section is counted in characters. It is worked out from today and back: from the law as it was announced, the new wording in each act that changed it, and the notes under it. Where only a part of a section was given a new wording, "
+                     "the act does not say how long the old part was, and the section keeps its length. Laws announced before 2001 and repealed since have no text in the open files, and their length is not known.")
+LAW_STACK_STATEMENTS = {"link_class": "derived", "review_status": None, "derivation": "worked_out_by_the_program",
+                        "meaning": "the acts, the days and the texts are Lovdata's own; which laws are counted and how long a section was before today is this project's own reckoning, not reviewed by anyone"}
+
+
+def law_stack_of(db: sqlite3.Connection) -> dict[str, Any]:
+    """Every law since 2001 with its sections and how long each was after each change (issue #963). Days are counted from 1 January 2001, and each law is a short list, for there are close to thirty thousand sections."""
+    note = manifest_of(db)["notes"]["law_stack"]
+    first = date.fromisoformat(note["from"])
+    days = lambda d: None if d is None else (date.fromisoformat(d) - first).days
+    sections = ({**dict(r), "lengths": json.loads(r["lengths"])} for r in db.execute('SELECT * FROM "law_sheet_section" ORDER BY law_id, ordinal'))
+    return {"from": note["from"], "to": note["to"], "columns": ["law_id", "title", "from", "to", "sections", "the day the repealing act was adopted, only where the last day is not sure"], "section_columns": ["section", "to", "day", "characters", "and so on, one pair for each change"],
+            "laws": lawstack.compact((dict(r) for r in db.execute('SELECT * FROM "law_sheet" ORDER BY law_id')), sections, days), "counts": {k: v for k, v in note.items() if k not in ("from", "to")}}
+
+
+def law_stack(request: Request) -> Answer:
+    """The stack of laws since 2001: when each came and went, and how long its sections were after each change."""
+    if not _has_table(request.db, "law_sheet"):
+        raise ApiError(404, "this build has no stack of laws")
+    return Answer(law_stack_of(request.db), ("law_sheet", "law_sheet_section"), statements=LAW_STACK_STATEMENTS, caveats=(LAW_STACK_IS, LAW_STACK_LENGTHS))
 
 
 SINCE_2014_IS = ("The same as the list of the last twelve months, back to 1 January 2014. Older years look quieter than they were: of a regulation only the last change is known, and laws and regulations that no longer apply are not "
@@ -4666,6 +4692,10 @@ NORWEGIAN: dict[str, str] = {
                     "Der vi ikke kjenner dagen en endring begynte å gjelde, står den på dagen den ble vedtatt, og det står ved den."),
     BUDGET_YEARS_ARE: ("Hvert budsjett er det Stortinget vedtok i desember året før, i kroner for det året og uten justering for prisstigning. Alle årene er sortert etter de samme reglene, og et kapittel står hos departementet som har det i dag. "
                        "Før 2019 skiller ikke budsjettet alle skatter og bostøtten fra hverandre slik det gjør nå, så noen få grupper kan ikke sammenlignes med senere år. KI har sortert hvem som får pengene, og det er ikke validert."),
+    LAW_STACK_IS: ("En lov som har vært i kraft en gang siden 1. januar 2001. Lover som bare endrer andre lover, er ikke med, og heller ikke midlertidige lover eller lover som ikke har trådt i kraft. Dagen en lov gikk ut, er dagen loven som opphevet den, begynte å gjelde, slik loven selv eller forskriften om ikraftsetting sier. Begynte den å gjelde i flere omganger, eller kjenner vi ikke dagen, er dagen usikker, og det står ved loven. "
+                   "Finner vi ikke en slik lov, er den ikke med. Det kan derfor ha vært noen flere lover i de første årene."),
+    LAW_STACK_LENGTHS: ("Lengden på en paragraf er talt i tegn. Den er regnet ut fra i dag og bakover: fra loven slik den ble kunngjort, den nye teksten i hver endringslov og notene under paragrafen. Når bare en del av en paragraf fikk ny tekst, "
+                        "står det ikke hvor lang den gamle delen var, og paragrafen beholder lengden sin. Lover fra før 2001 som er opphevet siden, har ikke tekst i de åpne filene, og vi kjenner ikke lengden."),
     PAST_YEAR_IS: ("En rad er en lov eller sentral forskrift som begynte å gjelde eller ble endret de siste tolv månedene. Datoen står i dokumentets topptekst eller i parentesen rett etter endringslovens navn i en note. "
                    "Endringer der noten ikke har noen dato, er ikke med. For forskrifter kjenner vi bare den siste endringen, så tidligere endringer i samme år mangler."),
     PAST_YEAR_FROM: ("Lover og lovendringer er vedtatt av Stortinget. Forskrifter er laget av regjeringen eller et organ under den. EU er bare nevnt for nye forskrifter der toppteksten sier hvilke EU-regler de gjennomfører. "
@@ -4863,6 +4893,8 @@ NORWEGIAN: dict[str, str] = {
 NORWEGIAN_SHORT: dict[str, str] = {
     SINCE_2014_IS: "Eldre år ser roligere ut enn de var, for noen endringer er ikke i dataene.",
     BUDGET_YEARS_ARE: "Budsjettene er ikke justert for prisstigning, og KI har sortert hvem som får pengene.",
+    LAW_STACK_IS: "Midlertidige lover og lover som bare endrer andre, er ikke med.",
+    LAW_STACK_LENGTHS: "Hvor lange paragrafene var før i tiden, er regnet ut og ikke kontrollert av fagfolk.",
     OUTSIDE_TEXT_IS: "Teksten står utenfor paragrafene, og navn eller tekst som kan gjelde privatpersoner, holdes tilbake når et program finner det.",
     DECREES_ARE: "Forskriftene er funnet på tittelen, uten å lese paragrafene; en lov uten treff kan likevel være satt i kraft.",
     KOSTRA_FUNCTIONS_ARE: "Tallene er regnskap for hele landet per KOSTRA-funksjon, ikke hva en tjeneste koster.",
@@ -5205,6 +5237,7 @@ ROUTES: tuple[Route, ...] = (
           ("past_year_change",)),
     Route("/v1/twin-time", "Every change in the laws and central regulations since 2014 the build knows of, and every state budget since 2014 in the same groups, for the time line of the Twin", twin_time, (),
           ("law_change_since_2014",)),
+    Route("/v1/law-stack", "Every law since 2001 with the day it came, the day it was repealed, and how long each of its sections was after each change", law_stack, (), ("law_sheet", "law_sheet_section")),
     Route("/v1/documents/{id}/later-law", "A later law with the same name that is made and not in force, or null (issue #202)", later_law, (), ("document",)),
     Route("/v1/eu-changes", "EU acts of the last three years on their way to Norway: marked as relevant for the EEA and not named by a Norwegian document yet, with the laws and regulations they touch", eu_changes, (),
           ("eu_change",)),

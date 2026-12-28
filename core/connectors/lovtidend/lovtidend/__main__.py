@@ -10,7 +10,8 @@ The packs are Lovdata's open ones, fetched beforehand from
     python -m lovtidend changes --pack … --pack … --out data/derived/lovtidend
 
 reads the markings Lovdata puts in an amending act on each change it makes, and writes ``law_changes.jsonl``
-and ``law_changes.manifest.json``.
+and ``law_changes.manifest.json``. From the same files it writes ``law_lengths.jsonl``: how long each section of a law was
+when it was announced, and how long the new wording is where an act changes one.
 
     python -m lovtidend local --pack lovtidend-avd2-2001-2025.tar.bz2 --pack lovtidend-avd2-2026.tar.bz2 \\
         --out data/derived/lovtidend
@@ -41,7 +42,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import __version__, changes, inforce, local, records, repeals
+from . import __version__, changes, inforce, lengths, local, records, repeals
 
 STAMP_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 LICENCE = {
@@ -116,7 +117,7 @@ def run(out: Path, packs: list[Path], retrieved_at: str | None = None) -> dict:
 
 def run_changes(out: Path, packs: list[Path], retrieved_at: str | None = None) -> dict:
     retrieved_at = retrieved_at or datetime.now(timezone.utc).strftime(STAMP_FORMAT)
-    rows, pack_facts, not_read, spaced = [], [], [], []
+    rows, pack_facts, not_read, spaced, long = [], [], [], [], []
     by_year: dict[str, Counter] = {}
     attributes = items = 0
     for pack in packs:
@@ -135,6 +136,9 @@ def run_changes(out: Path, packs: list[Path], retrieved_at: str | None = None) -
                               "attribution": LICENCE["attribution"], "retrieved_at": retrieved_at}
                 built, facts = changes.read_act(act, name, markup, provenance)
                 rows += built
+                head = markup[: records.HEADER_BYTES]
+                title, in_force = (records._text(m.group(1)) if (m := records._FIELDS[field].search(head)) else None for field in ("title", "dateInForce"))
+                long.append({**lengths.read_act(act, title, in_force, markup), "provenance": provenance})
                 not_read += facts["not_read"]
                 spaced += [{"file": name, "value": value} for value in facts["values_with_surrounding_space"]]
                 attributes += facts["attributes"]
@@ -159,6 +163,10 @@ def run_changes(out: Path, packs: list[Path], retrieved_at: str | None = None) -
     out.mkdir(parents=True, exist_ok=True)
     body = "".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in rows).encode()
     (out / "law_changes.jsonl").write_bytes(body)
+    # How long the sections were and are made (lengths.py): from the same files, read in the same pass, so it stands beside the changes.
+    long.sort(key=lambda r: r["law"])
+    length_body = "".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in long).encode()
+    (out / "law_lengths.jsonl").write_bytes(length_body)
     marked = [year for year, counts in sorted(by_year.items()) if counts["laws_with_change_markings"]]
     manifest = {
         "connector": "lovtidend", "connector_version": __version__, "retrieved_at": retrieved_at, "packs": pack_facts,
@@ -178,7 +186,8 @@ def run_changes(out: Path, packs: list[Path], retrieved_at: str | None = None) -
                          "from 2022 on, and for most acts only from 2024 on. The absence of a record is not the "
                          "absence of a change.",
         "format_note": "Lovdata does not document the format. Only the shapes named in lovtidend/changes.py are read.",
-        "licence": LICENCE, "outputs": {"law_changes.jsonl": {"sha256": hashlib.sha256(body).hexdigest(), "bytes": len(body)}},
+        "licence": LICENCE, "outputs": {"law_changes.jsonl": {"sha256": hashlib.sha256(body).hexdigest(), "bytes": len(body)},
+                                          "law_lengths.jsonl": {"sha256": hashlib.sha256(length_body).hexdigest(), "bytes": len(length_body)}},
         "failures": failures, "ok": not failures,
     }
     (out / "law_changes.manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n")

@@ -34,6 +34,8 @@ NOT_NAMED = {
     ("topic_figure", "own_arithmetic"): "divided_by says the same and how, and the page shows that",
     ("kor_link", "duty_id"): _ID, ("checklist_reading", "point_id"): _ID, ("checklist_doubt", "point_id"): _ID, ("checklist_doubt", "should_be_section_id"): _ANOTHER,
     ("kostra_function_count", "count_id"): _ID,
+    **{(table, name): "/v1/law-stack gives each law as a short list, in the order it says, and the stack on Lovendringer (law_stack.js) reads it by place"
+       for table, names in (("law_sheet", ("law_id", "from_date", "to_date", "repealed_by", "to_is_sure", "has_text")), ("law_sheet_section", ("law_id", "to_date"))) for name in names},
     **{(table, name): "a part of the grant the page gives whole; the change is the same" for table, name in (("state_grant_year", "proposed_innbyggertilskudd"), ("state_grant_year", "innbyggertilskudd"),
                                                                                                              ("state_grant_kommune", "proposed_innbyggertilskudd"), ("state_grant_kommune", "innbyggertilskudd"))},
     ("rule_power", "method_version"): _VERSION,

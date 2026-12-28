@@ -141,6 +141,8 @@ def main(argv: list[str]) -> int:
                 whole.append((f"/documents/{db.execute('SELECT document_id FROM section WHERE id = ?', most).fetchone()[0]}/{route}", {}))
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'past_year_change'").fetchone():
         whole += [("/past-year-changes", {}), ("/twin-time", {})]
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'law_sheet'").fetchone():
+        whole.append(("/law-stack", {}))
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'in_force_decree'").fetchone():
         for lov_id, number, on in db.execute('SELECT d.lov_id, s.number, s.id FROM "in_force_decree" AS i JOIN "document" AS d ON d.id = i.document_id '
                                                     'JOIN "section" AS s ON s.document_id = d.id ORDER BY i.state IS NULL, s.id LIMIT 1'):
