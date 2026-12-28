@@ -126,7 +126,8 @@ _OLD_LAW = re.compile(
 _OLD_LAW_HEADING = re.compile(r"ikraft|iverksett|overgang|opphev|endring i andre|endringer i|sluttføresegn|gjennomføring av lov|i kraft", re.IGNORECASE)
 _DECISIONS_LIE_IN = ("del", "ins", "stv")  # the folders of the regulations pack for delegations, instructions and decisions of Stortinget
 _DECISION = re.compile(r"^(?:delegering|ikraft|iverkset|endring|oppheving|fastsett|overføring)", re.IGNORECASE)
-_NUMBER_NEAR = re.compile(r"§|\d{4}|kap", re.IGNORECASE)
+# A chapter is "kap." or "kapittel", also inside "delkapittel". "kap" inside "ekteskap" or "selskap", and "kapital", are other words (issue #988).
+_NUMBER_NEAR = re.compile(r"§|\d{4}|\bkap(?!ital|asit)|kapit(?:tel|l)", re.IGNORECASE)
 
 
 def _classes(element: Any) -> set[str]:
