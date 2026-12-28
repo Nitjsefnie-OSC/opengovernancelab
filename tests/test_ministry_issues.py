@@ -299,6 +299,7 @@ def test_the_box_says_what_ai_chose_what_was_counted_and_what_each_source_says(s
     assert "viktigst" not in words.lower() and "Saken å se på først" in words
     assert "Prøvemodell" in words and "Ikke validert" in words and "KI har valgt sakene, koblet kildene til dem" in words and "Rekkefølgen er en telling" in words
     assert "3 av 5 tegn: Riksrevisjonen, Stortinget, Eget mål" in words and "«Ventetiden er for lang.»" in words and "side 14 i PDF-en" in words and "Listen har færre enn ti saker" in words
+    assert "Dette har vi ikke funnet for saken: budsjettkapitler eller poster som til sammen er minst 5 prosent av departementets utgifter og et tall fra SSB som har endret seg minst 5 prosent, eller ventes å gjøre det til 2035." in words
     assert "Sak om bare-en (1 av 5 tegn)" in words and len(find(box, "input")) == len(SIGNS)
     links = [a["attrs"]["href"] for a in find(box, "a")]
     assert f"#arbeidsbenk/departement/{'Helse-%20og%20omsorgsdepartementet'}/sak-koe" in links and step.KUDOS + "prove" in links and step.STORTINGET + OLD in links
@@ -314,6 +315,8 @@ def test_the_page_says_which_posts_count_and_which_chapter_does_not(served):
     none = "Kapittelet betaler mest for annet. KI fant ingen egen post for saken, så beløpet teller ikke her."
     assert first["chapter_title"] + ", post 70 Tilskudd til køen" in words and "Det er 7,0 % av departementets utgifter." in words and none in words and "betaler også for annet" not in words
     assert "Flere kilder bak teksten" in words and "«Det gjelder 54 stridsvogner.»" in words
+    short = {**data, "issues": [row], "budget": {**data["budget"], "chapters": [{**c, "chapter_title": "Tiltak mv."} for c in data["budget"]["chapters"]]}}
+    assert "Tiltak mv. " + none in text(render("ministryIssues.draw", {"__args": [HOD, short]}))
     whole = {**row, "chapters": [first["chapter"], third["chapter"]], "posts": {first["chapter"]: [post]}}
     assert "Kapittelet uten post betaler også for annet." in text(render("ministryIssues.draw", {"__args": [HOD, {**data, "issues": [whole]}]}))
 

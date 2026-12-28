@@ -183,8 +183,8 @@ FAULTS = {
     "a form where the register does not say, told as a hit": ('f.organisation_forms.length || f.industries.length ? "named" : "unsaid"', '"named"', "WB-B1", "the forms that name this kind of business"),
     "a plan that says it is a duty": ('p("Tillatelser, kommunens krav og plikter uten skjema er ikke med.', 'p("Dere må sende inn skjemaene."); p("Tillatelser, kommunens krav og plikter uten skjema er ikke med.', "WB-B2", "the plan never says"),
     "a form without anyone to do it, told as done": ('(who.get(f.id) || "").trim() || "ikke fylt ut"', '(who.get(f.id) || "").trim() || "Daglig leder"', "WB-B2", "a form nobody has taken on"),
-    "a last day that is a week off": ('onDay(s.got, m.weeks * 7)', 'onDay(s.got, m.weeks * 7 + 7)', "WB-I1", "the last day is worked out"),
-    "a calculation told as a fact": ('label: LABEL.sum, text: "Fikk du vedtaket "', 'label: LABEL.fact, text: "Fikk du vedtaket "', "WB-I1", "the last day is worked out"),
+    "a last day that is a week off": ('onDay(s.got, l.weeks * 7)', 'onDay(s.got, l.weeks * 7 + 7)', "WB-I1", "the last day is worked out"),
+    "a calculation told as a fact": ('label: LABEL.sum, refs: [m.rules[d.rule]', 'label: LABEL.fact, refs: [m.rules[d.rule]', "WB-I1", "the last day is worked out"),
     "a complaint that says who is right": ('p("Teksten sier ikke at du har rett til tjenesten,', 'p("Du har rett til tjenesten."); p("Teksten sier ikke at du har rett til tjenesten,', "WB-I1", "nothing but the reader's own words"),
     "a month that ends on a day that is not there": ('Math.min(d, days)', 'd', "WB-I2", "the law's words on time"),
     "a promise on the receiver's behalf": ('"Selve høringsnotatet er ikke lest', '"Departementet vil lytte. Selve høringsnotatet er ikke lest', "WB-H2", "nothing says what the receiver will do"),
@@ -871,7 +871,7 @@ def test_a_point_on_the_bench_is_ais_and_its_figures_are_the_sources_or_our_sum(
     facts = [{"id": "a", "what": "Rammen", "figure": "24,3 milliarder kroner", "how": None, "quote": "Vogner 24 253", "note": "I millioner.", "publisher": "Kilden", "title": "Rapport", "url": "https://example.org/r", "page": 3},
              {"id": "b", "what": "Hver", "figure": "449,1 millioner kroner", "how": "24,3 milliarder kroner delt på 54", "quote": None, "note": None, "publisher": None, "title": None, "url": None, "page": None}]
     row = {**issue("koe"), "issue": "koe", "signs": [], "findings": {}, "topics": [{"title": "Kostnad", "points": [{"text": "Vognene er bestilt.", "kind": "analyse", "facts": facts}, {"text": "Kjøp færre.", "kind": "forslag", "facts": facts[:1]}], "lacks": None}]}
-    said = assignment(f"""(() => {{ const ministryIssues = {{ matterOf: r => "sak-" + r.issue, paid: () => ({{ counted: [], others: [], whole: 0 }}), SIGNS: [] }}; {bench}
+    said = assignment(f"""(() => {{ const ministryIssues = {{ matterOf: r => "sak-" + r.issue, paid: () => ({{ counted: [], others: [], whole: 0 }}), lacksOf: () => [] }}; {bench}
       const i = issueTask.issueOf({json.dumps(HOD)}, {json.dumps(row)}, {{ audits: [], lines: [], budget: null, dated: () => "I dag" }}); return {{ proposed: i.facts[1].says[0].label, says: i.facts[0].says.map(x => [x.label, x.text, x.refs.map(r => r.title).join()]), refs: i.refs.length }}; }})()""")
     assert said["says"] == [["Analyse fra KI", "Vognene er bestilt.", "Rapport, side 3 i PDF-en"], ["Fakta", "Rammen: 24,3 milliarder kroner. «Vogner 24 253». I millioner.", "Rapport, side 3 i PDF-en"],
                             ["Regnestykke fra Forvaltningstvilling Norge", "Hver: 449,1 millioner kroner. Det er 24,3 milliarder kroner delt på 54.", "Rapport, side 3 i PDF-en"]]
