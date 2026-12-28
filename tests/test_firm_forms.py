@@ -49,7 +49,7 @@ def run(then: str):
       const P = firmPlan, m = {{ forms: {json.dumps(FORMS)}, links: [], industries: [], register: {{ publisher: "Brønnøysundregistrene", url: "https://data.brreg.no", date: "" }} }};
       const s = (more = {{}}) => ({{ ...P.empty(), kind: "Aksjeselskap", staff: "yes", industry: "I", ...more }});
       console.log(JSON.stringify({then}));"""
-    done = subprocess.run([NODE, "-e", script], capture_output=True, text=True)
+    done = subprocess.run([NODE, "-"], input=script, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr[-1500:]
     return json.loads(done.stdout)
 
