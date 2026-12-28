@@ -229,7 +229,9 @@ def test_a_build_without_the_kommunes_figures_shows_no_brief_and_says_so(tmp_pat
 @pytest.mark.parametrize("field, value", [("review_status", "reviewed"), ("generated_by", {"model": "Prøvemodell"}), ("written_on", "i går")])
 def test_a_brief_that_is_not_marked_as_ai_stops_the_build(tmp_path: Path, field: str, value):
     build = with_briefs(tmp_path, {**held(), field: value})
-    assert [c["check"] for c in build.checks if not c["passed"]] == ["kommune brief: every brief names its model and version, its day and review_status unreviewed"]
+    said, *guard = [c["check"] for c in build.checks if not c["passed"]]
+    assert said == "kommune brief: every brief names its model and version, its day and review_status unreviewed"
+    assert guard == ([] if field == "review_status" else ["model text: every line and every row made by a model has the model's version, and the day in a field of its own"])
 
 
 def test_the_briefs_in_the_repository_keep_to_the_rules_that_need_no_figures():

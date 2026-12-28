@@ -144,7 +144,7 @@ def test_rules_that_were_not_measured_stop_the_build(tmp_path: Path, monkeypatch
 @pytest.mark.parametrize("own_check, stopped", [(None, True), (False, True), (True, False)])
 def test_the_table_may_carry_a_models_finds_only_while_its_own_check_passes(tmp_path: Path, own_check, stopped: bool):
     build = Build([])
-    build.tables["more_duty"] = moreduties.MORE_DUTY
+    build.tables["more_duty"], build._rows["more_duty"] = moreduties.MORE_DUTY, []
     if own_check is not None:
         build.check(moreduties.MARKING, own_check)
     modeltext.guard(build, {})
