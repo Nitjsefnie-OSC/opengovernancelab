@@ -34,7 +34,7 @@
    "id": "W-04",
    "step": "alternatives",
    "need": "The page never chooses for the reader. No alternative is recommended beforehand, all stand alike, and no order is presented as a ranking.",
-   "passes": "On first opening nothing is recommended, and the copied text says that the recommendation is not filled in."
+   "passes": "On first opening nothing is recommended, and the copied text says that the recommendation is not filled in. For an answer that is sent to someone else (høringssvar), the page says it by the copy button and the text leaves it out."
   },
   {
    "id": "W-05",
@@ -64,7 +64,7 @@
    "id": "W-09",
    "step": "analysis",
    "need": "What is missing is said on the page and in the copied text: no figure, no AI text, nobody has validated.",
-   "passes": "A case without a figure or without AI text says so in both places."
+   "passes": "A case without a figure or without AI text says so in both places. For an answer that is sent to someone else (høringssvar), the page says it and the text leaves the empty part out."
   },
   {
    "id": "W-10",
