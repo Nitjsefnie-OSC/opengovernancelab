@@ -478,3 +478,9 @@ To free disk, QA removed `wt*` folders by pattern (`wtY28*`, `wtY29[a-u]`, `wtli
 ## 27 Dec 2026: a slow view can draw over a newer one (#1045)
 
 The live sweep found that when `/data/*` is slow, a view the reader has already left replaces the one they moved to. **Check:** in the desk check, delay `/data/*` by 2 s, open one view and then another within a second, and assert that the address, the menu and the content agree.
+
+## 28 Dec 2026: a batch lost to a moved head
+Batch Y29z (1044, 1038, 968) ran its whole chain, then merged nothing: #968's builder had pushed a merge of main after the batch was cut, and queue.sh refuses any head that moved ("head 968 moved, no merge"). Waiters chained behind it then started on the wrong main.
+- When a builder reports a new head for a PR that is in a running batch, stop that batch at once and requeue with the new SHA. Don't let it run to the end.
+- A waiter that starts the next batch must check that the one before it ended with "queue done", not only that its process has ended.
+- Tell builders "no push while in a batch" when the batch starts, not only after a PASS.
