@@ -28,7 +28,7 @@ from test_rundskriv_comments_portal import needs_node, render, text
 
 CELL = {**SAID, "quote": None, "table": "13885", "data_url": "https://data.ssb.no/prove"}
 ROWS = [{"id": "arbeid", "what": "Saksbehandling i etaten", "value": 1200, "unit": "årsverk", **CELL, "cells": [{"code": "242", "name": "Rådgivere", "value": 900}, {"code": "261", "name": "Jurister", "value": 300}]},
-        {"id": "regnet", "what": "SSBs beregning", "value": 30.8, "unit": "prosent", **SAID, "quote": "et potensial på 30,8 prosent"},
+        {"id": "regnet", "what": "SSBs tall for saksbehandlere", "value": 30.8, "unit": "prosent", **SAID, "quote": "et potensial på 30,8 prosent"},
         {"id": "loenn", "what": "Lønn", "value": 5000, "unit": "millioner kroner", **CELL}, {"id": "folk", "what": "Årsverk", "value": 5, "unit": "tusen årsverk", **CELL},
         {"id": "pris", "what": "Ett årsverk", "reckon": {"op": "per", "of": ["loenn", "folk"]}, "unit": "kroner per årsverk", "note": None}]
 HELD = Facts(ROWS, lambda section: None)
@@ -100,7 +100,7 @@ def test_the_plain_page_keeps_the_figure_the_assumption_and_the_range_apart(serv
     assert json.loads(next((served[0] / "data" / "ministry").glob("helse*")).read_text("utf-8"))["work"] == body["data"]["work"]
     page = (served[0] / "les" / plainpages.ministry_file(HOD)).read_text("utf-8")
     own = page[page.index('<h2 id="enklere">'):page.index('<h2 id="riksrevisjonen">')]
-    assert "[Ikke validert]" in own and "Vi har lagt sammen Rådgivere (900), Jurister (300)." in own and "Antakelsen er 10 prosent av tiden, med et spenn fra 5 til 20 prosent." in own and "SSBs beregning, ikke målt." in own and "Saksbehandling i etaten, 30,8 prosent: rundt 370 årsverk." in own and "Det kan også bli null" in own
+    assert "[Ikke validert]" in own and "Vi har lagt sammen Rådgivere (900), Jurister (300)." in own and "Antakelsen er 10 prosent av tiden, med et spenn fra 5 til 20 prosent." in own and "Regnet med SSBs andel, ikke målt. SSB har beregnet andelen, og vi har regnet ut årsverkene." in own and "[Vårt regnestykke] Saksbehandling i etaten: rundt 370 årsverk. 30,8 prosent er SSBs tall for saksbehandlere. Vi har brukt andelen på hele gruppen." in own and "SSBs beregning" not in own and "Det kan også bli null" in own
     assert own.count("lønnet med rundt") == 3 and "Ingen har telt hvor mye av arbeidet dette er." in own and "Dette vet vi ikke: Ingen har telt arbeidet." in own and ki_lines_without_a_source(own) == []
 
 
@@ -108,8 +108,8 @@ def test_the_plain_page_keeps_the_figure_the_assumption_and_the_range_apart(serv
 def test_the_box_says_what_is_measured_what_is_assumed_and_what_follows(served):
     data = answer(served[1], HOD)["data"]
     words = text(render("ministryWork.draw", {"__args": [HOD, data]}))
-    assert "Ikke validert" in words and "Saksbehandling i etaten: rundt 120 årsverk hvis 10\u00a0% av tiden blir fri" in words and "Fakta om arbeidet i dag" in words and "SSBs beregning, ikke målt" in words and "30,8\u00a0%, rundt 370 årsverk." in words and "Høyt, 20\u00a0%: rundt 240 årsverk, lønnet med rundt 240 millioner kroner i året." in words
-    assert "Frigjort tid er ikke det samme som lavere utgifter" in words and "Den bygger på en språkmodells vurdering" in words and "Tallene kan ikke legges sammen" in words and "ingen har telt hvor mye av arbeidet dette er" in words
+    assert "Ikke validert" in words and "Saksbehandling i etaten: rundt 120 årsverk hvis 10\u00a0% av tiden blir fri" in words and "Fakta om arbeidet i dag" in words and "Regnet med SSBs andel, ikke målt" in words and "Vårt regnestykke Saksbehandling i etaten: rundt 370 årsverk. 30,8\u00a0% er SSBs tall for saksbehandlere. Vi har brukt andelen på hele gruppen." in words and "Høyt, 20\u00a0%: rundt 240 årsverk, lønnet med rundt 240 millioner kroner i året." in words
+    assert "Frigjort tid er ikke det samme som lavere utgifter" in words and "Andelen bygger på en språkmodells vurdering" in words and "Tallene kan ikke legges sammen" in words and "ingen har telt hvor mye av arbeidet dette er" in words
     unmarked = copy.deepcopy(data)
     for r in unmarked["work"]:
         r["generated_by"] = None

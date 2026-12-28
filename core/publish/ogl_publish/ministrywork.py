@@ -40,10 +40,10 @@ def _paid(freed: dict[str, Any], cost: float) -> dict[str, Any]:
 
 
 def frees(work: Mapping[str, Any], assumed: Mapping[str, Any], held: Facts) -> list[dict[str, Any]]:
-    """For each part of the work that somebody has counted: what the three assumed shares of it come to, in full-time equivalents and in what they are paid, and what SSB's share comes to."""
+    """For each part of the work that somebody has counted: what the three assumed shares of it come to, in full-time equivalents and in what they are paid, and what SSB's share comes to, with whose share it is."""
     cost = held.value(assumed["cost"])[0]
     return [{"what": held.rows[part["size"]]["what"], "today": f"{told(held.value(part['size'])[0])} årsverk", "assumed": {step: _paid(_freed(held.value(part["size"])[0], assumed["shares"][step]), cost) for step in STEPS},
-             "calculated": _freed(held.value(part["size"])[0], held.value(part["share"])[0])} for part in work["parts"]]
+             "calculated": {**_freed(held.value(part["size"])[0], held.value(part["share"])[0]), "whose": held.rows[part["share"]]["what"]}} for part in work["parts"]]
 
 
 def assumption_faults(assumed: Mapping[str, Any], held: Facts) -> list[str]:
