@@ -177,7 +177,9 @@ const exploreView = (() => {
   function drawStrip() {
     const ticks = news.map((x, i) => el("button", { type: "button", "data-news": i }, el("span", { class: "k" }, TYPE[x.t]), x.name, el("small", {}, `i kraft ${day(x.in_force)} · endret ved ${actName(x)}`)));
     $("asof").textContent = strip === "read" ? "fra " + asOf : "";
-    $("tick").replaceChildren(strip === "failed" ? el("p", {}, "Vi fikk ikke hentet endringene akkurat nå.") : el("div", {}, ticks, ticks.map(t => { const c = t.cloneNode(true); c.setAttribute("aria-hidden", "true"); c.tabIndex = -1; return c; })));
+    const copies = ticks.map(t => { const c = t.cloneNode(true); c.setAttribute("aria-hidden", "true"); c.tabIndex = -1; return c; });
+    ticks.forEach((t, i) => { t.tabIndex = i ? -1 : 0; });   // one stop for the keyboard; the arrows go from change to change (issue #978)
+    $("tick").replaceChildren(strip === "failed" ? el("p", {}, "Vi fikk ikke hentet endringene akkurat nå.") : el("div", { role: "toolbar", "aria-label": "Endringene. Bla med piltastene." }, ticks, copies));
   }
   function shell() {
     const choice = (id, label, all, more = []) => el("label", {}, label, el("select", { id: "xp-" + id }, el("option", { value: "" }, all), more.map(([value, words]) => el("option", { value }, words))));
@@ -237,7 +239,16 @@ const exploreView = (() => {
       say();
     }
     // A change in the strip that has focus is brought wholly into the strip: the browser leaves one that shows a sliver at the edge.
-    $("tick").addEventListener("focusin", e => e.target.scrollIntoView({ block: "nearest", inline: "nearest" }));
+    // One that is wider than the strip, as on a phone, is shown from its start, where its name is.
+    $("tick").addEventListener("focusin", e => e.target.scrollIntoView({ block: "nearest", inline: e.target.offsetWidth > $("tick").clientWidth ? "start" : "nearest" }));
+    $("tick").addEventListener("focusout", e => { if (!$("tick").contains(e.relatedTarget)) $("tick").scrollLeft = 0; });   // the running strip starts over where it can be seen
+    $("tick").addEventListener("keydown", e => {
+      const items = [...$("tick").querySelectorAll("button:not([aria-hidden])")], at = items.indexOf(e.target);
+      const go = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: items.length - 1 }[e.key];
+      if (at < 0 || go === undefined || e.altKey || e.ctrlKey || e.metaKey) return;
+      e.preventDefault(); const next = items[(go + items.length) % items.length];
+      items[at].tabIndex = -1; next.tabIndex = 0; next.focus();
+    });
     $("hear").addEventListener("click", () => { location.hash = "lovendringer"; });
   }
 
