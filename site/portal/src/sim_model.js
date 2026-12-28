@@ -17,7 +17,7 @@ const simModel = (() => {
   // The worlds a reader can choose with one press: which of the world's numbers each moves, and the assumption that says how far.
   const WORLDS = { ai_none: { ai: "world_ai_none" }, ai_much: { ai: "world_ai_much" }, oil_low: { oilPrice: "world_oil_low" }, trade_war: { trade: "world_war_toll", growth: "world_war_growth" }, warmer: { heat: "world_heat" } };
   const TAXES = ["vat", "tax_people", "employers", "social_security", "tax_companies", "fees"];
-  const INCOME = [...TAXES, "returns", "other", "fund"], SPENDING = ["kom", "hosp", "pens", "sick", "def", "edu", "road", "rest", "new"];
+  const INCOME = [...TAXES, "returns", "other", "fund", "over", "unpaid"], SPENDING = ["kom", "hosp", "pens", "sick", "def", "edu", "road", "rest", "new"];
   const clip = x => Math.max(0, Math.min(100, x)), mean = a => a.reduce((x, y) => x + y, 0) / a.length;
   const strict = (held, what) => new Proxy(held, { get(o, k) {
     if (typeof k === "string" && !Number.isFinite(o[k])) throw new Error(`SIM Norge mangler ${what} «${k}»`);
@@ -262,10 +262,12 @@ const simModel = (() => {
     // drives it; what kommuner get is what is left, because growth in care and schools beyond the state's own services lands there.
     function budget(a) {
       const o = {}, d = a.drives, r = reference, price = V.prices_2027;
-      if (a.y === START) return { ...Object.fromEntries(Object.entries(B).map(([k, v]) => [k, v[0]])), new: 0 };
+      if (a.y === START) return { ...Object.fromEntries(Object.entries(B).map(([k, v]) => [k, v[0]])), new: 0, over: 0, unpaid: 0 };
       const g = d.gdp / r.gdp, more = (d.extra - r.extra) * price, taxes = TAXES.reduce((x, k) => x + B[k][1], 0);
       for (const k of TAXES) o[k] = B[k][1] * g + more * B[k][1] / taxes;
-      o.fees += (d.duty - r.duty) * price; o.returns = B.returns[1] * g; o.other = B.other[1] * g; o.fund = a.deficit * price; o.oil = a.cash * price;
+      o.fees += (d.duty - r.duty) * price; o.returns = B.returns[1] * g; o.other = B.other[1] * g; o.oil = a.cash * price;
+      // What the taxes do not cover, in three parts: what the fund gives within the rule, what is taken beyond it, and what an empty fund cannot pay. The last two are `gap`.
+      o.unpaid = a.unpaid / 100 * d.gdp * price; o.over = Math.max(0, a.gap / 100 * d.gdp * price - o.unpaid); o.fund = a.deficit * price - o.unpaid - o.over;
       for (const k of ["pens", "sick", "hosp", "edu"]) o[k] = B[k][1] * d[k] / r[k];
       for (const k of ["def", "road", "rest"]) o[k] = B[k][1] * d.pop / r.pop;
       o.new = Math.max(0, d.costs - r.costs) * price;
