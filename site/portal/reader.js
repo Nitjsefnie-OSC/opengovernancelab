@@ -404,7 +404,9 @@ function citeReadings(q) {
   return readings.concat(readings.map(r => ({ ...r, name: citeName(r.name.replace(CITE_LEADING, "")) })).filter((r, i) => r.name && r.name !== readings[i].name));
 }
 const unbracket = text => String(text || "").replace(/\s*\([^()]*\)\s*$/, "");
-function citeNames(kind, lovId, title, shortTitle) {  // [the document's own names, names read from longer text]
+const CITE_AND_MORE = /[\s,]+m\.?\s?(?:m|v|fl)\.?\s*$/i;  // "m.m.", "mv." and the like at the end of a title
+const CITE_CHANGES_ANOTHER = /(?<![\p{L}\p{N}_])(?:om endring|(?:om )?(?:delegering|ikraft|opphev|overgangs))|^endr/iu;  // the title of an act about another one, which many share, also acts that are not in the build
+function citeNames(kind, lovId, title, shortTitle) {  // [the document's own names, names read from longer text, the title without "m.m."]
   const own = new Set(), read = new Set([citeName(title), citeName(unbracket(title)), citeName(unbracket(String(title || "").replace(/\s*\[[^\]]*\]\s*$/, "")))]);
   if (shortTitle) for (const part of [shortTitle, ...shortTitle.split(/\s[–-]\s/)]) { own.add(citeName(part)); own.add(citeName(unbracket(part))); }
   if (shortTitle) {
@@ -420,7 +422,9 @@ function citeNames(kind, lovId, title, shortTitle) {  // [the document's own nam
   // A second short name in square brackets may follow the name in brackets: "(arbeids- og velferdsforvaltningsloven) [Nav-loven]".
   for (const text of [title, shortTitle]) { const bracket = /\(([^()]+)\)\s*$/.exec(String(text || "").replace(/\s*\[[^\]]*\]\s*$/, "")); if (bracket) read.add(citeName(bracket[1])); }
   own.delete(""); read.delete("");
-  return [own, read];
+  // A reader leaves "m.m." out (issue #1004). A rank of its own, asked last, so that a name that is one document's whole title never gives another too.
+  const whole = unbracket(String(title || "").replace(/\s*\[[^\]]*\]\s*$/, "")), bare = whole.replace(CITE_AND_MORE, "");
+  return [own, read, new Set(bare !== whole && !CITE_CHANGES_ANOTHER.test(whole) && citeName(bare) ? [citeName(bare)] : [])];
 }
 function citeSpellings(name) {  // the other written standard ("vegloven", "veglova"), and the hyphen left out ("plan og bygningsloven")
   const names = [name];
@@ -462,8 +466,9 @@ async function staticCite(q) {
   let matched = [], read = readings[0];
   for (const reading of readings) {
     const written = reading.name.endsWith("s") ? [reading.name, reading.name.slice(0, -1)] : [reading.name];  // "matlovens § 7" is read as "matloven" when no name has the s
-    for (const asked of [...written, ...written.flatMap(citeSpellings)])
-      for (const rank of [0, 1]) if (!matched.length) matched = docs.rows.filter((r, i) => names[i][rank].has(asked));
+    const forms = [...written, ...written.flatMap(citeSpellings)];
+    for (const [asked, rank] of [...forms.flatMap(a => [[a, 0], [a, 1]]), ...forms.map(a => [a, 2])])
+      if (!matched.length) matched = docs.rows.filter((r, i) => names[i][rank].has(asked));
     if (matched.length) { read = reading; break; }
   }
   // Laws first, and of two with one name the one in force first (issues #255 and #283): the same order as the API's.

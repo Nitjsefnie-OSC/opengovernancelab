@@ -28,7 +28,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote
 
 from ogl_ontology.duties.kinds import CHAIN_LEVELS, KINDS, UNKNOWN
-from ogl_ontology.ids.citation import chapter_key, chapter_number, cite_names, match_names, read_citations
+from ogl_ontology.ids.citation import chapter_key, chapter_number, cite_names, match_cited, read_citations
 
 from . import VERSION, citedin, country, countrybrief, ssbexact
 from . import ministry as ministry_figures
@@ -544,7 +544,7 @@ def cite(request: Request) -> Answer:
                  for d in request.rows('SELECT id, kind, lov_id, title, short_title, in_force_state, in_force_next FROM "document"', ())]
     # Laws first, and of two with one name the one in force first: "forvaltningsloven § 28" is the act of 1967 until the
     # one of 2025 is in force (issue #255). A law a decree has set in force is not put last for a field that lags (issue #283).
-    read, named = next(((r, found) for r in readings if (found := match_names(r["name"], documents))), (readings[0], []))
+    read, named = next(((r, found) for r in readings if (found := match_cited(r["name"], documents))), (readings[0], []))
     numbers = read["numbers"]
     decrees = decrees_in_force(request.db)
     matched = [{**d, "in_force_decree": brief_decree(decrees, d["id"])} for d in named]
