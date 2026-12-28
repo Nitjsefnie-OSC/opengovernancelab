@@ -91,11 +91,16 @@ The hard checks also stopped data on GitHub twice that afternoon, for a row with
 3. Merge last, without the mark, a pull request that changes only page files (`python scripts/portal_data.py page-side` lists them). Its data has the same key, so the build is short.
 4. When it is live, `data/portal_data.json` on the site says `"taken": true`. If it says `false`, the build made everything itself: the site is right, and it took longer.
 
-Changes to the data are published three times a day, at about 07:00, 13:00 and 19:00 in Norway, since each publish costs credits. Outside those times only for a private person's name, a wrong statement of the law, or a broken site.
+Changes go live when they are ready, not at fixed hours. The owner on 28 December 2026: "Det er kult om vi kan pushe live når ting er klart." Until then, changes to the data waited for 07:00, 13:00 or 19:00.
+
+- QA tests changes to the data together, in batches of about three to five that touch different parts, so that one fault does not hold back many others.
+- A batch that has passed is merged with `[skip netlify]`. When `portal-data` is green for the newest commit on main, it is published at once.
+- What passes while the data is being made goes live with the next publish.
+- Each publish costs credits, so there are at most thirteen a day in all, and more only when the owner asks. A private person's name, a wrong statement of the law and a broken site are put right at once, also past that number.
 
 ### The fast lane for the user interface
 
-The owner said yes to this on 28 December 2026. A pull request that changes only page files goes out as soon as QA has passed it, up to ten times a day besides the three above, and more when the owner asks.
+The owner said yes to this on 28 December 2026. A pull request that changes only page files goes out as soon as QA has passed it, within the same thirteen a day.
 
 1. QA reads small page-only pull requests first.
 2. The lane is open when `portal-data` is green for the newest commit on main. A merge that changes the data closes it until the data is made again, so changes to the data are merged together, not one by one.
