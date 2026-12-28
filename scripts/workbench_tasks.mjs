@@ -3,7 +3,7 @@
 //
 //   node scripts/workbench_tasks.mjs ADDRESS [--page DIR] [--only WB-K1,WB-K4] [--kommune 4032] [--without 5601] [--section "helse- og omsorgstjenesteloven § 3-2"] [--changed "barnehageloven § 16"] [--json FILE]
 //
-// ADDRESS is where the portal is served. --page is a folder with index.html and reader.js to use over the data at ADDRESS.
+// ADDRESS is where the portal is served. --page is a folder with index.html, reader.js and parts/ to use over the data at ADDRESS.
 // --kommune is one that has an AI summary, --without one that has none. --section is the section the utreder is to change: one that
 // regulations rest on and that is tied to a service area with accounts. --changed is the one the adviser at Stortinget asks about: one that laws have changed.
 //
@@ -17,9 +17,10 @@
 // Exits 1 when a case of a built workbench fails or could not be walked, 2 when it is called wrongly. A request to another host is
 // stopped and counted. Nothing is sent. Playwright is needed where it is run.
 import { createRequire } from "node:module";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { pageOver } from "./page_over.mjs";
 
 const CATALOGUE = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../core/ontology/lab/persona_workbenches/workbenches.json"), "utf-8"));
 export const LABELS = ["Fakta", "Gjengitt av KI fra kilden", "Regnestykke fra Forvaltningstvilling Norge, gjengitt av KI", "Regnestykke fra Forvaltningstvilling Norge", "Tall fra SSB, gjengitt av KI", "Mulig plikt, ikke validert", "Funnet av et program", "Analyse fra KI", "Forslag fra KI", "Vår tekst", "Min tekst"];
@@ -653,7 +654,7 @@ async function main(argv) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce", locale: "nb-NO" }), outside = [];
     await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
     await context.route(url => /^https?:$/.test(url.protocol) && url.origin !== origin, r => { outside.push(r.request().url()); return r.abort(); });
-    if (options.page) for (const [url, file] of [["/", "index.html"], ["/reader.js", "reader.js"]]) if (existsSync(join(options.page, file))) await context.route(address + url, r => r.fulfill({ path: join(options.page, file) }));
+    if (options.page) await pageOver(context, address, options.page);
     const page = await context.newPage(); page.setDefaultTimeout(20000);
     const go = async at => { await page.goto("about:blank"); await page.goto(address + "/#" + at, { timeout: 60000 });
       await page.waitForFunction(() => { const v = document.getElementById("view"); return v && v.querySelector("h1") && ![...v.querySelectorAll("[role=status]")].some(e => e.textContent.startsWith("Henter …")); }, null, { timeout: 60000 });

@@ -16,6 +16,7 @@ from urllib.parse import urlencode
 
 import pytest
 
+from ogl_publish import outsidelinks
 from ogl_publish.api import ROUTES, Api
 from ogl_publish.export import export
 from ogl_publish.store import load
@@ -110,7 +111,7 @@ REQUESTS: list[tuple[str, dict]] = [
     *(("/consequences", asked) for asked in ({"sections": S1}, {"sections": S2}, {"sections": f"{S1},{S2},{R1}"}, {"document": LAW}, {"document": REG})),
     ("/build-basis", {}), ("/service-types/service_type:proving/build-basis", {}), ("/service-types/service_type:gammel-proving/build-basis", {}),
     (f"/sections/{S2}/service-types", {}), (f"/sections/{R1}/service-types", {}),
-    ("/explore", {}), ("/pyramid", {}),
+    ("/explore", {}), ("/pyramid", {}), ("/pyramid-picture", {}),
     ("/catalogue-services", {"limit": 200}), ("/catalogue-services", {"limit": 1, "after": "1"}), ("/catalogue-services", {"authority": "Prøvingsetaten", "limit": 200}),
     ("/kommuner/1820/service-forms", {}), ("/kommuner/0301/service-forms", {}), ("/kommuner/1820/local-regulations", {}), ("/kommuner/0301/local-regulations", {}),
     (f"/sections/{S1}/local-regulations", {}), (f"/sections/{R1}/local-regulations", {}),
@@ -171,7 +172,7 @@ def test_the_reader_gives_what_the_api_gives(both):
             if route.endswith(f"{LAW}/forms"):
                 assert all(mine["page"][k] == theirs["page"][k] for k in ("links", "forms", "hours_per_year"))
             continue
-        if "service-types" in route or route == "/consequences" or route.endswith("/services") or "regelide" in route or route in ("/catalogue-services", "/explore", "/pyramid", "/build-basis"):   # the whole answer, with the catalogue's totals
+        if "service-types" in route or route == "/consequences" or route.endswith("/services") or "regelide" in route or route in ("/catalogue-services", "/explore", "/pyramid", "/pyramid-picture", "/build-basis"):   # the whole answer, with the catalogue's totals
             assert all(mine.get(k) == theirs.get(k) for k in ("data", "caveats", "caveats_nb", "provenance", "statements", "page")), (route, params)
             continue
         if "service-areas" in route:   # the whole answer: the links, the figures, what the answer says of itself, and the page of a line's kommuner
@@ -342,6 +343,75 @@ def test_the_check_before_publishing_passes_on_a_good_folder_and_fails_on_a_chan
     index.write_text(json.dumps(files), "utf-8")
     bad = subprocess.run([*script, str(changed)], capture_output=True, text=True)
     assert bad.returncode == 1 and any("search" in line for line in json.loads(bad.stdout)["wrong"])
+    lacking = tmp_path / "lacking"
+    shutil.copytree(folder, lacking)
+    (lacking / "data" / "outside_links" / "1.json").unlink()   # issue #1109
+    bad = subprocess.run([*script, str(lacking)], capture_output=True, text=True)
+    assert bad.returncode == 1 and "data/outside_links.json names data/outside_links/1.json, which is not in the folder" in json.loads(bad.stdout)["wrong"]
+
+
+def _parts_faults(dist: Path) -> list[str]:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    try:
+        import check_export
+    finally:
+        sys.path.pop(0)
+    return check_export.parts_not_as_named(dist)
+
+
+@pytest.fixture
+def links_in_parts(tmp_path, monkeypatch) -> tuple[Path, dict]:
+    """A folder with only the list of outside links, cut in several parts as the export cuts it, and what the index says."""
+    monkeypatch.setattr(outsidelinks, "PART_BYTES", 250)   # three links to a part
+    said, texts = outsidelinks.in_parts([{"url": f"https://a.example.no/{n}", "carried_by": [], "places": 1, "forms": []} for n in range(9)])
+    (tmp_path / outsidelinks.PARTS).mkdir(parents=True)
+    for name, text in {**texts, outsidelinks.FILE: json.dumps(said)}.items():
+        (tmp_path / name).write_text(text, "utf-8")
+    assert len(texts) == 3 and _parts_faults(tmp_path) == []
+    return tmp_path, said
+
+
+def test_a_part_of_the_outside_links_that_is_gone_or_changed_is_found_before_publishing(links_in_parts):
+    """Issue #1109: the folder would go out, and only the weekly link check would stop."""
+    dist, said = links_in_parts
+    first, second = (dist / part["file"] for part in said["parts"][:2])
+    whole = first.read_text("utf-8")
+    first.write_text(whole.replace("example.no/0", "example.no/x"), "utf-8")                        # the same size and number of links
+    assert _parts_faults(dist) == ["data/outside_links/1.json is not the part data/outside_links.json names: the size or the checksum differs"]
+    first.write_text("[", "utf-8")
+    assert any("1.json could not be read as a list of links" in line for line in _parts_faults(dist))
+    first.write_text(whole, "utf-8")
+    second.unlink()
+    held = said["links"] - said["parts"][1]["links"]
+    assert _parts_faults(dist) == ["data/outside_links.json names data/outside_links/2.json, which is not in the folder", f"the parts hold {held} links, and data/outside_links.json says 9"]
+
+
+@pytest.mark.parametrize("change, found", [
+    (lambda said: said["parts"][0].update(sha256="0" * 64), ["the size or the checksum differs"]),
+    (lambda said: said["parts"][0].update(bytes=1), ["the size or the checksum differs"]),
+    (lambda said: said["parts"][0].update(links=99), ["1.json holds 3 links, and data/outside_links.json says 99"]),
+    (lambda said: said.update(links=99), ["the parts hold 9 links, and data/outside_links.json says 99"]),
+    (lambda said: said["parts"].pop(), ["3.json is in the folder, and data/outside_links.json does not name it", "the parts hold 6 links"]),
+    (lambda said: said["parts"].append(said["parts"][0]), ["names data/outside_links/1.json more than once", "the parts hold 12 links", "3 links stand more than once"]),
+    (lambda said: said["parts"][0].update(file="data/outside_links/../outside_links.json"), ["1.json is in the folder", "which is not in the folder", "the parts hold 6 links"]),
+    (lambda said: said.pop("parts"), ["could not be read as a list of parts"])])
+def test_an_index_that_does_not_fit_its_parts_is_found_before_publishing(links_in_parts, change, found):
+    dist, said = links_in_parts
+    change(said)
+    (dist / outsidelinks.FILE).write_text(json.dumps(said), "utf-8")
+    wrong = _parts_faults(dist)
+    assert len(wrong) == len(found) and all(words in line for words, line in zip(found, wrong)), wrong
+
+
+def test_a_part_over_the_limit_is_found_before_publishing_but_not_a_single_larger_row(links_in_parts, monkeypatch):
+    dist, said = links_in_parts
+    monkeypatch.setattr(outsidelinks, "PART_BYTES", 200)
+    assert [line for line in _parts_faults(dist) if "the limit for a part is 200" not in line] == [] and len(_parts_faults(dist)) == len(said["parts"])
+    monkeypatch.setattr(outsidelinks, "PART_BYTES", 50)                                             # every row is larger, and has a part alone
+    said, texts = outsidelinks.in_parts([row for part in said["parts"] for row in json.loads((dist / part["file"]).read_text("utf-8"))])
+    for name, text in {**texts, outsidelinks.FILE: json.dumps(said)}.items():
+        (dist / name).write_text(text, "utf-8")
+    assert len(texts) == 9 and _parts_faults(dist) == []
 
 
 def test_the_front_page_counts_come_from_the_build(both):
@@ -419,7 +489,7 @@ def test_the_lab_and_the_page_for_a_kommune_say_what_they_are_and_work_nothing_o
     """What can be read from the source: both views are routed, the lab's percent is the reader's own, and a lower
     figure is not called a saving. The drafts are marked, and a card says when a part of it is out."""
     page = portal_page(ROOT / "site" / "portal")
-    assert 'name === "lab" ? (args[0] === "scenario" ? labScenario.open(args[1]) : args[0] === "felt" ? labField.open(args[1]) : args[0] === "sak" ? labCase.open(args[1]) : args.length ? labView(args[0], args.slice(1)) : labHome())' in page and 'name === "kommune" ? kommuneView(args[0])' in page
+    assert 'name === "lab" ? later("lab", () => args[0] === "scenario" ? labScenario.open(args[1]) : args[0] === "felt" ? labField.open(args[1]) : args[0] === "sak" ? labCase.open(args[1]) : args.length ? labView(args[0], args.slice(1)) : labHome())' in page and 'name === "kommune" ? kommuneView(args[0])' in page
     assert 'link("lab/" + enc(s.id), "Prøv en endring i lovlaben")' in page                       # the way in from a section's page
     assert "Laben regner ikke ut hva en lovendring vil bety. Den viser hva noen må se på. Forslagene i den er skrevet av KI og er ikke validert" in page and "foreslår ingen endring" not in page
     assert "Prosenten er din egen. Dataene sier ikke om en endring i paragrafen endrer kostnaden, eller med hvor mye." in page
