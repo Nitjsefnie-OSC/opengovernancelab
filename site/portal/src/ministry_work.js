@@ -9,7 +9,7 @@ const ministryWork = (() => {
   const result = (words, x) => el("li", {}, words + ", " + share(x.share) + ": rundt " + x.figure + ", lønnet med rundt " + x.worth_figure + " i året.");
   const part = f => el("li", {}, el("strong", {}, f.what + ": "), f.today + " i dag. ", el("ul", {}, result("Antakelsen til KI", f.assumed.mid), result("Lavt", f.assumed.low), result("Høyt", f.assumed.high)));
   // The share is SSB's, for one group; the years of work are our sum, and the line says so.
-  const possible = f => el("li", {}, el("span", { class: "tag" }, "Vårt regnestykke"), " ", el("strong", {}, f.what + ": "), "rundt " + f.calculated.figure + ". " + share(f.calculated.share) + " er " + f.calculated.whose + ". Vi har brukt andelen på hele gruppen.");
+  const possible = f => el("li", {}, el("span", { class: "tag" }, "Vårt regnestykke"), " ", el("strong", {}, f.what + ": "), "rundt " + f.calculated.figure + ". " + share(f.calculated.share) + " er " + f.calculated.whose + ". Vi har brukt andelen på alle i denne gruppen.");
   function item(row) {
     return el("li", {}, el("h3", {}, row.title), el("p", { class: "di-signs" }, el("strong", {}, row.agency), " · " + (row.frees.length ? row.frees[0].what + ": " + first(row.frees[0]) : "ingen har telt hvor mye av arbeidet dette er")),
       el("p", {}, kiTag("forslag"), " ", row.what),

@@ -100,15 +100,17 @@ def test_the_plain_page_keeps_the_figure_the_assumption_and_the_range_apart(serv
     assert json.loads(next((served[0] / "data" / "ministry").glob("helse*")).read_text("utf-8"))["work"] == body["data"]["work"]
     page = (served[0] / "les" / plainpages.ministry_file(HOD)).read_text("utf-8")
     own = page[page.index('<h2 id="enklere">'):page.index('<h2 id="riksrevisjonen">')]
-    assert "[Ikke validert]" in own and "Vi har lagt sammen Rådgivere (900), Jurister (300)." in own and "Antakelsen er 10 prosent av tiden, med et spenn fra 5 til 20 prosent." in own and "Regnet med SSBs andel, ikke målt. SSB har beregnet andelen, og vi har regnet ut årsverkene." in own and "[Vårt regnestykke] Saksbehandling i etaten: rundt 370 årsverk. 30,8 prosent er SSBs tall for saksbehandlere. Vi har brukt andelen på hele gruppen." in own and "SSBs beregning" not in own and "Det kan også bli null" in own
+    assert "[Ikke validert]" in own and "Vi har lagt sammen Rådgivere (900), Jurister (300)." in own and "Antakelsen er 10 prosent av tiden, med et spenn fra 5 til 20 prosent." in own and "Regnet med SSBs andel, ikke målt. SSB har beregnet andelen, og vi har regnet ut årsverkene." in own and "[Vårt regnestykke] Saksbehandling i etaten: rundt 370 årsverk. 30,8 prosent er SSBs tall for saksbehandlere. Vi har brukt andelen på alle i denne gruppen." in own and "SSBs beregning" not in own and "[Analyse fra KI] [Vårt regnestykke]" not in own and "Det kan også bli null" in own
     assert own.count("lønnet med rundt") == 3 and "Ingen har telt hvor mye av arbeidet dette er." in own and "Dette vet vi ikke: Ingen har telt arbeidet." in own and ki_lines_without_a_source(own) == []
 
 
 @needs_node
 def test_the_box_says_what_is_measured_what_is_assumed_and_what_follows(served):
     data = answer(served[1], HOD)["data"]
-    words = text(render("ministryWork.draw", {"__args": [HOD, data]}))
-    assert "Ikke validert" in words and "Saksbehandling i etaten: rundt 120 årsverk hvis 10\u00a0% av tiden blir fri" in words and "Fakta om arbeidet i dag" in words and "Regnet med SSBs andel, ikke målt" in words and "Vårt regnestykke Saksbehandling i etaten: rundt 370 årsverk. 30,8\u00a0% er SSBs tall for saksbehandlere. Vi har brukt andelen på hele gruppen." in words and "Høyt, 20\u00a0%: rundt 240 årsverk, lønnet med rundt 240 millioner kroner i året." in words
+    box = render("ministryWork.draw", {"__args": [HOD, data]})
+    words = text(box)
+    assert box["attrs"]["id"] == "d-enklere"   # the place in the page is the whole box, so that the AI mark is in view
+    assert "Ikke validert" in words and "Saksbehandling i etaten: rundt 120 årsverk hvis 10\u00a0% av tiden blir fri" in words and "Fakta om arbeidet i dag" in words and "Regnet med SSBs andel, ikke målt" in words and "Vårt regnestykke Saksbehandling i etaten: rundt 370 årsverk. 30,8\u00a0% er SSBs tall for saksbehandlere. Vi har brukt andelen på alle i denne gruppen." in words and "Høyt, 20\u00a0%: rundt 240 årsverk, lønnet med rundt 240 millioner kroner i året." in words
     assert "Frigjort tid er ikke det samme som lavere utgifter" in words and "Andelen bygger på en språkmodells vurdering" in words and "Tallene kan ikke legges sammen" in words and "ingen har telt hvor mye av arbeidet dette er" in words
     unmarked = copy.deepcopy(data)
     for r in unmarked["work"]:
