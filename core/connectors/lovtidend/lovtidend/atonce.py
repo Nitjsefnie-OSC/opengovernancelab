@@ -49,7 +49,9 @@ _WHEN_AT_ALL = re.compile(rf"\bi\s?kraft\b(?!\s+av\b)|\bikraft|\bi\s+verk\b|\bti
                           r"|\b(?:gjelder|gjeld|gjelde|virkning|verknad)\s+(?:likevel\s+)?(?:ikk(?:e|je)\s+)?(?:først|fyrst|tidligst|tidlegast|før)\b"
                           r"|\b(?:settes|sett|sette|trer)\s+i\s?kraft\b"
                           r"|\b(?:gjelder|gjeld|gjelde|anvendelse|virkning|verknad)\b[^;:]{0,300}?\b(?:19|20)\d\d\s+(?:og|eller)\s+(?:senere|seinare)\b"
-                          r"|\blikevel\b[^;:]{0,100}?\b(?:virkning|verknad|gjelde|gjeld|gjelder|anvendes)\b", re.IGNORECASE)
+                          r"|\blikevel\b[^;:]{0,100}?\b(?:virkning|verknad|gjelde|gjeld|gjelder|anvendes)\b"
+                          r"|\bbind(?:ende|ande)\b[^.;:]{0,40}?\bfr[aå]\b|\b(?:virkning|verknad)\s+fr[aå]\s+og\s+med\b"
+                          r"|\b(?:først|fyrst)\s+(?:\w+\s+){0,3}?fr[aå]\s+(?:og\s+med\s+)?(?:\d|januar|februar|mars|april|mai|juni|juli|august|september|oktober|november|desember)", re.IGNORECASE)
 # "Samtidig oppheves …", "Fra samme tid …" and "Når loven trer i kraft, …" hang on the day of the act itself, and say no other day.
 _HANGS_ON = re.compile(r"^(?:Samtidig\b|Fr[aå]\s+(?:den\s+)?(?:samme|same)\s+ti|Når\s+(?:denne\s+)?(?:lov|forskrift|endring|vedtak)\w*(?:\s+her)?\s+(?:trer|tar|tek)\b)(?!.*\b(?:bestemmer|fastset\w*|avgjer|senere|seinare|gjeld(?:er)?|skal\s+gjelde|ikk(?:e|je)|unn?a?t\w+)\b|.*\bfr[aå]\s+(?:og\s+med\s+)?\d)", re.IGNORECASE)
 # Beside the sentence on the whole act, in the same paragraph, only what is known to say nothing against it may stand: what is repealed at the same time, how long

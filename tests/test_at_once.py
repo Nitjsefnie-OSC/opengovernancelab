@@ -58,6 +58,11 @@ def test_where_the_words_leave_a_doubt_nothing_is_read(blocks):
 
 
 ANOTHER_DAY = [
+    # Forskrift 23. august 2023 nr. 1353, forskrift 13. oktober 2016 nr. 1210 and forskrift 13. desember 2007 nr. 1800 (QA on PR 1144, fourth round)
+    "De endringsrettsakter til listen over rettsakter i forordning (EU) 2018/858 vedlegg II med senere endringer, som framgår av kolonne 3 i tabellen nedenfor, gjelder som norsk rett (tabellens systematikk blir først bindende fra desember 2024).",
+    "Norske fartøys fiske etter øyepål i EU-sonen i ICES' statistikkområde IV stoppes med virkning fra og med klokken 12.00 lørdag 15. oktober 2016.",
+    "Kjøpt kvote gis virkning fra og med kvoteåret 2008.",
+    "Tabellen er bindende fra nyttår.", "Tabellen brukes først fra desember 2024.",   # one for each half of what the first of them says
     "Endringen av § 4 gjelder likevel fra 1. januar 2010.",   # lov 11. desember 2009 nr. 116
     "Endringen av § 8-8 gjelder likevel fra 1. januar 2011.",   # lov 11. desember 2009 nr. 129
     # forskrift 24. oktober 2003 nr. 1259
@@ -120,7 +125,7 @@ def test_a_sentence_about_the_changes_themselves_counts_wherever_it_stands(befor
     assert atonce.said_in([before, "Departementet kan gi forskrift.", "Endringene trer i kraft straks."]) == []
 
 
-@pytest.mark.parametrize("after", ["Kapittel 3 er unntatt.", "§ 5 venter likevel.", "Kapittel 3 kommer senere.", "Dette gjelder bare nye saker.", "Først skal § 5 prøves.", "§ 5 får ingen virkning ennå.", "Anvendelsen av § 5 er utsatt.", "Kapittel 3 kommer senest til jul.", "Kapittel 3 kjem seinare.", "Kapittel 3 kjem seinast til jul."])
+@pytest.mark.parametrize("after", ["Kapittel 3 er unntatt.", "§ 5 venter likevel.", "Kapittel 3 kommer senere.", "Dette gjelder bare nye saker.", "Dette gjelder nye saker.", "Kapittel 3 kommer bare til nye saker.", "Først skal § 5 prøves.", "§ 5 får ingen virkning ennå.", "Anvendelsen av § 5 er utsatt.", "Kapittel 3 kommer senest til jul.", "Kapittel 3 kjem seinare.", "Kapittel 3 kjem seinast til jul."])
 def test_a_word_of_doubt_in_a_later_paragraph_leaves_the_act_unread(after):
     assert atonce.said_in(["Loven trer i kraft straks.", "Departementet kan gi overgangsregler.", after]) == []
 
