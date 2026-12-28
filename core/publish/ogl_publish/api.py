@@ -827,7 +827,7 @@ PENDING_BILLS_READING = ("Whether a bill may concern kommuner is this project's 
                          "still concern kommuner.")
 PENDING_BILL_TABLES = ("pending_bill", "storting_case")
 PAST_YEAR_IS = ("A row is a law or a central regulation that began to apply, or was changed, in the twelve months up to the day of the pack. The day is the one in the header, or the one in the bracket right after the act's "
-                "name in a note under a section. An act whose note gives no day is left out. Of a regulation only the last change is known, so earlier changes in the same year are missing.")
+                "name in a note under a section or on the law's title. An act whose note gives no day is left out. Of a regulation only the last change is known, so earlier changes in the same year are missing.")
 PAST_YEAR_FROM = ("came_from says who made the change: storting for an act of Stortinget, ministry for the government or a body under it. eu is said only of a new regulation whose header names the EU acts it carries out. "
                   "Whether a change in an older law or regulation came from the EU is not known here.")
 PAST_YEAR_STATEMENTS = {"link_class": "derived", "review_status": None, "statement_status": "asserted", "derivation": "stated_by_the_source", "meaning": "the act and the day are Lovdata's own; the program reads the day out of the note, and says who made the change from the kind of act"}
@@ -1179,7 +1179,7 @@ def changed_totals(db: sqlite3.Connection) -> dict[str, Any]:
         return {**counts(" WHERE kind = ?", kind), "forms": forms, "documents_with_no_section_listed": db.execute(f"SELECT COUNT(*) FROM ({without})", (kind,)).fetchone()[0],
                 "of_them_with_a_note_on_a_larger_part": db.execute(
                     f'SELECT COUNT(DISTINCT n.document_id) FROM "{notes}" AS n JOIN "document_change" AS c ON c.document_id = n.document_id AND c.act_id = n.act_id '
-                    f"WHERE n.section_id IS NULL AND n.document_id IN ({without})", (kind,)).fetchone()[0]}
+                    f"WHERE n.section_id IS NULL AND n.stands_under <> 'title' AND n.document_id IN ({without})", (kind,)).fetchone()[0]}
 
     return {**counts(), **{name: apart(kind) for kind, name in CHANGED_KINDS.items()}}
 

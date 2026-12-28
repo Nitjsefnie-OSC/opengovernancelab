@@ -170,6 +170,21 @@ def test_a_regulation_whose_header_names_a_change_that_no_note_names_is_counted_
     assert [c["check"] for c in build.checks if not c["passed"]] == []
 
 
+def test_a_last_change_that_only_the_note_on_the_laws_title_names_is_in_the_history_with_no_section(tmp_path, monkeypatch):
+    new = LAW_FILE.replace("lov/2020-06-19-77\">lov/2020-06-19-77</a> fra 2021-01-01</dd>", "lov/2025-06-20-82\">lov/2025-06-20-82</a></dd>"
+                           '<dt class="miscInformation">Diverse</dt><dd class="miscInformation">Jf. lov <a href="lov/1999-01-01-1">1 jan 1999 nr. 1</a>. Lovens tittel endret ved lov '
+                           '<a href="lov/2025-06-20-82">20 juni 2025 nr. 82</a> (i kraft 1 okt 2026).</dd>')
+    monkeypatch.setitem(globals(), "LAW_FILE", new)
+    build = made(tmp_path)
+    (row,) = [r for r in build.rows("section_change") if r["stands_under"] == "title"]
+    assert (row["document_id"], row["section_id"], row["anchor"], row["act_id"], row["role"]) == (LAW, None, None, "law:2025-06-20-82", "amending_act")
+    assert row["note"] == "Lovens tittel endret ved lov 20 juni 2025 nr. 82 (i kraft 1 okt 2026)."
+    assert build.notes["changes"]["notes_on_a_title"] == build.notes["changes"]["laws_with_a_note_on_the_title"] == 1
+    noted = build.notes["changed_sections"]["law"]   # the note says nothing of the law's sections, so it is not one on a larger part of the law
+    assert of(build, LAW) == {} and (noted["documents_whose_last_change_names_no_section"], noted["of_them_named_in_a_note_elsewhere_in_the_document"]) == (1, 0)
+    assert [c["check"] for c in build.checks if not c["passed"]] == ["changed sections: the laws are not without a changed section"]   # the only law here
+
+
 def test_the_history_of_laws_has_nothing_from_the_notes_under_regulations(build):
     assert {r["document_id"] for r in build.rows("section_change")} == {LAW}
 

@@ -80,7 +80,7 @@ Beside it, "Hva henger sammen med § N" counts outward one layer at a time: what
 
 ## Changes (issues #119 and #120)
 
-`steps/changes.py` reads what the packs themselves say about change: the note under a part of a law that names the acts that have changed it (through `law_graph_agent.section_notes`), and the header's word on which act changed a document last and when that took effect. On the pinned packs: 55,383 links in 15,177 notes, 14,161 sections with a history, and a last change for 2,992 documents.
+`steps/changes.py` reads what the packs themselves say about change: the note under a part of a law that names the acts that have changed it (through `law_graph_agent.section_notes`), and the header's word on which act changed a document last and when that took effect. What changed a law's title is said in the header and is read as a note with no section (issue #1108): 133 notes in 129 laws on 28 December 2026. On the pinned packs, before the notes on titles were read: 55,383 links in 15,177 notes, 14,161 sections with a history, and a last change for 2,992 documents.
 
 Routes: `/v1/sections/{id}/changes` (a section's history, newest first), `/v1/documents/{id}/changes`, and `/v1/changes` (documents by when their last change took effect, with what hangs on each). The page shows the history in a section's explorer and has a view "Sist endrede lover og forskrifter".
 

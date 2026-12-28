@@ -138,7 +138,7 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     notes: dict[tuple[str, str, str], list[str]] = defaultdict(list)
     elsewhere = set()   # documents where a note under a chapter, an annex or the whole document names the last change
     for change in (*build.rows("section_change"), *build.rows("regulation_change_note")):
-        if not change["section_id"] and (change["document_id"], change["act_id"]) in last:
+        if not change["section_id"] and change["stands_under"] != "title" and (change["document_id"], change["act_id"]) in last:
             elsewhere.add(change["document_id"])
         key = (change["document_id"], change["act_id"], change["section_id"])
         if change["section_id"] and change["act_id"] and key[:2] in last:
