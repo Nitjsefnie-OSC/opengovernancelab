@@ -17,7 +17,7 @@ from ogl_publish.steps import rulefaults as step
 from ogl_publish.store import load
 from test_portal_kommune import needs_chrome
 from test_portal_reader import NODE, ROOT, run_reader
-from test_portal_short_note import copied as copied_in_chrome
+from test_portal_short_note import copies
 from test_publish import LAW, LOVTIDEND, S1, TIES, get, make_build, pack
 from test_rundskriv_comments_portal import find, needs_node, render, text
 
@@ -208,18 +208,17 @@ def test_the_analysis_is_put_on_the_page_only_together_with_its_mark():
 
 
 @needs_chrome
-def test_the_short_and_the_full_copy_of_the_page_keep_the_marks(served, tmp_path):
-    rows = json.loads((served[1] / "data/rule_faults.json").read_text("utf-8"))
-    alone = next(r for r in rows if r["weight"] == 1 and r["state"] == "open")
-    copies = copied_in_chrome(served[1], {"list": "mulige-feil", "body": "mulige-feil/hos/Prøvedepartementet", "alone": "mulige-feil/" + alone["id"].removeprefix("rule-fault-")}, tmp_path)
-    for page, copy in copies.items():
-        for way, words in copy.items():
-            assert MARK in words, (page, way)
+def test_the_short_and_the_full_copy_of_the_page_keep_the_marks(tmp_path, words):
+    alone = finding(words)
+    pages = copies(built(tmp_path, alone, outside(words), finding(words, quote="Andre ord som er borte.", fix=None, closed=CLOSED)), tmp_path, {"list": "mulige-feil", "body": "mulige-feil/hos/Prøvedepartementet", "alone": "mulige-feil/" + alone["id"].removeprefix("rule-fault-")})
+    for page, copy in pages.items():
+        for way, said in copy.items():
+            assert MARK in said, (page, way)
         for way in ("all", "allHtml"):
-            words = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", copy[way]))
+            said = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", copy[way]))
             # Each analysis has its own mark right before it, with no more than the weight between.
-            bare = re.sub(rf"(?:{re.escape(MARK)}|\[?Analyse fra KI\]? {re.escape(MARK.split('(')[1].replace(')', ''))}) (?:\[?(?:Kan gi feil svar|Sender leseren feil|Bør ryddes)\]? )?Teksten viser til feil sted\.", "", words)
-            assert bare != words and "Teksten viser til feil sted." not in bare, (page, way)
+            bare = re.sub(rf"(?:{re.escape(MARK)}|\[?Analyse fra KI\]? {re.escape(MARK.split('(')[1].replace(')', ''))}) (?:\[?(?:Kan gi feil svar|Sender leseren feil|Bør ryddes)\]? )?Teksten viser til feil sted\.", "", said)
+            assert bare != said and "Teksten viser til feil sted." not in bare, (page, way)
 
 
 @needs_node

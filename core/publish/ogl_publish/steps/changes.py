@@ -11,6 +11,10 @@ Two things in the packs tell of change, and both are Lovdata's own statements:
 Nothing is worked out beyond that. A note says "endret", "tilføyd" or "opphevet" in Lovdata's own words, which are
 kept and not sorted into kinds. What a change *said* is not here: the packs hold the law as it stands, not as it stood.
 
+**A chapter that is the section** (issue #1036). A document with chapters and no numbered sections has each chapter as a row
+of ``section``. A note under such a chapter is a note under that section, and gets its ``section_id``. A chapter with sections
+in it does not: its note does not say which of them it is about.
+
 **Notes under regulations** (issue #754) are read for one thing: which of them name the act that the regulation's own header
 says changed it last. Those links are the rows of ``regulation_change_note``, a table of its own, so that nothing built on the
 history of laws (``section_change``) takes a part of a regulation's history for the whole of it.
@@ -44,13 +48,15 @@ _NOUNS = ((re.compile(r"\bforskrifter\b", re.IGNORECASE), "lover"),
           (re.compile(r"\b(?:forskrift|(?:delegerings)?vedtak|instruks|meddelelse|kunngjøring|(?:kgl\.?\s*)?res\.|resolusjon)(?=\s|$)", re.IGNORECASE), "lov"))
 _ACT_DATE = re.compile(r"^(?:law|forskrift):(\d{4}-\d{2}-\d{2})")
 
+SECTION_ID = "the section the note stands under, when it is a row of section; also a chapter that is itself a row of section and has no section in it"
+
 SECTION_CHANGE = Table(
     name="section_change", sources=("laws_pack",),
     description="One act named in the note Lovdata writes under a part of a law about what has changed it.",
     key=("id",), indexes=(("section_id", "act_date"), ("document_id", "act_id"), ("act_id",)),
     columns=(
         Column("id", nullable=False, description="{note id}#{place of the link in the note, from 1}"),
-        Column("document_id", nullable=False), Column("section_id", description="the section the note stands under, when it is a row of section"),
+        Column("document_id", nullable=False), Column("section_id", description=SECTION_ID),
         Column("stands_under", nullable=False, description="section, chapter, future_section, document_change or document"),
         Column("anchor", description="the id of the element the note stands under, as the pack writes it"),
         Column("act_id", description="the act as a document id, law:… or forskrift:…, when the link is to a law or regulation"),
@@ -66,7 +72,7 @@ REGULATION_CHANGE_NOTE = Table(
     key=("id",), indexes=(("section_id",), ("document_id", "act_id")),
     columns=(
         Column("id", nullable=False, description="{document id}#{place of the note in the file}#{place of the link in the note}, both from 1"),
-        Column("document_id", nullable=False), Column("section_id", description="the section the note stands under, when it is a row of section"),
+        Column("document_id", nullable=False), Column("section_id", description=SECTION_ID),
         Column("stands_under", nullable=False, description="section, chapter (also an annex or a part), future_section or document"),
         Column("anchor", description="the id of the element the note stands under, as the pack writes it"),
         Column("act_id", nullable=False), Column("act_href", nullable=False, description="the link as written"),
@@ -84,7 +90,7 @@ DOCUMENT_CHANGE = Table(
         Column("from_date", description="the date written after the act, where there is one"),
         Column("in_force", description="the header's date for when the last change took effect"),
         Column("sections_naming_the_act", "integer", nullable=False,
-               description="sections of the document whose note names this act; a note under a chapter or an annex is not counted"),
+               description="sections of the document whose note names this act; a note under a chapter or an annex is counted only when that part is itself a section"),
     ))
 
 TABLES = (SECTION_CHANGE, REGULATION_CHANGE_NOTE, DOCUMENT_CHANGE)
@@ -92,6 +98,19 @@ TABLES = (SECTION_CHANGE, REGULATION_CHANGE_NOTE, DOCUMENT_CHANGE)
 
 def _document_id(kind: str, date: str, number: str | None) -> str:
     return f"{'law' if kind == 'lov' else 'forskrift'}:{date}-{int(number) if number else 0}"
+
+
+def _with_sections_in_them(sections: set[str]) -> set[str]:
+    """The ids that have another section in them: an anchor names the headings a part is under, outermost first."""
+    return {":".join((head, anchor[:at])) for head, _, anchor in (s.rpartition(":") for s in sections) for at, sign in enumerate(anchor) if sign == "-"}
+
+
+def _section_of(document: str, stands_under: str, anchor: str | None, sections: set[str], holding: set[str]) -> str | None:
+    """The row of ``section`` a note stands under: a section, or a chapter that is the section itself and holds no other."""
+    section = f"section:{document.split(':', 1)[1]}:{anchor}"
+    if section not in sections or stands_under not in ("section", "chapter") or (stands_under == "chapter" and section in holding):
+        return None
+    return section
 
 
 def _roles(note: Any) -> list[str]:
@@ -134,6 +153,7 @@ def last_change_notes(item: tuple[str, str]) -> tuple[str, list[dict[str, Any]]]
 def run(build: Build, options: Mapping[str, Any]) -> None:
     documents = {r["id"] for r in build.rows("document")}
     sections = {r["id"] for r in build.rows("section")}
+    holding = _with_sections_in_them(sections)
     notes, links, _ = section_notes.build(Path(build.input("laws_pack").path), build.input("laws_pack").retrieved_at or "")
 
     rows: list[dict[str, Any]] = []
@@ -145,7 +165,7 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
             date = _ACT_DATE.match(target or "")
             rows.append({
                 "id": f"{note['id']}#{place}", "document_id": note["law"],
-                "section_id": note.get("parent_node") if note.get("parent_kind") == "section" and note.get("parent_node") in sections else None,
+                "section_id": _section_of(note["law"], note.get("parent_kind") or "document", note.get("parent_anchor"), sections, holding),
                 "stands_under": note.get("parent_kind") or "document", "anchor": note.get("parent_anchor"),
                 "act_id": target, "act_href": link["href"], "act_date": date.group(1) if date else None, "role": link.get("role"), "note": note["text"],
             })
@@ -154,9 +174,8 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     in_regulations: list[dict[str, Any]] = []
     for read in Kept.from_environment("regulation-change-notes", [Path(__file__)]).each_on_all_cores(_members(Path(build.input("regulations_pack").path)), last_change_notes):
         for row in read[1] if read and read[0] in documents else ():
-            section = f"section:{read[0].split(':', 1)[1]}:{row['anchor']}"
             in_regulations.append({"id": f"{read[0]}#{row.pop('place')}", "document_id": read[0],
-                                   "section_id": section if row["stands_under"] == "section" and section in sections else None, **row})
+                                   "section_id": _section_of(read[0], row["stands_under"], row["anchor"], sections, holding), **row})
     build.add(REGULATION_CHANGE_NOTE, in_regulations)
 
     named: Counter[tuple[str, str]] = Counter()  # (document, act) -> sections of the document whose note names the act

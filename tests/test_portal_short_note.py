@@ -31,10 +31,11 @@ PAGES = {"care": "service-area-kommune/service_area:proving/0301", "kommune": "k
          "duties": "duties-doc/law:2001-01-01-1", "forms": "forms", "changes": "changes", "kinds": "duties", "decisions": "law-decisions", "form": "form/service:brreg:101", "role": "for/utreder"}
 
 
-def run_over(dist: Path, tmp: Path, script: str, address: str = "") -> dict:
-    """Open one of the run pages over an export in Chrome and give back what it wrote."""
-    shutil.copy(ROOT / "tests" / script, dist / "run.html")
-    server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(dist)))
+def run_in_chrome(tmp: Path, script: str, address: str = "", build=None) -> dict:
+    """Export the build given, or the small one, open one of the run pages over it in Chrome and give back what it wrote."""
+    export(load((build or make_build(tmp)).write(tmp / "builds"), tmp / "served"), tmp / "dist", ROOT / "site" / "portal")
+    shutil.copy(ROOT / "tests" / script, tmp / "dist" / "run.html")
+    server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(tmp / "dist")))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         done = subprocess.run([CHROME, "--headless", "--no-sandbox", "--disable-gpu", "--no-proxy-server", f"--user-data-dir={tmp / 'profile'}", "--virtual-time-budget=90000",
@@ -49,15 +50,9 @@ def run_over(dist: Path, tmp: Path, script: str, address: str = "") -> dict:
     return out
 
 
-def run_in_chrome(tmp: Path, script: str, address: str = "") -> dict:
-    """The same over an export of the small build."""
-    export(load(make_build(tmp).write(tmp / "builds"), tmp / "served"), tmp / "dist", ROOT / "site" / "portal")
-    return run_over(tmp / "dist", tmp, script, address)
-
-
-def copied(dist: Path, pages: dict[str, str], tmp: Path) -> dict:
-    """What the two copy buttons give on each page of an export."""
-    return run_over(dist, tmp, "portal_short_note_run.html", "#" + quote(json.dumps(pages)))
+def copies(build, tmp: Path, pages: dict[str, str]) -> dict:
+    """What the two buttons copy on each page of the build, by the page's name."""
+    return run_in_chrome(tmp, "portal_short_note_run.html", "#" + quote(json.dumps(pages)), build)
 
 
 @pytest.fixture(scope="module")
