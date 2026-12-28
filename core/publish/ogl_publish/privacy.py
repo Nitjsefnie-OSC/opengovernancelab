@@ -7,7 +7,8 @@ new file cannot forget them. A finding stops the publication.
 1. **No field about a person** unless ``NAMED`` says, for that table or file, what the field names. A field is known by
    the words of its name (``first_name``, ``birth_date``, ``email``, ``message``). The contract holds the same list,
    and a test holds the two together. The values are read too: a Norwegian national id is found by its check digits
-   wherever it stands, and an e-mail address stands only in the places ``ADDRESSES`` names.
+   wherever it stands, and an e-mail address stands only in the places ``ADDRESSES`` names. ``OWN_ADDRESS`` is the one
+   address a person has chosen to publish about themselves.
 2. **No small count of readers.** What comes from telemetry or from readers' reports is written with ``cell`` or
    ``cells``: a count below ``SMALLEST_CELL`` is "under 10". The check finds what comes from readers by the words of the
    table's, input's, file's or field's name, and there takes only counts of at least that size, "under 10", and short
@@ -34,7 +35,10 @@ from xml.etree import ElementTree
 
 from law_graph_agent.private_persons import ELEVEN_DIGITS, is_national_id
 
+from .people import without_people
+
 SMALLEST_CELL = 10
+FORMS_WORDS = ("table form_preview", "data/form_previews.json", "data/form_preview/*.json")  # the words of a form, which can say who to ask: read for names too
 MANY_FILES = 1000  # a folder with fewer is read by one process
 SMALL = f"under {SMALLEST_CELL}"
 
@@ -50,6 +54,8 @@ PERSON = (
 )
 # Words that say so only when the field holds text: ``names: 3`` is a count, ``name: "…"`` names someone or something.
 WORDS = ("name", "names", "navn", "message", "messages", "comment", "comments", "free text", "freetext", "fritekst", "melding", "kommentar", "tilbakemelding", "innspill")
+# A field whose whole name is one of these says who somebody at a public body is. Only the whole: ``barn-per-saksbehandler`` is a figure.
+ROLES = ("saksbehandler", "saksbehandlar", "saksansvarlig", "kontaktperson", "behandlet av", "caseworker", "case worker", "case handler")
 TRAITS = (
     "nationality", "citizenship", "nasjonalitet", "statsborgerskap", "ethnicity", "ethnic", "etnisitet", "etnisk", "race", "country of birth", "fodeland", "landbakgrunn",
     "immigrant", "innvandrer", "health", "diagnosis", "diagnose", "disability", "disabled", "helse", "helsetilstand", "funksjonsnedsettelse",
@@ -204,6 +210,10 @@ ADDRESSES: dict[str, str] = {
     "les/mulige-feil*.html": _LAW + " or a circular, and the names of public bodies in it",
     "les/rapportering.html": "the purpose of a reporting duty, as Kommunalt rapporteringsregister writes it",
 }
+# One file and the one address that may stand in it. The project's owner chose to give their own, for the contact window of /tvilling/, on
+# 28 December 2026: "her er også kontakt info med min mail". Rule 3 of AGENTS.md lets a person choose to be named. Any other address in that
+# file, and this one in any other file, still stops the publication. A new row needs the word of the person it belongs to.
+OWN_ADDRESS = {"tvilling/index.html": "DanielsenDigital@gmail.com"}
 
 _FOLD = str.maketrans({"ø": "o", "æ": "ae", "å": "a"})
 _WORDS = re.compile(r"[a-z]+")
@@ -248,7 +258,7 @@ def _name_faults(place: str, field: str, holds_text: bool = True) -> Iterator[st
     spaced = _spaced(field)
     if _TRAIT.search(spaced) and (place, field) not in INVENTED_TRAITS:
         yield f"{place}: the field {field!r} is a protected trait"
-    if (_PERSON.search(spaced) or holds_text and _WORD.search(spaced)) and (place, field) not in NAMED:
+    if (_PERSON.search(spaced) or spaced.strip() in ROLES or holds_text and _WORD.search(spaced)) and (place, field) not in NAMED:
         yield f"{place}: the field {field!r} can be about a person and the contract does not name it"
 
 
@@ -259,7 +269,7 @@ def _text_faults(place: str, text: str) -> Iterator[str]:
     plain = text
     for _ in range(3 if "%" in text else 0):   # an e-mail address in a link stands as "name%40kommune.no", and once more encoded where a link is inside a link
         plain = urllib.parse.unquote(plain)
-    if place not in ADDRESSES and "@" in plain and _EMAIL.search(plain):
+    if place not in ADDRESSES and "@" in plain and any(found != OWN_ADDRESS.get(place) for found in _EMAIL.findall(plain)):
         yield f"{place}: holds an e-mail address"
 
 
@@ -291,6 +301,8 @@ def value_faults(place: str, value: Any, readers: bool = False, field: str = "")
     else:
         if field in FEATURES and isinstance(value, str) and _TRAIT.search(_spaced(value)):
             yield f"{place}: {value!r} is a protected trait and is listed under {field!r}"
+        if place in FORMS_WORDS and isinstance(value, str) and without_people(value) != value:
+            yield f"{place}: the text of {field!r} names a person"   # who is not said: a build's log is read by more people than the file
         if readers:
             yield from _reader_faults(f"{place}, {field}" if field else place, value)
 
