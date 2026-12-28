@@ -13,6 +13,7 @@ import signal
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -508,6 +509,39 @@ def test_a_build_that_is_ended_from_outside_still_writes_its_last_line(tmp_path,
     # Another shell in the group can write its own "Hangup ..." job note after the build's line, so the line is one of the last five (#1066).
     last = run.stderr.splitlines()[-5:]
     assert any(line.startswith(f'build stopped: step "law graph", exit code {code}, most memory used ') for line in last), last
+
+
+@needs_bash
+@pytest.mark.parametrize("sent, code", [(signal.SIGTERM, 143), (signal.SIGHUP, 129)])
+def test_the_last_line_is_written_also_when_the_signal_comes_while_the_script_is_stopping(tmp_path, sent, code):
+    """Issue #1130: the command that runs is ended first, and the script's own signal comes 0 to 20 ms later, while its handler writes. The script's own
+    lines are run, with a command that waits in place of the build. Before the fix about one in six of these said nothing of where it stopped."""
+    script = SCRIPT.read_text("utf-8")
+    start, step, end = (script.index(words) for words in ("memory() {", 'STEP="start"', f"trap 'ended {code}' {sent.name[3:]}\n"))
+    handlers = script[start:script.index('rm -f "$WORK/failed-source"', start)] + script[step:script.index("\n", end)]
+    lines = f'set -euo pipefail\n{handlers}\nSTEP="law graph"\nsleep 30 &\necho ready\nsleep 30\n'
+
+    def said(n: int) -> tuple[int, str]:
+        place = tmp_path / str(n)
+        place.mkdir()
+        run = subprocess.Popen(["bash", "-c", lines], env={**os.environ, "WORK": str(place)}, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
+                               preexec_fn=lambda: signal.signal(sent, signal.SIG_DFL))
+        try:
+            run.stdout.readline()
+            time.sleep(0.02)   # the command it waits for has started
+            for child in subprocess.run(["pgrep", "-P", str(run.pid)], capture_output=True, text=True).stdout.split():
+                os.kill(int(child), sent)
+            time.sleep(n % 40 * 0.0005)
+            if run.poll() is None:
+                os.kill(run.pid, sent)
+            return n, run.communicate(timeout=30)[1]
+        finally:
+            if run.poll() is None:
+                os.killpg(run.pid, signal.SIGKILL)
+
+    with ThreadPoolExecutor(8) as several:
+        silent = [n for n, err in several.map(said, range(400)) if f'build stopped: step "law graph", exit code {code}, most memory used ' not in err]
+    assert silent == []
 
 
 @needs_bash
