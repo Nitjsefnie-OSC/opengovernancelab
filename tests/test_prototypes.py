@@ -59,7 +59,7 @@ def test_the_route_the_file_and_the_reader_give_the_same_and_the_folder_is_copie
     assert body["caveats"] == [PROTOTYPES_ARE] and PROTOTYPES_ARE in NORWEGIAN and len(NORWEGIAN_SHORT[PROTOTYPES_ARE].split()) <= 20
     assert json.loads((dist / "data/service_prototypes.json").read_text("utf-8")) == body["data"]
     assert sorted(p.name for p in (dist / "demo/prove").iterdir()) == ["engine.js", "index.html", "tests.json"]
-    links = {r["url"]: r for r in json.loads((dist / "data/outside_links.json").read_text("utf-8"))}
+    links = {r["url"]: r for r in json.loads((dist / "data/outside_links/1.json").read_text("utf-8"))}
     assert links["https://www.example.no/veileder"]["carried_by"][0]["file"] == "demo/prove/index.html"
     assert "Disallow: /demo/" in (dist / "robots.txt").read_text("utf-8") and "/demo/" not in (dist / "sitemap.xml").read_text("utf-8")
     if NODE is None:
