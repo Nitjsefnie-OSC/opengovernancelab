@@ -11,6 +11,8 @@ related:
 
 # Persona workbenches: from one issue to a text the reader can paste
 
+Changing the layout or the design of what is built? Start with [Rebuilding the workbenches](../notes/2026-12-28-rebuilding-the-workbenches.md).
+
 `workbenches.json` says **what** a workbench must do (W-01 to W-14). This note says **how**. The first to build is the kommuneleder's. Nothing here has been tried on a user. Requirements this design finds unclear are listed at the end of section 6.
 
 Words used below: the *matter* is the one decision the reader works on; the *text* is what is copied; the *preview* is the text as shown on the page.
