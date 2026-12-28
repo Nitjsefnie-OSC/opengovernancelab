@@ -135,7 +135,7 @@ const twinTime = (() => {
     pyramidView.through(on ? { paint, money: show === "penger" } : null, playing && !still() ? .0025 : 0); drawLines();
   }
   function marks() {
-    $("tplay").replaceChildren(playing ? "Pause" : on && t > A && t < B - .5 ? "Fortsett" : "Spill av"); $("toff").hidden = !on;
+    $("tplay").replaceChildren(playing ? "Pause" : on && t > A && t < B - .5 ? "Fortsett" : "Spill av", playing || on ? "" : el("span", { class: "tlast" }, " siste år")); $("toff").hidden = !on; const open = $("time").classList.contains("open"); $("tmore").setAttribute("aria-expanded", String(open)); $("tmore").textContent = open ? on ? "Skjul periodene" : "Skjul tidslinjen" : on ? "Periode" : "Vis tidslinjen";
     for (const b of $("tshow").children) b.setAttribute("aria-pressed", String(on && b.dataset.show === show)); periods().forEach(([, a, b], i) => $("tperiods").children[i].setAttribute("aria-pressed", String(a === A && b === B)));
     for (const [id, value, low, high] of [["tday", at(), A, B], ["tfrom", A, 0, end - 30], ["tto", B, 30, end]]) { const r = $(id); r.min = low; r.max = high; r.value = value; r.setAttribute("aria-valuetext", inWords(value)); }
   }
@@ -164,10 +164,12 @@ const twinTime = (() => {
   function drag(id, start, move) { const c = $(id); let held = null; c.addEventListener("pointerdown", e => { c.setPointerCapture(e.pointerId); held = start(e) || {}; move(e, held); }); c.addEventListener("pointermove", e => { if (held) move(e, held); }); for (const over of ["pointerup", "pointercancel"]) c.addEventListener(over, () => { if (held) { held = null; settle(); } }); }
   function shell() {
     const range = (id, words) => el("input", { type: "range", id: "xp-" + id, step: 1, "aria-label": words, class: "tkeys" });
-    $("time").replaceChildren(el("div", { class: "trow" }, el("button", { type: "button", class: "btn pri", id: "xp-tplay" }, "Spill av"), el("div", { class: "pchips", id: "xp-tshow", role: "group", "aria-label": "Hva som skal vises" }, SHOW.map(([k, words]) => el("button", { type: "button", class: "pchip", "data-show": k }, words))), el("p", { id: "xp-tnow" }), el("button", { type: "button", class: "btn", id: "xp-toff", hidden: "" }, "Tilbake til i dag")),
+    $("time").replaceChildren(el("div", { class: "trow" }, el("button", { type: "button", class: "btn pri", id: "xp-tplay" }, "Spill av"), el("div", { class: "pchips", id: "xp-tshow", role: "group", "aria-label": "Hva som skal vises" }, SHOW.map(([k, words]) => el("button", { type: "button", class: "pchip", "data-show": k }, words))), el("p", { id: "xp-tnow" }), el("button", { type: "button", class: "btn", id: "xp-toff", hidden: "" }, "Tilbake til i dag"),
+        el("button", { type: "button", class: "btn", id: "xp-tmore", "aria-expanded": "false" }, "Vis tidslinjen")),   // seen only where the picture is narrow: the rest is then folded (explore.css)
       el("p", { class: "unseen", role: "status", id: "xp-tsaid" }), el("div", { class: "tdraw" }, range("tday", "Dagen som vises"), el("canvas", { id: "xp-tline", "aria-hidden": "true" })),
       el("div", { class: "trow tpick" }, el("div", { class: "pchips", id: "xp-tperiods", role: "group", "aria-label": "Velg periode" }, periods().map(([words, a, b]) => el("button", { type: "button", class: "pchip", onclick: () => { A = a; B = b; t = A; bins = null; playing = false; play(); } }, words))),
         el("div", { class: "tdraw" }, range("tfrom", "Perioden begynner"), range("tto", "Perioden slutter"), el("canvas", { id: "xp-tall", "aria-hidden": "true" }))));
+    $("tmore").addEventListener("click", () => { $("time").classList.toggle("open"); marks(); drawLines(); });
     $("tplay").addEventListener("click", play); $("toff").addEventListener("click", () => { off(); $("tplay").focus({ preventScroll: true }); });
     $("tshow").addEventListener("click", e => { const b = e.target.closest("[data-show]"); if (!b) return; show = b.dataset.show; shownRows = 10; if (playing) marks(); else { on = true; settle(); } });
     $("tday").addEventListener("input", e => to(+e.target.value, true)); $("tfrom").addEventListener("input", e => span(+e.target.value, B, true)); $("tto").addEventListener("input", e => span(A, +e.target.value, true));
