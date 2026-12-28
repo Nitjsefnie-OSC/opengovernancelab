@@ -92,6 +92,19 @@ def test_the_page_says_what_older_years_lack_and_what_the_figures_are_not():
     assert not re.search(r"\bspar", JS + RIVER) and "fetch(" not in JS.replace("notFetched(", "") and not re.search(r"https?://", JS)
 
 
+def test_the_period_says_which_rows_the_table_keeps_and_why():
+    """The owner on 28 December 2026: no list of its own for the changes; the time line narrows the table."""
+    of = lambda period, show="alt": run(f"(twinTime.set(...'{period}'.split('_').map(twinTime.toDay), '{show}'), (r => r && [[...r].map(([n, x]) => [n, x.day, twinTime.inPlain(x)]), twinTime.period(r)])(twinTime.rows()))")  # noqa: E731
+    law, reg = [0, "2016-07-01", "Endret ved lov 17.6.2016 nr. 5. Stortinget"], [2, "2020-03-03", "Ny. EU"]
+    service = [3, "2020-03-03", "Prøveforskriften er endret"]
+    assert run("twinTime.rows()") is None   # time is off: every row stays
+    assert of("2016-01-01_2021-01-01_2020-12-31")[0][:2] == [law, reg] and of("2016-01-01_2021-01-01_2020-12-31", "lover")[0] == [law, reg]
+    assert of("2016-01-01_2021-01-01_2018-01-01")[0][:1] == [law]   # only up to the day that is shown
+    assert [r[0] for r in of("2016-01-01_2021-01-01_2020-12-31", "tjenester")[0]] == [service[0]]
+    assert of("2016-01-01_2021-01-01_2020-12-31", "lover")[1] == "2 lover og forskrifter er endret fra 1. januar 2016 til 31. desember 2020."
+    assert of("2016-01-01_2021-01-01_2020-12-31")[1].endswith(", og 1 tjeneste bygger på dem.")
+
+
 def test_nothing_plays_by_itself_and_less_motion_draws_no_flight():
     assert re.findall(r"(?<!function )\bplay\(\)", JS) == ["play()"]   # only when a period is pressed; the button has the function itself
     assert "if (!still()) for (let i = next" in JS and "playing && !still()" in JS
@@ -107,6 +120,10 @@ frame.addEventListener("load", async () => {
   out.folded = seen(); at("tmore").click(); await wait(100); out.open = seen(); at("tmore").click(); await wait(100); out.again = seen();
   at("tplay").click(); await wait(300); at("tplay").click(); await wait(100); out.on = seen(); at("tmore").click(); await wait(100); out.period = seen(); at("tmore").click(); at("toff").click(); await wait(100); out.off = seen();
   frame.style.width = "1300px"; await wait(200); out.wide = seen();
+  const table = () => ({ rows: [...d.querySelectorAll("#xp-table tbody [data-head='Type']")].length, names: [...d.querySelectorAll("#xp-table tbody th [data-go]")].map(b => b.textContent), told: at("tperiod").hidden ? null : at("tspan").textContent, whole: at("twhole").textContent, sort: at("tsort").selectedOptions[0].textContent, column: d.querySelector("#xp-table thead th:nth-child(2)").getClientRects().length > 0 });
+  out.all = table(); frame.contentWindow.location.hash = "utforsk/valg/tid=2016-01-01_2021-01-01_2020-12-31_lover"; await wait(400); out.some = table();
+  at("twhole").click(); await wait(100); out.asked = table(); at("twhole").click(); at("pq").value = "Prøveloven"; at("pq").dispatchEvent(new Event("input", { bubbles: true })); await wait(400); out.both = table();
+  at("reset").click(); await wait(200); at("toff").click(); await wait(200); out.back = table();
   document.getElementById("out").textContent = JSON.stringify(out);
 });
 </script>
@@ -132,3 +149,10 @@ def test_where_the_picture_is_narrow_the_line_of_time_is_one_row_until_it_is_ask
     assert shown("open") == ["tplay", "tmore", "tshow", "tline", "tperiods"] == shown("period") and out["open"]["says"][1:] == ["Skjul tidslinjen", "true"]
     assert shown("on") == ["tplay", "tmore", "tshow", "tline"] and out["on"]["says"][1:] == ["Periode", "false"]   # while it plays, only the periods are folded
     assert shown("wide") == ["tplay", "tshow", "tline", "tperiods"]   # where there is room nothing is folded, and there is nothing to unfold
+    # the period keeps its rows in the table, newest first, says so, and one press shows every row
+    every = {"rows": 4, "told": None, "sort": "Står under", "column": False}
+    assert every.items() <= out["all"].items() and every.items() <= out["back"].items()
+    assert out["some"]["names"] == ["Prøveforskriften", "Prøveloven"] and out["some"]["sort"] == "Endret i perioden" and out["some"]["column"]
+    assert out["some"]["told"].startswith("Tidslinjen avgrenser tabellen. 2 lover og forskrifter er endret fra 1. januar 2016") and out["some"]["whole"] == "Vis alle rader"
+    assert out["asked"]["rows"] == 4 and out["asked"]["told"].startswith("Tabellen viser alle rader. ") and out["asked"]["whole"] == "Vis bare perioden"
+    assert out["both"]["names"] == ["Prøveloven"]   # the search narrows what the period left
