@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -411,7 +412,8 @@ def test_the_state_pages_for_grades_exams_and_social_services_have_their_own_rul
     assert rules and all(r["body"]["answer_nb"].startswith(("Statsforvalteren.", "En klagenemnd som statsforvalteren")) for r in rules)
     assert appealrules.not_told_apart([{"service_type_id": service, "document_ids": [name], "about": r.get("about_nb")} for r in rules]) == []
     if "900" in name:   # the ten days of § 10-2, not the three weeks of forvaltningsloven
-        assert all("10 dager" in r["deadline"]["answer_nb"] and r["deadline"]["passages"][0]["section"] == "10-2" for r in rules)
+        assert all("10 dager fra du fikk beskjed om" in r["deadline"]["answer_nb"] for r in rules)   # the length and when it starts
+        assert all({(x["document"][:3], x["section"]) for x in r["deadline"]["passages"]} == {("FOR", "10-2"), ("FOR", "10-1"), ("LOV", "29")} for r in rules)
 
 
 @needs_node
@@ -419,3 +421,27 @@ def test_the_block_says_for_whose_decisions_the_act_is_read():
     unread = {**UNREAD, "reason": "kommune_only"}
     block = render("appealNode", {**DATA, "rules": [{**RULE, "body": unread, "deadline": unread, "send_to": unread}]})
     assert "Vet ikke. KI har lest Prøveloven for kommunens vedtak, ikke for statens." in text(block) and "ikke lest hva" not in text(block)
+
+
+def test_the_two_cases_the_ten_days_do_not_name_are_given_as_advice_with_both_readings():
+    advised = [r for r in committed()["appeal-for-2024-06-03-900"]["rules"] if r.get("deadline", {}).get("advice")]
+    assert [r["about_nb"].split()[0] for r in advised] == ["Vedtak", "Feil"]
+    assert all("3 uker" in r["deadline"]["answer_nb"] and "10 dager" in r["deadline"]["answer_nb"] for r in advised)
+
+
+def test_advice_has_a_state_of_its_own_and_is_never_said_to_stand_in_the_act(tmp_path: Path):
+    of = lambda flag: (*LINES[:2], {**LINE, "rules": [{"levels": ["kommune"], "body": {**BODY, "advice": flag}}]})  # noqa: E731
+    (rule,) = [r for r in built(tmp_path, of(True)).rows("service_type_appeal") if r["service_type_id"] == TYPE]
+    assert rule["body"]["state"] == "advice" and appealrules.line_faults(of(True)) == []
+    assert "an answer has no sentence, or not the words it rests on" in {f for _, f in appealrules.line_faults(of("ja"))}
+    database = load(built(tmp_path / "page", of(True)).write(tmp_path / "builds"), tmp_path / "served")
+    export(database, tmp_path / "dist", ROOT / "site" / "portal")
+    (page,) = [t for t in (p.read_text("utf-8") for p in (tmp_path / "dist" / "les").rglob("*.html")) if "Vårt råd (KI), ikke lovens ord:" in t]
+    assert re.search(r"Vårt råd \(KI\), ikke lovens ord:</em> Statsforvalteren\. Rådet bygger på ", page)
+
+
+@needs_node
+def test_advice_on_the_portal_is_called_ours_and_not_the_laws():
+    block = render("appealNode", {**DATA, "rules": [{**RULE, "deadline": {"state": "advice", "text": "Klag innen 10 dager.", "reason": None, "passages": [PLACE]}}]})
+    said = text(find(block, "dd")[1])
+    assert said == "Vårt råd (KI), ikke lovens ord: Klag innen 10 dager.Rådet bygger på Prøveloven § 3." and "Står i" not in said

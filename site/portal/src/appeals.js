@@ -11,6 +11,7 @@ const appealPlaces = passages => [...new Map(passages.map(p => [p.source ? p.sou
 const appealActs = r => andList(r.documents.map(d => docName(d.document_title, d.document_short_title)));
 function appealAnswer(a, r) {
   if (a.state === "unread") return [el("p", {}, el("strong", {}, "Vet ikke. "), APPEAL_UNREAD[a.reason](appealActs(r)), a.passages.length ? [" Se ", appealPlaces(a.passages), "."] : null)];
+  if (a.state === "advice") return [el("p", {}, el("strong", {}, "Vårt råd (KI), ikke lovens ord: "), a.text), el("p", { class: "soft" }, "Rådet bygger på ", appealPlaces(a.passages), ".")];
   return [el("p", {}, a.text), el("p", { class: "soft" }, a.state === "general" ? "Den vanlige regelen. KI fant ingen egen regel i " + appealActs(r) + ". Se " : "Står i ", appealPlaces(a.passages), ".")];
 }
 const appealQuotes = answers => el("details", { class: "more not-in-note" }, el("summary", {}, answers.some(a => a.passages.some(p => p.source)) ? "Se ordene i kildene" : "Se lovens egne ord"),

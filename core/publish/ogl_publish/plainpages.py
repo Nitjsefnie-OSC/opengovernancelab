@@ -1267,6 +1267,8 @@ def _appeal(pages: _Pages, here: str, found: dict[str, Any]) -> list[str]:
     def answer(a: dict[str, Any], acts: str) -> str:
         if a["state"] == "unread":
             return "Vet ikke. " + APPEAL_UNREAD[a["reason"]].replace("{acts}", acts) + (f" Se {places(a['passages'])}." if a["passages"] else "")
+        if a["state"] == "advice":
+            return f"<em>Vårt råd (KI), ikke lovens ord:</em> {escape(a['text'])} Rådet bygger på {places(a['passages'])}."
         return escape(a["text"]) + (f" Dette er den vanlige regelen, for KI fant ingen egen regel i {acts}. Se " if a["state"] == "general" else " Står i ") + places(a["passages"]) + "."
 
     out, known, general = ["<h2>Slik klager du på et vedtak</h2>"], [r for r in found["rules"] if r["documents"]], places(found["general"])
