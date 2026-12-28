@@ -164,6 +164,15 @@ def test_every_fact_in_the_repositorys_summaries_has_its_proof():
     assert sorted(f"{b['id']} {n}" for b in briefs for n, f in b["facts"].items() if f.get("no_proof")) == ["country_brief-EAK budsjett", "kommune_brief-3212 budsjett27", "ministry_brief-Landbruks- og matdepartementet dansk"]
 
 
+def test_no_fact_about_loans_in_robek_rests_on_the_file_that_is_closed_to_programs():
+    """Issue #1042: Statsforvalteren's file is closed by robots.txt. An open NOU says the same, and so does kommuneloven § 28-3, which the build holds."""
+    briefs = {d["region_code"]: d for line in DRAFTS.read_text("utf-8").splitlines() if (d := json.loads(line))["kind"] == "kommune_brief"}
+    for code in ("1515", "1517", "5610"):
+        fact = briefs[code]["facts"]["sf-lan"]
+        assert "statsforvalteren.no" not in briefs[code]["sources"][fact["source"]]["url"]
+        assert [p.get("section_id") for p in fact["find"]] == [None, "section:2018-06-22-83:kapittel-8-kapittel-2-paragraf-3"]
+
+
 def test_every_fact_a_new_summary_may_name_says_where_its_words_stand():
     """The facts for all kommuner that scripts/kommune_briefs/brief.py puts into a line of the drafts: without a proof the build would stop on the line."""
     sys.path.insert(0, str(ROOT / "scripts" / "kommune_briefs"))
