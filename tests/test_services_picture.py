@@ -25,6 +25,7 @@ def listed() -> list[dict]:
     lines = [json.loads(x) for x in DRAFTS.read_text("utf-8").splitlines() if x.strip()]
     level = {x["id"].replace("service-type-", "service_type:"): x["level"] for x in lines if x["kind"] == "service_type"}
     rows = [{"id": s, "level": level.get(s, "kommune"), "field": x["field_nb"]} for x in lines if x["kind"] == "service_type_field" for s in x["service_types"]]
+    rows += [{"id": x["service_type"], "level": x.get("level") or "kommune", "field": x["field_nb"]} for x in lines if x["kind"] == "kommune_service" and x["reading"] == "own"]
     return rows + [{"id": x["service_type"], "level": "stat", "field": x["field_nb"]} for x in lines if x["kind"] == "state_service" and x["reading"] == "own"]
 
 

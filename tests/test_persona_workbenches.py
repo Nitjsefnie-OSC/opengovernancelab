@@ -357,6 +357,7 @@ def form_source() -> str:
     cited = re.search(r"function actWords\(.+?\n}\n", (ROOT / "site/portal/src/storting.js").read_text("utf-8"), re.S).group(0)
     cited += re.search(r"function statedAct\(.+?\n}\n", (ROOT / "site/portal/src/lists.js").read_text("utf-8"), re.S).group(0)
     cited += "".join(re.findall(r"^const (?:hoursWords|largeNumber|minutesWords) = .+\n", (ROOT / "site/portal/src/lists.js").read_text("utf-8"), re.M))
+    cited += re.search(r"^const notBegun = .+\n", (ROOT / "site/portal/src/storting.js").read_text("utf-8"), re.M).group(0)
     shared = re.search(r"const workbench = .+?\n}\)\(\);\n", (ROOT / "site/portal/src/workbench.js").read_text("utf-8"), re.S).group(0)
     return cited + shared + re.search(r"const formMessage = .+?\n}\)\(\);\n", (ROOT / "site/portal/src/workbench_form.js").read_text("utf-8"), re.S).group(0)
 
@@ -380,12 +381,14 @@ PLACED = {"to_id": "s1", "to_kind": "section", "section_number": "2", "to_docume
 @needs_node
 def test_a_forms_basis_is_told_as_the_register_states_it_and_as_the_data_holds_it():
     m = form_matter([{**OLD, "reference_as_written": "§ 3"}, {**OLD, "reference_as_written": "§ 4"}, {"title_as_written": "Uklar lov", "target_status": "unresolved"},
-                     {"title_as_written": "Prøveloven", "reference_as_written": "§ 2", **PLACED}], [{"section_id": "s1", "kind": "law", "applies_from": "2027-01-01"}, {"section_id": "s9", "kind": "law", "applies_from": "2027-01-01"}])
+                     {"title_as_written": "Prøveloven", "reference_as_written": "§ 2", **PLACED}], [{"section_id": "s1", "kind": "law", "applies_from": "2021-01-01"}, {"section_id": "s9", "kind": "law", "applies_from": "2021-01-01"}])
     assert m["short"]["text"] == "Skjemaet oppgir 3 ulike hjemler. 1 av dem finnes ikke i dataene: lov 3.6.1994 nr. 15 («Lov om noe gammelt»). 1 av dem klarte vi ikke å lese: «Uklar lov»."
     assert [f["text"] for f in m["stated"]] == ["Registeret oppgir denne hjemmelen: «Lov om noe gammelt», «§ 3».", "Registeret oppgir denne hjemmelen: «Lov om noe gammelt», «§ 4».", "Registeret oppgir denne hjemmelen: «Uklar lov».", "Registeret oppgir denne hjemmelen: «Prøveloven», «§ 2»."]
     assert [f["text"] for f in m["found"]] == ["Registeret viser til lov 3.6.1994 nr. 15 for «Lov om noe gammelt». Den finnes ikke i dataene, som har gjeldende lover og sentrale forskrifter.", "Vi klarte ikke å lese hvilken lov eller forskrift registeret viser til for «Uklar lov».",
                                                "Oppgitt hjemmel finnes i dataene: § 2 i Prøveloven."]
-    assert [f["text"] for f in m["news"]] == ["Den siste endringen av loven, i kraft 1.1.2027, nevner § 2 i Prøveloven. Vi vet ikke om endringen betyr noe for skjemaet."]
+    assert [f["text"] for f in m["news"]] == ["Den siste endringen av loven, i kraft 1.1.2021, nevner § 2 i Prøveloven. Vi vet ikke om endringen betyr noe for skjemaet."]
+    (ahead,) = form_matter([{"title_as_written": "Prøveloven", "reference_as_written": "§ 2", **PLACED}], [{"section_id": "s1", "kind": "law", "applies_from": "2099-01-01"}])["news"]
+    assert ahead["text"].startswith("Den siste endringen av loven, som trer i kraft 1.1.2099, nevner § 2 i Prøveloven.")
     (news,) = form_matter([{"title_as_written": "Prøveloven", "reference_as_written": "§ 2", **PLACED}], [{"section_id": "s1", "kind": "forskrift", "applies_from": None}])["news"]
     assert news["text"].startswith("Den siste endringen av forskriften nevner § 2 i Prøveloven.")   # a regulation is not called a law, and no day is made up
     assert m["stated"][0]["refs"][0]["url"] == "https://data.brreg.no/oppgaveregisteret/oppslag/skjema/1" and m["stated"][0]["refs"][0]["date"] == "Slik registeret sto 16.12.2026"

@@ -21,6 +21,7 @@ import json
 import re
 import sys
 import time
+import unicodedata
 import urllib.request
 import zipfile
 from collections import defaultdict
@@ -37,7 +38,7 @@ SOURCES = ROOT / "core" / "publish" / "sources"
 
 
 def letters(text: str) -> str:
-    return "".join(re.findall(r"\w", text)).lower()
+    return "".join(re.findall(r"\w", unicodedata.normalize("NFKC", text))).lower()   # a PDF may write fi as one letter
 
 
 def faults_of(rows: list[dict[str, Any]], pages: dict[int, str]) -> list[str]:
@@ -56,6 +57,8 @@ def quote_faults(rows: list[dict[str, Any]], pages: dict[int, str]) -> list[str]
     """The quotes of one document that do not stand there. A web page has all its words on page 0."""
     def stands(row: dict[str, Any]) -> bool:
         here = pages.get(row["page"] or 0, "") + pages.get((row["page"] or 0) + 1, "")
+        if "cells" in row:
+            return all(re.search(rf"\"{re.escape(cell['code'])}\",{cell['value']}(?![\d.])", here) for cell in row["cells"])
         return re.search(rf"(?<![\d.]){re.escape(str(row['value']))}(?![\d.])", here) is not None if "table" in row else letters(row["quote"]) in letters(here)
     return [f"{r['id']}: the {'figure' if 'table' in r else 'quote'} is not {'on page ' + str(r['page']) if r['page'] else 'there'}" for r in rows if not stands(r)]
 

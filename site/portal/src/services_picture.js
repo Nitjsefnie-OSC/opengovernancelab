@@ -5,7 +5,7 @@
 const SERVICE_CLASSES = [
   ["utdanning", "Utdanning", "Barnehage, skole og utdanning", ["Barnehage", "Skole og SFO", "Voksenopplæring og videregående", "Studier og utdanning"]],
   ["helse", "Helse", "Helse og omsorg", ["Helse og omsorg", "Helse og sykdom", "Funksjonsnedsettelse og hjelpemidler"]],
-  ["familie", "Familie", "Barn, familie og sosial hjelp", ["Barnevern", "Sosiale tjenester og bolig", "Barn og familie", "Gravferd og vigsel", "Dødsfall og arv"]],
+  ["familie", "Familie", "Barn, familie og sosial hjelp", ["Barnevern", "Sosiale tjenester og bolig", "Barn og familie", "Barn, unge og familie", "Gravferd og vigsel", "Dødsfall og arv"]],
   ["arbeid", "Arbeid", "Arbeid, trygd og pensjon", ["Arbeid og penger", "Pensjon"]],
   ["bolig", "Bolig", "Bolig, plan og eiendom", ["Plan, bygg og eiendom", "Bolig og eiendom"]],
   ["transport", "Transport", "Vei, bil og transport", ["Vei, parkering og transport", "Bil og førerkort"]],
@@ -13,7 +13,7 @@ const SERVICE_CLASSES = [
   ["naering", "Næring", "Næring og landbruk", ["Næring og bevilling", "Landbruk, vilt og natur", "Starte og drive virksomhet"]],
   ["skatt", "Skatt", "Skatt og folkeregister", ["Eiendomsskatt", "Skatt og folkeregister"]],
   ["trygghet", "Trygghet", "Beredskap, forsvar og rettssaker", ["Brann og beredskap", "Tvist, klage og rettssak", "Forsvar og samfunnsplikter"]],
-  ["innbygger", "Innbygger", "Pass, opphold, valg og innsyn", ["Demokrati og innsyn", "Integrering", "Pass, reise og ID", "Opphold og statsborgerskap"]],
+  ["innbygger", "Innbygger", "Pass, opphold, valg og innsyn", ["Demokrati og innsyn", "Faktura og digitale tjenester", "Integrering", "Pass, reise og ID", "Opphold og statsborgerskap"]],
   ["kultur", "Kultur", "Kultur, idrett og tilskudd", ["Kultur, idrett og frivillighet", "Tilskudd, priser og stipend"]],
 ];
 const SERVICE_OTHER = ["andre", "Andre", "Andre tjenester", []];
