@@ -364,13 +364,14 @@ def test_the_page_marks_a_change_that_has_not_begun(row, said):
     assert text(render(view, {"kind": "forskrift", **row})) == said
 
 
-# The day of effect (issue #1091): three notes from Lovdata's packs of 28 Dec 2026, word for word. Yrkessykdomsforskriften § 1 (forskrift 1997-03-11-220),
+# The day of effect (issue #1091): the notes from Lovdata's packs of 28 Dec 2026, word for word. Yrkessykdomsforskriften § 1 (forskrift 1997-03-11-220),
 # and the wording of the suppleringsskatt notes (forskrift 2024-03-26-541).
-YRKESSYKDOM = "Endret ved lov 21 des 2026 nr. 3144 (med virkning fra 1 jan 2027)."
+YRKESSYKDOM = ("Endret ved forskrifter 28 juli 1997 nr. 902, 7 april 2020 nr. 726 (med virkning fra 1 mars 2020), "
+               "21 des 2026 nr. 3144 (med virkning fra 1 jan 2027).")
 STRAKS = "Endret ved forskrift 21 des 2026 nr. 3194 (i kraft straks med virkning fra 1 jan 2027)."
 INCOME_YEAR = ("Endret ved forskrift 21 des 2026 nr. 3194 (i kraft straks med virkning fra og med inntektsåret 2025, "
                "for regnskapsår som begynner etter 31 des 2024).")
-YRKE_ACT, SKATT_ACT = "law:2026-12-21-3144", "forskrift:2026-12-21-3194"
+YRKE_ACT, SKATT_ACT = "forskrift:2026-12-21-3144", "forskrift:2026-12-21-3194"
 
 
 @pytest.mark.parametrize(("note", "act", "effect"), [
@@ -419,3 +420,15 @@ def test_a_day_of_effect_and_an_act_that_says_straks_stand_together_without_sayi
     view = "(r => el(\"div\", {}, dayWords(r)))"
     assert text(render(view, row)) == "Noten sier at endringen har virkning fra 1.1.2027. Endringen ble kunngjort 21.12.2026 med ordene «Loven trer i kraft straks.» "
     assert text(render(view, {**row, "announced": None, "at_once": None})) == "Noten sier at endringen har virkning fra 1.1.2027. Vi vet ikke når endringen trer i kraft. "
+
+
+# Short forms that give no "virkning" (QA on #1176), each bracket as the packs of 28 Dec 2026 have it for the last act.
+@pytest.mark.parametrize("said", ["gjeld berre medhjelparoppdrag gitt etter 9 april 2010", "fra vårsemesteret 2011", "fom inntektsåret 2015", "f o m inntektsåret 2015",
+                                  "fra inntektsåret 2025"])
+def test_a_short_form_of_when_it_has_effect_is_quoted(said):
+    assert effect_of([f"Endret ved forskrift {ACT_LINK.split('>')[1].split('<')[0]} ({said})."], ACT) == ([], [said])
+
+
+@pytest.mark.parametrize("said", ["fra den tid Kongen bestemmer", "i kraft fra den tid Kongen bestemmer", "tidligere § 4"])
+def test_a_day_that_is_not_decided_and_a_bracket_about_something_else_are_no_effect(said):
+    assert effect_of([f"Endret ved forskrift {ACT_LINK.split('>')[1].split('<')[0]} ({said})."], ACT) == ([], [])

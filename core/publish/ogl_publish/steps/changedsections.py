@@ -63,7 +63,9 @@ COVERS = "the records, in the file's order"
 # The packs held 39,864 acts on 28 December 2026. Far fewer means a pack was not read whole.
 FEWEST_ANNOUNCEMENTS = 35_000
 
-_SAYS_EFFECT = re.compile(r"virkning|verknad|virking|påbegynt|starter opp|gjelder (?:for|fra)", re.IGNORECASE)
+# Also the nynorsk "gjeld", and a bracket that only opens with "fra" or "fom" ("f o m"): "(fom inntektsåret 2015)". "Fra den tid Kongen bestemmer" is no day of effect.
+_SAYS_EFFECT = re.compile(r"virkning|verknad|virking|påbegynt|starter opp|gjel(?:d|der) (?:for|fra|frå|berre|bare)|^(?:f\.? ?o\.? ?m\b\.?|fr[aå](?: og med)?) (?!den ti)",
+                          re.IGNORECASE)
 # The whole bracket says nothing of effect but the day or days it is from. What may follow is what decided it and what the section was called.
 _PLAIN_EFFECT = re.compile(rf"(?:i kraft (?:straks |{_DAY} )?)?(?:med )?(?:virkning|verknad|virking) (?:fra|frå)(?: og med)? (?P<days>{_DAY}(?:(?:,| og) {_DAY})*)"
                            r"(?: iflg\. [^,]*)?(?:, tidligere [^,]*)?", re.IGNORECASE)
