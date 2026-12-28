@@ -395,7 +395,7 @@ def answer_to(consultation: dict, fields: dict, matter: dict = {}) -> dict:
       """ + part["hearings"] + shared + part["workbench_hearing"] + f"""
       const m = {{ ...hearingAnswer.matterOf({json.dumps(consultation)}, Date.parse('2026-12-28T12:00:00+01:00')), kommune: "", figures: null, duties: null, lawSource: {{}}, ...{json.dumps(matter)} }}, s = {{ ...hearingAnswer.empty(), ...{json.dumps(fields)} }}, by = hearingAnswer.besideOf(m, s);
       console.log(JSON.stringify({{ text: workbench.plainOf(hearingAnswer.textOf(m, s, "2026-12-28")), missing: hearingAnswer.missingOf(m, s), beside: by.map(wordsOf).join(" "), links: by.flatMap(linksOf) }}));"""
-    done = subprocess.run([NODE, "-e", script], capture_output=True, text=True)
+    done = run_node(script)
     assert done.returncode == 0, done.stderr[-1500:]
     return json.loads(done.stdout)
 
