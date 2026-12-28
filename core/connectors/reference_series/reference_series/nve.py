@@ -1,6 +1,7 @@
 """What NVE expects of electricity in Norway, from the workbook that comes with its newest long-term analysis.
 
-Only NVE's base case is taken, and only the years ahead: the workbook's own figures for the start year are for a year of normal weather, and are no measurement. The site asks for
+Only NVE's base case is taken, and only the years ahead: the workbook also has 2023, as statistics and
+for production as it would be with normal weather, but SSB is the source here for what was measured. The site asks for
 20 seconds between two questions, so the four take over a minute.
 """
 

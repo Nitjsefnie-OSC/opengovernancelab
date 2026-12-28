@@ -14,6 +14,7 @@ import threading
 import urllib.request
 import zipfile
 from copy import deepcopy
+from dataclasses import replace
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote
@@ -168,6 +169,18 @@ def test_the_licence_is_verified_only_when_the_publisher_says_it_in_this_run():
 def test_a_page_that_no_longer_says_what_its_figures_are_is_not_read(address, old, new):
     with pytest.raises(SourceError):
         norskpetroleum.read(changed(address, old, new))
+
+
+def test_a_year_that_is_both_history_and_forecast_is_not_read():
+    with pytest.raises(SourceError, match="both history and forecast"):
+        norskpetroleum.read(changed(norskpetroleum.INCOME, "<strong>2026</strong>", "<strong>2025</strong>"))
+
+
+@pytest.mark.parametrize("values, wrong", [(((2024, 1, MEASURED), (2025, 2, FORECAST), (2026, 3, MEASURED)), "a measured year after a forecast"), (((2025, 1, MEASURED), (2024, 2, MEASURED)), "years"), (((2025, 1, MEASURED), (2025, 2, FORECAST)), "years"),
+                                           (((2025, float("nan"), MEASURED),), "a figure or its kind"), (((2025, 1, "guess"),), "a figure or its kind")])
+def test_a_series_whose_years_or_kinds_do_not_hold_is_a_fault(values, wrong):
+    good = nve.read(answers())
+    assert failures(good) == [] and failures(replace(good, series=(replace(good.series[0], values=values),))) == [f"nve-production: {wrong}"]
 
 
 def test_nve_gives_its_base_case_from_the_newest_analysis_and_none_of_the_start_year():
@@ -432,9 +445,10 @@ def test_the_page_says_what_is_a_forecast_whose_it_is_and_what_is_missing(served
     main = done.stdout[done.stdout.index('id="view"'):]
     page = main[:main.index("</main>")]
     said = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", page))).replace("\u00a0", " ")
-    assert "239,3 millioner Sm³ oljeekvivalenter i 2025. Sokkeldirektoratet venter 158,6 i 2035." in said and "NVE venter 189,5 TWh, og Statnett venter 179,9 TWh." in said
+    assert "239,3 millioner Sm³ oljeekvivalenter i 2025. Lagt sammen blir Sokkeldirektoratets fire anslag 158,6 i 2035." in said and "Sokkeldirektoratet venter 158,6" not in said and "Vi har lagt dem sammen." in said and said.count("Stiplet: kildens anslag, lagt sammen av oss") == 1 and "NVE venter 189,5 TWh, og Statnett venter 179,9 TWh." in said
     assert "Alle anslagene er kildenes egne. Vi lager ingen." in said and "161,8 TWh i 2025 og brukte 139 TWh" in said, "SSB's GWh are shown as TWh"
     assert "NaN" not in said and "undefined" not in said and page.count("nr-ahead") > 20 and page.count("<figure") >= 13
     assert "1 754,6 tusen tonn solgt i 2025, mot 204,7 i 1994." in said and "solgt for 13,9 milliarder kroner i 2025." in said
+    assert "Fangst fra norske fartøy, uten tang og tare: " in said and said.count("Tang og tare er trukket fra av oss.") == 2, "what we took away is said where the figure stands"
     assert all(g["title"] in said for g in own.GAPS) and "lest 28.12.2026" in said
     assert 'data-head="Strøm laget i Norge (NVEs hovedanslag)"' in page, "on a phone each figure says whose it is"

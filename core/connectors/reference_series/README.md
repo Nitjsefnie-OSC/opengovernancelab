@@ -9,7 +9,7 @@ python -m reference_series read --out data/derived/reference
 | Source | What | Forecast | Requests |
 |---|---|---|---|
 | `norskpetroleum` | Production by product since 1970 and by maturity, the state's net cash flow since 1971, investments, operations and exploration since 2013 | Sokkeldirektoratet to 2030 and 2035; Finansdepartementet for two years | robots.txt and 4 pages |
-| `nve` | None: the workbook's start year is a year of normal weather, not a measurement | NVE's base case for 2030, 2035, 2040 and 2050, from its newest long-term analysis | robots.txt, 2 pages and 1 workbook, 20 seconds apart as robots.txt asks |
+| `nve` | None taken. The workbook has 2023 as statistics, and production that year also as it would be with normal weather; SSB is the source for what was measured | NVE's base case for 2030, 2035, 2040 and 2050, from its newest long-term analysis | robots.txt, 2 pages and 1 workbook, 20 seconds apart as robots.txt asks |
 | `statnett` | None | Statnett's middle course to 2060, and three others for how much is used | robots.txt, 1 page and 1 workbook |
 | `fiskeridir` | Farmed salmon and trout since 1994 (table A.06.002a); catch from Norwegian vessels since 1977, in all and for four species (tables F.06.011 and F.06.001) | None found | robots.txt, 1 page, and 2 requests to each of 3 tables |
 | `dirmin` | Minerals sold, by group, for the last ten years | None found | robots.txt of two hosts, 1 page and 1 file |

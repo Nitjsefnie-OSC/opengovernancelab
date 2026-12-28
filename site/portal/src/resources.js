@@ -89,24 +89,24 @@ const naturalResources = (() => {
       l.points = [...(l.before ? l.before.values.filter(v => v.year < first).map(point(l.before)) : []), ...l.s.values.map(point(l.s))]; }
     const shown = lines.map(l => l.s), whole = [...shown, ...lines.map(l => l.before).filter(Boolean), ...(p.also || []).map(id => held.get(id)).filter(Boolean)], unit = unitOf(shown[0]), ahead = lines.some(l => l.points.some(q => q.kind === "forecast")), was = lines.some(l => l.points.some(q => q.kind === "measured"));
     const end = Math.max(...shown.flatMap(s => s.values.map(v => v.year))), title = p.dated ? p.title.replace(/\d{4}$/, end) : p.title, pic = picture(lines, unit);
-    const notes = [...new Map(whole.flatMap(s => [s.note, s.summed].filter(Boolean).map(t => [t, heading(s)])))];
+    const notes = [...new Map(whole.flatMap(s => [s.note, shown.includes(s) ? null : s.summed].filter(Boolean).map(t => [t, heading(s)])))];
     const node = el("figure", { class: "chart nr-chart" }, el("figcaption", {}, title, el("div", { class: "soft" }, capital(unit))),
-      el("ul", { class: "nr-key" }, lines.length > 1 ? lines.map(l => { const k = el("i", { "aria-hidden": "true" }); k.style.background = l.colour; return el("li", {}, k, l.word); }) : null, ahead ? el("li", {}, el("i", { class: "nr-dashes", "aria-hidden": "true" }), was ? "Stiplet: anslag fra kilden" : "Anslag fra kilden") : null),
-      pic.nodes, from(whole), el("details", {}, el("summary", {}, whole.length > shown.length ? "Alle tallene, med flere anslag og deler" : "Alle tallene"), numbers(whole, title), notes.length ? el("ul", {}, notes.map(([t, h]) => el("li", {}, h + ": " + t))) : null));
+      el("ul", { class: "nr-key" }, lines.length > 1 ? lines.map(l => { const k = el("i", { "aria-hidden": "true" }); k.style.background = l.colour; return el("li", {}, k, l.word); }) : null, ahead ? el("li", {}, el("i", { class: "nr-dashes", "aria-hidden": "true" }), lines.some(l => l.s.summed && last(l.s, "forecast")) ? "Stiplet: kildens anslag, lagt sammen av oss" : was ? "Stiplet: anslag fra kilden" : "Anslag fra kilden") : null),
+      pic.nodes, [...new Set(shown.map(s => s.summed).filter(Boolean))].map(t => el("p", { class: "soft" }, t)), from(whole), el("details", {}, el("summary", {}, whole.length > shown.length ? "Alle tallene, med flere anslag og deler" : "Alle tallene"), numbers(whole, title), notes.length ? el("ul", {}, notes.map(([t, h]) => el("li", {}, h + ": " + t))) : null));
     return { node, begin: pic.begin };
   }
 
   // What the figures say at a glance. Each sentence stands only when its figures are in the build.
   function glance(held) {
     const out = [], total = held.get("oil-gas-total"), ahead = held.get("oil-gas-state-income-ahead"), made = held.get("ssb-production"), used = held.get("ssb-use"), nve = held.get("nve-use"), net = held.get("statnett-use");
-    if (total) { const a = last(total, "measured"), b = last(total, "forecast"); if (a && b) out.push(["Olje og gass: ", `${nf(a.value)} ${total.unit} i ${a.year}. ${total.publisher} venter ${nf(b.value)} i ${b.year}.`]); }
+    if (total) { const a = last(total, "measured"), b = last(total, "forecast"); if (a && b) out.push(["Olje og gass: ", `${nf(a.value)} ${total.unit} i ${a.year}. Lagt sammen blir ${total.publisher}s fire anslag ${nf(b.value)} i ${b.year}.`]); }
     if (ahead) out.push(["Penger til staten fra olje og gass: ", ahead.publisher + " venter " + ahead.values.map(v => `${nf(v.value, 0)} milliarder kroner i ${v.year}`).join(" og ") + "."]);
     if (made && used) { const a = last(made, "measured"), b = last(used, "measured"); out.push(["Strøm: ", `Norge laget ${said(made, a.value)} TWh i ${a.year}` + (a.year === b.year ? "" : ",") + ` og brukte ${said(used, b.value)} TWh` + (a.year === b.year ? "." : ` i ${b.year}.`)]); }
     const by = [nve, net].filter(Boolean).map(s => { const v = s.values.find(x => x.year === 2050); return v ? `${s.id.startsWith("nve") ? "NVE" : "Statnett"} venter ${nf(v.value)} TWh` : null; }).filter(Boolean);
     if (by.length) out.push(["Strøm vi bruker i 2050: ", by.join(", og ") + "."]);
     const farmed = held.get("farmed-salmon"), caught = held.get("catch"), dug = held.get("minerals-value"), at = s => s.values.at(-1);
     if (farmed) out.push(["Oppdrettslaks: ", `${said(farmed, at(farmed).value)} ${unitOf(farmed)} solgt i ${at(farmed).year}, mot ${said(farmed, farmed.values[0].value)} i ${farmed.values[0].year}.`]);
-    if (caught) out.push(["Fangst fra norske fartøy: ", `${said(caught, at(caught).value)} ${unitOf(caught)} i ${at(caught).year}, mot ${said(caught, caught.values[0].value)} i ${caught.values[0].year}.`]);
+    if (caught) out.push(["Fangst fra norske fartøy, uten tang og tare: ", `${said(caught, at(caught).value)} ${unitOf(caught)} i ${at(caught).year}, mot ${said(caught, caught.values[0].value)} i ${caught.values[0].year}.`]);
     if (dug) out.push(["Mineraler: ", `solgt for ${said(dug, at(dug).value)} milliarder kroner i ${at(dug).year}.`]);
     return out.length ? el("ul", {}, out.map(([b, t]) => el("li", {}, el("strong", {}, b), t))) : null;
   }
