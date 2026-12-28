@@ -1000,6 +1000,13 @@ def test_a_script_may_be_longer_than_one_argument_can_be():
 
 
 @needs_node
+def test_a_script_that_fails_is_not_taken_for_one_that_ran():
+    assert run_node("console.log(1); throw new Error('x')").returncode != 0
+    with pytest.raises(subprocess.CalledProcessError):
+        run_node("process.exit(2)", check=True)
+
+
+@needs_node
 def test_the_money_and_the_counts_behind_an_issue_are_the_builds_and_what_we_worked_out_says_so():
     listed, bench = (re.search(rf"const {name} = .+?\n}}\)\(\);\n", (ROOT / f"site/portal/src/{file}.js").read_text("utf-8"), re.S).group(0) for name, file in (("ministryIssues", "ministry_issues"), ("issueTask", "workbench_issue")))
     row = {**issue("koe"), "issue": "koe", "signs": ["money", "change"], "chapters": ["0732", "0733"], "lines": [{"id": "stays", "from_year": "2015", "year": "2025", "since": 12.0}], "findings": {}, "share": 61.5, "laws": [{"document_id": "law:2001-01-01-1", "title": "Prøveloven"}]}
