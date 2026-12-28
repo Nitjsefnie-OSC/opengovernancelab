@@ -186,6 +186,13 @@ const ROLES = {
 const ISSUES_BY = "Utfordringene er skrevet av KI (Claude Opus 5.6, 24. og 26.12.2026) ut fra offentlige rapporter. Ikke validert.";   // stands wherever `issue` and `choice` do
 const areasIn = group => Object.entries(ROLES).filter(([, r]) => r.group === group);
 const lens = () => (ROLES[keep.get("rolle")] ? keep.get("rolle") : "");
+// A new area is a new front page under the same address, and the keyboard stays on what was pressed: the new heading is said (issue #978).
+// Emptied first and filled a moment later, so that the same words are read out again.
+function sayArea() {
+  const said = document.getElementById("area-said"), h = view.querySelector("h1");
+  if (!said || !h) return;
+  said.textContent = ""; setTimeout(() => { said.textContent = headingText(h); }, 100);
+}
 // The roles on the start page. On a phone the choice of role lay behind "Meny", and a reader who did not open the menu never saw that there
 // are roles (the owner, 22 Dec 2026). The owner still did not see the personas and their challenges (24 Dec), so before a role is chosen
 // each stands with what makes the work hard and what has to be decided. Once one is chosen the others lie one press away, so that
@@ -193,7 +200,7 @@ const lens = () => (ROLES[keep.get("rolle")] ? keep.get("rolle") : "");
 function roleChoice(now) {
   const choose = key => { keep.set("rolle", key); showRole(key);
     if (location.hash) history.pushState(null, "", location.pathname);   // from #for/<role> to the start page, which shows the role chosen now
-    route(); const b = document.getElementById("rolle-" + (key || "alle")), at = b && b.closest("details:not([open])") ? document.getElementById("rolle-bytt") : b; if (at) at.focus({ preventScroll: true }); };
+    route(); sayArea(); const b = document.getElementById("rolle-" + (key || "alle")), at = b && b.closest("details:not([open])") ? document.getElementById("rolle-bytt") : b; if (at) at.focus({ preventScroll: true }); };
   const button = (key, name) => el("button", { type: "button", id: "rolle-" + (key || "alle"), "aria-pressed": String(key === now), onclick: () => choose(key) }, name);
   if (now) { const all = el("div", { class: "areas" }, el("div", { role: "group", "aria-label": "Alle områder" }, button("", "Alle")), AREA_GROUPS.map(([g, name]) => el("div", { role: "group", "aria-label": name }, el("span", { class: "soft", "aria-hidden": "true" }, name), areasIn(g).map(([key, r]) => button(key, r.name)))));
     return now === "kommuneleder" ? el("section", { class: "roles", "aria-labelledby": "roller-tittel" }, el("h2", { class: "small", id: "roller-tittel" }, "Velg område"), all)

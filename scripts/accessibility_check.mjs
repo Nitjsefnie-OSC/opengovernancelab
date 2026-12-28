@@ -191,7 +191,9 @@ function inPage() {
         return e === (group.find(r => r.checked) || group[0]);
       });
       before = controls.map(e => drawn(e).shadow);
-      const skipped = [...document.querySelectorAll("a[href], button, input, select, textarea, summary")].filter(e => e.tabIndex < 0 && !e.disabled && e.type !== "hidden" && !e.closest("[inert], [aria-hidden=true]") && seen(e));
+      // A toolbar is one stop, and the arrow keys go between its controls: that holds only while one of them is in the order.
+      const roved = e => { const bar = e.closest("[role=toolbar]"); return bar !== null && [...bar.querySelectorAll("a[href], button")].some(o => o.tabIndex >= 0 && !o.disabled && seen(o)); };
+      const skipped = [...document.querySelectorAll("a[href], button, input, select, textarea, summary")].filter(e => e.tabIndex < 0 && !e.disabled && e.type !== "hidden" && !e.closest("[inert], [aria-hidden=true]") && seen(e) && !roved(e));
       return { count: controls.length, skipped: skipped.map(name) };
     },
     // Where the keyboard is now: the number of the control, -1 for another element that takes focus (a box that scrolls), null for none.

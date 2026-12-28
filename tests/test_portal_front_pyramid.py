@@ -81,7 +81,8 @@ def test_the_words_come_first_and_the_data_after():
 
 
 def test_it_stands_still_when_asked_out_of_sight_and_while_someone_is_on_it():
-    assert "prefers-reduced-motion: reduce" in JS and "moving = !still()" in JS and "bevegelsen" not in JS and all(f'"{on}"' in JS for on in ("pointerenter", "pointerleave", "focusin", "focusout"))
+    assert "prefers-reduced-motion: reduce" in JS and "moving = !still() && !stopped" in JS and all(f'"{on}"' in JS for on in ("pointerenter", "pointerleave", "focusin", "focusout"))
+    assert "Stopp bevegelsen" in JS and "Start bevegelsen" in JS and "button.hidden = calm.matches" in JS   # a button with words (WCAG 2.2.2, issue #978)
     assert 'e.target.matches(":focus-visible")' in JS   # a finger leaves the focus on what it pressed: that does not hold the picture still
     assert "moving && seen && !document.hidden && !canvas.closest(\"[inert]\")" in JS and "if (!canvas.isConnected) { left(); return; }" in JS
 
