@@ -686,8 +686,8 @@ async function staticApi(path, params) {
   if (parts[0] === "state-budget") {  // spending and income of the state by chapter and post, this year and the next
     return envelope(await file("state_budget.json").catch(missing("Dette bygget har ikke statsbudsjettet")), "state_budget");
   }
-  if (parts[0] === "reference-series") {  // oil and gas, and electricity, year by year, with the publishers' own forecasts
-    return envelope(await file("reference_series.json").catch(missing("Dette bygget har ikke tallene for olje, gass og strøm")), "reference_series");
+  if (parts[0] === "reference-series") {  // oil and gas, electricity, fish and minerals, year by year, with the publishers' own forecasts
+    return envelope(await file("reference_series.json").catch(missing("Dette bygget har ikke tallene for naturressursene")), "reference_series");
   }
   if (parts[0] === "service-use") {  // who uses each service, by age, what one costs, and the hours worked in the country
     return envelope(await file("service_use.json").catch(missing("Dette bygget har ikke brukerne av tjenestene etter alder")), "service_use");
