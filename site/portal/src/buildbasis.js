@@ -9,7 +9,7 @@ const SOURCE_STATES = { older_wording: "eldre enn dagens forskrift", partly_outd
 const basisFile = (id, ending) => "data/build_basis/" + enc(id.replace(/^service_type:/, "")) + ending;
 const aiMark = () => el("span", { class: "tag draft" }, "Utkast fra KI");
 // Which model wrote these rows and on which day, each pair once. AGENTS.md rule 4: the reader sees it where the text stands.
-const writtenBy = rows => [...new Set(rows.map(r => r.generated_by).filter(Boolean).map(by => by.model + ", " + day(by.version)))].join("; ");
+const writtenBy = rows => kiMakers(rows.filter(r => r.generated_by));
 const listedByAi = (rows, start) => el("p", {}, aiMark(), notReviewed(), el("span", { class: "soft" }, start + "Listen er laget av KI (" + writtenBy(rows) + ") og er ikke fullstendig. Den sier ikke at en løsning er god eller følger norske regler."));
 const partOf = (row, name) => row.parts.find(p => p.part === name);
 const partWords = p => p.state === "have" && p.part !== "definition" ? number(p.count) : p.state === "partly" && p.part === "costs" ? "for hele området" : BASIS_STATES[p.state];
@@ -131,10 +131,10 @@ async function buildBasisBlock(id) {   // null when the build has none; the rest
     el("p", { class: "lead" }, notYet(data)), coverageList(data),
     el("p", {}, "En KI-agent kan lage første utkast. Oppdraget under gir den alt vi har, og ber om en kilde for hver regel. En fagperson må lese det før noe bygges. ", link("service-type/service_type:redusert-foreldrebetaling-i-barnehage", "Se en tjeneste som er tatt hele veien")),
     basisActions(data), solutionsFold(data), costFold(data)), 2) };
-  const src = basisSources(b, data), by = b.generated_by;
+  const src = basisSources(b, data);
   const people = b.rules.filter(r => r.decided_by === "person").length, official = b.tests.filter(t => t.origin === "official").length;
   const node = el("section", { class: "group" }, el("h2", {}, "Grunnlag for å bygge tjenesten"),
-    el("p", {}, aiMark(), notReviewed(), el("span", { class: "soft" }, "Skrevet av KI (" + by.model + ") " + day(by.version) + ". Ingen fagperson eller jurist har lest det. " + number(data.quotes - data.quotes_not_found.length) + " av " + number(data.quotes) + " sitater fra lov og forskrift er funnet ordrett i lovteksten.")),
+    el("p", {}, aiMark(), notReviewed(), el("span", { class: "soft" }, "Skrevet av KI (" + kiMade(b) + "). Ingen fagperson eller jurist har lest det. " + number(data.quotes - data.quotes_not_found.length) + " av " + number(data.quotes) + " sitater fra lov og forskrift er funnet ordrett i lovteksten.")),
     el("p", { class: "lead" }, b.summary), basisActions(data), await demoBlock(id), coverageList(data),
     el("h3", {}, "Avklar dette før dere bygger (" + number(b.conflicts.length) + ")"),
     el("ul", { class: "list" }, b.conflicts.map(c => el("li", {}, el("strong", {}, c.title), el("div", {}, c.text), el("div", {}, el("em", {}, "Forslag fra KI: "), c.suggestion), el("div", { class: "soft" }, "Avgjøres av: " + c.who_decides), src(c.basis)))),
