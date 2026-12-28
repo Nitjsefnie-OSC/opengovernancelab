@@ -110,6 +110,10 @@ const short = (text, n) => { const t = String(text || ""); return t.length > n ?
 // A part's head where the title is at hand: a chapter or an appendix by its label, so that "kapI" titled "I" is "Kapittel I"
 // (issue #1076). A section or an article keeps the head its number gives.
 const sectionHeadWithTitle = (number, title) => sectionPart(number) ? short(sectionLabel(number, title), 40) : sectionHead(number);
+// The words of the lab's centre box. A part's label holds its title, so no title follows it (QA on PR 1126).
+const centreWords = (number, title, name, law) => sectionPart(number) && title ? [short(sectionLabel(number, title), 60), ""] : [name, short(title || law, 60)];
+// A chapter in the trail over a section. A chapter of a law is often numbered by a bare figure, and keeps its title as it is.
+const chapterWords = c => sectionPart(c.number) ? sectionLabel(c.number, c.title) : c.title || c.number;
 const KINDS_OF_LINK = {
   hjemmel: { label: "Gitt med hjemmel her", line: "solid", cls: "g-hjemmel" },
   hjemmeltekst: { label: "Nevner dette som hjemmel i teksten", line: "dashed", cls: "g-hjemmel" },
@@ -328,7 +332,7 @@ async function section(id) {
     nodes.length ? folded(nodes.map(n => el("li", {}, n.hash ? link(n.hash, n.label + (n.sub && n.sub.length > 12 ? " " + n.sub : "")) : n.label, n.sub && n.sub.length <= 12 ? el("span", { class: "tag", style: "margin-left:8px" }, n.sub) : null,
       n.row && n.row.evidence ? el("div", { class: "soft" }, "Lest fra: ", n.row.evidence, placeWords(n.row)) : null, n.row ? ownNumberNote(n.row) : null))) : el("p", { class: "soft" }, empty));
   show(trailBar(),
-    el("p", { class: "crumbs" }, link("document/" + enc(d.id), d.title), s.chapters.slice().reverse().map(c => [" › ", c.title || c.number])),
+    el("p", { class: "crumbs" }, link("document/" + enc(d.id), d.title), s.chapters.slice().reverse().map(c => [" › ", chapterWords(c)])),
     atLovdata(d, s),
     el("h1", { class: "small" }, title), ministryLine(d),
     s.status !== "in_force" ? el("p", {}, el("span", { class: "tag strong" }, "Paragrafen er merket som opphevet i kilden")) : null,

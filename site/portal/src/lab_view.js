@@ -85,6 +85,7 @@ const labBench = (() => {
     const answered = () => waited ? null : Promise.race([d.affected.ready, new Promise(done => setTimeout(done, 3000))]).then(() => { waited = true; });
     const rests = () => !d.affected ? [] : d.affected.said().length ? d.affected.said() : ["Svaret på hvem og hva dette kan berøre, var ikke hentet da teksten ble kopiert."];
     const s = d.section, name = sectionName(s.number), law = docName(s.document.title, s.document.short_title), whole = law + " " + name;
+    const [centreHead, centreRest] = centreWords(s.number, s.title, name, law);
     const { ledd: base, sure } = M.split(s.text, s.ledd), links = linksOf(d), down = links.filter(l => l.kind !== "up");
     const kept = readKept(s.id, base), st = kept || { v: 1, title: whole, base, now: 0, tries: [fresh(base, "Forsøk 1")] };
     let change, open = null, task = "find", loading = true, unread = false, missed = 0, filter = "all";
@@ -115,7 +116,7 @@ const labBench = (() => {
     };
     const unfolded = new Set();
     function drawMap() {
-      const heart = el("div", { class: "lab-tier lab-heart" }, el("div", { class: "lab-centre" }, el("strong", {}, name), " ", el("span", {}, short(s.title || law, 60)), change.any ? el("span", { class: "lab-tried" }, change.repealed ? "opphevet i forsøket" : "endret i forsøket") : null));
+      const heart = el("div", { class: "lab-tier lab-heart" }, el("div", { class: "lab-centre" }, el("strong", {}, centreHead), " ", centreRest ? el("span", {}, centreRest) : null, change.any ? el("span", { class: "lab-tried" }, change.repealed ? "opphevet i forsøket" : "endret i forsøket") : null));
       const rows = TIERS.map(([id, title]) => {
         const all = (id === "up" ? links.filter(l => l.kind === "up") : judged.filter(l => l.tier === id)).slice();
         if (!all.length) return null;
