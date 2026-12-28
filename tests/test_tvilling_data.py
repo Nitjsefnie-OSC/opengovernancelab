@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from ogl_publish import tvilling
-from ogl_publish.tvilling import bodies, check, kommuner, maps, money, rules
+from ogl_publish import privacy, tvilling
+from ogl_publish.tvilling import bodies, check, kommuner, maps, marks, money, rules, texts
 from ogl_publish.tvilling.common import Files, Source, TvillingError, day, key, last_written, models_of, tail
 from ogl_publish.tvilling.pack import FILES, PARTS, Pack
 from ogl_publish.tvilling.supervisors import supervisors_in
@@ -189,7 +190,7 @@ def test_a_small_build_gets_no_page_and_the_report_says_why(tmp_path: Path):
 
 def folder(tmp_path: Path, page: str, missing: list[dict[str, Any]]) -> Path:
     at = tmp_path / "tvilling"
-    put(at, "om.json", {"missing": missing})
+    put(at, "om.json", {"missing": missing, "ai": []})
     put(at, "win.json", {"shard": {"l1": 0}, "per": 18, "forms": [{"pv": 20}], "tj": [], "demo": {}})
     put(at, "data.json", {"kom": {"rows": [["0301", "Oslo"]]}})
     (at / "index.html").write_text(page, "utf-8")
@@ -217,14 +218,88 @@ def test_a_new_family_of_files_is_not_let_through_unseen(tmp_path: Path):
     assert any("new-" in f for f in check.faults(folder(tmp_path, 'getF("new-" + n + ".json")', []), tmp_path))
 
 
-def test_a_real_build_without_the_page_is_a_fault_once_the_page_is_in_the_repository(tmp_path: Path):
+def test_a_real_build_that_loses_a_file_the_page_rests_on_is_a_fault(tmp_path: Path):
     site = tmp_path / "site"
-    for name in tvilling.NEEDED:
-        put(tmp_path / "data", name, {})
     (site / "src").mkdir(parents=True)
     (site / "src" / "kart.js").write_text("// a part that came before the page", "utf-8")
-    assert not tvilling.has_page(site) and check.faults(tmp_path, site) == []
+    put(tmp_path / "data", "documents.json", [[]] * check.REAL_BUILD)
+    assert check.faults(tmp_path, site) == []  # the page is not in the repository yet
     (site / "src" / "page.html").write_text("<!doctype html>", "utf-8")
-    assert tvilling.has_page(site) and "not whole" in check.faults(tmp_path, site)[0]
-    (tmp_path / "data" / "pyramid.json").unlink()  # a small build, made for a test
+    assert "the build lacks" in check.faults(tmp_path, site)[0] and "pyramid.json" in check.faults(tmp_path, site)[0]
+    put(tmp_path / "data", "documents.json", [[]])  # a small build, made for a test
     assert check.faults(tmp_path, site) == []
+    for name in tvilling.NEEDED:
+        put(tmp_path / "data", name, {})
+    assert "not whole" in check.faults(tmp_path, site)[0]
+
+
+# --- who wrote what (rule 4)
+
+MARK = {"generated_by": {"model": "A", "version": "1"}, "written_on": "2026-12-20", "review_status": "unreviewed"}
+
+
+def topics(tmp_path: Path, **more: Any) -> Path:
+    put(tmp_path / "data", "topics.json", {"topics": [{"figures": [{"ask": {"high": MARK, "low": None}, **more}]}]})
+    return tmp_path
+
+
+def test_the_claims_beside_a_figure_keep_their_mark(tmp_path: Path):
+    """QA, 28 December 2026: 78 of 93 figures lost it on the way to km.json."""
+    said = marks.of(Source(topics(tmp_path)))
+    (row,) = [r for r in said if r["file"] == "km.json"]
+    assert row == {"file": "km.json", "part": "f.h", "from": "data/topics.json/topics[]/figures[]/ask/high", "generated_by": [{"model": "A", "version": "1"}], "written_on": "2026-12-20", "review_status": "unreviewed"}
+    assert marks.faults(tmp_path / "data", {"ai": said}) == []
+
+
+def test_a_row_only_a_program_read_says_so(tmp_path: Path):
+    put(tmp_path / "data", "pending_bills.json", {"bills": [{"review_status": "unreviewed", "title": "x"}]})
+    assert {(r["file"], r["generated_by"][0]["model"]) for r in marks.of(Source(tmp_path)) if r["part"] == "bills"} == {("six.json", "program"), ("win.json", "program"), ("data.json", "program")}
+
+
+def test_a_new_kind_of_marked_row_stops_the_check(tmp_path: Path):
+    (found,) = marks.faults(topics(tmp_path, advice=MARK) / "data", {"ai": marks.of(Source(tmp_path))})
+    assert "data/topics.json/topics[]/figures[]/advice" in found
+
+
+def test_a_part_om_json_forgets_stops_the_check(tmp_path: Path):
+    (found,) = marks.faults(topics(tmp_path) / "data", {"ai": []})
+    assert "does not say who wrote km.json f.h" in found
+
+
+def test_every_file_with_marks_that_is_read_is_known():
+    """The program's own text names each file of data/ it reads. A file read and in neither list would be read past the check."""
+    package = Path(marks.__file__).parent
+    source = "".join(p.read_text("utf-8") for p in sorted(package.glob("*.py")) if p.name not in ("marks.py", "pack.py", "check.py"))
+    folders = {m + "/" for m in re.findall(r'(?:each|read|has)\(f?"([a-z_]+)["/]', source)}
+    assert folders == {name for name, _ in marks.PLACES if name.endswith("/")} | set(marks.OTHER_FOLDERS) | set(marks.WITHOUT_MARKS)
+
+
+# --- nobody named, and no wider door than needed (rule 3)
+
+@pytest.mark.parametrize("said", ["Ta kontakt med vår saksbehandler: Kari Nordmann på {}", "Saksbehandler Kari Nordmann, {}", "Kontaktperson: Kari Nordmann ({})", "Behandlet av Kari Nordmann, {}"])
+@pytest.mark.parametrize("reach", ["22 00 00 00", "22000000", "+47 220 00 000", "kari@example.no"])
+def test_a_case_worker_named_in_a_form_is_left_out_everywhere(tmp_path: Path, said: str, reach: str):
+    """Issue #1160. The words are made up."""
+    text = said.format(reach)
+    field = {"kind": "one", "label": text, "help": text, "options": [text], "saksbehandler": text, "fields": [{"kind": "notice", "help": text, "kontaktperson": text}]}
+    form = {"title": text, "web_address": None, "definition_address": None, "retrieved_at": "2026-12-20", "field_count": 1, "pages": [{"title": text, "fields": [field]}], "forms": [], "services": [], "behandlet_av": text}
+    put(tmp_path / "data" / "form_preview", "a.json", form)
+    texts.write_form_pictures(Files(tmp_path / "t"), Source(tmp_path))
+    out = (tmp_path / "t" / "skj-0.json").read_text("utf-8")
+    assert "Nordmann" not in out and reach not in out and out.count("[navn utelatt]") == 6
+
+
+@pytest.mark.parametrize("text", ["Saksbehandler: Fyll ut feltet.", "Telefon: 22 00 00 00", "Navn på kontaktperson", None])
+def test_words_that_name_nobody_stand_as_they_are(text: str | None):
+    assert texts._field({"kind": "notice", "help": text})[2] == text
+
+
+def test_only_the_purpose_of_a_form_may_give_a_mailbox(tmp_path: Path):
+    row = ["Skjema", "Eier", 1, 1, 1, 1, "Papir", "Send til post@etat.no", "https://x", 0, None, None]
+    path = tmp_path / "six.json"
+
+    def faults(**content: Any) -> list[str]:
+        path.write_text(json.dumps({"skjema": [row], **content}), "utf-8")
+        return list(privacy.file_faults(path, "tvilling/six.json"))
+    assert faults() == []
+    assert faults(dept=[{"h": "kari@etat.no"}]) == faults(feil=[["kari@etat.no"]]) == faults(skjema=[["kari@etat.no", *row[1:]]]) == ["tvilling/six.json: holds an e-mail address"]

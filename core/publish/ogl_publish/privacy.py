@@ -201,7 +201,7 @@ ADDRESSES: dict[str, str] = {
     "table form": _FORM,
     "data/forms.json": _FORM,
     "tvilling/t-*.json": _LAW,
-    "tvilling/six.json": _FORM,
+    "tvilling/six.json skjema": _FORM,
     # The same official texts on the ordinary pages (plainpages.py), which are made from the files above and hold no other.
     "les/dokument/*.html": _LAW,
     "les/tjeneste/*.html": _LAW,
@@ -210,6 +210,8 @@ ADDRESSES: dict[str, str] = {
     "les/mulige-feil*.html": _LAW + " or a circular, and the names of public bodies in it",
     "les/rapportering.html": "the purpose of a reporting duty, as Kommunalt rapporteringsregister writes it",
 }
+
+SIX_PURPOSE = 7  # the place of the purpose in a row of ``skjema`` in tvilling/six.json
 
 _FOLD = str.maketrans({"ø": "o", "æ": "ae", "å": "a"})
 _WORDS = re.compile(r"[a-z]+")
@@ -347,7 +349,13 @@ def file_faults(path: Path, relative: str) -> Iterator[str]:
     except UnicodeDecodeError:
         yield f"{place}: is not text, so it cannot be checked"
         return
-    yield from _text_faults(place, text)
+    if relative == "tvilling/six.json":  # one of its lists has the purpose of a form (issue #1153): that column may give an official mailbox, and nothing else in the file
+        whole = json.loads(text)
+        purposes, whole["skjema"] = [row[SIX_PURPOSE] for row in whole["skjema"]], [row[:SIX_PURPOSE] + row[SIX_PURPOSE + 1:] for row in whole["skjema"]]
+        yield from _text_faults("tvilling/six.json skjema", "\n".join(p for p in purposes if p))
+        yield from _text_faults(place, json.dumps(whole, ensure_ascii=False))
+    else:
+        yield from _text_faults(place, text)
     if path.suffix == ".json":
         value = json.loads(text)
         # The word index: its names of fields are the words of the law, each with the numbers of the sections it stands in,

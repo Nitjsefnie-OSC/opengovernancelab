@@ -8,13 +8,14 @@ import re
 from pathlib import Path
 from typing import Any
 
-from . import NEEDED, has_page
+from . import NEEDED, has_page, marks
 from .common import MAX_FILE_BYTES
 from .pack import FILES
 
 ASKED = re.compile(r"""["'`]([\w./-]+\.json)["'`]""")  # "data.json"
 ASKED_WITH_A_PART = re.compile(r"""["'`]([\w./-]+[-/])["'`] ?\+[^;\n]{1,60}?\+ ?["'`]\.json["'`]""")  # "t-" + n + ".json"
 NOT_OURS = {"tests.json"}
+REAL_BUILD = 1000  # laws and regulations
 
 
 def _family(prefix: str, counties: set[str], win: dict[str, Any], kart: dict[str, Any]) -> set[str] | None:
@@ -28,11 +29,22 @@ def _family(prefix: str, counties: set[str], win: dict[str, Any], kart: dict[str
     return {f"{prefix}{part}.json" for part in parts[prefix]()} if prefix in parts else None
 
 
+def _is_real(dist: Path) -> bool:
+    """A build made for a test has a few laws; the real one has thousands."""
+    documents = dist / "data" / "documents.json"
+    return documents.is_file() and len(json.loads(documents.read_text("utf-8"))) >= REAL_BUILD
+
+
 def faults(dist: Path, site: Path) -> list[str]:
     """``site`` is ``site/tvilling``: while the page is not in the repository, there is nothing to look at."""
     folder = dist / "tvilling"
-    if not folder.exists() and (not has_page(site) or not all((dist / "data" / name).is_file() for name in NEEDED)):
-        return []  # no page yet, or a small build made for a test
+    if not has_page(site) and not folder.exists():
+        return []
+    if absent := [name for name in NEEDED if not (dist / "data" / name).is_file()]:
+        if _is_real(dist):
+            return [f"/tvilling/ has no page, since the build lacks {', '.join(absent)}"]
+        if not folder.exists():
+            return []
     try:
         page = (folder / "index.html").read_text("utf-8")
         read = lambda name: json.loads((folder / name).read_text("utf-8"))  # noqa: E731
@@ -56,4 +68,4 @@ def faults(dist: Path, site: Path) -> list[str]:
             out.append(f"the page of /tvilling/ asks for {name}, which is not there, and om.json does not say so")
         if there and named:
             out.append(f"tvilling/om.json says that {name} is missing, and it is there")
-    return out
+    return out + marks.faults(dist / "data", said)
