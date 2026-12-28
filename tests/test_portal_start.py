@@ -51,7 +51,7 @@ const document = { createElement: t => new Element(t), createTextNode: t => ({ n
   getElementById: id => id === "view" ? { replaceChildren: (...n) => { shown.length = 0; shown.push(...n); }, querySelector: () => null, setAttribute() {}, removeAttribute() {}, focus() {} } : new Element("div") };
 const window = { addEventListener() {} }, location = { hash: "" };
 const api = async () => { throw new Error("no data in this test"); };
-const roleIcon = () => new Element("svg"), showRole = () => {}; const store = {}; const localStorage = { getItem: k => store[k] || null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } };
+const roleIcon = () => new Element("svg"), showRole = () => {}, topicPages = { chooseHere: async () => {} }; const store = {}; const localStorage = { getItem: k => store[k] || null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } };
 const text = n => typeof n === "string" ? n : n.nodeType === 3 ? n.text : n.children.map(text).join("");
 const all = (n, tag, out = []) => { if (n && n.nodeType === 1) { if (n.tag === tag) out.push(n); n.children.forEach(c => all(c, tag, out)); } return out; };
 """
@@ -59,12 +59,19 @@ RUN = """
 ;foot = () => {};   // no footer and no data in this test
 (async () => {
   const out = {};
+  const titles = root => all(root, "li").filter(l => l.className === "task").map(l => l.children[0]);
+  const levels = (n, out = []) => { if (n && n.nodeType === 1) { if (/^h[1-6]$/.test(n.tag)) out.push(+n.tag[1]); n.children.forEach(c => levels(c, out)); } return out; };
+  out.levels = {};
+  for (const role of Object.keys(ROLES)) {
+    await home(role);
+    out.levels[role] = levels({ nodeType: 1, tag: "root", children: shown.filter(Boolean) });
+  }
   for (const role of ["", "kommuneleder", "naering"]) {
     if (role) localStorage.setItem("lovgraf.rolle", role); else localStorage.removeItem("lovgraf.rolle");
     await home();
     const root = { nodeType: 1, tag: "root", children: shown.filter(Boolean) };
-    out[role || "alle"] = { h1: all(root, "h1").map(text), areas: all(root, "h3").filter(h => (h.attrs.id || "").startsWith("omrade-")).map(text), groups: all(root, "h3").filter(h => !(h.attrs.id || "").startsWith("omrade-")).map(text), tasks: all(root, "h4").map(h => text(h).replace(/ (Kan brukes|Første utkast)$/, "")),
-      tags: all(root, "h4").map(h => text(h).match(/(Kan brukes|Første utkast)$/)[1]), limits: all(root, "li").filter(l => l.className === "task").map(l => text(l.children[2])).filter(Boolean).length,
+    out[role || "alle"] = { h1: all(root, "h1").map(text), areas: all(root, "h3").filter(h => (h.attrs.id || "").startsWith("omrade-")).map(text), groups: all(root, "h3").filter(h => (h.attrs.id || "").startsWith("gruppe-")).map(text), tasks: titles(root).map(h => text(h).replace(/ (Kan brukes|Første utkast)$/, "")),
+      tags: titles(root).map(h => text(h).match(/(Kan brukes|Første utkast)$/)[1]), limits: all(root, "li").filter(l => l.className === "task").map(l => text(l.children[2])).filter(Boolean).length,
       cards: all(root, "ul").filter(u => u.className === "rolecards").flatMap(u => u.children.map(text)), change: all(root, "summary").filter(s => s.attrs.id === "rolle-bytt").length,
       search: all(root, "form").length, forms: all(root, "form").map(f => f.attrs.role) };
   }
@@ -123,6 +130,13 @@ def test_a_role_puts_its_tasks_first_and_hides_nothing(pages: dict, role: str):
     assert sorted(page["tasks"]) == sorted(TITLES + ["Si fra om feil, og kom med ideer"])   # with the groups they are every task, once
     assert set(page["groups"]) <= {"Lover", "Tjenester", "Kommune", "Stortinget", "Lovendringer", "Skjemaer", "Verktøy"} and "Verktøy" in page["groups"]
     assert len(page["h1"]) == 1 and page["forms"] == ["search"]
+
+
+def test_no_heading_skips_a_level_on_any_persona_page(pages: dict):
+    """Issue #1061: a task's h4 stood straight under the h2 over the role's own tasks. The battery asks axe the same of the pages with data."""
+    assert len(pages["levels"]) == 11
+    for role, levels in pages["levels"].items():
+        assert levels[0] == 1 and all(after <= before + 1 for before, after in zip(levels, levels[1:])), (role, levels)
 
 
 def test_a_roles_thing_stands_first_among_the_groups_when_tasks_are_left_in_it():

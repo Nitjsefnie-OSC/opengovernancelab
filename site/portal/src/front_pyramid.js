@@ -4,11 +4,12 @@
 // pyramid itself. The points, their places and the connections are those of the pyramid (pyramid.js), read from the same answer,
 // and which are shown follows from counts of them: nothing is picked by hand, scored or ranked.
 // The text comes first: the data is asked for when the page is at rest and the picture is near the screen. It stands still for a
-// reader who has asked for less motion, when it is out of sight, and while the pointer or the keyboard is on it. There is no button
-// to stop it: the owner took it away (26 December 2026).
+// reader who has asked for less motion, when it is out of sight, and while the pointer or the keyboard is on it. A button with words
+// stops and starts it (WCAG 2.2.2, issue #978); with less motion asked for nothing moves, and the button is not there.
 const frontPyramid = (() => {
   const TURN = Math.PI * 2, ROUND = 100, EACH = 8, TILT = 0.36;   // seconds for a whole turn, and for each connection
   const count = n => n.toLocaleString("nb-NO"), still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let stopped = false;   // the reader's own press: it holds until it is taken back, also when the front page is drawn again
 
   const KINDS = [["forskrift", "forskrift", "forskrifter"], ["guidance", "veiledning", "veiledninger"], ["service", "tjeneste", "tjenester"], ["form", "skjema", "skjemaer"]];
 
@@ -46,7 +47,7 @@ const frontPyramid = (() => {
   function run(box, canvas, says, more) {
     const m = pyramidView.model(), { nodes, folds, corner, BANDS } = m, list = highlights(m).map(h => ({ ...h, last: -1 })), g = canvas.getContext("2d");
     if (!list.length) { box.remove(); return; }
-    let W = 0, H = 0, colour = {}, turn = folds[0].from, now = -1, since = 0, round = 0, before = 0, frame = 0, cost = 0, seen = true, moving = !still();
+    let W = 0, H = 0, colour = {}, turn = folds[0].from, now = -1, since = 0, round = 0, before = 0, frame = 0, cost = 0, seen = true, moving = !still() && !stopped;
     const colours = () => { const probe = el("i", {}); box.append(probe); for (const [key, token] of [...m.colours.map((c, i) => [i, c]), ["ink", "--ink"], ["line", "--line"], ["face", "--panel"], ["lit", "--accent"]]) { probe.style.color = `var(${token})`; colour[key] = getComputedStyle(probe).color; } probe.remove(); };
     const ct = Math.cos(TILT), st = Math.sin(TILT);
     let unit = 1, sa = 0, ca = 1;
@@ -96,10 +97,14 @@ const frontPyramid = (() => {
     }
     const go = () => { if (!canvas.isConnected) left(); else if (!frame && may()) { before = performance.now(); frame = requestAnimationFrame(tick); } };
     // Held still while someone points at it or has the keyboard on it. A finger that has opened the Twin leaves the focus here, and does not hold it.
-    const on = { pointer: false, keys: false }, hold = (what, held) => e => { on[what] = held && (what !== "keys" || e.target.matches(":focus-visible")); moving = !still() && !on.pointer && !on.keys; go(); };
-    box.addEventListener("pointerenter", hold("pointer", true)); box.addEventListener("pointerleave", hold("pointer", false)); box.addEventListener("focusin", hold("keys", true)); box.addEventListener("focusout", hold("keys", false));
+    const on = { pointer: false, keys: false }, hold = (what, held) => e => { on[what] = held && (what !== "keys" || e.target.matches(":focus-visible")); moving = !still() && !stopped && !on.pointer && !on.keys; go(); };
+    box.addEventListener("pointerenter", hold("pointer", true)); box.addEventListener("pointerleave", hold("pointer", false)); box.addEventListener("focusin", e => { if (e.target !== button) hold("keys", true)(e); }); box.addEventListener("focusout", hold("keys", false));
     // Less motion chosen while the page is open holds the picture at once, and draws it whole.
-    const calm = matchMedia("(prefers-reduced-motion: reduce)"), settle = () => { moving = !calm.matches && !on.pointer && !on.keys; draw(); go(); };
+    const calm = matchMedia("(prefers-reduced-motion: reduce)"), settle = () => { moving = !calm.matches && !stopped && !on.pointer && !on.keys; button.hidden = calm.matches; draw(); go(); };
+    // Stop and start. The words say what a press does. Who presses start has asked for motion, so the pointer on the button does not hold it.
+    const button = el("button", { type: "button", class: "motion" }), label = () => { button.textContent = stopped ? "Start bevegelsen" : "Stopp bevegelsen"; };
+    button.addEventListener("click", () => { stopped = !stopped; on.pointer = on.keys = false; label(); settle(); });
+    label(); button.hidden = calm.matches; more.prepend(button);
     const recolour = () => { colours(); draw(); }, night = matchMedia("(prefers-color-scheme: dark)"), sight = new IntersectionObserver(rows => { seen = rows.at(-1).isIntersecting; go(); }), size = new ResizeObserver(() => { W = canvas.clientWidth; H = canvas.clientHeight; draw(); });
     const theme = new MutationObserver(recolour), cover = new MutationObserver(go);   // `inert` is set on the page while Utforsk lies over it
     function left() { sight.disconnect(); size.disconnect(); theme.disconnect(); cover.disconnect(); night.removeEventListener("change", recolour); calm.removeEventListener("change", settle); document.removeEventListener("visibilitychange", go); }

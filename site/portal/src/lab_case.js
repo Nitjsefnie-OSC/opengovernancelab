@@ -43,8 +43,10 @@ const labCase = (() => {
 
     // All the new words as one try over the laws they stand in. The sections are read now, so the try stands on the words of today.
     async function tryAll() {
+      const movedOn = pageWatch();
       told.textContent = "Henter paragrafene …";
       let read; try { read = await Promise.all(changes.map(l => api("/sections/" + enc(l.section_id)))); } catch (error) { told.textContent = "Vi fikk ikke hentet paragrafene akkurat nå. Prøv igjen."; return; }
+      if (movedOn()) return;
       const parts = read.map((b, i) => { const base = labModel.split(b.data.text, b.data.ledd).ledd; return { id: changes[i].section_id, base, rows: rowsWith(base, changes[i].change) }; });
       if (parts.some(p => !p.rows)) { told.textContent = "En av paragrafene er endret, så forslaget passer ikke lenger."; return; }
       const each = key => changes.map(l => sectionName(l.section_number) + ": " + l[key]).join(" ");
@@ -53,7 +55,7 @@ const labCase = (() => {
     }
     const tryIt = changes.length ? el("div", { class: "not-in-note" }, el("p", {}, press("Prøv hele forslaget i laben", tryAll, { class: "primary" })), el("p", { class: "soft" }, "Da kan du endre ordlyden, se hva som viser til paragrafene, og spørre din egen KI."), told) : null;
 
-    return [el("p", { class: "soft" }, summary(c.laws) + " ", notReviewed(), " Ingen jurist har lest forslagene."),
+    return [el("p", { class: "soft" }, summary(c.laws), kiBeside(c), " Ingen jurist har lest forslagene."),
       block("summary", "Kort sagt", "sak-kort", el("ul", { class: "ki-points" }, c.summary.map(x => el("li", {}, claim(x, "analyse")))), el("h3", {}, "Dette må noen bestemme"), el("dl", { class: "decide-who" }, c.decisions.map(d => el("div", {}, el("dt", {}, d.who), el("dd", {}, claim(d.what, "forslag", d.what.sources.length > 0)))))),
       block("analysis", "Verdt å legge merke til", "sak-merk", el("ul", { class: "ki-points" }, c.notice.map(x => el("li", {}, claim(x, "analyse"))))),
       block("proposal", "Veier å gå", "sak-veier", el("p", {}, "KI har ikke rangert dem. De kan også følge etter hverandre."), el("ul", { class: "ki-options" }, c.ways.map(w => el("li", {}, el("h3", {}, w.title), el("p", {}, claim(w.what, "forslag")), el("p", {}, el("strong", {}, "For: "), w.pro), el("p", {}, el("strong", {}, "Mot: "), w.con))))),
@@ -63,21 +65,23 @@ const labCase = (() => {
       block("analysis", "De andre paragrafene som bestemmer dette i dag", "sak-paragrafer", GROUPS.map(([g, title, under]) => { const laws = ROLES.slice(1).flatMap(([role]) => c.laws.filter(l => l.group === g && l.role === role)), count = ROLES.slice(1).map(([role, , words]) => [laws.filter(l => l.role === role).length, words.toLowerCase()]).filter(([n]) => n);
         return laws.length ? el("details", { "data-in-full": "" }, el("summary", {}, el("strong", {}, title), " (" + listOf(count.map(([n, words]) => number(n) + " " + words)) + ")"), el("p", { class: "soft" }, under), el("ul", { class: "lab-effects" }, laws.map(lawLine))) : null; })),
       block("proposal", "En mulig rekkefølge", "sak-rekke", el("dl", { class: "decide-who" }, c.path.map(p => el("div", {}, el("dt", {}, p.when), el("dd", {}, claim(p.what, "forslag")))))),
-      el("section", { class: "group" }, el("h2", { class: "small" }, "Dette er ikke med"), el("ul", {}, c.missing.map(m => el("li", {}, m))), el("p", { class: "soft" }, "Listen er laget av KI. Det kan mangle regler som også betyr noe.")),
+      el("section", { class: "group" }, el("h2", { class: "small" }, "Dette er ikke med"), el("ul", {}, c.missing.map(m => el("li", {}, m))), el("p", { class: "soft" }, "Listen er laget av KI.", kiBeside(c), " Det kan mangle regler som også betyr noe.")),
       c.quoted.length ? groundsOf(c) : null];
   }
   // The line under the title: Lovdata, and every publisher the case quotes, once each.
-  const sourcesOf = c => el("p", { class: "soft sources" }, "Kilder: ", outside("https://api.lovdata.no/", "Lovdata"), [...new Map(c.quoted.map(s => [s.publisher, s.url]))].map(([name, url]) => [" · ", outside(url, name)]), ". Resten er skrevet av KI og er ikke validert.");
+  const sourcesOf = c => el("p", { class: "soft sources" }, "Kilder: ", outside("https://api.lovdata.no/", "Lovdata"), [...new Map(c.quoted.map(s => [s.publisher, s.url]))].map(([name, url]) => [" · ", outside(url, name)]), ". Resten er skrevet av KI (" + kiMade(c) + ") og er ikke validert.");
   // Why each publisher's words can be shown here, one line for each ground.
   const groundsOf = c => el("details", {}, el("summary", {}, "Hvorfor vi kan gjengi sitatene"), el("ul", {}, [...new Set(c.quoted.map(s => s.reuse_basis))].map(basis => el("li", {}, [...new Set(c.quoted.filter(s => s.reuse_basis === basis).map(s => s.publisher))].join(" · "), ": ", REUSE_GROUNDS[basis], "."))), el("p", { class: "soft" }, OUR_READING));
-  const lineOf = c => el("li", {}, link("lab/sak/" + enc(c.case), c.title), el("div", {}, c.question));
+  const lineOf = c => el("li", {}, link("lab/sak/" + enc(c.case), c.title), el("div", {}, c.question), el("div", {}, el("span", { class: "tag draft merke-ki" }, "Skrevet av KI"), kiBeside(c)));
   // The way in from Lovlab's first page. Nothing when the build has no cases.
   async function wayIn() {
     const body = await api("/lab-cases").catch(notThere);
-    return body && body.data.length ? el("section", { class: "group" }, el("h2", { class: "small" }, "Eller se et ferdig forslag"), el("ul", { class: "list" }, body.data.map(lineOf)), el("p", { class: "soft" }, "Skrevet av KI. ", notReviewed())) : null;
+    return body && body.data.length ? el("section", { class: "group" }, el("h2", { class: "small" }, "Eller se et ferdig forslag"), el("ul", { class: "list" }, body.data.map(lineOf))) : null;
   }
   async function open(asked) {
+    const movedOn = pageWatch();
     const body = await api("/lab-cases"), c = body.data.find(x => x.case === asked);
+    if (movedOn()) return;
     visit("Lab: " + (c ? short(c.title, 40) : "saker"));
     show(trailBar(), el("p", {}, el("span", { class: "tag draft merke-utkast" }, "Første utkast")), el("p", { class: "crumbs" }, link("lab", "Lovlab"), c ? [" › ", link("lab/sak", "Saker")] : ""),
       el("h1", { class: "small" }, c ? c.title : "Saker i Lovlab"), asked && !c ? el("p", { class: "error" }, "Vi fant ikke saken i lenken. Velg en under.") : null,

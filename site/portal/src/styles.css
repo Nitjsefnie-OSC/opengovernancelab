@@ -212,6 +212,7 @@
   .fpyr .says small { display: block; font-size: .85rem; color: var(--soft); }
   .fpyr .more { min-height: 44px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 16px; font-size: .92rem; }
   .fpyr .more p { margin: 0; }
+  .fpyr .more .motion { min-height: 44px; padding: 8px 14px; }
   /* Room for the longest of the texts, so that nothing under it moves when the next one comes. */
   @media (max-width: 360px) { .fpyr .says { min-height: 11.7em; } } @media (min-width: 1240px) { .fpyr .says { min-height: 7.9em; } } @media (min-width: 1400px) { .fpyr .says { min-height: 5.3em; } }
   @media (prefers-reduced-motion: reduce) { .fpyr canvas { transition: none; } }
@@ -337,7 +338,7 @@
   .groups .group ul, ul.tasks { list-style: none; margin: 0; padding: 0; }
   ul.tasks { display:grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 0 32px; margin-top: 8px; }
   .task { padding: 12px 0; border-top: 1px solid var(--line); } .groups .group .task:first-child { border-top: 0; }
-  .task h4 { margin: 0 0 4px; font-size: 1.02rem; font-weight: 500; } .task h4 .tag { margin: 0 0 0 4px; vertical-align: 1px; }
+  .task :is(h3, h4) { margin: 0 0 4px; font-size: 1.02rem; font-weight: 500; color: inherit; line-height: inherit; letter-spacing: normal; } .task :is(h3, h4) .tag { margin: 0 0 0 4px; vertical-align: 1px; }
   .task p { margin: 0; max-width: none; } .task .go { font-weight: 500; } .task .limits { font-size: .86rem; color: var(--soft); margin-top: 4px; }
   .tag { display:inline-block; font-size:.8rem; font-weight: 500; padding: 2px 9px; border:1px solid var(--line); border-radius: 4px; color: var(--wait); background: var(--waitbg); margin-right: 6px; white-space: nowrap; align-self: flex-start; }
   a:not(.tag) + .tag { margin-left: 8px; }
@@ -739,6 +740,7 @@
   .coming-parts{padding-left:20px;margin:6px 0 10px} .coming-parts li{padding:3px 0} .coming>details>summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:500}
   .coming blockquote{margin:6px 0 12px;padding:2px 0 2px 14px;border-left:3px solid var(--line)} .coming blockquote p{margin:0 0 6px} .coming .ki{margin:12px 0 14px} .coming .ki-body{padding:4px 20px 10px}
   .ki{border:2px dashed var(--accent);border-radius:8px;margin:14px 0 36px;overflow:clip}
+  .landet{overflow-wrap:break-word} .landet>h1{hyphens:auto}   /* long names and words stay inside the window (issue #1060) */
   .landet>section{margin:44px 0} .landet>section.ki{margin:20px 0 32px} .landet>section:not(.ki) h3{margin:26px 0 6px;font-size:1.1rem}
   .l-jump ul{list-style:none;display:flex;flex-wrap:wrap;gap:4px 20px;padding:0;margin:0 0 12px} .l-jump a{display:inline-block;padding:10px 0}
   .l-bars{list-style:none;padding:0;margin:8px 0 12px;max-width:76rem} .l-bars li{display:grid;grid-template-columns:minmax(0,17rem) minmax(0,1fr) minmax(0,17rem);gap:2px 16px;align-items:center;padding:6px 0;max-width:none}
@@ -753,7 +755,7 @@
   .d-glance{list-style:none;padding:0;margin:14px 0 20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:12px 28px;max-width:none} .d-glance li{display:flex;flex-direction:column;max-width:none;border-top:2px solid var(--accent);padding-top:8px} .d-glance strong{font-size:1.6rem;font-weight:650;line-height:1.25} .d-glance a{padding:4px 0}
   .d-cards{list-style:none;padding:0;margin:0;display:grid;gap:0 48px;max-width:none} .d-cards li{max-width:none;border-top:1px solid var(--line);padding:12px 0} .landet .d-cards h3{margin:0 0 4px} .d-cards p{margin:0 0 6px} .d-facts{font-variant-numeric:tabular-nums}
   @media (min-width:60rem){.d-cards{grid-template-columns:1fr 1fr}}
-  .d-line{margin:0 0 30px} .d-first{display:block;margin-top:4px;max-width:70ch} .d-audits>details,.d-audits>details details{border-top:1px solid var(--line)} .d-audits summary{min-height:44px;padding:10px 0;cursor:pointer} .d-audits summary>span{display:inline-block;vertical-align:top;max-width:calc(100% - 1.6em)} .d-in{padding:0 0 12px 18px} .d-in h4{margin:12px 0 4px}
+  .d-line{margin:0 0 30px} .d-first{display:block;margin-top:4px;max-width:70ch} .d-audits>details,.d-audits>details details{border-top:1px solid var(--line)} .d-audits summary{min-height:44px;padding:10px 0;cursor:pointer} .d-audits summary>span{display:inline-block;vertical-align:top;max-width:calc(100% - 1.6em)} .d-in{padding:0 0 12px 18px} .d-in h4{margin:12px 0 4px} .d-audits .d-in h3{margin:12px 0 4px;font-size:1rem}
   @media (min-width:60rem){.ki-ideas .ki-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(20rem,1fr));gap:8px 36px}}
   /* the issues to look at first */
   .di-list{list-style:none;padding:0;margin:8px 0 14px;max-width:none} .di-list>li{max-width:none;border-top:1px solid var(--line);padding:14px 0 10px} .ki .di-list h3{margin:0 0 4px;font-size:1.25rem;max-width:40em} .di-at{font-variant-numeric:tabular-nums}

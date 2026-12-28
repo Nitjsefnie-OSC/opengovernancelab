@@ -30,19 +30,65 @@ from ogl_ontology.checklists import DOUBT, READING
 from ogl_ontology.groups.topics import load_figures, load_topics
 from ogl_ontology.services import REASONING_ID
 
-from .. import countrybrief, decisionsheet, groups, kommunebrief, ministrybrief, ministryissue, perspectives, rolebrief, serviceideas
-from ..api import ASSIGNMENT_WAY_ID, ASSIGNMENT_WAYS, BACKGROUND_QUESTION_ID, BACKGROUND_QUESTIONS, BACKGROUND_WAY_ID, BACKGROUND_WAYS, CHANGE_ALTERNATIVE_ID, CHANGE_ALTERNATIVES, CITIZEN_WAY_ID, CITIZEN_WAYS, DEMAND_WAY_ID, DEMAND_WAYS, FIRM_WAY_ID, FIRM_WAYS, HAZARD_QUESTION_ID, HAZARD_QUESTIONS, HAZARD_WAY_ID, HAZARD_WAYS, MEETING_STEP_ID, MEETING_STEPS, NOTICE_QUESTION_ID, NOTICE_QUESTIONS, NOTICE_WAY_ID, NOTICE_WAYS, SECTION_WAY_ID, section_way_key, SECTION_WAY_SIDES, TOPIC_ASK_ID, TOPIC_DECIDES_ID, TOPIC_ID, TOPIC_SIDES, TOPIC_WAY_ID, TOPIC_WAY_PARTS, TOPIC_WAYS
+from .. import (  # one to a line, in alphabetical order (issue #620)
+    countrybrief,
+    decisionsheet,
+    groups,
+    kommunebrief,
+    ministrybrief,
+    ministryissue,
+    ministrywork,
+    perspectives,
+    rolebrief,
+    serviceideas,
+)
+from ..api import (  # one to a line, in alphabetical order (issue #620)
+    ASSIGNMENT_WAYS,
+    ASSIGNMENT_WAY_ID,
+    BACKGROUND_QUESTIONS,
+    BACKGROUND_QUESTION_ID,
+    BACKGROUND_WAYS,
+    BACKGROUND_WAY_ID,
+    CHANGE_ALTERNATIVES,
+    CHANGE_ALTERNATIVE_ID,
+    CITIZEN_WAYS,
+    CITIZEN_WAY_ID,
+    DEMAND_WAYS,
+    DEMAND_WAY_ID,
+    FIRM_WAYS,
+    FIRM_WAY_ID,
+    HAZARD_QUESTIONS,
+    HAZARD_QUESTION_ID,
+    HAZARD_WAYS,
+    HAZARD_WAY_ID,
+    MEETING_STEPS,
+    MEETING_STEP_ID,
+    NOTICE_QUESTIONS,
+    NOTICE_QUESTION_ID,
+    NOTICE_WAYS,
+    NOTICE_WAY_ID,
+    SECTION_WAY_ID,
+    SECTION_WAY_SIDES,
+    TOPIC_ASK_ID,
+    TOPIC_DECIDES_ID,
+    TOPIC_ID,
+    TOPIC_SIDES,
+    TOPIC_WAYS,
+    TOPIC_WAY_ID,
+    TOPIC_WAY_PARTS,
+    section_way_key,
+)
 from ..build import Build
-from ..modeltext import OUTCOMES, REVIEW_STATUS, Sources, check_draft, mark, marking_faults
+from ..modeltext import OUTCOMES, REVIEW_STATUS, Sources, check_draft, is_day, mark, marking_faults, says_model_and_day
 from ..tables import Column, Table
 from . import accuracy, circularrequirements, dutyservices, moreduties
 from .topics import SPENT
 
 INPUT = "model_drafts"
 # Kinds of line another step takes, each with the table it goes to.
-OTHER_KINDS = {decisionsheet.KIND: decisionsheet.KIND, kommunebrief.KIND: kommunebrief.KIND, countrybrief.KIND: countrybrief.KIND, ministrybrief.KIND: ministrybrief.KIND, ministryissue.KIND: ministryissue.TABLE, rolebrief.KIND: rolebrief.KIND, serviceideas.KIND: serviceideas.KIND, groups.KIND: groups.KIND, perspectives.TIE: perspectives.TIE, perspectives.BRIEF: perspectives.BRIEF,
+OTHER_KINDS = {decisionsheet.KIND: decisionsheet.KIND, kommunebrief.KIND: kommunebrief.KIND, countrybrief.KIND: countrybrief.KIND, ministrybrief.KIND: ministrybrief.KIND, ministryissue.KIND: ministryissue.TABLE, ministrywork.KIND: ministrywork.TABLE, rolebrief.KIND: rolebrief.KIND, serviceideas.KIND: serviceideas.KIND, groups.KIND: groups.KIND, perspectives.TIE: perspectives.TIE, perspectives.BRIEF: perspectives.BRIEF,
                moreduties.KIND: "more_duty", dutyservices.KIND: "duty_service", "service_type": "service_type", "service_build_basis": "service_build_basis", "service_solution": "service_solution",
-               "service_type_description": "service_type_description", "service_type_source": "service_type_source", "service_type_field": "service_type", "state_service": "service_type_state", "state_service_more": "state_service_more", "appeal_rule": "service_type_appeal", "service_type_catalogue_service": "service_type_catalogue_service",
+               "service_type_description": "service_type_description", "service_type_source": "service_type_source", "service_type_field": "service_type", "kommune_service": "service_type_kommune", "state_service": "service_type_state", "state_service_more": "state_service_more", "state_service_basis": "state_service_more", "appeal_rule": "service_type_appeal", "service_type_catalogue_service": "service_type_catalogue_service",
                "section_service_tie": "section_service_tie", "service_count_tie": "service_count",
                "budget_tie": "budget_tie", "lab_case": "lab_case", "lab_case_section": "lab_case_section", "scenario_law": "scenario_law",
                circularrequirements.KIND: "circular_requirement", "change_brief": "change_text", "change_pattern": "change_text", READING: READING, DOUBT: DOUBT, "service_prototype": "service_prototype", "rule_fault": "rule_fault", "simulator_assumption": "simulator_assumption", "simulator_plan": "simulator_plan", "simulator_event": "simulator_event", "simulator_floor": "simulator_floor"}
@@ -92,6 +138,8 @@ NOT_THROUGH_THE_GATE: dict[str, str] = {
                         "(ogl_publish.kommunebrief) with the figures of ogl_publish.ministrybrief. steps/ministrybrief.py holds every row unreviewed, with model, version and the AI mark.",
     ministryissue.TABLE: "the issues a ministry should look at first: why each matters and ways to solve it, tied to audits, decisions, budget chapters and counts, and not to sections. ogl_publish.ministryissue "
                          "looks each of them up in the build. steps/ministryissue.py holds every row unreviewed, with model, version and the AI mark.",
+    ministrywork.TABLE: "work in a ministry that automation and AI might ease: it rests on figures of how much work there is and on an assumption, not on sections. ogl_publish.ministrywork works the range out from "
+                        "the two. steps/ministrywork.py holds every row unreviewed, with model, version and the AI mark.",
     rolebrief.KIND: "a brief for one role (issue #159): the same shape and the same gate as a kommune's brief, and every quote from the law is looked up in the build, by "
                     "ogl_publish.rolebrief. steps/rolebrief.py holds every row unreviewed, with model, version and the AI mark.",
     "service_type": "the list of services (issue #495): a name, who gets it and the sections it is read from, not a list of claims. steps/services.py holds "
@@ -108,10 +156,12 @@ NOT_THROUGH_THE_GATE: dict[str, str] = {
                            "placing to a line of the drafts and every row unreviewed, with what made it and the day.",
     "service_type_state": "what only a service of the state has (issue #866): the body, its ministry, and a model's short notes on how far each section reaches, not a list of claims. "
                           "steps/stateservices.py looks up every quote in the law, and holds every row unreviewed, with model, version and day.",
+    "service_type_kommune": "on which pages of the kommuner's own websites a model found a service (issue #866), and its short notes on how far each section reaches, not a list of claims. "
+                            "steps/kommunepages.py looks up every quote in the law, and holds every row unreviewed, with model, version and day.",
+    "state_service_more": "a service of a state body beside those above (issue #866): its name, who it is for and what the user gets, and a model's short notes on how far each section reaches, not a list of claims about the law. "
+                          "steps/statemore.py looks up every quote in the law, and holds every row unreviewed, with model, version, day and the page it was found on.",
     "service_type_appeal": "where to complain, by when and who decides (issue #571): each short answer rests on the act's own words, which the gate cannot follow from one act to the services under it. "
                            "steps/appealrules.py looks up every quote in the law, shows no answer whose words are gone, and holds every row unreviewed, with model, version and day.",
-    "state_service_more": "a service of a state body that no section of law has been looked for (issue #866): its name, who it is for and what the user gets, not a list of claims about the law. "
-                          "steps/statemore.py holds every row unreviewed, with model, version, day and the page it was found on.",
     "service_type_description": "which sentences say what a service is (issue #527): the words are a law's or a public body's, looked up in the source, and a model "
                                 "only picked them. steps/services.py holds every line unreviewed, with model, version and day.",
     "service_type_catalogue_service": "which service types a registered service is read as (issue #527): ids and no sentence. steps/services.py holds every line "
@@ -153,6 +203,9 @@ NOT_THROUGH_THE_GATE: dict[str, str] = {
     "simulator_floor": "the game in two layers: needs, projects, numbers and proposed wordings. Most of it rests on figures and on judgement and not on law, so the gate cannot read it. steps/simulator.py looks the "
                        "words from each law up in the build, leaves a law out when they no longer stand there, and holds every row unreviewed with the AI mark.",
 }
+# Where a table keeps the day of what generated_by names. The tables below have none: the accuracy count says its day in its notes, and Regel-IDE's lists name no model. A test holds that every other table has one.
+DAY_COLUMNS = ("written_on", "drafted", "read_on")
+NO_DAY_COLUMN = frozenset({*(t.name for t in accuracy.TABLES), "regelide_service", "regelide_kommune_service"})
 MARKS_HELD_BY: dict[str, str] = {
     "budget_tie": "budget ties: every pair names the model that made it, is unreviewed and says why",
     "lab_case": "lab cases: every text names the model that made it, is unreviewed and says so",
@@ -163,6 +216,7 @@ MARKS_HELD_BY: dict[str, str] = {
     kommunebrief.KIND: "kommune brief: every row carries generated_by, review_status unreviewed and the AI mark",
     ministrybrief.KIND: "ministry brief: every row carries generated_by, review_status unreviewed and the AI mark",
     ministryissue.TABLE: "ministry issues: every row carries generated_by, review_status unreviewed and the AI mark",
+    ministrywork.TABLE: "ministry work: every row carries generated_by, review_status unreviewed and the AI mark",
     countrybrief.KIND: "country brief: every row carries generated_by, review_status unreviewed and the AI mark",
     rolebrief.KIND: "role brief: every row carries generated_by, review_status unreviewed and the AI mark",
     serviceideas.KIND: "service ideas: every row carries generated_by, review_status unreviewed and the AI mark",
@@ -186,6 +240,7 @@ MARKS_HELD_BY: dict[str, str] = {
     "service_type": "services: every service type is a line of the drafts given with --model-drafts, and says which model wrote it and when",
     "service_type_source": "services: every source of a service is unreviewed and says what made the entry, and which model placed it and when",
     "service_type_state": "state services: every row is unreviewed and says which model wrote it and when",
+    "service_type_kommune": "kommune pages: every row is unreviewed and says which model wrote it and when",
     "service_type_appeal": "appeal rules: every row is unreviewed and says which model wrote it and when",
     "state_service_more": "more state services: every row is unreviewed and says which model wrote it and when",
     "service_type_description": "services: every choice of sentences is a line of the drafts for a service type, once, and says which model made it and when",
@@ -283,7 +338,24 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     }
 
 
+def _marks_without_model_or_day(build: Build) -> list[str]:
+    """Every line of the drafts and every row of a table that does not keep the model's version and the day apart, each in its own field (issue #976)."""
+    found = [f"line {n}: {line.get('id') if isinstance(line, Mapping) else None}" for n, line in enumerate(moreduties.lines_of(build), 1)
+             if not (isinstance(line, Mapping) and says_model_and_day(line.get("generated_by"), line.get("written_on")))]
+    for name, table in build.tables.items():
+        columns = {c.name for c in table.columns}
+        if "generated_by" not in columns:
+            continue
+        day = next((c for c in DAY_COLUMNS if c in columns), None)
+        for r in build.rows(name):
+            made = r["generated_by"]
+            if made and (isinstance(made, Mapping) and is_day(made.get("version")) if day is None else not says_model_and_day(made, r[day])):
+                found.append(f"{name}: {', '.join(str(r[k]) for k in table.key)}")
+    return found
+
+
 def guard(build: Build, options: Mapping[str, Any]) -> None:
+    build.check_none("model text: every line and every row made by a model has the model's version, and the day in a field of its own", _marks_without_model_or_day(build))
     passed = {c["check"] for c in build.checks if c["passed"]}
     build.check_none("model text: no table but model_text and those NOT_THROUGH_THE_GATE names carries generated_by, so none goes past the gate",
                      sorted(name for name, table in build.tables.items()

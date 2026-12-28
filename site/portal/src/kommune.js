@@ -211,7 +211,7 @@ function ownSources(name, sources, code) {
   const meetings = (sources || []).find(s => s.kind === "meetings"), form = () => document.getElementById("feedback-form");
   const tip = el("a", { href: "#feedback", onclick: () => { const r = form().querySelector('input[value="kilde"]'); r.checked = true; r.dispatchEvent(new Event("change", { bubbles: true })); } }, "Tips oss om en kilde fra kommunen");
   return el("section", { class: "group", id: "k-kilder", tabindex: "-1" }, el("h2", { class: "small" }, "Fra kommunen selv"),
-    el("p", {}, link("kommune-lokalt/" + enc(code), "Skjemaer og lokale forskrifter i " + name)),
+    el("p", {}, link("kommune-lokalt/" + enc(code), "Tjenester, skjemaer og lokale forskrifter i " + name)),
     meetings ? [el("p", {}, outside(meetings.url, "Politiske møter og sakspapirer i " + name)),
         el("p", { class: "soft" }, "Et program fant lenken på ", outside(meetings.found_on, "kommunens nettsted"), " " + day(meetings.read_on) + ". ", notReviewed(), " Sakspapirene viser vi ikke, fordi de kan navngi privatpersoner.")]
       : el("p", {}, "Vi har ikke funnet hvor " + name + " legger ut møteplan og sakspapirer. Det betyr ikke at de mangler."),
@@ -272,8 +272,10 @@ const placeAllowed = () => navigator.permissions && navigator.permissions.query 
 
 // ---- what the laws behind one service area ask of a kommune: duties, reporting, and what the state can do. One page to prepare from. ----
 async function demandsView(id, part, code) {
+  const movedOn = pageWatch();
   const at = code || (mineKommune() || {}).code;
   const [body, whole, reporting, powers] = await Promise.all([api("/service-areas/" + enc(id)), at ? api("/kommuner/" + enc(at)).catch(notThere) : null, all("/reporting-duties").catch(notThere), all("/supervision-powers").catch(notThere)]);
+  if (movedOn()) return;
   const a = body.data, laws = a.laws || [], short = l => docName(l.title, l.short_title);
   visit("Krav: " + a.label.slice(0, 24));
   const said = r => [...new Set((r.statements || []).map(s => s.sentence).filter(Boolean))].map(s => el("div", { class: "soft" }, "«" + s + "»"));

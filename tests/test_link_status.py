@@ -394,6 +394,21 @@ def test_an_address_the_page_builds_itself_is_in_the_list_as_a_reader_would_open
     assert "https://annet.example.no/x" not in links   # the other links of the plain pages come from the data files, which are read
 
 
+def test_an_address_other_files_repeat_does_not_make_the_list_grow(dist):
+    """Two folders say again what other files say, and an address keeps its first places."""
+    pages = [{"url": f"https://kommune.example.no/{n}"} for n in range(4)]
+    (dist / "data" / "kommune_local").mkdir()
+    for code in ("0301", "1103", "1820", "4601", "5610"):
+        (dist / "data" / "kommune_local" / f"{code}.json").write_text(json.dumps({"service_pages": pages}), "utf-8")
+    before = outsidelinks.rows(outsidelinks.collect(dist))
+    row = next(r for r in before if r["url"] == pages[0]["url"])
+    assert row["places"] == 5 and [c["page"] for c in row["carried_by"]] == ["#kommune-lokalt/0301", "#kommune-lokalt/1103", "#kommune-lokalt/1820"]
+    for folder, name in (("service_pages", "barnehage"), ("section_state", "2001")):
+        (dist / "data" / folder).mkdir()
+        (dist / "data" / folder / f"{name}.json").write_text(json.dumps(pages), "utf-8")
+    assert outsidelinks.rows(outsidelinks.collect(dist)) == before
+
+
 def test_the_list_does_not_grow_with_the_sections_of_the_laws(dist):
     """Every section has its address at Lovdata: with those in it the list was 31.5 MB and no build could be deployed."""
     before = outsidelinks.rows(outsidelinks.collect(dist))

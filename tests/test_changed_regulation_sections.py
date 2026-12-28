@@ -193,8 +193,127 @@ def test_the_plain_files_answer_as_the_api_does(served, tmp_path):
 def test_the_page_says_where_the_day_is_from_and_names_the_forms():
     row = {"kind": "forskrift", "day_from": "header", "applies_from": "2026-06-26", "other_days": ["2028-01-01"], "forms": 5, "service_types": 0, "duty_candidates": 0,
            "resting_forms": [{"form_id": f"f{n}", "title": f"Skjema {n}", "owner_name": "SKATTEETATEN"} for n in range(5)]}
-    said = text(render('(r => el("div", {}, dayWords(r), restsOn(r)))', row))
-    assert "Noten oppgir ingen dato, så datoen er fra hodet i forskriften." in said and "Deler av endringen har en annen dato: 1.1.2028." in said
+    said = text(render('(r => { ' + ON_28_DEC_2026 + 'return el("div", {}, dayWords(r), restsOn(r)); })', row))
+    assert "Noten oppgir ingen dato, så datoen er fra hodet i forskriften." in said and "Deler av endringen trer i kraft 1.1.2028." in said
     assert "5 skjemaer oppgir paragrafen som lovhjemmel" in said and "Skjema 4 (SKATTEETATEN)" in said and "Vis 2 skjemaer til" in said
     assert text(render('(r => el("div", {}, dayWords(r)))', {**row, "day_from": "note", "other_days": []})) == ""
     assert "ingen dato for når endringen gjelder fra" in text(render('(r => el("div", {}, dayWords(r)))', {**row, "day_from": None, "applies_from": None, "other_days": []}))
+
+
+# Barnevernsloven § 5-1 (issue #1040): the note Lovdata's pack of 28 Dec 2026 holds under it, word for word. The header names two
+# acts and does not say which its day is for, so no header day reaches the section.
+BVL_5_1 = "Endret ved lov 19 juni 2026 nr. 35. Endres ved lov 19 juni 2026 nr. 35 (i kraft 1 jan 2027 iflg. res. 21 des 2026 nr. 3079)."
+BVL_ACT = "law:2026-06-19-35"
+
+
+def test_a_part_that_applies_on_an_unknown_day_leaves_barnevernsloven_5_1_without_a_day():
+    assert day_of([BVL_5_1], BVL_ACT, None, "2026-12-28") == (None, None, ["2027-01-01"])
+    # A header day that has not come is not the day of the part that applies already.
+    assert day_of([BVL_5_1], BVL_ACT, "2027-01-01", "2026-12-28") == (None, None, ["2027-01-01"])
+
+
+@needs_node
+def test_the_page_says_that_part_of_barnevernsloven_5_1_applies_on_an_unknown_day():
+    row = {"kind": "law", "applies_from": None, "day_from": None, "other_days": ["2027-01-01"]}
+    said = text(render('(r => el("div", {}, el("span", {}, dayTag(r)), " ", dayWords(r)))', row))
+    assert said.startswith("En del i kraft, dag ikke kjent En del av endringen er i kraft")
+    assert "1.1.2027" in said and "Noten oppgir ingen dato for når endringen gjelder fra" not in said
+
+
+# A chapter that is itself the section (issue #1036). The markup is cut down from Lovdata's packs of 28 Dec 2026: the heads'
+# fields and the notes are word for word, the running text is shortened to a sentence.
+def part(anchor: str, heading: str, inside: str, note: str | None = None) -> str:
+    said = f'<article class="changesToParent">{note}</article>' if note else ""
+    return f'<section class="section" data-name="{anchor}" id="{anchor}"><h2>{heading}</h2>{inside}{said}</section>'
+
+
+def running(anchor: str, words: str) -> str:
+    return f'<article class="legalP" id="{anchor}-ledd-1">{words}</article>'
+
+
+def link(kind: str, act: str, words: str) -> str:
+    return f'<a href="{kind}/{act}">{words}</a>'
+
+
+ROAD, FOOD, PENSION = "forskrift:1964-07-16-3905", "forskrift:2003-12-19-1790", "law:1982-05-21-29"
+CHAPTERS = {   # document -> (anchor, number) of each section the graph makes of it
+    ROAD: [("kapittel-1", "kapI"), ("kapittel-2", "kapII")],
+    FOOD: [("kapittel-7", "vedlegg"), ("kapittel-7-kapittel-1", "kap1")],
+    PENSION: [("kapittel-2", "kapII")],
+}
+ROAD_FILE = document_file("SF/forskrift/1964-07-16-3905", "Forskrift om avkjørsler fra offentlig veg", header("forskrift/2019-12-13-1984", "2020-01-01"),
+                          part("kapittel-1", "I", running("kapittel-1", "Anlegg av avkjørsel må ikke foretas uten etter skriftlig tillatelse av vegmyndigheten."),
+                               f'Endret ved {link("forskrift", "2003-02-01-113", "forskrifter 1 feb 2003 nr. 113")}, {link("forskrift", "2019-12-13-1984", "13 des 2019 nr. 1984")} (i kraft 1 jan 2020).')
+                          + part("kapittel-2", "II", running("kapittel-2", "For nye avkjørsler fra riksveg gjelder følgende:")))
+FOOD_FILE = document_file("SF/forskrift/2003-12-19-1790", "Forskrift om delegering etter matloven", header("forskrift/2005-02-18-218", "2005-02-18"),
+                          part("kapittel-7", "Vedlegg. Om delegering og myndighetsfordeling", running("kapittel-7", "Vedlegget forklarer delegeringen.")
+                               + part("kapittel-7-kapittel-1", "1. Bakgrunn", running("kapittel-7-kapittel-1", "Matloven trådte i kraft.")),
+                               f'Endret ved {link("forskrift", "2005-02-18-218", "forskrift 18 feb 2005 nr. 218")}.'))
+PENSION_FILE = document_file("NL/lov/1982-05-21-29", "Lov om opphevelse av lov om pensjonsordning for åremålstilsatte",
+                             '<dt class="lastChangedBy">Sist endret ved</dt><dd class="lastChangedBy"><a href="lov/2010-06-25-29">lov/2010-06-25-29</a> fra 2011-01-01</dd>'
+                             '<dt class="lastChangeInForce">Ikrafttredelse av siste endring</dt><dd class="lastChangeInForce">2011-01-01</dd>',
+                             part("kapittel-2", "II.", running("kapittel-2", "Full pensjon i Statens pensjonskasse skal være 8 ganger folketrygden."),
+                                  f'Endret ved {link("lov", "1988-01-08-1", "lover 8 jan 1988 nr. 1")}, {link("lov", "2010-06-25-29", "25 juni 2010 nr. 29")} (ikr. 1 jan 2011).'))
+
+
+@pytest.fixture(scope="module")
+def chapters(tmp_path_factory) -> Build:
+    tmp = tmp_path_factory.mktemp("chapters")
+    nodes = []
+    for document, sections in CHAPTERS.items():
+        number = document.split(":")[1]
+        nodes.append({"id": document, "type": document.split(":")[0], "title": "Prøving", "lov_id": number})
+        for anchor, name in sections:
+            nodes += [{"id": f"chapter:{number}:{anchor}", "type": "chapter", "law_id": document, "number": name, "title": name},
+                      {"id": f"section:{number}:{anchor}", "type": "section", "law_id": document, "chapter_id": f"chapter:{number}:{anchor}", "number": name, "title": name, "status": "in_force"}]
+    path = tmp / "graph.json"
+    path.write_text(json.dumps({"nodes": nodes, "edges": []}), "utf-8")
+    lovdata = dict(source="lovdata", licence="NLOD-2.0", licence_verified=True, attribution="Lovdata, NLOD 2.0")
+    build = Build([Input(name="law_graph", path=str(path), **lovdata),
+                   Input(name="laws_pack", path=str(pack(tmp / "laws.tar.bz2", {"nl/nl-19820521-029.xml": PENSION_FILE})), **lovdata),
+                   Input(name="regulations_pack", path=str(pack(tmp / "regs.tar.bz2", {"sf/sf-19640716-3905.xml": ROAD_FILE, "del/sf-20031219-1790.xml": FOOD_FILE})), **lovdata)])
+    for step in (lawgraph.run, euacts.run, changes.run, changedsections.run):
+        step(build, {})
+    return build
+
+
+def test_a_chapter_that_is_itself_the_section_gets_its_row(chapters):
+    assert set(of(chapters, ROAD)) == {"section:1964-07-16-3905:kapittel-1"}   # chapter II has no note
+    (road,) = of(chapters, ROAD).values()
+    assert (road["act_id"], road["applies_from"], road["day_from"]) == ("forskrift:2019-12-13-1984", "2020-01-01", "note")
+    (pension,) = of(chapters, PENSION).values()
+    assert (pension["section_id"], pension["applies_from"]) == ("section:1982-05-21-29:kapittel-2", "2011-01-01")
+    assert {r["sections_naming_the_act"] for r in chapters.rows("document_change") if r["document_id"] in (ROAD, PENSION)} == {1}
+    assert [c["check"] for c in chapters.checks if not c["passed"] and c["check"].startswith(("changes:", "changed sections:"))] == []
+
+
+def test_a_note_on_a_chapter_that_holds_sections_gives_none_a_row(chapters):
+    (note,) = [r for r in chapters.rows("regulation_change_note") if r["document_id"] == FOOD]
+    assert (note["stands_under"], note["anchor"], note["section_id"]) == ("chapter", "kapittel-7", None)
+    assert of(chapters, FOOD) == {}
+    assert chapters.notes["changed_sections"]["forskrift"]["of_them_named_in_a_note_elsewhere_in_the_document"] == 1
+
+
+# Bokføringsforskriften § 5-2-1 (issue #1037): the note in the pack of 28 Dec 2026, word for word.
+BOOKKEEPING = ("Endret ved forskrifter 20 des 2006 nr. 1516 (i kraft 1 jan 2007), 26 mars 2010 nr. 464, 21 juni 2013 nr. 686 (i kraft 1 juli 2013), "
+               "19 des 2013 nr. 1614 (i kraft 1 jan 2014). Endres ved forskrift 29 sep 2026 nr. 1933 (i kraft 1 jan 2028).")
+# The page reads the reader's own date; here it is the day of the pack, so that the test says the same in 2028.
+ON_28_DEC_2026 = "const Real = Date; Date = class extends Real { constructor(...a) { super(...(a.length ? a : ['2026-12-28T12:00:00Z'])); } }; "
+
+
+def test_the_day_of_bokforingsforskriften_5_2_1_is_the_one_still_to_come():
+    assert day_of([BOOKKEEPING], "forskrift:2026-09-29-1933", "2026-09-29", "2026-12-28") == ("2028-01-01", "note", [])
+
+
+@needs_node
+@pytest.mark.parametrize(("row", "said"), [
+    ({"applies_from": "2028-01-01", "day_from": "note", "other_days": []}, "Trer i kraft 1.1.2028 "),
+    ({"applies_from": "2026-12-28", "day_from": "note", "other_days": []}, "28.12.2026 "),   # on the day itself it applies
+    ({"applies_from": "2026-07-01", "day_from": "note", "other_days": ["2026-01-01", "2027-01-01"]},
+     "1.7.2026 Deler av endringen har en annen dato: 1.1.2026. Deler av endringen trer i kraft 1.1.2027. "),
+    ({"applies_from": None, "day_from": None, "other_days": ["2027-01-01"]},   # barnevernsloven § 5-1
+     "En del i kraft, dag ikke kjent En del av endringen er i kraft, men noten oppgir ingen dato for den. Andre deler av endringen trer i kraft 1.1.2027. "),
+])
+def test_the_page_marks_a_change_that_has_not_begun(row, said):
+    view = "(r => { " + ON_28_DEC_2026 + 'return el("div", {}, el("span", {}, dayTag(r)), " ", dayWords(r)); })'
+    assert text(render(view, {"kind": "forskrift", **row})) == said

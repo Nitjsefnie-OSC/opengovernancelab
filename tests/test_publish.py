@@ -22,7 +22,41 @@ from ogl_publish.__main__ import DRAFTS_LICENCE
 from ogl_publish.api import MINISTRIES_ARE, MINISTRY_DUTIES_ARE, ROUTES, Api, _laws_of_areas, openapi
 from ogl_publish.build import NOT_PROTECTED, OPEN_DOCUMENTS, PUBLIC_STATEMENTS, Build, BuildFailed, Input, licence_stated, publish
 from ogl_publish.portal import page as portal_page
-from ogl_publish.steps import appealrules, buildbasis, changedsections, changes, comingchanges, duties, euacts, euchanges, forms, hearings, kommunesources, kor, lawcases, lawgraph, legalsources, localregulations, moreduties, pastyear, origin, pendingbills, regelide, regelidekommune, reporting, rulepower, rundskrivcomments, screening, servicecosts, serviceproduction, services, statemore, stateservices, supervision, topics
+from ogl_publish.steps import (  # one to a line, in alphabetical order (issue #620)
+    appealrules,
+    buildbasis,
+    changedsections,
+    changes,
+    comingchanges,
+    duties,
+    euacts,
+    euchanges,
+    forms,
+    hearings,
+    kommunesources,
+    kor,
+    lawcases,
+    lawgraph,
+    legalsources,
+    localregulations,
+    moreduties,
+    origin,
+    pastyear,
+    pendingbills,
+    regelide,
+    regelidekommune,
+    reporting,
+    rulepower,
+    rundskrivcomments,
+    screening,
+    servicecosts,
+    serviceproduction,
+    services,
+    statemore,
+    stateservices,
+    supervision,
+    topics,
+)
 from ogl_publish.store import load, open_readonly
 from ogl_publish.tables import Column, Table, TableError, write_table
 
@@ -246,7 +280,7 @@ SERVICE_TYPES = [
     type_record(TYPE_GONE, "Eldre prøving", [("duty", "LOV-2001-01-01-1 § 9", "section:2001-01-01-1:paragraf-9")], service_area=None, description=AI_SAYS),
 ]
 # A whole build basis for the first of them, as an AI session would write one: one rule, one step, one test, and a quote from section 1.
-BUILD_BASIS = {"service_type": TYPE, "generated_by": {"model": "test-model", "version": "2026-12-22"}, "review_status": "unreviewed", "summary": "Barn får prøving.",
+BUILD_BASIS = {"service_type": TYPE, "written_on": "2026-12-22", "generated_by": {"model": "test-model", "version": "1"}, "review_status": "unreviewed", "summary": "Barn får prøving.",
                "definition": {"purpose": "Prøve.", "recipients": "Barn.", "starts_when": "Noen søker.", "ends_with": "Et vedtak.", "not_included": "Voksne."},
                "sources": [{"id": "lov", "title": "Prøveloven", "publisher": "Lovdata", "kind": "law", "document": "LOV-2001-01-01-1", "state": "current", "read_on": "2026-12-22"},
                            {"id": "svar", "title": "Svar om prøving", "publisher": "Prøvingsetaten", "kind": "guidance", "url": "https://example.no/svar", "state": "older_wording",
@@ -275,7 +309,7 @@ BUILD_BASIS = {"service_type": TYPE, "generated_by": {"model": "test-model", "ve
                           "expect": {"from": "2026-08-01", "to": "2027-07-31"}, "source": None},
                          {"id": "T02", "rules": ["R01"], "title": "Én voksen", "kind": "income", "origin": "worked_out", "given": {"members": [{"relation": "applicant", "personal_income": 1, "capital_income": 0}]},
                           "expect": {"income": 1, "handled_by": "system"}, "source": None}]}
-_ENTRY = {"owner": "Prøveby kommune", "url": "https://example.no/system", "checked_on": "2026-12-22", "generated_by": {"model": "test-model", "version": "2026-12-22"}, "review_status": "unreviewed"}
+_ENTRY = {"owner": "Prøveby kommune", "url": "https://example.no/system", "checked_on": "2026-12-22", "written_on": "2026-12-22", "generated_by": {"model": "test-model", "version": "1"}, "review_status": "unreviewed"}
 BUILD_SOLUTIONS = {"solutions": [{**_ENTRY, "id": "proving", "title": "Prøvingssystemet", "kind": "open_source", "licence": "MIT", "does": "Tar imot søknader.", "service_types": [TYPE]}],
                    "shared_parts": [{**_ENTRY, "id": "skjema", "title": "Skjemabyggeren", "kind": "source_available", "licence": None, "does": "Lager skjemaer."}],
                    "catalogues": [{**_ENTRY, "id": "katalog", "title": "Katalogen", "state": "open", "holds": "Flere systemer."}]}
@@ -779,6 +813,7 @@ NO_SUCH_TABLE = (
     "/v1/form-previews/{id}",
     "/v1/hazard-texts",
     "/v1/kommune-spending",
+    "/v1/kommuner/{code}/service-pages",
     "/v1/kostra-functions",
     "/v1/kostra-functions/{code}",
     "/v1/lab-cases",
@@ -795,9 +830,11 @@ NO_SUCH_TABLE = (
     "/v1/sections/{id}/checklist-points",
     "/v1/sections/{id}/duty-service",
     "/v1/sections/{id}/kostra-indicators",
+    "/v1/sections/{id}/state-services",
     "/v1/service-ideas",
     "/v1/service-prototypes",
     "/v1/service-types/{id}/appeal",
+    "/v1/service-types/{id}/kommune-pages",
     "/v1/service-use",
     "/v1/simulator",
     "/v1/state-budget",

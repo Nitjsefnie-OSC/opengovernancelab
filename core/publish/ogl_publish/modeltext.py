@@ -523,20 +523,34 @@ def check_claim(claim: Any, sources: Sources, day: str) -> tuple[dict[str, Any] 
     return {"text": _spaces(text), "citations": rows}, list(dict.fromkeys(reasons))
 
 
+def is_day(value: Any) -> bool:
+    """A day written YYYY-MM-DD, and one that is in the calendar."""
+    try:
+        return date.fromisoformat(value).isoformat() == value
+    except (TypeError, ValueError):
+        return False
+
+
+def says_model(made: Any) -> bool:
+    """Whether ``generated_by`` names the model and its version. A day in the place of the version is no version (issue #976)."""
+    return isinstance(made, Mapping) and all(isinstance(made.get(k), str) and made[k].strip() for k in ("model", "version")) and not is_day(made["version"])
+
+
+def says_model_and_day(made: Any, day: Any) -> bool:
+    return says_model(made) and is_day(day)
+
+
 def marking_faults(draft: Mapping[str, Any]) -> list[str]:
     """What is wrong with how a draft is marked. A draft with a fault here stops the build (AGENTS.md, rule 4)."""
     made = draft.get("generated_by")
     faults = []
     if not isinstance(draft.get("id"), str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,79}", draft["id"]):
         faults.append("id")
-    if not isinstance(made, Mapping) or not all(isinstance(made.get(k), str) and made[k].strip() for k in ("model", "version")):
+    if not says_model(made):
         faults.append("generated_by")
     if draft.get("review_status") != REVIEW_STATUS:
         faults.append("review_status")
-    try:
-        if date.fromisoformat(draft["written_on"]).isoformat() != draft["written_on"]:
-            faults.append("written_on")
-    except (KeyError, TypeError, ValueError):
+    if not is_day(draft.get("written_on")):
         faults.append("written_on")
     return faults
 

@@ -60,8 +60,10 @@ const pageWords = page => page.startsWith("for/") && ROLES[page.slice(4)] ? "Sta
 const weekWords = period => "uke " + Number(period.slice(6)) + " i " + period.slice(0, 4);
 const monthWords = period => new Date(period + "-15T12:00:00Z").toLocaleDateString("nb-NO", { month: "long", year: "numeric", timeZone: "UTC" });
 async function readersView() {
+  const movedOn = pageWatch();
   const none = { weeks: [], months: [] };
   const [counts, build, kommuner] = await Promise.all([fetch("/api/teller").then(r => r.ok ? r.json() : null).catch(() => null), api("/build"), api("/kommuner")]);
+  if (movedOn()) return;
   const { weeks, months } = counts || none, names = new Map(kommuner.data.map(k => [k.region_code, k.region_name]));
   const table = (periods, words, before, caption, head, cell, id) => {
     const [now, last] = periods;

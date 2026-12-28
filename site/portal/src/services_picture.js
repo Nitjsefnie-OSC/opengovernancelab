@@ -5,7 +5,7 @@
 const SERVICE_CLASSES = [
   ["utdanning", "Utdanning", "Barnehage, skole og utdanning", ["Barnehage", "Skole og SFO", "Voksenopplæring og videregående", "Studier og utdanning"]],
   ["helse", "Helse", "Helse og omsorg", ["Helse og omsorg", "Helse og sykdom", "Funksjonsnedsettelse og hjelpemidler"]],
-  ["familie", "Familie", "Barn, familie og sosial hjelp", ["Barnevern", "Sosiale tjenester og bolig", "Barn og familie", "Gravferd og vigsel", "Dødsfall og arv"]],
+  ["familie", "Familie", "Barn, familie og sosial hjelp", ["Barnevern", "Sosiale tjenester og bolig", "Barn og familie", "Barn, unge og familie", "Gravferd og vigsel", "Dødsfall og arv"]],
   ["arbeid", "Arbeid", "Arbeid, trygd og pensjon", ["Arbeid og penger", "Pensjon"]],
   ["bolig", "Bolig", "Bolig, plan og eiendom", ["Plan, bygg og eiendom", "Bolig og eiendom"]],
   ["transport", "Transport", "Vei, bil og transport", ["Vei, parkering og transport", "Bil og førerkort"]],
@@ -13,7 +13,7 @@ const SERVICE_CLASSES = [
   ["naering", "Næring", "Næring og landbruk", ["Næring og bevilling", "Landbruk, vilt og natur", "Starte og drive virksomhet"]],
   ["skatt", "Skatt", "Skatt og folkeregister", ["Eiendomsskatt", "Skatt og folkeregister"]],
   ["trygghet", "Trygghet", "Beredskap, forsvar og rettssaker", ["Brann og beredskap", "Tvist, klage og rettssak", "Forsvar og samfunnsplikter"]],
-  ["innbygger", "Innbygger", "Pass, opphold, valg og innsyn", ["Demokrati og innsyn", "Integrering", "Pass, reise og ID", "Opphold og statsborgerskap"]],
+  ["innbygger", "Innbygger", "Pass, opphold, valg og innsyn", ["Demokrati og innsyn", "Faktura og digitale tjenester", "Integrering", "Pass, reise og ID", "Opphold og statsborgerskap"]],
   ["kultur", "Kultur", "Kultur, idrett og tilskudd", ["Kultur, idrett og frivillighet", "Tilskudd, priser og stipend"]],
 ];
 const SERVICE_OTHER = ["andre", "Andre", "Andre tjenester", []];
@@ -27,6 +27,8 @@ const servicePicture = (() => {
   const W = 500, MID = 212, EDGE = 162, HOLE = 40, NARROW = 13, rad = degrees => degrees * Math.PI / 180;
   const VIEWS = [["Hjul", "Du i midten, tjenestene rundt", "Én prikk for hver tjeneste. Innerst kommunen, så fylkeskommunen, ytterst staten."], ["Tabell", "Hvem gir hva", "Én prikk for hver tjeneste, område for område."]];
 
+  // The heading row of the table: the names are 18 high on a phone (.sv-name), and two lines of them have room without touching.
+  const HEAD_ROW = 42, HEAD_LINE = 17;
   const HEADS = [["Kommunen"], ["Bare", "fylke"], ["Staten"]];   // over the columns of the table, in as many lines as each has room for
 
   // A sector is as wide as its class needs, and never so narrow that its name has no room. The dots are as large as the fullest sector lets them be.
@@ -52,7 +54,7 @@ const servicePicture = (() => {
     }
   }
   function table(rows) {
-    const columns = [[98, 20], [272, 6], [336, 20]], step = 8, spots = new Map(), lines = []; let y = 30;
+    const columns = [[98, 20], [272, 6], [336, 20]], step = 8, spots = new Map(), lines = []; let y = HEAD_ROW;
     for (const [id] of classesOf(rows)) {
       const own = rows.filter(t => serviceClass(t) === id); let most = 1;
       columns.forEach(([x, many], w) => own.filter(t => serviceRing(t) === w).forEach((t, i) => { most = Math.max(most, Math.floor(i / many) + 1); spots.set(t.id, [x + (i % many) * step, y + 13 + Math.floor(i / many) * step]); }));
@@ -92,7 +94,7 @@ const servicePicture = (() => {
           return words(anchor === "end" ? Math.max(x, room) : anchor === "start" ? Math.min(x, W - room) : x, MID + (out + 9) * up + 5 + up * 6, anchor, name(a.id)[1], a.id === chosen ? "sv-name on" : "sv-name"); }));
       } else {
         under.replaceChildren(...way.lines.filter(l => l.id === chosen).map(l => svg("rect", { class: "sv-on", x: 0, y: l.y, width: W, height: l.high })), ...way.lines.map(l => svg("path", { class: "sv-line", d: "M0 " + l.y + "H" + W })));
-        over.replaceChildren(...HEADS.flatMap((lines, w) => lines.map((line, i) => words(way.columns[w][0] - 4, lines.length > 1 ? 11 + i * 14 : 19, "start", line, "sv-name on"))), ...way.lines.map(l => words(1, l.y + 18, "start", name(l.id)[1], "sv-name on")));
+        over.replaceChildren(...HEADS.flatMap((lines, w) => lines.map((line, i) => words(way.columns[w][0] - 4, HEAD_ROW - 9 - (lines.length - 1 - i) * HEAD_LINE, "start", line, "sv-name on"))), ...way.lines.map(l => words(1, l.y + 18, "start", name(l.id)[1], "sv-name on")));
       }
     }
     function mark() {
@@ -130,5 +132,5 @@ const servicePicture = (() => {
       // The page's own search and choice of who gives it dim the dots that do not fit. A search looks in every class.
       show(test, all) { fits = test; if (all && chosen) { chosen = null; ground(); } if (one && !test(one)) one = null; mark(); tell(); return chosen; } };
   }
-  return { draw, wheel, table, areaKey, HEADS };
+  return { draw, wheel, table, areaKey, HEADS, HEAD_ROW, HEAD_LINE };
 })();
