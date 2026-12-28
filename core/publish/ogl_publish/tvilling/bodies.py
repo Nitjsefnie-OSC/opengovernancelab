@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter, defaultdict
+from collections.abc import Iterator
 from typing import Any
 from urllib.parse import urlparse
 
@@ -159,9 +160,15 @@ def _sort_of(name: str) -> int:
     return 1 if name.endswith("departementet") or name == "Statsministerens kontor" else 2 if re.match(r"Kommunen|Fylkeskommunen|Klagenemnd i", name) else 0
 
 
+def _link_answers(source: Source) -> Iterator[list[dict[str, Any]]]:
+    """What the outside links answered, in the parts the export writes (issue #1056). None when the build has no link check."""
+    if source.has("link_status.json"):
+        yield from (source.read(part["file"].removeprefix("data/")) for part in source.read("link_status.json")["parts"])
+
+
 def _form_links(source: Source, forms: list[dict[str, Any]]) -> dict[str, str]:
     """The addresses a reader should not be sent to as if they were the form: ``h`` goes to an office's front page, ``d`` is gone."""
-    answers = {row["url"]: row for row in source.read("link_status.json")} if source.has("link_status.json") else {}
+    answers = {row["url"]: row for part in _link_answers(source) for row in part}
     path = lambda url: urlparse(url or "").path.strip("/").lower()  # noqa: E731
     out = {}
     for url in sorted({form["web_address"] for form in forms if form["web_address"]}):
