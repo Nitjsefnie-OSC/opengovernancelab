@@ -115,9 +115,12 @@ def test_no_view_turns_a_failed_request_into_nothing_there():
     # The button that finds the reader's kommune from the place: without the map it is not shown, and nothing is said about the data.
     place = {("kommune.js", 'if (navigator.geolocation && window.isSecureContext) fetch("data/kommunegrenser.json"'[:60]), ("lab.js", "if (!home && !asked) placeAllowed().then(yes => { if (yes && picker.isConnected)"[:60])}
     assert place <= silent
+    # The link to the whole link check: without the names of its parts the link says that it opens the list of them (issue #1056).
+    listed = {("front.js", 'const linkCheck = links ? await file("link_status.json").catch(() => null) : null;'[:60])}
+    assert listed <= silent
     # teller.js: the page then says that the counts could not be read ("Tallene kunne ikke hentes nå").
     # floor_view.js: the link to the case in Lovlab is then left out.
-    assert {name for name, _ in silent - place} == {"share.js", "accessibility.js", "privacy.js", "about.js", "built.js", "explorer.js", "teller.js", "floor_view.js"}, silent
+    assert {name for name, _ in silent - place - listed} == {"share.js", "accessibility.js", "privacy.js", "about.js", "built.js", "explorer.js", "teller.js", "floor_view.js"}, silent
 
 
 def test_the_labs_list_of_kommuner_tells_only_a_lost_request_as_lost():

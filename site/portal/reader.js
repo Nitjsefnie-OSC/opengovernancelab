@@ -79,6 +79,13 @@ async function sameBuild(value, name) {
   if (value && value.build && value.build !== build.build.id) throw new Error("Filen " + name + " er fra et annet bygg enn resten av siden. Last siden på nytt.");
   return value;
 }
+// What every outside link answered is in parts, which link_status.json names (issue #1056). Rows that do not add up are from two builds.
+async function linkStatusRows() {
+  const index = await file("link_status.json");
+  const rows = (await Promise.all((index.parts || []).map(p => file(p.file.replace(/^data\//, ""))))).flat();
+  if (rows.length !== index.links) throw new Error("Filene med svarene fra lenkene er fra to ulike bygg. Last siden på nytt.");
+  return rows;
+}
 async function documentFileByName(id) { const name = "doc/" + fileName(id) + ".json"; return sameBuild(await file(name), name); }
 async function documentFile(id) {
   const docs = await documents();
@@ -537,7 +544,7 @@ async function staticApi(path, params) {
   if (parts[0] === "forms" && !parts[1]) { const [rows, page] = paged(await file("forms.json").catch(missing("Dette bygget har ingen skjemaer")), params); return envelope(rows, "forms_list", page); }
   if (parts[0] === "link-status") {  // what the outside links answered when they were last asked; the page itself asks for those it says something of
     if (!(await file("build.json")).has_link_status) throw new Error("Dette bygget har ingen kontroll av lenkene");
-    const rows = params.verdict === "noted" ? await file("links_noted.json") : (await file("link_status.json")).filter(r => !params.verdict || r.verdict === params.verdict);
+    const rows = params.verdict === "noted" ? await file("links_noted.json") : (await linkStatusRows()).filter(r => !params.verdict || r.verdict === params.verdict);
     const [shown, page] = paged(rows, params);
     return envelope(shown, "link_status", page);
   }
