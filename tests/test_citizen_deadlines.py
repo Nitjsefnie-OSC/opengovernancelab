@@ -148,6 +148,13 @@ def test_a_health_service_is_not_given_the_rules_on_reasons_and_access_that_its_
     assert "§ 2-7" not in "".join(quoted("reasons", "oekonomisk-stoenad", [SOCIAL]))
 
 
+@pytest.mark.parametrize(("service", "right"), [("klage-paa-kommunal-tjeneste", "7-2"), ("lindrende-behandling", "2-1"), ("tjenester-til-personer-med-rusmiddelproblemer", "2-1"), ("helsetjeneste-for-flyktninger", "2-1"), ("en-ny-helsetjeneste", "2-1")])
+def test_where_the_act_does_not_settle_it_the_rules_stand_with_the_exception_beside_them(service: str, right: str):
+    """These can be home care or a nursing home, for which § 2-7 keeps the rules, or rest on another chapter than the one § 2-7 speaks of (QA on PR 1119)."""
+    reasons, after = quoted("reasons", service, [(HEALTH, right)])
+    assert "Forvaltningsloven § 24 sier" in reasons and after.count("§ 2-7 sier") == 2 and run("L.rulesOf(m, s('2026-12-04'), 'told').length", [(HEALTH, right)], service) == 1
+
+
 def test_an_individual_plan_and_any_other_decision_follow_what_the_reader_chose():
     plan = [(HEALTH, "2-5"), (SOCIAL, "28"), (CHILD, "15-9")]
     of = lambda law, service="individuell-plan-og-koordinator", rights=plan: run(f"L.general(m, s('2026-12-04', '{law}'))", rights, service)  # noqa: E731

@@ -53,11 +53,12 @@ const citizenLetter = (() => {
   const limitsFor = rights => Object.values(LIMIT).filter(l => rights.length ? rights.some(b => kindOf(b) === l.kind) : l.kind !== "unsettled");
   const limitsOf = (m, s) => { const own = m.limits.filter(l => l.kind === s.law); return m.limits.length > 1 && own.length ? own : m.limits; };
   // Pasient- og brukerrettighetsloven § 2-7 sets forvaltningsloven's chapters IV and V (access, reasons, the letter) aside for decisions under its chapter 2, and
-  // keeps them for the services in KEPT. "some" is where the page cannot know: the rules are then shown with the exception beside them (issue #1034).
-  const KEPT = ["brukerstyrt-personlig-assistanse", "helse-og-omsorgstjenester-i-hjemmet", "korttidsopphold-i-institusjon", "stoette-til-paaroerende", "stoettekontakt", "omsorgsbolig", "plass-i-sykehjem"].map(x => "service_type:" + x), CHAPTERS = ["reasons", "access", "told"];
+  // keeps them for the services in KEPT. OUTSIDE are those the exception cannot cover. "some" is every other health service, where the page cannot know (care for the
+  // dying can be given at home or in a nursing home): the rules are then shown with the exception beside them (issue #1034).
+  const KEPT = ["brukerstyrt-personlig-assistanse", "helse-og-omsorgstjenester-i-hjemmet", "korttidsopphold-i-institusjon", "stoette-til-paaroerende", "stoettekontakt", "omsorgsbolig", "plass-i-sykehjem"].map(x => "service_type:" + x), OUTSIDE = ["fastlege", "fysioterapi-og-ergoterapi", "habilitering-og-rehabilitering", "individuell-plan-og-koordinator"].map(x => "service_type:" + x), CHAPTERS = ["reasons", "access", "told"];
   function general(m, s) {
     const kinds = limitsOf(m, s).map(l => l.kind);
-    return !kinds.some(k => ["health", "unsettled"].includes(k)) ? "all" : m.service && KEPT.includes(m.service.id) ? "kept" : m.service && kinds.every(k => k === "health") ? "none" : "some";
+    return !kinds.some(k => ["health", "unsettled"].includes(k)) ? "all" : m.service && KEPT.includes(m.service.id) ? "kept" : m.service && OUTSIDE.includes(m.service.id) && kinds.every(k => k === "health") ? "none" : "some";
   }
   const rulesOf = (m, s, key) => CHAPTERS.includes(key) && general(m, s) === "none" ? key === "access" ? m.rules.journal : [] : m.rules[key] || [];
   const exceptOf = (m, s) => ({ all: [], kept: m.rules.kept })[general(m, s)] || [...m.rules.aside, ...m.rules.kept];
