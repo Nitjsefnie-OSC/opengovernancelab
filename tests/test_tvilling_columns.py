@@ -274,9 +274,10 @@ def test_the_pictures_of_people_and_services_say_that_ai_chose_the_reckoning():
     more, folk = _code("flere-bilder.js"), _code("folk.js")
     assert 'sayMark = (what, how) => el("span", { class: "saym" }, kib(what), how ? el("small", { class: "kiw how" }, how) : null),' in more
     assert 'folkMark = () => (A.sim ? "" : sayMark("KI har valgt regnemåten. Tallene er SSBs.", HOW));' in more, "in SIM Norge the surface itself says it"
+    assert 'HOW = "KI har valgt regnemåten: hver alder bruker det samme som i hele landet i dag.",' in more, "what AI chose, in the words one sees"
     said = {name: code[code.index(f"function {name}()"):] for name, code in (("drawCalc", more), ("drawCross", more), ("drawWeave", more), ("drawWork", more), ("folkLayout", folk))}
-    marks = {"drawWeave": 'sayMark("KI har koblet tjenestene til lovene og valgt regnemåten. Tallene er SSBs, og lovene er Lovdatas.", HOW), );',
-             "drawWork": 'sayMark("KI har valgt regnemåten for årene etter " + last + ". Tallene fram til " + last + " er SSBs.")'}
+    marks = {"drawWeave": 'sayMark( "KI har koblet tjenestene til lovene og valgt regnemåten. Tallene er SSBs, og lovene er Lovdatas.", "KI har koblet lovene til tjenestene og valgt regnemåten.", ), );',
+             "drawWork": 'sayMark( "KI har valgt regnemåten for årene etter " + last + ". Tallene fram til " + last + " er SSBs.", "KI har valgt regnemåten etter " + last + ".", )'}
     for name, code in said.items():
         own = code[: code.find(" function ", 10)]
         assert marks.get(name, "folkMark(),") in own, name
@@ -297,7 +298,24 @@ def test_the_goals_for_emissions_are_the_climate_acts_least():
     """Klimaloven §§ 3, 4 and 5 (lov/2017-06-16-60), read in Lovdata's pack: at least 55 percent, at least 70–75 and in the order of 90 to 95."""
     if not (SRC / "flere-bilder.js").is_file():
         pytest.skip("comes with a later part")
-    assert "GOALS = [ [2030, 55], [2035, 70], [2050, 90], ]," in _code("flere-bilder.js")
+    code = _code("flere-bilder.js")
+    assert "GOALS = [ [2030, 55], [2035, 70], [2050, 90], ]," in code
+    # The act says nothing of the years between, so the line there is never called what the act asks for.
+    assert '"prosentpoeng over linjen mot klimalovens mål"' in code and not re.search(r"klimaloven krever", code)
+    assert '"Klimaloven §§ 3–5 har mål for " + GOALS' in code and '". Linjen mellom dem har KI trukket."' in code
+
+
+def test_no_one_is_said_to_pay_nothing_who_pays_something():
+    """For a small kommune the tax of its oldest is a few million kroner. "Ingen" is said of nothing at all, and what is drawn is what the sum holds."""
+    if not (SRC / "folk.js").is_file():
+        pytest.skip("comes with a later part")
+    code = _code("folk.js")
+    assert 'tw = T > 0 ? money(T) : "Ingen", e1 = T > 0 ? each2(T, ppl) : "",' in code
+    assert "if (G2 > 0) parts.push(" in code and "...(G2 > 0 ? [[" in code and "1e8" not in code
+    assert 'nf(n / 1e6, n < 1e7 ? 1 : 0) + " mill. kr"' in code, "a small sum is not rounded to 0"
+    assert "[unit1, sum1] = sums(now.kr)," in code and "[unit1, sum1] = sums(add(L, (q) => q.n * q.v.one))," in _code("flere-bilder.js"), "nor are the sums beside each other"
+    assert not re.search(r"nf\((?!n / 1e9)[^,()]*(?:\([^()]*\))?[^,()]* / 1e9", code), "a sum in billions is written by money or sums"
+    assert "add(h, (id) => use.get(id)[k])" in code, "each is counted in the layer of their own age"
 
 
 def test_what_is_copied_out_of_the_table_says_what_ai_and_programs_made():
@@ -319,7 +337,7 @@ def test_the_picture_of_the_money_says_that_ai_sorted_it_and_that_it_is_the_budg
     if not (SRC / "pyramide.js").is_file():
         pytest.skip("comes with a later part")
     code = _code("pyramide.js")
-    assert 'ribs.length ? sayMark("KI har sortert pengene etter hvem de kommer fra og går til. Beløpene er statens egne.") : "",' in code
+    assert 'ribs.length ? sayMark("KI har sortert pengene etter hvem de kommer fra og går til. Beløpene er statens egne.", "KI har sortert pengene.") : "",' in code
     assert "if (A.river) coneKey();" in code, "on a small screen too"
     assert '(old ? DATA.money.years[0] : yy4) + (sm || lw > 180 ? ", vedtatt" : "")' in code, "adopted for every year, not only the last"
     assert "early = yearOf(S.t) < euFrom();" in code
