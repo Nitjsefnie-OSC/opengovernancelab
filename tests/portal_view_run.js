@@ -74,6 +74,7 @@ const code = [
   "kept.js",
   "meeting.js",
   "ministry_issues.js",
+  "ministry_work.js",
   "ministry.js",
   "production.js",
   "kostra.js",
