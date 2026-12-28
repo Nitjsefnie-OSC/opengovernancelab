@@ -193,6 +193,15 @@ def test_the_mark_of_an_ai_block_is_kept_or_cut_together_with_its_text(notes):
 
 
 @needs_chrome
+def test_a_heading_of_an_ai_block_without_text_in_the_note_gives_way_to_the_next(notes):
+    """QA on PR 1077: a heading whose text is in a closed box stood empty in the note, before the next heading."""
+    lines = [line for line in notes["parts"]["emptied"]["short"].split("\n") if line]
+    at = lines.index("## Muligheter")
+    assert lines[at + 1:at + 4] == ["Forslag fra KI Modell 1, 26.12.2026 [Ikke validert]", "## Sammenheng", "- En sak til: se paragrafen"]
+    assert "## Valgene" not in lines and "Et valg." in notes["parts"]["emptied"]["all"]
+
+
+@needs_chrome
 def test_the_whole_page_is_still_there_as_the_second_choice(notes):
     assert all(len(notes[page]["all"]) > len(notes[page]["short"]) for page in PAGES)
     assert "Om dataene:" in notes["care"]["all"] and "data-short" not in notes["care"]["allHtml"]

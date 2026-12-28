@@ -36,7 +36,8 @@ function shortGroups(root) {
       if (!text || (node.matches("p, div") && onlyLinks(node))) return;
       if (node.matches("h2, h3, h4, summary")) {
         const here = groups[groups.length - 1];   // an AI block with only its mark so far takes the headings before its text
-        if (!here.ki || here.lines.filter(l => l.kind !== "head").length > 1) groups.push({ head: text, lines: [] }); else if (here.head) add({ kind: "head", text }); else here.head = text;
+        const before = here.lines[here.lines.length - 1];   // and of two headings in a row only the last: what stood under the first is left out
+        if (!here.ki || here.lines.filter(l => l.kind !== "head").length > 1) groups.push({ head: text, lines: [] }); else if (!here.head) here.head = text; else if (before && before.kind === "head") before.text = text; else add({ kind: "head", text });
         return;
       }
       add(node.matches("li") ? { kind: "li", item: true, text } : { kind: "p", item: Boolean(node.closest(".text, .lawquote")), law: Boolean(node.closest(".text, .lawquote")), text, loose: node.parentNode === root && node.matches(".soft") });

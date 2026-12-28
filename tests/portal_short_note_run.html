@@ -31,6 +31,14 @@ async function run() {
       el("section", {}, el("p", {}, "Etter blokken.")));
     return { short: shortText(), all: asText(view) };
   })()`);
+  // An AI block where what stands under its first heading is closed, and so left out of the note.
+  out.parts.emptied = w.eval(`(() => {
+    const row = { generated_by: { model: "Modell", version: "1" }, written_on: "2026-12-26", review_status: "unreviewed" };
+    view.replaceChildren(el("h1", {}, "Kommunen"),
+      kiBlock("proposal", row, {}, el("h2", {}, "Muligheter"), el("section", {}, el("h3", {}, "Valgene"), el("details", {}, el("summary", {}, "Vis valgene"), el("p", {}, "Et valg."))),
+        el("section", {}, el("h3", {}, "Sammenheng"), el("ul", {}, el("li", {}, "En sak til: ", el("a", { href: "#section/x" }, "se paragrafen"))))));
+    return { short: shortText(), all: asText(view) };
+  })()`);
 }
 run().catch(e => { out.error = String(e) + " on " + Object.keys(out).length + " done; faults: " + (frame.contentWindow.faults || []).join(" | "); }).finally(() => { document.getElementById("out").textContent = JSON.stringify(out); });
 </script>
