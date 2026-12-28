@@ -343,7 +343,7 @@ def test_the_page_says_what_is_a_forecast_whose_it_is_and_what_is_missing(served
     main = done.stdout[done.stdout.index('id="view"'):]
     page = main[:main.index("</main>")]
     said = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", page))).replace("\u00a0", " ")
-    assert "239,3 millioner Sm³ oljeekvivalenter i 2025. Lagt sammen blir Sokkeldirektoratets fire anslag 158,6 i 2035." in said and "Sokkeldirektoratet venter 158,6" not in said and "Vi har lagt dem sammen." in said and "NVE venter 189,5 TWh, og Statnett venter 179,9 TWh." in said
+    assert "239,3 millioner Sm³ oljeekvivalenter i 2025. Lagt sammen blir Sokkeldirektoratets fire anslag 158,6 i 2035." in said and "Sokkeldirektoratet venter 158,6" not in said and "Vi har lagt dem sammen." in said and said.count("Stiplet: kildens anslag, lagt sammen av oss") == 1 and "NVE venter 189,5 TWh, og Statnett venter 179,9 TWh." in said
     assert "Alle anslagene er kildenes egne. Vi lager ingen." in said and "161,8 TWh i 2025 og brukte 139 TWh" in said, "SSB's GWh are shown as TWh"
     assert "NaN" not in said and "undefined" not in said and page.count("nr-ahead") > 20 and page.count("<figure") >= 7
     assert all(g["title"] in said for g in own.GAPS) and "lest 28.12.2026" in said

@@ -78,7 +78,7 @@ const naturalResources = (() => {
     const end = Math.max(...shown.flatMap(s => s.values.map(v => v.year))), title = p.dated ? p.title.replace(/\d{4}$/, end) : p.title, pic = picture(lines, unit);
     const notes = [...new Map(whole.flatMap(s => [s.note, shown.includes(s) ? null : s.summed].filter(Boolean).map(t => [t, heading(s)])))];
     const node = el("figure", { class: "chart nr-chart" }, el("figcaption", {}, title, el("div", { class: "soft" }, capital(unit))),
-      el("ul", { class: "nr-key" }, lines.length > 1 ? lines.map(l => { const k = el("i", { "aria-hidden": "true" }); k.style.background = l.colour; return el("li", {}, k, l.word); }) : null, ahead ? el("li", {}, el("i", { class: "nr-dashes", "aria-hidden": "true" }), was ? "Stiplet: anslag fra kilden" : "Anslag fra kilden") : null),
+      el("ul", { class: "nr-key" }, lines.length > 1 ? lines.map(l => { const k = el("i", { "aria-hidden": "true" }); k.style.background = l.colour; return el("li", {}, k, l.word); }) : null, ahead ? el("li", {}, el("i", { class: "nr-dashes", "aria-hidden": "true" }), lines.some(l => l.s.summed && last(l.s, "forecast")) ? "Stiplet: kildens anslag, lagt sammen av oss" : was ? "Stiplet: anslag fra kilden" : "Anslag fra kilden") : null),
       pic.nodes, shown.map(s => s.summed ? el("p", { class: "soft" }, s.summed) : null), from(whole), el("details", {}, el("summary", {}, whole.length > shown.length ? "Alle tallene, med flere anslag og deler" : "Alle tallene"), numbers(whole, title), notes.length ? el("ul", {}, notes.map(([t, h]) => el("li", {}, h + ": " + t))) : null));
     return { node, begin: pic.begin };
   }
