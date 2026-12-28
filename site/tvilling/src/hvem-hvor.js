@@ -481,7 +481,7 @@ const formLinks = (r, f, dr) => {
     real = dr && [dr.u, "Det ekte skjemaet"];
   if (own)
     return {
-      src: [own, "Les om skjemaet" + (/\.skatteetaten\.no\//.test(own) ? " hos Skatteetaten" : "")],
+      src: [own, "Les om skjemaet" + (own.includes("skatteetaten.no/") ? " hos Skatteetaten" : "")],
       more: [[reg, "Oppgaveregisteret"], real],
     };
   if (w && !k) return { src: [w, "Åpne skjemaets side"], more: [[reg, "Oppgaveregisteret"], real] };
