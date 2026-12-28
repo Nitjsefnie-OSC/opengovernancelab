@@ -79,6 +79,14 @@ def region_of(table: str) -> tuple[str, str]:
     return (REGION, NATIONAL) if TABLES[table][0].startswith("KOS") else (PLAIN_REGION, PLAIN_NATIONAL)
 
 
+def _selection(table: str) -> dict[str, Any]:
+    return {region_of(table)[0]: "*", **SELECT.get(table, {}), "ContentsCode": TABLES[table], "Tid": f"top({YEARS})"}
+
+
+def questions() -> list[tuple[str, dict[str, Any]]]:
+    return [(table, _selection(table)) for table in TABLES]
+
+
 def cell_id(table: str, contents: str, dimensions: Mapping[str, str] | None = None) -> str:
     """``12255:KOSgrunnskolepoe0000``, with the values of the table's own variables after it, in the order of the variables' names."""
     return ":".join([table, contents, *(value for _, value in sorted((dimensions or {}).items()))])
@@ -119,10 +127,10 @@ def read(kommuner: Sequence[Mapping[str, str]], get, retrieved_at: str, earlier:
     country: dict[str, dict[str, Any]] = {}
     updated: dict[str, Any] = {}
     not_read = []
-    for table, contents in TABLES.items():
+    for table in TABLES:
         region_name, national = region_of(table)
         try:
-            dataset = pxweb.fetch(table, {region_name: "*", **SELECT.get(table, {}), "ContentsCode": contents, "Tid": f"top({YEARS})"}, get)
+            dataset = pxweb.fetch(table, _selection(table), get)
         except Refused:
             raise
         except SourceError:

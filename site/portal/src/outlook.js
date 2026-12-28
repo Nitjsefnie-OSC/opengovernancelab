@@ -190,7 +190,7 @@ function packPart(m, st, on) {   // the sack: each layer now and then, and one c
 function carryPart(m, st, W) {   // how many of working age stand behind each person of 80 or more
   const per = y => m.residents("19-66", st.alt, y) / m.residents("80+", st.alt, y), a = per(m.now), b = per(st.year), n = Math.ceil(Math.max(a, b) - .05), gap = Math.min(40, (W - 62) / n), h = Math.min(48, gap * 1.9);
   const row = (v, words) => { const g = s("svg", { height: h + 6, viewBox: `0 0 ${W} ${h + 6}`, role: "img", "aria-label": `${words}: ${nf(v, 1)} i arbeidsfør alder for hver på 80 år eller mer` }, elder(16, h + 2, h, "var(--v-eldre)"));
-    for (let i = 0; i < n; i++) { const x = 62 + gap * (i + .5), part = Math.max(0, Math.min(1, v - i)), id = "k-c" + words.replace(/\W/g, "") + i; g.append(person(x, h + 2, h, "var(--line)"));
+    for (let i = 0; i < n; i++) { const x = 62 + gap * (i + .5), part = Math.max(0, Math.min(1, v - i)), id = "k-c" + words.replace(/\W/g, "") + i; g.append(person(x, h + 2, h, "var(--bg)", { stroke: "var(--ghost)", "stroke-width": 60 / h }));   // an outline: told apart from a filled one, and seen on the page
       if (part > .02) g.append(s("clipPath", { id }, s("rect", { x: x - h * .22, y: 0, width: h * .44 * part, height: h + 6 })), s("g", { "clip-path": `url(#${id})` }, person(x, h + 2, h, "var(--ridge)"))); }
     return el("div", {}, el("p", { class: "lab" }, words), g); };
   return [el("h3", {}, b < a - .3 ? "Færre å dele på for hver over 80" : b > a + .3 ? "Flere å dele på for hver over 80" : "Omtrent like mange å dele på"), row(a, "I dag"), row(b, "I " + st.year), el("div", { class: "o-key" }, el("span", {}, "Én med stokk er én på 80 år eller mer. De andre er 19–66 år."))];
@@ -239,7 +239,7 @@ function economyChart(figure, label, rows, name) {
   const g = s("svg", { viewBox: `0 0 ${W} 142`, role: "img", "aria-label": `${label}, prosent av inntektene. ` + rows.map(r => `${r.year}: ${r.value === null ? "mangler" : nf(r.value, 1)}, landet ${r.country === null ? "mangler" : nf(r.country, 1)}`).join(". ") });
   rows.forEach((r, i) => { const x = i * cw + cw / 2, h = Math.abs(r.value || 0) * k, y = r.country === null ? 0 : zero - r.country * k;
     g.append(withTip(s("g", {}, s("rect", { x: x - cw / 2, y: 0, width: cw, height: 142, fill: "transparent" }),
-      r.value === null ? s("text", { x, y: zero - 8, "text-anchor": "middle" }, "–") : s("rect", { x: x - 12, y: r.value >= 0 ? zero - h : zero, width: 24, height: Math.max(2, h), rx: Math.min(4, h / 2), fill: r === last ? "var(--ridge)" : "var(--ghost)", opacity: r === last ? 1 : .6 }),
+      r.value === null ? s("text", { x, y: zero - 8, "text-anchor": "middle" }, "–") : s("rect", { x: x - 12, y: r.value >= 0 ? zero - h : zero, width: 24, height: Math.max(2, h), rx: Math.min(4, h / 2), fill: r === last ? "var(--ridge)" : "var(--ghost)" }),
       r.country === null ? null : [s("path", { d: `M${x - 20} ${y}h40`, stroke: "var(--bg)", "stroke-width": 6 }), s("path", { d: `M${x - 20} ${y}h40`, stroke: "var(--ink)", "stroke-width": 2.5 })],
       s("text", { x, y: 138, "text-anchor": "middle" }, r.year)), () => [[r.value === null ? "Mangler" : nf(r.value, 1) + " %", name], [r.country === null ? "–" : nf(r.country, 1) + " %", "landet"]])); });
   g.append(s("path", { d: `M0 ${zero}H${W}`, stroke: "var(--soft)" }));

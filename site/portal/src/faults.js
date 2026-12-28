@@ -152,7 +152,7 @@ async function faultsView(first, ...rest) {
     el("section", { class: "group" }, el("h2", { class: "small" }, "Hele listen"), list),
     el("section", { class: "group" }, el("h2", { class: "small" }, "Slik holdes listen ved like"), el("ul", { class: "list" }, el("li", {}, FAULT_CHECKED), el("li", {}, "Rundskriv, registre og sjekklister leses på nytt for seg. Dagen de sist ble lest, står på hver feil."),
       el("li", {}, "Har du funnet en feil, eller tar vi feil? ", el("a", { href: "#feedback" }, "Si fra i skjemaet under"), " med lenke til kilden."),
-      el("li", {}, "Et program har også funnet henvisninger som ingen har lest ennå. ", link("outdated-references", "Hjelp til med å kontrollere dem"), "."))), caveats(body));
+      el("li", {}, "Et program har også funnet henvisninger som kan være utdaterte. Ikke alle er lest. ", link("outdated-references", "Hjelp til med å kontrollere dem"), "."))), caveats(body));
   foot(body);
 }
 function faultsOf(name, body, rows) {

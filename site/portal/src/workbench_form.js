@@ -37,7 +37,7 @@ const formMessage = (() => {
       ...bare.map(l => ({ label: FOUND, text: "Lenken i registeret viser til " + actOf(l) + " for " + titled(l) + ". Vi vet derfor ikke om hjemmelen finnes i dataene.", refs: [of] })),
       ...unread.map(l => ({ label: FOUND, text: "Vi klarte ikke å lese hvilken lov eller forskrift registeret viser til for " + titled(l) + ".", refs: [of] })),
       ...placed.map(l => ({ label: FOUND, text: "Oppgitt hjemmel finnes i dataene: " + placeName(l) + ".", refs: [of, law] }))];
-    const news = placed.flatMap(l => changed.filter(c => c.section_id === l.to_id).map(c => ({ label: FOUND, text: "Den siste endringen av loven" + (c.in_force ? ", i kraft " + day(c.in_force) + "," : "") + " nevner " + placeName(l) + ". Vi vet ikke om endringen betyr noe for skjemaet.", refs: [law] })));
+    const news = placed.flatMap(l => changed.filter(c => c.section_id === l.to_id).map(c => ({ label: FOUND, text: "Den siste endringen av " + (c.kind === "law" ? "loven" : "forskriften") + (c.applies_from ? ", i kraft " + day(c.applies_from) + "," : "") + " nevner " + placeName(l) + ". Vi vet ikke om endringen betyr noe for skjemaet.", refs: [law] })));
     // The matter in one sentence, for the first step; the analysis has each basis for itself.
     const all = missing.length + placed.length, listed = (rows, name) => rows.map(name).join(", ");
     const gone = !outside.length ? "" : (all === 1 ? "Den finnes ikke i dataene: " : number(outside.length) + " av dem finnes ikke i dataene: ") + listed(outside, l => actOf(l) + " (" + titled(l) + ")") + ".";

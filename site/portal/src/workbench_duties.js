@@ -78,7 +78,7 @@ const dutyList = (() => {
     for (const x of LACKS) p(x);
     say(measured(m), null);
     say(checked(m), null);
-    if (m.kind !== "law") p("Endringer av paragrafer i forskrifter er ikke med i dataene.");
+    if (m.kind !== "law") p("Endringer av paragrafer i forskrifter er ikke med her.");
     else if (!m.changes) p("Vi har ikke data om hva som er endret i loven nå.");
     if (!m.hasMore) p("Flere mulige plikter, funnet med flere ordregler og av KI, er ikke med. Vi har ikke data om dem nå.");
     return list();

@@ -80,11 +80,15 @@ const lawPicture = (() => {
     const all = dots(s); if (!all.length) return null;
     const canvas = el("canvas", { tabindex: "0", role: "application", "aria-label": "Pyramide av lover og forskrifter, med én prikk utenfor for hver endring som venter. Bruk piltastene for å gå fra endring til endring. De samme endringene står i listene på siden." });
     const says = el("div", { class: "lp-says", "aria-live": "polite" }, el("p", {}, "Henter bildet.")), title = el("h2", { class: "small" }, TITLE[0]), under = el("p", { class: "lp-under" }, "\u00a0");
-    const button = (words, attrs = {}) => el("button", { type: "button", ...attrs }, words), views = ["Pyramide", "Kalender"].map((w, i) => button(w, { "aria-pressed": String(!i) })), go = button("Spill av siste år", { class: "lp-go", hidden: "" });
+    const button = (words, attrs = {}) => el("button", { type: "button", ...attrs }, words), views = ["Pyramide", "Kalender"].map((w, i) => button(w, { "aria-pressed": String(!i) })), pile = button("Stabel", { "aria-pressed": "false" }), stack = lawStack.part(), go = button("Spill av siste år", { class: "lp-go", hidden: "" });
     const chips = [...FROM.map(f => [f, NAME[f], all.filter(d => d.from === f).length]), ...(kommune ? [] : [["kommune", "Kan angå kommuner", all.filter(d => d.kommune).length]])].filter(([key, , n]) => n || COLOUR[key])
       .map(([key, name, n]) => ({ key, name, n, node: button([COLOUR[key] ? el("i", { style: "background:var(" + COLOUR[key] + ")" }) : null, name + " " + number(n)], { "aria-pressed": "false", hidden: n ? null : "" }) }));
-    const node = el("section", { class: "le-picture not-in-note", "aria-label": "Bilde av endringene" }, title, el("div", { class: "lp-tools" }, el("div", { class: "lp-views", role: "group", "aria-label": "Velg visning" }, views), go), under, canvas, el("div", { class: "lp-chips" }, chips.map(c => c.node)), says);
-    return { node, all, today: s.today, canvas, says, title, under, views, go, chips };
+    const node = el("section", { class: "le-picture not-in-note", "aria-label": "Bilde av endringene" }, title, el("div", { class: "lp-tools" }, el("div", { class: "lp-views", role: "group", "aria-label": "Velg visning" }, views, pile), go), under, canvas, el("div", { class: "lp-chips" }, chips.map(c => c.node)), says, stack.node);
+    const p = { node, all, today: s.today, canvas, says, title, under, views, go, chips };
+    // The stack of laws takes the whole width and hides the rest of the picture. The two other views bring it back.
+    pile.addEventListener("click", () => { if (node.classList.contains("stacked")) return; if (p.rest) p.rest(); node.classList.add("stacked"); [...views, pile].forEach(b => b.setAttribute("aria-pressed", String(b === pile))); title.textContent = "Rydder vi i lovene, eller legger vi bare til?"; stack.show(); node.scrollIntoView(); });
+    views.forEach((b, i) => b.addEventListener("click", () => { if (!node.classList.contains("stacked")) return; node.classList.remove("stacked"); stack.hide(); pile.setAttribute("aria-pressed", "false"); views.forEach(v => v.setAttribute("aria-pressed", String(v === b))); title.textContent = TITLE[i]; node.scrollIntoView({ block: "nearest" }); }));
+    return p;
   }
 
   // The rules' places: a side for each ministry, as wide as what stands on it and waits before it. On the front page a side is as wide as the
@@ -224,6 +228,7 @@ const lawPicture = (() => {
     function play() { for (const n of N.rules) n.lit = null; next = 0; flying = []; spent = 0; one = land = pick = goal = null; year = view === 1; playing = true; played = true; show(); }
     function open(d) { if (playing) finish(); one = d; land = null; if (d && !view) { const a = d.rules && d.rules.length ? d.rules[0].a : N && N.sides.get(d.side) ? N.sides.get(d.side).mid : null; if (a !== null) goal = turn + wrap(a - turn); } say(); wake(); }
 
+    p.rest = () => { if (playing) finish(); };
     p.go.addEventListener("click", () => { if (playing) finish(); else if (year) { year = false; land = pick = null; show(); } else play(); });
     p.views.forEach((b, i) => { if (!N && !i) b.hidden = true; b.addEventListener("click", () => { if (playing) finish(); view = i; if (year) pick = null; year = false; land = null; show(); }); });
     p.chips.forEach(c => c.node.addEventListener("click", () => { if (playing) finish(); pick = pick === c.key ? null : c.key; one = land = null; show(); }));
