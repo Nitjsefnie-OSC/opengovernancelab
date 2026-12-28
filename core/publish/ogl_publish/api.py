@@ -254,16 +254,20 @@ MINISTRIES_ARE = ("The ministry is the name Lovdata gives under \"Departement\" 
                   "ministry, and a few regulations have Stortinget or Statsministerens kontor. It says where the text belongs in the government, not whom it binds. "
                   "A document with more than one name is counted under each, so the rows add up to more than the totals in page.")
 MINISTRY_DUTIES_ARE = ("The sections that may put a duty on a kommune are candidates a program found by the words, unreviewed. The program misses duties, more of them in "
-                       "regulations than in laws, so a ministry with no candidate may still have duties for kommuner. Only the first list of candidates (/v1/duties) is counted.")
+                       "regulations than in laws, so a ministry with no candidate may still have duties for kommuner. The counts of a ministry are of the first list of candidates (/v1/duties) only. "
+                       "The second list (/v1/more-duties) is kept apart, in more_duties on each document of a ministry.")
 
 
 def ministries_of(db: sqlite3.Connection) -> dict[str, Any]:
     """Each ministry with its laws and regulations, and how many of them have a section that may put a duty on a kommune.
 
-    ``duty_candidates`` is by document. The counts of duties are None in a build without duty candidates; none is not zero.
+    ``duty_candidates`` and ``more_duties`` (the second list, never added to the first) are by document. The counts of duties are None
+    in a build without that list; none is not zero.
     """
     with_duties = _has_table(db, "duty_candidate")
     duties_on = {r[0]: r[1] for r in db.execute('SELECT document_id, COUNT(*) FROM "duty_candidate" GROUP BY document_id')} if with_duties else {}
+    more_on = {r[0]: {"found": r[1], "found_by_words": r[2], "found_by_a_model": r[3]} for r in db.execute(
+        'SELECT document_id, COUNT(*), COUNT(method), COUNT(generated_by) FROM "more_duty" GROUP BY document_id')} if _has_table(db, "more_duty") else None
     names = ("laws", "regulations", "laws_with_duty_candidates", "law_duty_candidates", "regulations_with_duty_candidates", "regulation_duty_candidates")
 
     def empty() -> dict[str, Any]:
@@ -282,7 +286,7 @@ def ministries_of(db: sqlite3.Connection) -> dict[str, Any]:
     pages = ministry_pages(db)
     rows = [{"ministry": m, "own_page": m in ministry_figures.MINISTRIES, **row, "short": ministry_in_short(pages.get(m))} for m, row in found.items()]
     rows.sort(key=lambda r: (-(r["law_duty_candidates"] or 0), -r["laws"], -r["regulations"], r["ministry"]))
-    return {"rows": rows, "page": {"ministries": len(rows), **total, **without, "audits_waiting": audits_waiting(db)}, "duty_candidates": duties_on if with_duties else None}
+    return {"rows": rows, "page": {"ministries": len(rows), **total, **without, "audits_waiting": audits_waiting(db)}, "duty_candidates": duties_on if with_duties else None, "more_duties": more_on}
 
 
 MINISTRY_BUDGET_IS = ("The budget is what Stortinget adopted in December before the year (from DFØ, or from Stortinget's own decisions for a year DFØ does not have yet). Changes made during the year are not in it. "
@@ -309,7 +313,7 @@ def ministry_caveats(db: sqlite3.Connection) -> tuple[str, ...]:
 
 
 def ministry_tables(db: sqlite3.Connection) -> tuple[str, ...]:
-    return ("document", *(t for t in ("duty_candidate", *ministry_figures.TABLES, ministrybrief.KIND, ministryissue.TABLE, ministrywork.TABLE, "service_type_state", "state_service_more") if _has_table(db, t)))
+    return ("document", *(t for t in ("duty_candidate", "more_duty", *ministry_figures.TABLES, ministrybrief.KIND, ministryissue.TABLE, ministrywork.TABLE, "service_type_state", "state_service_more") if _has_table(db, t)))
 
 
 MINISTRY_PARTS = ("budget", "staff", "lines", "audits", "brief", "issues", "work")
@@ -387,9 +391,10 @@ def ministry(request: Request) -> Answer:
     row = next((r for r in found["rows"] if r["ministry"] == name), None)
     if row is None:
         raise ApiError(404, f"no law or regulation in this build names the ministry {name!r}")
-    duties_on, decrees = found["duty_candidates"], decrees_in_force(request.db)
+    duties_on, more_on, decrees = found["duty_candidates"], found["more_duties"], decrees_in_force(request.db)
     documents = [{**{k: d[k] for k in ("id", "kind", "title", "short_title", "in_force_state", "in_force_next")}, "in_force_decree": brief_decree(decrees, d["id"]),
-                  "ministries": json.loads(d["ministries"]), "duty_candidates": None if duties_on is None else duties_on.get(d["id"], 0)}
+                  "ministries": json.loads(d["ministries"]), "duty_candidates": None if duties_on is None else duties_on.get(d["id"], 0),
+                  "more_duties": None if more_on is None else more_on.get(d["id"], dict.fromkeys(("found", "found_by_words", "found_by_a_model"), 0))}
                  for d in request.rows('SELECT * FROM "document" WHERE EXISTS (SELECT 1 FROM json_each(ministries) WHERE value = ?)', (name,))]
     documents.sort(key=lambda d: (d["kind"] != "law", -(d["duty_candidates"] or 0), d["id"]))
     tables, said = _decrees_said(any(d["in_force_decree"] for d in documents))
@@ -4796,7 +4801,7 @@ NORWEGIAN: dict[str, str] = {
                           "anbefalingene eller konklusjonene nevner. Sier innstillingen ikke hvem som har ansvaret, har et program hentet den setningen fra Riksrevisjonens egen rapport, og siden i rapporten er oppgitt. Siden sier ikke hva departementet har gjort siden. De årlige rapportene (Dokument 1, 3:1 og 3:2) er ikke med, og en revisjon komiteen ikke har behandlet, står bare med tittel."),
     MINISTRY_BRIEF_IS: ("Oppsummeringen og ideene er skrevet av KI ut fra disse tallene og navngitte offentlige kilder, og ingen har validert dem. Hver påstand sier om den er et faktum, en analyse eller et forslag, og hva den bygger på."),
     MINISTRY_DUTIES_ARE: ("Paragrafene som kan legge en plikt på kommunen, er kandidater et program har funnet ut fra ordene, og ingen har validert dem. Programmet finner ikke alle pliktene, og det "
-                          "mangler flere i forskrifter enn i lover. Et departement uten kandidater kan derfor likevel ha plikter for kommunene. Bare den første listen over kandidater er talt."),
+                          "mangler flere i forskrifter enn i lover. Et departement uten kandidater kan derfor likevel ha plikter for kommunene. Tallene for departementet gjelder bare den første listen over kandidater. Den andre listen står for seg, dokument for dokument."),
     SUPERVISION_IS: ("En rad er en paragraf i en lov der et program har funnet ord som kan gi et statlig organ tilsyn eller en sanksjon (pålegg om retting, mulkt eller "
                      "overtredelsesgebyr) som en kommune kan møte. Programmet leser ordene og ikke noe annet. Når de nevner en kommune, eller sier at kapittel 30 i "
                      "kommuneloven gjelder, er raden merket som kommuneplikt: en plikt bare kommuner har. Når de bare sier at loven skal følges, er den merket som "

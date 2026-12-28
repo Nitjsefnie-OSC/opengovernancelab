@@ -684,9 +684,10 @@ async function staticApi(path, params) {
     if (parts.length === 1) return envelope(all.rows, "ministries", all.page);
     const row = all.rows.find(r => r.ministry === parts[1]);
     if (!row) throw new Error("Ingen lov eller forskrift i dette bygget har departementet " + parts[1]);
-    const on = all.duty_candidates, docs = await documents();
+    const on = all.duty_candidates, second = all.more_duties, docs = await documents();   // the second list is kept apart, and null in a build from before it
     const theirs = docs.rows.filter(r => (r[12] || []).includes(row.ministry)).map(r => ({ id: r[0], kind: r[1], title: r[3], short_title: r[4], in_force_state: r[9] ?? null,
-      in_force_next: r[10] ?? null, in_force_decree: r[11] ?? null, ministries: r[12], duty_candidates: on ? on[r[0]] || 0 : null }));
+      in_force_next: r[10] ?? null, in_force_decree: r[11] ?? null, ministries: r[12], duty_candidates: on ? on[r[0]] || 0 : null,
+      more_duties: second ? second[r[0]] || { found: 0, found_by_words: 0, found_by_a_model: 0 } : null }));
     theirs.sort((x, y) => (x.kind !== "law") - (y.kind !== "law") || (y.duty_candidates || 0) - (x.duty_candidates || 0) || (x.id < y.id ? -1 : 1));
     const own = ((all.files || []).find(f => f.ministry === row.ministry) || {}).file;   // budget, staff, services, audits and the AI summary; a build from before them has none
     const page = own ? await file(own) : { budget: null, staff: null, lines: null, audits: null, brief: null, issues: null, work: null, services: null };
