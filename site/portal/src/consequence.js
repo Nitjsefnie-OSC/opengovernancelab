@@ -21,9 +21,14 @@ const consequence = (() => {
     const body = await api("/consequences", paramsOf(target));
     return { target, ...body.data, body };
   }
-  // The figures of the services the reader has chosen. A KOSTRA function that several of them share is counted once.
+  // What SSB has on the KOSTRA functions of some services. A function that several of them share is counted once.
+  function spendingOf(services) {
+    const spending = once(services.flatMap(s => s.spending), r => r.level + r.code);
+    return { own: spending.filter(r => r.level === "kommune"), county: spending.filter(r => r.level === "fylkeskommune") };
+  }
+  // The figures of the services the reader has chosen.
   async function figuresOf(services) {
-    const spending = once(services.flatMap(s => s.spending), r => r.level + r.code), own = spending.filter(r => r.level === "kommune"), county = spending.filter(r => r.level === "fylkeskommune");
+    const { own, county } = spendingOf(services);
     const body = own.length ? await api("/kommune-spending", { functions: own.map(r => r.code).join(",") }).catch(notThere) : null;
     return { own, county, kommuner: body ? body.data : null, year: body ? body.page.year : null, residentsYear: body ? body.page.residents_year : null, body,
       people: once([...services.flatMap(s => (s.counts || []).map(c => ({ id: c.id, n: c.count, words: c.words, year: c.year, table: c.ssb_table, label: c.contents_label, by: { generated_by: c.generated_by, written_on: c.drafted } }))),
@@ -68,6 +73,12 @@ const consequence = (() => {
     return out;
   }
 
+  // The answer on cost alone, as the four have it, for a page that shows it without the rest. Null where no service has a figure.
+  function costOf(f) {
+    const g = { ...spendingOf(f.services), kommuner: null, people: [] };
+    return g.own.length || g.county.length ? { ...statements(f, g).find(s => s.id === "cost"), functions: g.own.length + g.county.length, own: g.own.length > 0, amount: kroner(net(g.own.length ? g.own : g.county)) } : null;
+  }
+
   // One answer as a line of plain text, with its sources, for a text the reader copies. A figure of SSB's is tied to the provision by AI
   // too, so a line with a figure says so when any of the answers does.
   const asLine = (s, all) => s.question + " " + s.answer + ". " + s.text + (s.refs.length ? " Kilde: " + s.refs.map(r => r.publisher + ", " + r.title + ", " + r.url).join("; ") + "." : "") + (s.by.length ? " [Koblet av KI (" + makersOf(s.by) + "), ikke validert]" : s.refs.length && all.some(x => x.by.length) ? " [Tallet er kildens. Koblingen til bestemmelsen er laget av KI (" + makersOf([...new Set(all.flatMap(x => x.by))]) + "), ikke validert]" : "");
@@ -85,8 +96,14 @@ const consequence = (() => {
   // While an answer is on its way the box says what a copy made now is to say in its place (issue #921): share.js and note.js read it.
   const waits = (box, name, on) => on ? box.setAttribute("data-waiting", "Svaret på hvem og hva som bygger på " + name + ", var ikke hentet da teksten ble kopiert.") : box.removeAttribute("data-waiting");
 
+  // The answer stands on many pages, under headings of different levels, so its own follow the one above it and skip none (issue #1046).
+  function levels(box, o) {
+    const above = [...document.querySelectorAll("h1, h2, h3, h4, h5")].filter(h => !box.contains(h) && box.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_PRECEDING).pop();
+    const wanted = Number((o.level || "h3")[1]), next = above ? Number(above.tagName[1]) + 1 : wanted, head = Math.min(wanted, next);
+    return ["h" + head, "h" + (o.bare ? Math.min(wanted + 1, next) : head + 1)];
+  }
   function draw(box, f, options) {
-    const id = "konsekvens-" + ++made, o = options || {}, head = o.level || "h3", below = "h" + (Number(head[1]) + 1), direct = f.services, answers = el("div", { class: "four" }), wide = el("div", {}), body = el("div", {});
+    const id = "konsekvens-" + ++made, o = options || {}, [head, below] = levels(box, o), direct = f.services, answers = el("div", { class: "four" }), wide = el("div", {}), body = el("div", {});
     const pick = el("select", { id: id + "-tjeneste" }, direct.length > 1 ? el("option", { value: "" }, "Alle " + number(direct.length) + " tjenestene samlet") : null, direct.length ? null : el("option", { value: "" }, "Velg en tjeneste"),
       direct.map(s => el("option", { value: s.id }, s.label)), f.further.length ? el("optgroup", { label: "Henger sammen gjennom en annen bestemmelse" }, f.further.map(s => el("option", { value: s.id }, s.label))) : null);
     const percent = el("input", { type: "number", id: id + "-prosent", min: "-100", max: "100", step: "any", inputmode: "decimal" }), kommune = el("select", { id: id + "-kommune" }), sum = el("div", { role: "status", "aria-live": "polite" });
@@ -188,5 +205,5 @@ const consequence = (() => {
     if (movedOn()) return;
     foot(body, ...(held ? [held.body] : []));
   }
-  return { QUESTIONS, facts, figuresOf, statements, block, fold, way, ofChange, view };
+  return { QUESTIONS, facts, figuresOf, statements, costOf, block, fold, way, ofChange, view };
 })();

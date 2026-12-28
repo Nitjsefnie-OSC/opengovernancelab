@@ -56,6 +56,15 @@ def test_a_service_without_figures_says_that_the_figure_is_missing():
     assert found["kommuner"]["answer"] == "Kommunene" and "den som skal prøves" in found["people"]["text"]
 
 
+def test_the_cost_alone_is_the_one_of_the_four_answers():
+    """The utreder's workbench shows it in its list too (issue #1028)."""
+    facts = {"target": {"sections": ["section:a"], "name": "§ 1"}, "further": [], "duties": {"kommune": 0, "fylkeskommune": 0}, "regulations": [], "forms": [], "places": 0}
+    alone = lambda services: json.loads(text(render("(f => el('p', {}, JSON.stringify(consequence.costOf(f))))", {**facts, "services": services})))  # noqa: E731
+    cost, whole = alone([SERVICE]), answers([SERVICE], figures())["cost"]
+    assert {key: cost[key] for key in whole} == whole and (cost["amount"], cost["functions"], cost["own"]) == ("3 mrd. kr", 1, True)
+    assert alone([]) is None and alone([{**SERVICE, "spending": []}]) is None
+
+
 def test_a_sum_of_several_functions_names_each_with_its_amount_the_largest_first():
     own = [*SERVICE["spending"], {"code": "202", "label": "Grunnskole", "level": "kommune", "net": 9000000, "year": "2025"}]
     said = answers([{**SERVICE, "spending": own}], figures(own=own))["cost"]

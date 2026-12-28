@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -19,6 +20,7 @@ import pytest
 from ogl_publish import outsidelinks
 from ogl_publish.api import ROUTES, Api
 from ogl_publish.export import export
+from ogl_publish.steps import linkstatus
 from ogl_publish.store import load
 from ogl_publish.portal import page as portal_page
 
@@ -380,6 +382,32 @@ def test_the_check_before_publishing_passes_on_a_good_folder_and_fails_on_a_chan
     (lacking / "data" / "outside_links" / "1.json").unlink()   # issue #1109
     bad = subprocess.run([*script, str(lacking)], capture_output=True, text=True)
     assert bad.returncode == 1 and "data/outside_links.json names data/outside_links/1.json, which is not in the folder" in json.loads(bad.stdout)["wrong"]
+
+
+def test_the_check_before_publishing_holds_every_answer_of_the_links_against_the_build(both, tmp_path):
+    """Issue #1056: the script itself, on a build with the link check. The part is changed and its index with it, so only the build tells."""
+    _, api = both
+    database = tmp_path / api.database.name
+    shutil.copyfile(api.database, database)
+    with sqlite3.connect(database) as db:
+        columns = [c.name for c in linkstatus.LINK_STATUS.columns]
+        db.execute(f'CREATE TABLE "link_status" ({", ".join(columns)})')
+        for n in range(3):
+            row = {"url": f"https://etat.example.no/{n}", "verdict": "ok", "http_status": 200, "checked_on": "2026-12-26", "places": 1, "carried_by": "[]"}
+            db.execute(f'INSERT INTO "link_status" VALUES ({", ".join("?" * len(columns))})', [row.get(c) for c in columns])
+    db.close()
+    dist = tmp_path / "dist"
+    export(database, dist)
+    script = [sys.executable, str(ROOT / "scripts" / "check_export.py"), str(database), str(dist)]
+    good = subprocess.run(script, capture_output=True, text=True)
+    assert good.returncode == 0 and json.loads(good.stdout)["wrong"] == [], good.stdout + good.stderr
+    rows = json.loads((dist / "data/link_status/1.json").read_text("utf-8"))
+    rows[1]["final_url"] = "https://etat.example.no/annet"
+    said, texts = outsidelinks.in_parts(rows, outsidelinks.STATUS_PARTS)
+    for name, words in {**texts, outsidelinks.STATUS_FILE: json.dumps(said)}.items():
+        (dist / name).write_text(words, "utf-8")
+    bad = subprocess.run(script, capture_output=True, text=True)
+    assert bad.returncode == 1 and "what this link answered is not the same in data/link_status/ and in the build: https://etat.example.no/1" in json.loads(bad.stdout)["wrong"]
 
 
 def _parts_faults(dist: Path) -> list[str]:
