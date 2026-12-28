@@ -28,6 +28,7 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/service_production/<fylke>.json  the same for each kommune whose number starts with these two digits, by its number
     data/kommuner.json         every kommune beside the others: residents today and in 2040, and what each line of cost came to
     data/kommune/<code>.json   one kommune as a whole: SSB's key figures of its economy, its residents today and projected, and what other publishers say it should see coming
+    data/service_appeals.json  where to complain about a decision on each service, the time limit and who decides (read by a language model, unreviewed)
     data/build_basis.json      what the build has and misses for building each service, and known systems (an unreviewed AI draft)
     data/build_basis/{service}.json and .md   everything for building one service, and the same as a Markdown brief
     data/service_types.json    one draft list of the services of kommuner, each with its legal basis and the sources it comes from (unreviewed)
@@ -580,6 +581,10 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
     if used:
         writer.write("data/service_use.json", used)
 
+    # --- where to complain about a decision on each service (only when the build has the rules) ---
+    has_appeals = api._has_table(db, "service_type_appeal")
+    if has_appeals:
+        writer.write("data/service_appeals.json", api.appeals_of(db))
     # --- what the build has for building each service, and the brief for a team or an AI agent (only when the build has them) ---
     has_build_basis = api._has_table(db, "service_build_basis")
     if has_build_basis:
@@ -818,6 +823,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         **({"pending_bills": [api.PENDING_BILLS_ARE, api.PENDING_BILLS_READING]} if has_pending else {}),
         "service_types": [api.SERVICE_TYPES_ARE, api.CURRENT_LAW_ONLY], "service_type": [api.SERVICE_TYPES_ARE], "section_services": list(api.section_services_caveats(db)),
         "consequences": list(api.consequence_caveats()), "kommune_spending": [api.KOMMUNE_SPENDING_IS],
+        **({"service_appeal": [api.APPEALS_ARE, api.NOT_LEGAL_ADVICE]} if has_appeals else {}),
         "build_basis": [api.BUILD_BASIS_IS, api.SOLUTIONS_ARE, api.SERVICE_TYPES_ARE], "service_build_basis": [api.BUILD_BASIS_IS, api.SOLUTIONS_ARE, api.NOT_LEGAL_ADVICE], "catalogue_services": [api.CATALOGUE_IS],
         "kommune_service_forms": [api.FORMS_FOUND_ARE, api.REGELIDE_KOMMUNE_IS], "local_regulations": [api.LOCAL_REGULATIONS_ARE], "kommune_pages": [api.KOMMUNE_PAGES_ARE],
         "regelide_services": [api.REGELIDE_IS, api.CURRENT_LAW_ONLY], "regelide_section": [api.REGELIDE_IS],
@@ -893,6 +899,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                        **({"section_services": provenance(*api.section_services_tables(db)), "consequences": provenance(*consequence.tables(db))} if has_services else {}),
                        **({"kommune_spending": provenance(*api.KOMMUNE_SPENDING_TABLES)} if spending else {}),
                        "catalogue_services": provenance(*api.CATALOGUE_TABLES),
+                       **({"service_appeal": provenance(*api.APPEAL_TABLES)} if has_appeals else {}),
                        **({name: provenance(*buildbasis.tables(db)) for name in ("build_basis", "service_build_basis")} if has_build_basis else {}),
                        **({"kommune_service_forms": provenance(*api.REGELIDE_KOMMUNE_TABLES, *(("service_type_source",) if has_services else ()))} if has_regelide_kommune else {}),
                        **({"local_regulations": provenance(*api.LOCAL_REGULATION_TABLES)} if has_local else {}),
@@ -984,7 +991,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         "has_service_areas": has_service_areas,
         "has_services": has_services,
         "service_sources": api.service_sources_of(db) if has_services else None,  # how many entries each source of the one list has (issue #866)
-        "has_build_basis": has_build_basis,
+        "has_build_basis": has_build_basis, "has_service_appeals": has_appeals,
         "has_regelide": has_regelide, "has_regelide_kommune": has_regelide_kommune, "has_local_regulations": has_local,
         "has_decision_sheets": has_sheets,
         "has_who_can_change": has_power,
@@ -1021,7 +1028,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                        "consequences": api.CURATED_TYPES, "kommune_spending": api.ASSERTED, "document_changes": api.ASSERTED, "document_origin": api.ASSERTED, "law_decisions": api.ASSERTED, "law_decision": api.ASSERTED, "hearings": api.HEARINGS_STATEMENTS, **({"pending_bills": api.HEARINGS_STATEMENTS} if has_pending else {}), **({"eu_changes": api.EU_CHANGES_STATEMENTS} if has_eu_changes else {}), "service_areas": api.CURATED, "service_area": api.CURATED, "service_types": api.CURATED_TYPES, "service_type": api.CURATED_TYPES, "section_services": api.CURATED_TYPES,
                        **({"past_year_changes": api.PAST_YEAR_STATEMENTS, "twin_time": api.TWIN_TIME_STATEMENTS} if has_past_year else {}),
                        **({"law_stack": api.LAW_STACK_STATEMENTS} if has_stack else {}),
-                       "build_basis": api.BUILD_BASIS_STATEMENTS, "service_build_basis": api.BUILD_BASIS_STATEMENTS,
+                       "service_appeal": api.CURATED_TYPES, "build_basis": api.BUILD_BASIS_STATEMENTS, "service_build_basis": api.BUILD_BASIS_STATEMENTS,
                        "catalogue_services": api.CATALOGUE_STATEMENTS, "regelide_services": api.REGELIDE_STATEMENTS, "kommune_service_forms": api.REGELIDE_STATEMENTS, "local_regulations": api.ASSERTED, "kommune_pages": api.KOMMUNE_PAGES_STATEMENTS, "regelide_section": api.REGELIDE_STATEMENTS, "kostra_function": api.KOSTRA_STATEMENTS, "decision_sheets": api.DECISION_SHEETS_SAY, "meeting_steps": api.MEETING_STEPS_SAY, "section_alternatives": api.SECTION_WAYS_SAY, "document_who_can_change": api.WHO_CAN_CHANGE_SAY, "role_briefs": api.ROLE_BRIEFS_SAY, "service_ideas": api.SERVICE_IDEAS_SAY, "change_alternatives": api.CHANGE_ALTERNATIVES_SAY, "background_texts": api.BACKGROUND_TEXTS_SAY, "hazard_texts": api.HAZARD_TEXTS_SAY, "notice_texts": api.NOTICE_TEXTS_SAY, "ministry_texts": api.MINISTRY_TEXTS_SAY, "area_texts": api.AREA_TEXTS_SAY, "kostra_functions": api.KOSTRA_STATEMENTS, "link_status": api.LINKS_STATEMENTS, "section_kostra_indicators": api.KOSTRA_INDICATOR_STATEMENTS, "changed_sections": api.CHANGED_STATEMENTS, "document_changed_sections": api.CHANGED_STATEMENTS, "coming_changes": api.COMING_STATEMENTS, "document_coming_changes": api.COMING_STATEMENTS,
                        "accuracy": api.ACCURACY_STATEMENTS, "building_checklists": api.CHECKLIST_STATEMENTS, "section_checklist_points": api.CHECKLIST_STATEMENTS, "service_prototypes": api.PROTOTYPE_STATEMENTS, "form_previews": api.ASSERTED, "state_services": api.STATE_MORE_STATEMENTS,
                        "topics": api.TOPIC_STATEMENTS, "topic_kommuner": api.TOPIC_STATEMENTS, "kommune_topics": api.TOPIC_STATEMENTS, "service_production": api.PRODUCTION_STATEMENTS, "service_production_kommune": api.PRODUCTION_STATEMENTS, "service_area_kommuner": api.COUNTED_FROM_SSB, "service_area_kommune": api.FORECAST_STATEMENTS, "kommune": api.KOMMUNE_STATEMENTS, "kommuner": api.COUNTED_FROM_SSB, "screening": api.COUNTED, "document_screening": api.COUNTED, "forms": api.FORMS_STATEMENTS, "forms_list": api.FORMS_STATEMENTS, "form": api.FORMS_STATEMENTS,
