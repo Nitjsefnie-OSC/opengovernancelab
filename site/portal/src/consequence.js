@@ -80,6 +80,9 @@ const consequence = (() => {
   const furtherItem = s => el("li", {}, link("service-type/" + enc(s.id), s.label), el("div", { class: "soft" }, THROUGH[s.how][0] + ". ", link(s.through_section_id ? "section/" + enc(s.through_section_id) : "document/" + enc(s.through_document_id), "Se " + THROUGH[s.how][1].toLowerCase()), s.links > 1 ? " (" + number(s.links) + " slike lenker)" : "", "."));
   const small = thousands => Math.abs(thousands) < 1000 ? number(Math.round(thousands * 1000)) + " kr" : kroner(thousands);   // under a million, kroner in full
 
+  // While an answer is on its way the box says what a copy made now is to say in its place (issue #921): share.js and note.js read it.
+  const waits = (box, name, on) => on ? box.setAttribute("data-waiting", "Svaret på hvem og hva som bygger på " + name + ", var ikke hentet da teksten ble kopiert.") : box.removeAttribute("data-waiting");
+
   function draw(box, f, options) {
     const id = "konsekvens-" + ++made, o = options || {}, head = o.level || "h3", below = "h" + (Number(head[1]) + 1), direct = f.services, answers = el("div", { class: "four" }), wide = el("div", {}), body = el("div", {});
     const pick = el("select", { id: id + "-tjeneste" }, direct.length > 1 ? el("option", { value: "" }, "Alle " + number(direct.length) + " tjenestene samlet") : null, direct.length ? null : el("option", { value: "" }, "Velg en tjeneste"),
@@ -108,8 +111,8 @@ const consequence = (() => {
       return fold; };
     async function fill() {
       const mine = ++run, services = chosen();
-      answers.setAttribute("aria-busy", "true");
-      let next; try { next = services.length ? await figuresOf(services) : null; } catch (error) { if (!error || !error.failed) throw error; if (mine === run) { answers.removeAttribute("aria-busy"); answers.replaceChildren(notFetched("tallene", fill)); wide.replaceChildren(); } return; }
+      answers.setAttribute("aria-busy", "true"); waits(box, f.target.name, true);
+      let next; try { next = services.length ? await figuresOf(services) : null; } catch (error) { if (!error || !error.failed) throw error; if (mine === run) { waits(box, f.target.name, false); answers.removeAttribute("aria-busy"); answers.replaceChildren(notFetched("tallene", fill)); wide.replaceChildren(); } return; }
       if (mine !== run) return;
       g = next; kommuneTable = null;
       const four = statements(f, g, services), [who, people, cost, which] = four, mine_ = keep.get("kommune");
@@ -119,7 +122,7 @@ const consequence = (() => {
         card(which, direct.length ? folding(direct.map(s => serviceItem(f, s)), n => "Vis de " + number(n) + " andre") : null,
           f.further.length ? el("details", { class: "more" }, el("summary", {}, "Se tjenester som henger sammen gjennom en annen bestemmelse (" + number(f.further.length) + ")"), el("p", { class: "soft" }, "En slik lenke sier at to bestemmelser henger sammen. Den sier ikke at tjenesten blir berørt."), el("ul", { class: "list" }, f.further.map(furtherItem))) : null));
       wide.replaceChildren(...(g && g.kommuner ? [allKommuner()] : []));   // the table needs the width of the page, so it stands under the four answers
-      answers.removeAttribute("aria-busy");
+      answers.removeAttribute("aria-busy"); waits(box, f.target.name, false);
       box.said = () => four.map(s => asLine(s, four));
       reckon();
     }
@@ -134,8 +137,9 @@ const consequence = (() => {
   function block(target, options) {
     const o = options || {}, box = el("section", { class: "consequence", id: o.id || null, tabindex: o.id ? "-1" : null, "aria-label": "Hvis " + target.name + " endres" }, el("p", { class: "soft", role: "status" }, "Henter hvem og hva som bygger på " + target.name + " …"));
     const start = async () => {
+      waits(box, target.name, true);
       try { const f = await facts(target); await draw(box, f, o); if (o.then) o.then(f); }
-      catch (error) { if (error && error.failed) box.replaceChildren(notFetched("svaret", start)); else box.replaceChildren(el("p", {}, "Vi har ikke dataene som trengs for å svare på dette nå.")); }
+      catch (error) { waits(box, target.name, false); if (error && error.failed) box.replaceChildren(notFetched("svaret", start)); else box.replaceChildren(el("p", {}, "Vi har ikke dataene som trengs for å svare på dette nå.")); }
     };
     box.said = () => [];   // the answers as plain text, once they have come
     box.ready = start();

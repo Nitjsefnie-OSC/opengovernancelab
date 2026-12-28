@@ -13,12 +13,15 @@ function plain(node) {   // the text of a node; a mark such as "Ikke validert" i
   if (node.matches("del, ins")) return node.closest(".difflegend") ? inner : " [" + inner.replace(/\s+/g, " ").trim().replace(/: ¶$/, ": linjeskift").replace(/ ?¶/g, "") + "] ";   // lines through and under words are lost in a note; the word for them stands first
   return node.matches(".tag") ? " [" + inner.trim() + "] " : node.matches("div, p, br, li") ? "\n" + inner : node.matches("span") ? inner + " " : inner;
 }
+// What the page is still fetching, in the words a copy gets in its place (consequence.js, issue #921).
+const notCome = () => [...view.querySelectorAll("[data-waiting]")].filter(n => !n.closest(LEFT_OUT)).map(n => n.dataset.waiting);
 function asText(root) {
   const out = [];
   const tidy = text => text.split("\n").map(l => l.replace(/\s+/g, " ").trim()).filter(Boolean);
   const walk = node => {
     if (node.nodeType !== 1 || node.matches(LEFT_OUT)) return;
     if (node.dataset && node.dataset.note) { out.push(node.dataset.note, ""); return; }
+    if (node.dataset && node.dataset.waiting) { out.push(node.dataset.waiting, ""); return; }
     if (node.matches("tr")) { out.push([...node.children].map(c => tidy(plain(c)).join(" ")).join(" | ")); return; }
     if (node.matches("dl")) {   // a list of facts: one line for each, "name: what it says"
       const rows = [...node.children], text = cell => tidy(plain(cell)).join("; ");
@@ -104,6 +107,7 @@ function noteText() { return asText(view) + "\n\n" + sourceLine() + "\n\nOm data
 function noteHtml() {
   const copy = view.cloneNode(true);
   for (const n of copy.querySelectorAll("[data-note]")) n.replaceWith(el("p", {}, n.dataset.note));
+  for (const n of copy.querySelectorAll("[data-waiting]")) if (!n.closest(LEFT_OUT)) n.replaceWith(el("p", {}, n.dataset.waiting));
   for (const n of copy.querySelectorAll("thead th button, .openline, .chip")) n.replaceWith(document.createTextNode(n.textContent));
   for (const n of copy.querySelectorAll(LEFT_OUT)) n.remove();
   for (const a of copy.querySelectorAll("a[href^='#']")) a.setAttribute("href", PORTAL + a.getAttribute("href"));
@@ -155,14 +159,14 @@ function takeAway(name) {
   if (name === "tilgjengelighet" || name === "personvern" || name === "lesertall" || name === "om-prosjektet" || name === "slik-er-det-bygget" || name === "arbeidsbenk" || !view.querySelector("h1") || view.querySelector(".takeaway")) return;
   const said = el("p", { class: "soft", role: "status", "aria-live": "polite" });
   const byHand = el("textarea", { rows: "8", readonly: "", "aria-label": "Teksten som skulle kopieres", hidden: "" });
-  const done = (ok, text, words) => {   // where the browser will not copy, the text is put in a box the reader can copy from
-    said.replaceChildren(ok ? words : "Nettleseren ville ikke kopiere. Teksten står i boksen under: merk den og kopier selv.");
+  const done = (ok, text, words, late) => {   // where the browser will not copy, the text is put in a box the reader can copy from
+    said.replaceChildren((ok ? words : "Nettleseren ville ikke kopiere. Teksten står i boksen under: merk den og kopier selv.") + (late ? " Svaret på hvem og hva som bygger på bestemmelsen, var ikke hentet ennå og er ikke med. Vent litt og kopier på nytt for å få det med." : ""));
     byHand.hidden = ok; if (!ok) { byHand.value = text; byHand.focus(); byHand.select(); }
   };
   const note = el("button", { type: "button", class: "primary" }, view.querySelector('[data-short^="## "]') ? "Kopier notat til saken" : "Kopier kort notat");   // a note with heads is a case paper, and not short
-  note.addEventListener("click", async () => { const text = shortText(); done(await toClipboard(text, shortHtml()), text, "Kopiert, " + number(text.length) + " tegn: det viktigste først, med merker og kilde. Lim inn i saken din."); });
+  note.addEventListener("click", async () => { const text = shortText(), late = notCome().length; done(await toClipboard(text, shortHtml()), text, "Kopiert, " + number(text.length) + " tegn: det viktigste først, med merker og kilde. Lim inn i saken din.", late); });
   const all = el("button", { type: "button" }, "Kopier alt på siden");
-  all.addEventListener("click", async () => { const text = noteText(); done(await toClipboard(text, noteHtml()), text, "Kopiert, " + number(text.length) + " tegn. Overskrifter, tabeller, forbehold og kilde følger med."); });
+  all.addEventListener("click", async () => { const text = noteText(), late = notCome().length; done(await toClipboard(text, noteHtml()), text, "Kopiert, " + number(text.length) + " tegn. Overskrifter, tabeller, forbehold og kilde følger med.", late); });
   const tasks = ASSISTANT_TASKS[name] || ASSISTANT_TASKS.other;
   const task = el("select", { id: "assistent-oppgave" }, tasks.map(t => el("option", {}, t)), ASSISTANT_TASKS.other.filter(t => !tasks.includes(t)).map(t => el("option", {}, t)), el("option", { value: "" }, "Jeg skriver oppgaven selv"));
   const own = el("textarea", { id: "assistent-egen", rows: "3", placeholder: "Skriv med egne ord hva du vil ha hjelp til (valgfritt)" });
@@ -170,7 +174,8 @@ function takeAway(name) {
   brief.addEventListener("click", async () => {
     const asked = [task.value, own.value.trim()].filter(Boolean).join(" ") || "Vent på spørsmålet mitt.";
     const text = ASSISTANT_RULES.join("\n") + "\n\nOppgaven min: " + asked + "\n\n===== UTDRAG FRA FORVALTNINGSTVILLING NORGE =====\n\n" + noteText() + "\n\n===== SLUTT PÅ UTDRAGET =====";
-    done(await toClipboard(text), text, "Kopiert, " + number(text.length) + " tegn" + (text.length > 30000 ? ". Utdraget er langt, og noen assistenter tar ikke imot så mye om gangen" : "") + ". Lim inn i assistenten du bruker.");
+    const late = notCome().length;
+    done(await toClipboard(text), text, "Kopiert, " + number(text.length) + " tegn" + (text.length > 30000 ? ". Utdraget er langt, og noen assistenter tar ikke imot så mye om gangen" : "") + ". Lim inn i assistenten du bruker.", late);
   });
   const panel = el("details", {}, el("summary", {}, "Til KI-assistenten din"),
     el("p", {}, "Du får utdraget fra denne siden med regler for assistenten først, og oppgaven din. Lim det inn i Copilot, Gemini, ChatGPT eller den assistenten virksomheten din har godkjent."),
