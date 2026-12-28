@@ -22,7 +22,7 @@
   #xp :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
   #xp .news{flex:none;height:44px;z-index:3;display:flex;align-items:center;background:linear-gradient(180deg,#24364d,#1e2b3c);color:#fff;box-shadow:0 2px 10px #1e2b3c40;overflow:hidden}
   #xp .news>b{flex:none;font-weight:600;padding:0 14px 0 16px;height:100%;display:flex;align-items:center;gap:8px;background:#ffffff14}
-  #xp .news>b small{font-weight:400;opacity:.8;font-size:12.5px}
+  #xp .news>b small{font-weight:400;opacity:.8;font-size:12.5px;line-height:1.25;display:flex;flex-direction:column}
   #xp .tick{flex:1;overflow:hidden;white-space:nowrap;mask-image:linear-gradient(90deg,transparent,#000 2%,#000 98%,transparent)}
   #xp .tick div{display:inline-flex;align-items:center;gap:8px;animation:xp-run 160s linear infinite;padding-left:16px}
   #xp .tick:hover div,#xp .tick:focus-within div{animation-play-state:paused}

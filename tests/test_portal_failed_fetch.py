@@ -100,7 +100,7 @@ def test_a_page_that_could_not_be_fetched_says_so_and_a_new_try_shows_it(used, p
 @needs_chrome
 def test_a_citation_that_could_not_be_looked_up_says_so_beside_the_word_hits_and_a_new_try_finds_it(used):
     assert "Vi fikk ikke hentet paragrafen du søkte etter akkurat nå." in used["cite"]["view"] and used["cite"]["heading"].endswith("«prøveloven § 1»")
-    assert "ikke i datagrunnlaget" not in used["cite"]["view"]
+    assert "ikke i dataene våre" not in used["cite"]["view"]
     assert used["citeAgain"].startswith("Gå til Prøveloven § 1")
 
 

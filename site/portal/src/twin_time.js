@@ -120,7 +120,7 @@ const twinTime = (() => {
     const first = before(days, A), some = events.slice(first, before(days, t));
     box.replaceChildren(el("h2", { class: "thead" }, number(some.length) + (some.length === 1 ? " endring fra " : " endringer fra ") + inWords(A) + " til " + inWords(at())),
       some.length ? sheet(["Dato", "Hva", "Hva skjedde", "Hvem"], some.slice(-shownRows).reverse().map(e => [day(toIso(e.day)), goTo(nodes[e.n]), did(e), dot(e.from)])) : "", more(shownRows, some.length) || "",
-      note("De nyeste står øverst. For forskrifter kjenner vi bare den siste endringen, og regler som er opphevet siden, er ikke med. Derfor ser eldre år roligere ut enn de var. At noe kom fra EU, vet vi bare for nye forskrifter. Kilde: Lovdatas åpne filer per " + day(toIso(today)) + "."));
+      note("De nyeste står øverst. For forskrifter kjenner vi bare den siste endringen, og regler som er opphevet siden, er ikke med. Derfor ser eldre år roligere ut enn de var. At noe kom fra EU, vet vi bare for nye forskrifter. Kilde: Lovdatas åpne filer, der den nyeste er per " + day(toIso(today)) + "."));
   }
 
   // ---- one day for the whole picture ------------------------------------------------------------------------------------------

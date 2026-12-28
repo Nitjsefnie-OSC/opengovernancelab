@@ -311,14 +311,14 @@ async function lawsView() {
     if (rows.outdated_reference !== undefined) view.querySelector(".tasks").append(taskItem({ title: "Hjelp til med å finne utdaterte henvisninger", draft: true, go: ["outdated-references", "Se listen og si hva som er riktig"],
       limits: "Et program har funnet henvisninger som kan vise til opphevede regler. Det er mulige feil, ikke påviste. Du trenger ingen konto, men en lenke til kilden." }));
     const kinds = documentsByKind(rows.document, body.data.notes);
-    counts.replaceChildren(number(rows.document) + " dokumenter med " + number(rows.section) + " paragrafer, lest fra Lovdatas åpne datasett" + (kinds ? ": " + kinds : "") + ". Tallet er alle dokumentene i datagrunnlaget, også de som er vedtatt og ikke trådt i kraft; det står på dokumentet. Et dokument som ikke er her, er ikke dermed opphevet."); }
+    counts.replaceChildren(number(rows.document) + " dokumenter med " + number(rows.section) + " paragrafer, lest fra Lovdatas åpne datasett" + (kinds ? ": " + kinds : "") + ". Tallet er alle dokumentene i dataene våre, også de som er vedtatt og ikke trådt i kraft; det står på dokumentet. Et dokument som ikke er her, er ikke dermed opphevet."); }
   foot(body);
 }
 
 // ---- about the data (issue #297): the counts, the sources and what is on its way, on an address of their own ----
 async function aboutView() {
   const movedOn = pageWatch();
-  const stats = el("ul", { class: "stats", "aria-label": "Nøkkeltall fra datagrunnlaget" });
+  const stats = el("ul", { class: "stats", "aria-label": "Nøkkeltall fra dataene våre" });
   const about = el("ul", {}), way = el("div", { "aria-live": "polite" }, el("p", { class: "soft" }, "Henter listen …"));
   show(el("p", { class: "overline" }, "Om dataene"), el("h1", { class: "small" }, "Hvor opplysningene kommer fra"),
     stats, el("div", { class: "about" }, about),
@@ -355,7 +355,7 @@ async function aboutView() {
     stats.replaceChildren(...[
       stat("Dokumenter", rows.document, ["fra Lovdatas åpne filer", documentsByKind(rows.document, body.data.notes)].filter(Boolean).join(": ")),
       stat("Paragrafer", rows.section, "i lover og forskrifter"),
-      stat("Henvisninger", rows.reference, placed === null ? "som dokumentene selv oppgir" : number(placed) + " av dem peker på et dokument eller en paragraf i datagrunnlaget"),
+      stat("Henvisninger", rows.reference, placed === null ? "som dokumentene selv oppgir" : number(placed) + " av dem peker på et dokument eller en paragraf i dataene våre"),
       stat("Lenker til EU-rettsakter", rows.eu_act_mention, "i lover og forskrifter"),
       rows.form ? stat("Skjemaer", rows.form, number(rows.form_link) + " oppgitte lovhjemler") : null].filter(Boolean));
   }
@@ -395,12 +395,12 @@ function notInBuild(cite) {
   const samling = " Her er bare lover og sentrale forskrifter fra Lovdatas samling av gjeldende regelverk, med navnene Lovdata gir dem.";
   const hits = el("p", { class: "soft" }, "Treffene under er fra ordsøket: steder i lovene og forskriftene der ordene står.");
   if (LAW_ID.test(name)) return el("div", { class: "cite" },
-    el("p", {}, el("strong", {}, "«" + name.toUpperCase() + "» er ikke i datagrunnlaget."), samling),
+    el("p", {}, el("strong", {}, "«" + name.toUpperCase() + "» er ikke i dataene våre."), samling),
     el("p", {}, "Ingen lov eller forskrift med denne id-en er i samlingen. Den kan være skrevet feil, være en lokal forskrift, eller være opphevet eller avløst. Dataene sier ikke hvilket, så siden kan ikke si hvor bestemmelsen står nå."), hits);
   const it = /forskrift(?:en|a)?$|^forskrift\s/i.test(name) ? "Forskriften" : "Loven";
   const stem = name.replace(/(loven|lova|lov|forskriften|forskrifta|forskrift)$/i, "").replace(/^(lov|forskrift)\s+(om|av|for|til)\s+/i, "").trim();
   return el("div", { class: "cite" },
-    el("p", {}, el("strong", {}, "«" + name + "» er ikke i datagrunnlaget."), samling),
+    el("p", {}, el("strong", {}, "«" + name + "» er ikke i dataene våre."), samling),
     el("p", {}, it + " kan hete noe annet enn det du skrev, eller den kan være opphevet eller avløst av en ny. Dataene sier ikke hvilket, så siden kan ikke si hvor bestemmelsen står nå. ",
       stem.length >= 3 ? [link("search/document/" + encodeURIComponent(stem + "*"), "Søk etter lignende navn blant lovene og forskriftene"), "."] : null),
     hits);
@@ -417,7 +417,7 @@ function citationBlock(cite) {
   const unread = cite.unread && cite.unread.length ? el("p", {}, "Ikke lest som del av henvisningen: «" + cite.unread.join("», «") + "».") : null;
   if (!cite.sections.length && !chapters.length) {
     return el("div", { class: "cite" }, el("p", {}, "Fant ", cite.documents.map((d, i) => [i ? ", " : "", link("document/" + enc(d.id), docName(d.title, d.short_title)), inForceTag(d.in_force_state, d.in_force_next, d.kind, d.in_force_decree) ? [" ", inForceTag(d.in_force_state, d.in_force_next, d.kind, d.in_force_decree)] : null]),
-      ", men datagrunnlaget har ", lacks, " der. Treffene under er fra ordsøket."), unread);
+      ", men dataene våre har ", lacks, " der. Treffene under er fra ordsøket."), unread);
   }
   const waits = d => d.in_force_state === "not_in_force" && (d.in_force_decree || {}).state !== "set";  // a decree may have set it in force (issue #283)
   // The note on a number that stands twice is for that, not for the sections of a list: "§§ 11-10 og 11-11" names two.
@@ -437,7 +437,7 @@ function citationBlock(cite) {
       link(c.first_section_id ? "section/" + enc(c.first_section_id) : "document/" + enc(c.document_id), "Gå til " + docName(c.document_title, c.document_short_title) + " kapittel " + c.number), which(c),
       chapterTitle(c) ? el("span", { class: "soft" }, " " + chapterTitle(c)) : null, inForce(c),
       el("div", { class: "soft" }, c.first_section_id ? "Lenken åpner " + (c.sections > 1 ? "den første av " + number(c.sections) + " paragrafer" : "den ene paragrafen") + " i kapitlet, " + sectionHead(c.first_section_number) + "."
-        : "Kapitlet har ingen paragrafer i datagrunnlaget. Lenken åpner dokumentet.")))),
+        : "Kapitlet har ingen paragrafer i dataene våre. Lenken åpner dokumentet.")))),
     lacks ? el("p", {}, "Datagrunnlaget har " + lacks + " der.") : null,
     // Two laws of one name where one is not in force (the forvaltningslov of 1967 and of 2025): say which is in force (issue #255).
     cite.documents.some(waits) && !cite.documents.every(waits)
@@ -522,7 +522,7 @@ function referenceItem(row, incoming) {
   let to;
   if (row.to_id) to = el("span", {}, link("document/" + enc(row.to_document_id), docName(row.to_document_title, row.to_document_short_title)),
     row.to_kind === "section" ? [" ", link("section/" + enc(row.to_id), sectionHead(row.to_section_number))] : null);
-  else to = el("span", {}, row.citation || row.href || "ukjent mål", " ", el("span", { class: "tag" }, "ikke plassert på et dokument i datagrunnlaget"));
+  else to = el("span", {}, row.citation || row.href || "ukjent mål", " ", el("span", { class: "tag" }, "ikke plassert på et dokument i dataene våre"));
   return el("li", {}, el("span", { class: "tag" }, TYPE[row.type] || row.type), incoming ? from : to,
     el("div", { class: "soft" }, "Lest fra: ", row.evidence || "ikke oppgitt", placeWords(row)), ownNumberNote(row));
 }
@@ -548,6 +548,6 @@ function referenceBlock(title, path, incoming, totals) {
   const show = type => references(holder, path, incoming, type).catch(fail);
   chips.append(el("button", { type: "button", onclick: () => show(null) }, "Alle " + total),
     ...Object.entries(totals).map(([type, n]) => el("button", { type: "button", onclick: () => show(type) }, n + " " + (TYPE_IN[type] || type))));
-  return [el("h3", { id: "liste-alle", tabindex: "-1" }, title + " (" + total + ")"), total ? chips : el("p", { class: "soft" }, "Ingen i datagrunnlaget."), holder];
+  return [el("h3", { id: "liste-alle", tabindex: "-1" }, title + " (" + total + ")"), total ? chips : el("p", { class: "soft" }, "Ingen i dataene våre."), holder];
 }
 

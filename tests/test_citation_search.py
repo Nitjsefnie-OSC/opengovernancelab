@@ -457,7 +457,7 @@ def test_the_search_view_links_to_the_chapter_and_says_where_the_link_goes(both)
     beside = text(view("citationBlock", cite(both[1], "ftrl. § 8-1 og kapittel 9")["data"]))
     assert "Gå til Folketrygdloven § 8-1" in beside and "Datagrunnlaget har ikke noe kapittel 9 der." in beside and "Ikke lest" not in beside
     missing = text(view("citationBlock", cite(both[1], "ftrl. kapittel 99")["data"]))
-    assert "men datagrunnlaget har ikke noe kapittel 99 der" in missing and "opphevet" not in missing
+    assert "men dataene våre har ikke noe kapittel 99 der" in missing and "opphevet" not in missing
     long = text(view("citationBlock", cite(both[1], "ftrl. kapittel 1 til 100")["data"]))
     assert "ikke noe kapittel 1, 2, 3, 4, 5 og 92 til der" in long
     assert "Datagrunnlaget har ingen § 99 der." in text(view("citationBlock", cite(both[1], "ftrl. § 99 og kapittel 8")["data"]))
