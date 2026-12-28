@@ -21,6 +21,7 @@
 //   page      lang is nb, one h1, and nothing makes the page wider than the window.
 //   requests  the page asks no other host than ADDRESS for anything; such a request is stopped and is a fault.
 //   axe       axe-core's rules for WCAG 2.1 A and AA, contrast among them, with what is folded together opened first.
+//   headings  on every persona page, axe's rule heading-order: no heading skips a level (with --axe only).
 //   contrast  where axe cannot say what a text stands on (a drawing, a gradient, something lying over it), the text is
 //             measured from the picture the browser draws, with and without the text (issue #390). Too little is a fault.
 // The browser asks for less motion, so that nothing moves while it is measured.
@@ -159,6 +160,8 @@ export const ROUTES = [
 ];
 export const MODES = [1920, 2560, 375].flatMap(width => ["light", "dark"].map(theme => ({ width, theme })));
 const RULES = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
+// Every persona page (#for/<key>), for the order of their headings: tests/test_accessibility_check.py holds this list to the roles.
+export const PERSONAS = ["kommuneleder", "folkevalgt", "departement", "utreder", "horingsinstans", "storting", "naering", "jurist", "skjemaeier", "bedrift", "innbygger"];
 const HEIGHT = { 1920: 1080, 2560: 1440, 375: 812 };
 const MOST_STOPS = 3000;
 
@@ -432,6 +435,15 @@ async function measure(context, address, route, at, axe) {
       const measured = (await contrast(page, undecided.map(o => o.target))).map((m, i) => ({ ...undecided[i], ...m }));
       looked = { ...rest, measured };
       for (const m of measured) if (m.ratio !== null && m.ratio < m.need) faults.push({ check: "contrast", text: `${m.ratio}:1, needs ${m.need}:1: ${m.target}: ${m.html} | ${m.text} on ${m.under}` });
+    }
+    // The order of the headings is one of axe's best practices and not of WCAG's rules, so it is asked for by name, on every persona page (issue #1061).
+    if (axe && route.name === "for") for (const key of PERSONAS) {
+      await page.goto(address + "/#for/" + key);
+      await page.waitForFunction(() => document.querySelector("#view h1") && ![...document.querySelectorAll("#view [role=status]")].some(e => e.textContent.startsWith("Henter …")), null, { timeout: 30000 });
+      await page.evaluate(axe);
+      const skipped = await page.evaluate(async () => { for (const d of document.querySelectorAll("#view details")) d.open = true;
+        return (await window.axe.run(document, { runOnly: { type: "rule", values: ["heading-order"] } })).violations.flatMap(v => v.nodes.map(n => n.html.slice(0, 120))); });
+      if (skipped.length) faults.push({ check: "heading-order", text: `#for/${key}: ${skipped.length} headings skip a level, the first ${skipped[0]}` });
     }
     return { at, stops, faults, axe: looked };
   } finally { await page.close(); }

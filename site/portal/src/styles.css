@@ -338,7 +338,7 @@
   .groups .group ul, ul.tasks { list-style: none; margin: 0; padding: 0; }
   ul.tasks { display:grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 0 32px; margin-top: 8px; }
   .task { padding: 12px 0; border-top: 1px solid var(--line); } .groups .group .task:first-child { border-top: 0; }
-  .task h4 { margin: 0 0 4px; font-size: 1.02rem; font-weight: 500; } .task h4 .tag { margin: 0 0 0 4px; vertical-align: 1px; }
+  .task :is(h3, h4) { margin: 0 0 4px; font-size: 1.02rem; font-weight: 500; color: inherit; line-height: inherit; letter-spacing: normal; } .task :is(h3, h4) .tag { margin: 0 0 0 4px; vertical-align: 1px; }
   .task p { margin: 0; max-width: none; } .task .go { font-weight: 500; } .task .limits { font-size: .86rem; color: var(--soft); margin-top: 4px; }
   .tag { display:inline-block; font-size:.8rem; font-weight: 500; padding: 2px 9px; border:1px solid var(--line); border-radius: 4px; color: var(--wait); background: var(--waitbg); margin-right: 6px; white-space: nowrap; align-self: flex-start; }
   a:not(.tag) + .tag { margin-left: 8px; }
@@ -740,6 +740,7 @@
   .coming-parts{padding-left:20px;margin:6px 0 10px} .coming-parts li{padding:3px 0} .coming>details>summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:500}
   .coming blockquote{margin:6px 0 12px;padding:2px 0 2px 14px;border-left:3px solid var(--line)} .coming blockquote p{margin:0 0 6px} .coming .ki{margin:12px 0 14px} .coming .ki-body{padding:4px 20px 10px}
   .ki{border:2px dashed var(--accent);border-radius:8px;margin:14px 0 36px;overflow:clip}
+  .landet{overflow-wrap:break-word} .landet>h1{hyphens:auto}   /* long names and words stay inside the window (issue #1060) */
   .landet>section{margin:44px 0} .landet>section.ki{margin:20px 0 32px} .landet>section:not(.ki) h3{margin:26px 0 6px;font-size:1.1rem}
   .l-jump ul{list-style:none;display:flex;flex-wrap:wrap;gap:4px 20px;padding:0;margin:0 0 12px} .l-jump a{display:inline-block;padding:10px 0}
   .l-bars{list-style:none;padding:0;margin:8px 0 12px;max-width:76rem} .l-bars li{display:grid;grid-template-columns:minmax(0,17rem) minmax(0,1fr) minmax(0,17rem);gap:2px 16px;align-items:center;padding:6px 0;max-width:none}
