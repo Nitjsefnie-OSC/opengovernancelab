@@ -293,6 +293,13 @@ def test_a_note_by_the_ai_that_checked_a_row_is_named(tmp_path: Path):
     assert [r["generated_by"] for r in marks.of(Source(tmp_path)) if (r["file"], r["part"]) == ("win.json", "tj.law")] == [[{"model": "B", "version": "2"}]]
 
 
+def test_the_builds_own_account_of_its_tables_gives_days_and_no_words(tmp_path: Path):
+    put(tmp_path / "data", "build.json", {"statements": {"accuracy": MARK}, "provenance": {"a": [{"input": "state_budget", "retrieved_at": "2026-12-28", "note": "words"}]}})
+    source = Source(tmp_path)
+    assert tvilling.read_on(source) == {"dfo": "2026-12-28"}
+    assert marks.faults(tmp_path / "data", {"ai": marks.of(source), "read": sorted(source.seen)}) == []
+
+
 # --- nobody named, and no wider door than needed (rule 3)
 
 def test_a_case_worker_named_in_a_form_is_left_out_everywhere(tmp_path: Path):
