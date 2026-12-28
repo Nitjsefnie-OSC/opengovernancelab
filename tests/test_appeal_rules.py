@@ -285,12 +285,25 @@ def test_the_test_of_knowledge_keeps_the_general_rule_and_the_licences_statsforv
 def test_supervision_of_barnehager_has_one_answer_and_the_check_stops_two_that_look_alike(service: str):
     """Barnehageloven § 12 names § 53, where the kommune gives orders after supervision, and does not name § 10 (issue #1086)."""
     line = committed()["appeal-lov-2005-06-17-64"]
-    (rule,) = appealrules.rules_for(line, "kommune", service, ["10", "53"])
+    (rule,) = [r for r in appealrules.rules_for(line, "kommune", service, ["10", "53"]) if "§ 53)" in r["about_nb"]]
     assert rule["body"]["answer_nb"] == "Statsforvalteren." and rule["body"]["passages"][0]["section"] == "12" and "§ 53" in rule["body"]["passages"][0]["quote"]
     assert rule["about_nb"].endswith("(§ 53)") and appealrules.not_told_apart(rows_of(line, service, ["10", "53"])) == []
     assert not any("10" in r.get("sections", ()) for r in line["rules"])
     before = {**line, "rules": [r for r in line["rules"] if service not in r.get("services", ())]}   # as the line was
     assert appealrules.not_told_apart(rows_of(before, service, ["10", "53"])) == [(service, line["document"], "")]
+
+
+def test_a_complaint_about_barnehage_has_a_path_for_the_place_for_support_and_for_supervision():
+    """Barnehageloven § 17 takes forvaltningsloven's rules on complaints out for admission, and § 12 names §§ 35 to 38 and § 53 (issue #1086)."""
+    line = committed()["appeal-lov-2005-06-17-64"]
+    place, support, supervision = appealrules.rules_for(line, "kommune", "service_type:klage-paa-barnehagetilbudet", ["53", "10"])
+    (own,) = appealrules.rules_for(line, "kommune", "service_type:barnehageplass", ["16", "10"])
+    assert "barnehageplass" in place["about_nb"] and {k: place[k] for k in (*appealrules.PARTS, "instead")} == {k: own[k] for k in (*appealrules.PARTS, "instead")}   # as on the page for the place itself
+    assert place["body"]["answer_nb"] == "Kommunens klageorgan." and {p["document"] for k in appealrules.PARTS for p in place[k]["passages"]} == {"FOR-2005-12-16-1477"}
+    for rule, sections in ((support, "§§ 35 til 38"), (supervision, "§ 53")):
+        assert f"({sections})" in rule["about_nb"] and rule["body"]["answer_nb"] == "Statsforvalteren."
+        assert [p["section"] for p in rule["body"]["passages"]] == ["12"] and sections in rule["body"]["passages"][0]["quote"]
+    assert [r["about_nb"] for r in appealrules.rules_for(line, "kommune", "service_type:tilsyn-med-barnehager", ["10", "53"])] == [supervision["about_nb"]]
 
 
 def test_a_rule_written_later_has_its_own_day_and_the_rest_of_the_line_keeps_the_lines(tmp_path: Path):
