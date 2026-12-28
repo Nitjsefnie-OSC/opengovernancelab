@@ -173,7 +173,7 @@ def test_a_service_that_does_not_say_whom_it_is_for_stands_on_the_list():
     home = HOME.replace('recipients: "alle"', "recipients: null").replace("seen[q] = links(list);", "seen[q] = [links(list), words(list)];")
     assert home.count("recipients: null") == 1 and "words(list)" in home
     lower = "lowerFirst = t => t.charAt(0).toLowerCase() + t.slice(1);\n"
-    script = STUBS + lower + (SRC / "find.js").read_text("utf-8") + re.search(r"const workbench = .+?\n}\)\(\);\n", (SRC / "workbench.js").read_text("utf-8"), re.S).group(0) + PAGE + home % (json.dumps([["badeplass", "Kommunal badeplass"]]), json.dumps(["", "badeplass", "null"]))
+    script = STUBS + lower + (SRC / "find.js").read_text("utf-8") + WAYS + re.search(r"const workbench = .+?\n}\)\(\);\n", (SRC / "workbench.js").read_text("utf-8"), re.S).group(0) + PAGE + home % (json.dumps([["badeplass", "Kommunal badeplass"]]), json.dumps(["", "badeplass", "null"]))
     done = subprocess.run([NODE, "-e", script], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr[-1500:]
     seen = json.loads(done.stdout.split("FOUND")[1])
