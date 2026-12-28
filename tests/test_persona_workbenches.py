@@ -550,8 +550,8 @@ def test_a_layer_the_build_lacks_is_not_told_as_nothing_found():
 
 @needs_node
 def test_a_section_with_no_eu_act_says_what_its_whole_document_says_of_itself():
-    """Issue #1029: avfallsforskriften § 11-4 was said to link to no EU act, and not that the regulation says that it carries out 28."""
-    regulation = {"id": "s1", "number": "11-4", "title": "Prøving", "text": "Tekst.", "lovdata_url": "https://lovdata.no/x/§11-4", "document": {"id": "forskrift:x", "kind": "forskrift", "title": "Prøveforskriften", "short_title": None, "eli": "https://lovdata.no/x"}}
+    """Issue #1029: avfallsforskriften § 9-4 was said to link to no EU act, and not that the regulation says that it carries out 28."""
+    regulation = {"id": "s1", "number": "9-4", "title": "Prøving", "text": "Tekst.", "lovdata_url": "https://lovdata.no/x/§9-4", "document": {"id": "forskrift:x", "kind": "forskrift", "title": "Prøveforskriften", "short_title": None, "eli": "https://lovdata.no/x"}}
     says = "Forskriften sier selv at den gjennomfører 28 EU-rettsakter. Vi vet ikke hvilke av dem paragrafen gjelder."
     found = section_report("[layer('eos').n, layer('eos').none, layer('eos').ofWhole.says, said()]", section=regulation, acts=[], documentCarriesOut=28)
     assert found[0] == 0 and found[1].startswith("Paragrafen lenker ikke til noen EU-rettsakt.")
