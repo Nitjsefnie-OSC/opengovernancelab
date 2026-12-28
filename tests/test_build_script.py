@@ -505,7 +505,9 @@ def test_a_build_that_is_ended_from_outside_still_writes_its_last_line(tmp_path,
     monkeypatch.setattr(subprocess, "run", end_it)
     run, _ = _recorded(tmp_path, GRAPH_TAKES="30")
     assert run.returncode == code
-    assert run.stderr.splitlines()[-1].startswith(f'build stopped: step "law graph", exit code {code}, most memory used ')
+    # Another shell in the group can write its own "Hangup ..." job note after the build's line, so the line is one of the last five (#1066).
+    last = run.stderr.splitlines()[-5:]
+    assert any(line.startswith(f'build stopped: step "law graph", exit code {code}, most memory used ') for line in last), last
 
 
 @needs_bash
