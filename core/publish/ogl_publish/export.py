@@ -1164,8 +1164,8 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         for path in sorted(site.iterdir()):
             if path.is_file():
                 shutil.copy2(path, out / path.name)
-        for path in sorted((site / "demo").glob("*/*")):  # the demos of services (issue #638): each a folder of its own, and nothing but pages, scripts and data
-            if path.is_file() and path.suffix in (".html", ".js", ".json"):
+        for path in sorted((site / "demo").glob("*/*")):  # the demos of services (issue #638): each a folder of its own, and nothing but pages, scripts, styles and data
+            if path.is_file() and path.suffix in (".html", ".js", ".css", ".json"):
                 (out / "demo" / path.parent.name).mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, out / "demo" / path.parent.name / path.name)
         (out / "index.html").write_text(plainpages.front(page(site)), "utf-8")  # joined from site/src when the parts are there (issue #179)
