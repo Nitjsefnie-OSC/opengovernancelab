@@ -20,7 +20,7 @@ ANSWER = {
                 "receivers": [{"id": "pension", "amounts": [100, 200, 350, 460]}], "ministries": [{"id": "Finansdepartementet", "amounts": [1, 2, 3, 4]}], "left_over": [-5, 0, 0, 0]}}
 COMING = [{"document_id": OTHER, "date": "2027-07-01", "kind": "law", "act_id": "law:2026-12-18-90", "parts": [{"change": "change", "stands_under": "section"}, {"change": "ends", "stands_under": "section"}]},
           {"document_id": REG, "date": "2027-12-31", "kind": "forskrift", "act_id": REG, "parts": [{"change": "ends", "stands_under": "header"}]},   # its own last day: not a change, and never a start
-          {"document_id": OTHER, "date": None, "kind": "law", "act_id": None}, {"document_id": LAW, "date": "2026-12-01", "kind": "law", "act_id": None}]
+          {"document_id": OTHER, "date": None, "kind": "law", "act_id": "law:2026-06-19-34"}, {"document_id": LAW, "date": "2026-12-01", "kind": "law", "act_id": None}]
 MODEL = {"nodes": [{"i": 0, "id": LAW, "t": "law", "layer": 0, "name": "Prøveloven"}, {"i": 1, "id": OTHER, "t": "law", "layer": 0, "name": "Annen lov"}, {"i": 2, "id": REG, "t": "forskrift", "layer": 1, "name": "Prøveforskriften"},
                    {"i": 3, "id": SERVICE, "t": "service", "layer": 3, "name": "Prøving"}], "up": [[], [], [0], [0, 1]]}
 
@@ -70,6 +70,12 @@ def test_a_regulation_that_ends_is_left_out_and_one_that_starts_or_is_repealed_s
     of = lambda *rows: run(f"(twinTime.read(a, {json.dumps(rows)}, m), twinTime.events.filter(e => e.how.startsWith('coming')).map(twinTime.did))")
     assert of(whole("ends", OTHER)) == [] and of(whole("starts", OTHER)) == ["Ny fra denne dagen"]
     assert of(whole("repeal", "law:2026-12-18-90")) == ["Oppheves denne dagen ved lov 18.12.2026 nr. 90"]
+
+
+def test_what_is_adopted_with_no_day_is_counted_and_said_and_is_no_change():
+    """Issue #1090: the reader is told how many are left out, and where they stand."""
+    assert run("[twinTime.waitingIn(...twinTime.periods()[0].slice(1)), twinTime.waitingIn(0, 800), twinTime.waitingIn(twinTime.toDay('2026-12-20'), twinTime.toDay('2028-01-01'))]") == [1, 0, 1]   # adopted in the last twelve months; not in 2014 and 2015; and all when it looks ahead
+    assert "ikke med, for det er ikke bestemt når de begynner å gjelde. " in JS and 'link("lovendringer", "Se dem under Lovendringer")' in JS
 
 
 def test_the_page_says_what_older_years_lack_and_what_the_figures_are_not():
