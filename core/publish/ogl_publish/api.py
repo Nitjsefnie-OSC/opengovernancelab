@@ -33,7 +33,7 @@ from ogl_ontology.ids.citation import chapter_key, chapter_number, cite_names, m
 from . import VERSION, citedin, country, countrybrief, ssbexact
 from . import ministry as ministry_figures
 from . import ministrybrief, ministryissue, serviceuse, simulator, statebudget
-from .rulefaults import STATES as RULE_FAULT_STATES
+from .rulefaults import STATES as RULE_FAULT_STATES, stands_in
 from .rulepower import passes_on
 from .steps import lawstack, stategrants
 from .store import manifest_of, open_readonly
@@ -1897,6 +1897,47 @@ def service_type(request: Request) -> Answer:
     if not found:
         raise ApiError(404, f"no service type has the id {request.path_args['id']!r} in this build")
     return Answer(found[0], service_type_tables(request.db), statements=CURATED_TYPES, caveats=(SERVICE_TYPES_ARE,))
+
+
+APPEAL_TABLES = ("service_type_appeal", "service_type", "section", "document")
+APPEALS_ARE = ("Where to complain about a decision on a service, the time limit and who decides. A language model read what the acts the service rests on say about complaints, and wrote each answer in plain words "
+               "with the act's own words it rests on. `own` is what the act says itself. `general` means that the model found no rule in the act, so the general rule in forvaltningsloven is given, which holds for an "
+               "individual decision. `unread` means that nobody can say: it is not that one cannot complain. Nobody has reviewed the answers. What the letter with the decision says of how to complain comes first.")
+APPEAL_LETTER = ("law:1967-02-10-0", "27", "I underretningen skal videre gis opplysning om klageadgang, klagefrist, klageinstans og den nærmere fremgangsmåte ved klage")
+COMING_GENERAL_LAW = "law:2025-06-20-81"   # the new forvaltningslov: passed, and named only while it is not in force
+
+
+def appeals_of(db: sqlite3.Connection, service: str | None = None) -> dict[str, dict[str, Any]]:
+    """For each service the rules on complaints, each passage with the section it stands in; and what the page says beside all of them."""
+    rows = [dict(r) for r in db.execute('SELECT * FROM "service_type_appeal"' + (" WHERE service_type_id = ?" if service else "") + " ORDER BY service_type_id, ordinal", (service,) if service else ())]
+    for r in rows:
+        r.update({k: json.loads(r[k]) if r[k] else None for k in ("document_ids", "no_appeal", "instead", "also", "body", "deadline", "send_to", "generated_by")})
+    answers = [a for r in rows for a in (r["no_appeal"], r["instead"], r["also"], r["body"], r["deadline"], r["send_to"]) if a]
+    sections = _named_sections(db, {p["section_id"] for a in answers for p in a["passages"] if p["section_id"]})
+    documents = {r["id"]: dict(r) for r in db.execute('SELECT id, title, short_title, in_force_state FROM "document"')}
+    named = lambda d: {"document_id": d, "document_title": documents[d]["title"], "document_short_title": documents[d]["short_title"]}  # noqa: E731
+    for a in answers:
+        a["passages"] = [{"source": p["source"], "quote": p["quote"]} if "source" in p else {**(sections[p["section_id"]] if p["section_id"] else {"section_id": None, "section_number": None, "section_title": None, **named(p["document_id"])}), "quote": p["quote"]} for p in a["passages"]]
+    document, number, quote = APPEAL_LETTER
+    letter = next((s["id"] for s in db.execute('SELECT id, text FROM "section" WHERE document_id = ? AND number = ? AND status = \'in_force\'', (document, number)) if stands_in(quote, s["text"])), None)
+    usual = [r[0] for r in db.execute("SELECT id FROM \"section\" WHERE document_id = ? AND number IN ('28', '29', '32') AND status = 'in_force' ORDER BY ordinal", (document,))]
+    beside = {"general": list(_named_sections(db, set(usual)).values()), "letter": letter and {**_named_sections(db, {letter})[letter], "quote": quote},
+              "coming_law": named(COMING_GENERAL_LAW) if documents.get(COMING_GENERAL_LAW, {}).get("in_force_state") == "not_in_force" else None}
+    found: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        r["documents"] = [named(d) for d in r.pop("document_ids")]
+        found.setdefault(r.pop("service_type_id"), {"rules": [], **beside})["rules"].append({k: v for k, v in r.items() if k != "ordinal"})
+    return found
+
+
+def service_type_appeal(request: Request) -> Answer:
+    """Where to complain about a decision on this service, by when, and who decides."""
+    if not _has_table(request.db, "service_type_appeal"):
+        raise ApiError(404, "this build has no rules on complaints")
+    found = appeals_of(request.db, request.path_args["id"])
+    if not found:
+        raise ApiError(404, f"no service type has the id {request.path_args['id']!r} in this build")
+    return Answer(found[request.path_args["id"]], APPEAL_TABLES, statements=CURATED_TYPES, caveats=(APPEALS_ARE, NOT_LEGAL_ADVICE))
 
 
 def section_service_types(request: Request) -> Answer:
@@ -4783,6 +4824,9 @@ NORWEGIAN: dict[str, str] = {
                              "noe annet, og vi har ikke gått gjennom hvilke bestemmelser som gjør det."),
     KOMMUNE_SPENDING_IS: ("Hvert tall er SSBs: kommunens netto driftsutgifter til hele KOSTRA-funksjoner i regnskapsåret (tabell 12367, kommunen med sine foretak), i 1000 kroner. Der flere funksjoner er lagt sammen, er "
                           "summen vår. Et tall er aldri det én bestemmelse eller én tjeneste koster, og et høyt eller lavt tall er ingen dom over kommunen."),
+    APPEALS_ARE: ("Her står hvem som avgjør en klage på et vedtak om tjenesten, fristen og hvor klagen skal sendes. En språkmodell har lest hva lovene og forskriftene bak tjenesten sier om klage, og skrevet svarene med vanlige ord, "
+                  "med lovens egne ord ved siden av. Der modellen ikke fant en egen regel, står den vanlige regelen i forvaltningsloven, som gjelder for enkeltvedtak. Der ingen kan svare, står det. Det betyr ikke at man ikke kan klage. "
+                  "Ingen har kontrollert svarene. Sier brevet med vedtaket noe annet, går brevet foran."),
     BUILD_BASIS_IS: ("Grunnlaget viser hva portalen har for å bygge en tjeneste, og hva som mangler: paragrafer, forskrifter, rundskriv og tall, og for noen få "
                      "tjenester også regler, data, saksgang og testtilfeller. Den delen er skrevet av en KI-økt, som er navngitt, og ingen fagperson har lest den. "
                      "Sitater fra lov og forskrift slås opp ordrett i hvert bygg. Andre kilder ble lest den dagen som står der, og leses ikke på nytt. At en del mangler, betyr "
@@ -4968,6 +5012,7 @@ NORWEGIAN_SHORT: dict[str, str] = {
     COST_ELEMENTS: "Delene summerer seg ikke alltid til SSBs bruttotall; resten vises som ikke fordelt.",
     SERVICE_FIGURES: "Tallene er regnskapstall for hele tjenesteområdet og sier ikke hva én bestemmelse koster.",
     SERVICE_TYPES_ARE: "Tjenestetypene er et ufullstendig, uvalidert utkast skrevet av KI, ikke en oversikt over hva kommunene eller staten må tilby.",
+    APPEALS_ARE: "Klagereglene er lest av KI, og ingen har kontrollert dem, så brevet med vedtaket går foran.",
     BUILD_BASIS_IS: "Regler, saksgang og testtilfeller i grunnlaget er KI-utkast som ingen fagperson har lest, og mye mangler.",
     SOLUTIONS_ARE: "Listen over løsninger er laget av KI, er ikke fullstendig og sier ikke at en løsning er god.",
     CATALOGUE_IS: "Katalogen har bare det organene selv har registrert; koblingen til tjenestetyper er prosjektets uvaliderte lesning.",
@@ -5150,6 +5195,8 @@ ROUTES: tuple[Route, ...] = (
           (Param("functions", "KOSTRA codes with a comma between them, of the functions a service type names", required=True),), KOMMUNE_SPENDING_TABLES),
     Route("/v1/build-basis", "What the build has and misses for building each service, and the systems and catalogues known: an AI session's unreviewed draft (issue #191)",
           build_basis, (), BUILD_BASIS_TABLES),
+    Route("/v1/service-types/{id}/appeal", "Where to complain about a decision on a service, the time limit and who decides, as a language model read it in the law: unreviewed (issue #571)",
+          service_type_appeal, (), APPEAL_TABLES),
     Route("/v1/service-types/{id}/build-basis", "Everything the build has for building one service: rules, data, steps, test cases, law text, cost and systems, and the same as a "
           "Markdown brief (issue #191)", service_type_build_basis, (), BUILD_BASIS_TABLES),
     Route("/v1/sections/{id}/service-types", "The service types the project reads from a section", section_service_types, (), SERVICE_TYPE_TABLES),

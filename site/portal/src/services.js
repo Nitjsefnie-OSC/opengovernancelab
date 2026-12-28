@@ -315,6 +315,7 @@ async function serviceTypeView(id) {
   const quote = r => { const node = lawQuote(r, askAgain); if (r.failed) waiting.set(node, r.basis); return node; };
   const askAgain = () => { const now = [...waiting]; waiting.clear(); return Promise.all(now.map(async ([node, b]) => node.replaceWith(quote(await readOrFailed(b))))); };
   const build = ofState(t) ? null : await buildBasisBlock(t.id);   // null when the build has none; it is for what a kommune or fylkeskommune provides
+  const appeal = await appealBlock(t.id);   // null when the build has no rules on complaints
   const lists = await checklistsOn(t.id);   // null for a service without checklists
   visit(short(t.label, 30));
   const heard = el("div", {});   // open hearings with words for the service (hearings.js)
@@ -327,7 +328,7 @@ async function serviceTypeView(id) {
     t.parts.length ? el("p", {}, "Deler av tjenesten: ", servicesNamed(t.parts), ".") : null,
     reviewIt(),
     el("p", {}, link(ofState(t) ? "service-types/stat" : "service-types", ofState(t) ? "Alle statens tjenester" : "Alle tjenestene"), t.service_area_id ? [" · ", link("service-area/" + enc(t.service_area_id), "Brukere og kostnad for tjenesteområdet")] : null, build ? [" · ", link("build-basis", "Hva vi har for hver tjeneste")] : null),
-    heard, ofState(t) ? null : await solutionsBlock(t),
+    appeal && appeal.node, heard, ofState(t) ? null : await solutionsBlock(t),
     build && build.node, build && build.body && build.body.data.basis ? null : await demoBlock(t.id, "h2"), lists && lists.node,
     el("section", { class: "group" }, el("h2", { class: "small" }, "Paragrafene tjenesten bygger på (" + number(t.legal_basis.length) + ")"),
       t.legal_basis.length ? [el("p", { class: "soft" }, "Det er KI som har valgt paragrafene og vurdert hva de handler om. Det er ikke noe loven eller en myndighet har sagt."),
@@ -350,7 +351,7 @@ async function serviceTypeView(id) {
     ofState(t) ? null : t.kostra_functions.length ? el("p", { class: "soft", "data-in-full": "" }, "KOSTRA-funksjon " + t.kostra_functions.join(", ") + " (prosjektets lesning av funksjonsnavnene, ikke kontrollert mot KOSTRA-veilederen).") : el("p", { class: "soft" }, "Vi har ikke funnet ut hvilken KOSTRA-funksjon tjenesten hører til."),
     caveats(body));
   putHearingsAbout(heard, "service", t.id);
-  foot(quotedOnly(body), build && build.body, lists && lists.body);
+  foot(quotedOnly(body), build && build.body, lists && lists.body, appeal && appeal.body);
 }
 async function catalogueView() {
   const rows = [];

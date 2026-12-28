@@ -32,6 +32,7 @@ LOVDATA = "Inneholder data under Norsk lisens for offentlige data (NLOD 2.0) til
 def _build(args: argparse.Namespace) -> int:
     # The steps read the sources and need the parser; loading and serving a build do not, so they are imported here.
     from .steps import (  # one to a line, in alphabetical order (issue #620)
+        appealrules,
         budgetties,
         buildbasis,
         changedsections,
@@ -430,6 +431,8 @@ def _build(args: argparse.Namespace) -> int:
             steps.append(simulator.run)  # after the ministries, which put the state budget in its table
         steps.append(prototypes.run)  # after services: a demo is of a service type
         steps.append(rulefaults.run)  # after the law graph, which the words of every finding are looked up in
+    if args.model_drafts and args.service_types:
+        steps.append(appealrules.run)  # after the services and the references to law that is gone, which its words are held against
     if args.state_services:
         steps.append(serviceuse.run)  # who uses the services, by age: SSB's figures travel in the same file as the ministries'
     if args.duties:

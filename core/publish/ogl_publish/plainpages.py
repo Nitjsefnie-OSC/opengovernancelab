@@ -1217,6 +1217,47 @@ def _provider(t: Mapping[str, Any]) -> str:
     return escape(t["state"]["body"]) if t["state"] else LEVEL.get(t["level"], escape(t["level"]))
 
 
+APPEAL_PARTS = (("body", "Hvem avgjør klagen?"), ("deadline", "Hvor lang tid har du?"), ("send_to", "Hvor sender du klagen?"))
+APPEAL_UNREAD = {"not_read": "KI har ikke lest hva loven eller forskriften sier om klage ennå.", "words_changed": "Teksten KI leste, er endret eller borte. Vi må lese den på nytt.",
+                 "section_not_read": "Det er kommet en paragraf om klage som KI ikke har lest ennå.", "outdated_reference": "Paragrafen viser til en regel som ikke finnes lenger. Derfor viser vi ikke svaret."}   # appeals.js APPEAL_UNREAD
+
+
+def _appeal(pages: _Pages, here: str, found: dict[str, Any]) -> list[str]:
+    """Where to complain about a decision on the service: the same answers as the portal's block (appeals.js)."""
+    def place(x: dict[str, Any]) -> str:
+        if "source" in x:
+            return f"{escape(x['source']['publisher'])}: {pages.web(x['source']['url'], x['source']['title'])} (lest {day(x['source']['read_on'])})"
+        part = str(x["section_number"]).startswith("kap")   # a decision to delegate has parts and no §: its name says enough
+        return pages.section(here, x["section_id"], doc_name(x["document_title"], x["document_short_title"]) if part else _basis_name(x)) if x["section_id"] else pages.to(here, pages.document_page[x["document_id"]], doc_name(x["document_title"], x["document_short_title"]))
+
+    def places(passages: list[dict[str, Any]]) -> str:
+        return ", ".join(dict.fromkeys(map(place, passages)))
+
+    def answer(a: dict[str, Any], acts: str) -> str:
+        if a["state"] == "unread":
+            return "Vet ikke. " + APPEAL_UNREAD[a["reason"]] + (f" Se {places(a['passages'])}." if a["passages"] else "")
+        return escape(a["text"]) + (f" Dette er den vanlige regelen, for KI fant ingen egen regel i {acts}. Se " if a["state"] == "general" else " Står i ") + places(a["passages"]) + "."
+
+    out, known, general = ["<h2>Slik klager du på et vedtak</h2>"], [r for r in found["rules"] if r["documents"]], places(found["general"])
+    read = [r for r in known if r["no_appeal"] or any(r[k]["state"] != "unread" for k, _ in APPEAL_PARTS)]
+    usual = [r for r in read if not r["no_appeal"] and not r["instead"]]   # an individual decision under forvaltningsloven (appeals.js appealUsual)
+    if not known:
+        out.append(p("Vi vet ikke hvilke klageregler som gjelder, for vi har ingen paragraf for tjenesten." + (f" Den vanlige regelen for enkeltvedtak står i {general}." if general else "")))
+    else:
+        out.append(p(f"Oppsummert av KI ({escape(known[0]['generated_by']['model'])} {escape(known[0]['generated_by']['version'])}, {day(known[0]['written_on'])}). {DRAFT}" + (" Det gjelder når du har fått et enkeltvedtak, altså en avgjørelse om dine egne rettigheter eller plikter." if usual and all(r["no_appeal"] or r in usual for r in known) else "")))
+    for r in known:
+        acts = escape(" og ".join(doc_name(d["document_title"], d["document_short_title"]) for d in r["documents"]))
+        if r["about"] or len(known) > 1:
+            out.append(f"<h3>{escape(r['about']) if r['about'] else ('Andre vedtak etter ' if any(x['about'] and {d['document_id'] for d in x['documents']} & {d['document_id'] for d in r['documents']} for x in known) else 'Vedtak etter ') + acts}</h3>")
+        out.append(p(answer(r["no_appeal"], acts)) if r["no_appeal"] else ul(f"<strong>{words}</strong> {answer(r[k], acts)}" for k, words in APPEAL_PARTS))
+        out += [p(answer(r[k], acts)) for k in ("instead", "also") if r[k]]
+    if found["letter"] and (usual or not known or len(read) < len(known)):
+        names = " og ".join(dict.fromkeys(" og ".join(doc_name(d["document_title"], d["document_short_title"]) for d in r["documents"]) for r in usual))
+        start = "Er vedtaket et enkeltvedtak etter forvaltningsloven, skal brevet si" if not usual else "Brevet med vedtaket skal si" if len(usual) == sum(not r["no_appeal"] for r in found["rules"]) else f"Brevet med et vedtak etter {escape(names)} skal si"
+        out.append(p(f"{start} hvordan du klager, og hvem du klager til ({place(found['letter'])}). Følg brevet hvis det sier noe annet enn her."))
+    return out
+
+
 READ_ONLY = {"title": "KI har bare lest tittelen på siden", "register": "KI har bare funnet den i et register"}
 NO_MINISTRY = "Virksomheter uten departement i Enhetsregisteret"
 
@@ -1244,6 +1285,7 @@ def _more_of_the_state(pages: _Pages, listing: str) -> list[str]:
 
 def _service_types(pages: _Pages, areas: list[dict[str, Any]]) -> None:
     types, listing, area_label = pages.data("service_types.json", []), "tjenester.html", {x["id"]: x["label"] for x in areas}
+    appeals = pages.data("service_appeals.json", {})
     texts: dict[str, dict[str, Any]] = {}
     for document in sorted({b["document_id"] for t in types for b in t["legal_basis"] if b["section_id"]}):
         texts.update((s["id"], s) for s in pages.data(f"doc/{document.replace(':', '-')}.json")["sections"])
@@ -1285,6 +1327,7 @@ def _service_types(pages: _Pages, areas: list[dict[str, Any]]) -> None:
             body.append(p("Kostnad og brukere: ", pages.to(here, f"tjenesteomrade/{slug(t['service_area_id'])}.html", area_label[t["service_area_id"]]), "."))
         if t["state"] and t["state"]["ministry"]:
             body.append(p(f"{escape(t['state']['body'])} ligger under {escape(t['state']['ministry'])} ({pages.web(t['state']['ministry_source']['url'], 'Enhetsregisteret')})."))
+        body += _appeal(pages, here, appeals[t["id"]]) if t["id"] in appeals else []
         body.append("<h2>Paragrafene tjenesten bygger på, med lovens egen tekst</h2>" if t["legal_basis"] else p("Vi har ingen paragraf for tjenesten." + (f" KI skriver: {escape(t['state']['why_none'])} {DRAFT}" if t["state"] and t["state"]["why_none"] else "") + (" Den er med fordi kommuner har skjema for den." if t["kommuner_with_a_form"] else "")))
         for b in t["legal_basis"]:
             body.append(f"<h3>{pages.section(here, b['section_id'], _basis_name(b)) if b['in_build'] else escape(b['ref']) + ' (finnes ikke i dataene våre)'}</h3>")
@@ -1304,7 +1347,7 @@ def _service_types(pages: _Pages, areas: list[dict[str, Any]]) -> None:
                        f"KI ({escape(s['placed_by']['model'])} {escape(s['placed_by']['version'])}, {day(s['placed_on'])}) har koblet den til denne tjenesten {DRAFT}" for s in listed)])]
             if t["kommuner_with_a_form"]:
                 body.append(p(f"Regel-IDE har funnet skjema for tjenesten hos {number(t['kommuner_with_a_form'])} {'kommune' if t['kommuner_with_a_form'] == 1 else 'kommuner'}. Andre kommuner kan også ha det."))
-        pages.write(here, t["label"], body, ["service_type", "section", *(["building_checklists"] if t["id"] in CHECKLIST_SERVICES else [])], f"service-type/{quote(t['id'], safe='')}", ["service_types.json"])
+        pages.write(here, t["label"], body, ["service_type", "section", *(["service_appeal"] if appeals else []), *(["building_checklists"] if t["id"] in CHECKLIST_SERVICES else [])], f"service-type/{quote(t['id'], safe='')}", ["service_types.json", *(["service_appeals.json"] if appeals else [])])
 
 
 def _lovlab(pages: _Pages, areas: list[dict[str, Any]], counted: dict[str, dict[str, int]]) -> None:

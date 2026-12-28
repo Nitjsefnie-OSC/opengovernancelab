@@ -22,7 +22,7 @@ from ogl_publish.__main__ import DRAFTS_LICENCE
 from ogl_publish.api import MINISTRIES_ARE, MINISTRY_DUTIES_ARE, ROUTES, Api, _laws_of_areas, openapi
 from ogl_publish.build import NOT_PROTECTED, OPEN_DOCUMENTS, PUBLIC_STATEMENTS, Build, BuildFailed, Input, licence_stated, publish
 from ogl_publish.portal import page as portal_page
-from ogl_publish.steps import buildbasis, changedsections, changes, comingchanges, duties, euacts, euchanges, forms, hearings, kommunesources, kor, lawcases, lawgraph, legalsources, localregulations, moreduties, pastyear, origin, pendingbills, regelide, regelidekommune, reporting, rulepower, rundskrivcomments, screening, servicecosts, serviceproduction, services, statemore, stateservices, supervision, topics
+from ogl_publish.steps import appealrules, buildbasis, changedsections, changes, comingchanges, duties, euacts, euchanges, forms, hearings, kommunesources, kor, lawcases, lawgraph, legalsources, localregulations, moreduties, pastyear, origin, pendingbills, regelide, regelidekommune, reporting, rulepower, rundskrivcomments, screening, servicecosts, serviceproduction, services, statemore, stateservices, supervision, topics
 from ogl_publish.store import load, open_readonly
 from ogl_publish.tables import Column, Table, TableError, write_table
 
@@ -617,6 +617,7 @@ def make_build(tmp_path: Path, graph: dict | None = None, drafts: list[dict] | N
     topics.run(build, {})
     regelidekommune.run(build, {})
     services.run(build, {})
+    appealrules.run(build, {})
     statemore.run(build, {})
     serviceproduction.run(build, {})
     regelide.run(build, {})
@@ -796,6 +797,7 @@ NO_SUCH_TABLE = (
     "/v1/sections/{id}/kostra-indicators",
     "/v1/service-ideas",
     "/v1/service-prototypes",
+    "/v1/service-types/{id}/appeal",
     "/v1/service-use",
     "/v1/simulator",
     "/v1/state-budget",
