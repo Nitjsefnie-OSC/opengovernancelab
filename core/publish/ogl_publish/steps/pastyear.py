@@ -65,25 +65,30 @@ LAW_CHANGE = Table(
 TABLES = (PAST_YEAR_CHANGE, LAW_CHANGE)
 
 
-def _brackets(act_id: str, notes: Iterable[str]) -> list[str]:
-    """What stands in the bracket right after the name of the act in the notes."""
+def _mentions(act_id: str, notes: Iterable[str]) -> list[tuple[str | None, bool]]:
+    """Each place the notes name an act: what stands in the bracket right after the name (None without one), and whether the name itself stands inside
+    another act's bracket, as in "(i kraft når tilføyelsen ved lov 20 des 2022 nr. 120 …)"."""
     named = re.fullmatch(r"\w+:(\d{4})-(\d{2})-(\d{2})-(\d+)", act_id)
     if not named or not 1 <= int(named[2]) <= 12:
         return []
     month = next(name for name, number in MONTHS.items() if number == int(named[2]))
-    own = re.compile(rf"\b{int(named[3])} {month}\w*\.? {named[1]} nr\.? {named[4]}\s*\(([^)]*)")
-    return [bracket for note in notes for bracket in own.findall(note)]
+    own = re.compile(rf"\b{int(named[3])} {month}\w*\.? {named[1]} nr\.? {named[4]}\b(?:\s*\(([^)]*))?")
+    return [(m[1], note.count("(", 0, m.start()) > note.count(")", 0, m.start())) for note in notes for m in own.finditer(note)]
 
 
 def days_of(act_id: str, notes: Iterable[str]) -> set[str]:
     """The days an act came into force, from the bracket right after its name in the notes, and from nowhere else."""
-    return {f"{year}-{MONTHS[m]:02d}-{int(day):02d}" for bracket in _brackets(act_id, notes) for day, m, year in _DAY.findall(bracket)}
+    return {f"{year}-{MONTHS[m]:02d}-{int(day):02d}" for bracket, _ in _mentions(act_id, notes) if bracket for day, m, year in _DAY.findall(bracket)}
 
 
 def waits(act_id: str, notes: Iterable[str]) -> bool:
-    """Whether a note says that the day is not decided: "i kraft fra den tid Kongen bestemmer", or when something else happens. The act is adopted and
-    has changed nothing yet, so it has no place in a list of what has changed (issue #1090). The words are those the list of coming changes reads."""
-    return any(_DECIDES.search(bracket) or _HANGS_ON.search(bracket) for bracket in _brackets(act_id, notes))
+    """Whether the notes say that the day is not decided: "i kraft fra den tid Kongen bestemmer", or when something else happens. The act is adopted and
+    has changed nothing yet, so it has no place in a list of what has changed (issue #1090). The words are those the list of coming changes reads.
+
+    A note can name an act twice, once for the part that applies and once for the part that waits. Then it has changed something: it waits only when
+    every place it is named says so."""
+    said = [bracket for bracket, inside in _mentions(act_id, notes) if not inside]
+    return bool(said) and all(bracket is not None and (_DECIDES.search(bracket) or _HANGS_ON.search(bracket)) for bracket in said)
 
 
 def a_year_before(day: str) -> str:
@@ -163,10 +168,15 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     build.add(LAW_CHANGE, since)
     build.check_none("changes since 2014: every day is from 2014 to the day of the pack", [f"{r['document_id']} {r['date']}" for r in since if not SINCE <= r["date"] <= (last or "")])
     build.check_none("changes since 2014: every row has a known origin and a known place it was read", [r["document_id"] for r in since if r["came_from"] not in FROM or r["read_from"] not in SINCE_READ_FROM])
-    if "coming_change" in build.tables:   # the other reader of the same notes: what it has as coming with no date has not happened
+    if "coming_change" in build.tables:   # what the list of coming changes has with no date has not happened, unless a note also names the act for a part that applies
         coming = {(r["document_id"], r["act_id"]) for r in build.rows("coming_change") if r["timing"] == "not_decided"}
+        said: dict[tuple[str, str], list[str]] = defaultdict(list)
+        for r in build.rows("section_change"):
+            if r["role"] == CHANGED and (r["document_id"], r["act_id"]) in coming:
+                said[r["document_id"], r["act_id"]].append(r["note"] or "")
         build.check_none("changes since 2014: no change stands on the day of its act while the list of coming changes says that its day is not decided",
-                         [f"{r['document_id']} {r['act_id']}" for r in since if r["read_from"] == "adopted" and (r["document_id"], r["act_id"]) in coming])
+                         [f"{r['document_id']} {r['act_id']}" for r in since if r["read_from"] == "adopted" and (key := (r["document_id"], r["act_id"])) in coming
+                          and not any(not inside and not (bracket and (_DECIDES.search(bracket) or _HANGS_ON.search(bracket))) for bracket, inside in _mentions(r["act_id"], said[key]))])
     kept = {(r["document_id"], r["act_id"], r["date"]) for r in since}
     build.check_none("changes since 2014: the last twelve months are all among them", [f"{r['document_id']} {r['date']}" for r in out if (r["document_id"], r["act_id"], r["date"]) not in kept])
     build.notes["law_change_since_2014"] = {"from": SINCE, "to": last, "rows": len(since), "by_origin": dict(sorted(Counter(r["came_from"] for r in since).items())), "by_place_read": dict(sorted(Counter(r["read_from"] for r in since).items()))}

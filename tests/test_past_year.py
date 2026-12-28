@@ -68,9 +68,35 @@ def test_an_act_whose_day_is_not_decided_has_changed_nothing_yet():
     coming = [{"document_id": LAW_ID, "act_id": acts[0], "timing": "not_decided"}]
     build, year = made(document=[document(LAW_ID)], section_change=[{"document_id": LAW_ID, "act_id": a, "note": note, "role": "amending_act"} for a in acts], coming_change=coming)
     assert [(r["date"], r["act_id"], r["read_from"]) for r in build.added["law_change_since_2014"]] == [("2016-03-03", acts[2], "adopted"), ("2017-05-05", acts[3], "adopted")] and year == [] and build.failed == []
-    # one that the list of coming changes says is not decided, and that this reader takes for done, stops the build
-    wrong, _ = made(document=[document(LAW_ID)], section_change=[{"document_id": LAW_ID, "act_id": acts[2], "note": note, "role": "amending_act"}], coming_change=[{**coming[0], "act_id": acts[2]}])
-    assert len(wrong.failed) == 1 and "not decided" in wrong.failed[0]
+
+
+SKATT = ("Tilføyd ved lov 12 jan 2024 nr. 2 (med virkning fra inntektsåret 2024).", "Endres ved lov 12 jan 2024 nr. 2 (i kraft fra den tid Kongen bestemmer).")
+PAPIR = "Endret ved lov 24 april 2020 nr. 32 . Endres ved lov 24 april 2020 nr. 32 (ikr. fra den tid Kongen bestemmer, fjerde ledd tredje punktum oppheves.)."
+
+
+def test_an_act_with_a_part_that_applies_has_changed_something_though_the_rest_waits():
+    """QA on PR 1104, word for word from skatteloven and verdipapirhandelloven."""
+    tax, paper = "law:2024-01-12-2", "law:2020-04-24-32"
+    assert not pastyear.waits(tax, SKATT) and pastyear.waits(tax, SKATT[1:]) and not pastyear.waits(paper, [PAPIR])
+    rows = [{"document_id": LAW_ID, "act_id": act, "note": note, "role": "amending_act"} for act, note in ((tax, SKATT[0]), (tax, SKATT[1]), (paper, PAPIR))]
+    build, _ = made(document=[document(LAW_ID)], section_change=rows, coming_change=[{"document_id": LAW_ID, "act_id": act, "timing": "not_decided"} for act in (tax, paper)])
+    assert [(r["act_id"], r["read_from"]) for r in build.added["law_change_since_2014"]] == [(paper, "adopted"), (tax, "adopted")] and build.failed == []
+
+
+def test_an_act_can_wait_for_something_else_than_the_king_and_its_name_in_another_acts_bracket_says_nothing():
+    assert pastyear.waits("law:2023-06-20-81", ["Endres ved lov 20 juni 2023 nr. 81 (i kraft samtidig som endringene av 30. september 2015 og 26. september 2018 i Overenskomst om internasjonal jernbanetrafikk iflg. res. 20 juni 2023 nr. 957)."])
+    inside = "Endres ved lov 20 des 2022 nr. 120 (i kraft fra den tid Kongen bestemmer), 16 juni 2023 nr. 40 (i kraft når tilføyelsen ved lov 20 des 2022 nr. 120 trer i kraft)."
+    assert pastyear.waits("law:2022-12-20-120", [inside]) and pastyear.waits("law:2023-06-16-40", [inside])
+    assert not pastyear.waits("law:2016-03-03-7", ["Endret ved lov 3 mars 2016 nr. 7."]) and not pastyear.waits("law:2016-03-03-7", ["Endret ved lov 3 mars 2016 nr. 71 (i kraft fra den tid Kongen bestemmer)."])
+
+
+def test_the_build_stops_when_what_waits_is_told_as_changed(monkeypatch):
+    note, act = "Endres ved lov 19 juni 2026 nr. 34 (i kraft fra den tid Kongen bestemmer).", "law:2026-06-19-34"
+    given = {"document": [document(LAW_ID)], "section_change": [{"document_id": LAW_ID, "act_id": act, "note": note, "role": "amending_act"}], "coming_change": [{"document_id": LAW_ID, "act_id": act, "timing": "not_decided"}]}
+    assert made(**given)[0].failed == []
+    monkeypatch.setattr(pastyear, "waits", lambda act, notes: False)
+    failed = made(**given)[0].failed
+    assert len(failed) == 1 and "not decided" in failed[0]
 
 
 def test_a_day_is_taken_only_from_the_acts_own_bracket():
