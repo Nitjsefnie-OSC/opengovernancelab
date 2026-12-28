@@ -721,6 +721,7 @@ async function staticApi(path, params) {
   if (parts[0] === "meeting-steps") return envelope(await file("meeting_steps.json").catch(missing("Dette bygget har ingen tekst om hva du kan gjøre rundt et møte")), "meeting_steps");  // before, in and after the meeting, by a language model
   if (parts[0] === "service-ideas") return envelope(await file("service_ideas.json").catch(missing("Dette bygget har ingen ideer til tjenester")), "service_ideas");  // ways to give a service to more people, by a language model
   if (parts[0] === "building-checklists") return envelope(await file("building_checklists.json").catch(missing("Dette bygget har ingen sjekklister")), "building_checklists");  // DiBK's checklists for building permits
+  if (parts[0] === "state-services") return envelope(await file("state_services.json").catch(missing("Dette bygget har ikke flere statlige tjenester")), "state_services");  // the state's services without sections of law looked up
   if (parts[0] === "form-previews") {  // forms as their owners define them in Altinn: the list, or one with its pages
     const none = missing("Dette bygget har ingen forhåndsvisninger av skjemaer");
     return envelope(await (parts[1] ? file("form_preview/" + fileName(parts[1]) + ".json") : file("form_previews.json")).catch(none), "form_previews");
