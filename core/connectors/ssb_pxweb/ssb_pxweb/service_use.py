@@ -80,6 +80,19 @@ INDUSTRIES = ("nr23_6", "pub2X01_02", "pub2X03", "pub2X05", "nr2X06_09", "nr23in
               "pub2X58_63", "pub2X64_66", "pub2X68A", "pub2X68B", "pub2X69_75", "pub2X77_82", "pub2X84", "pub2X85", "pub2X86_88", "pub2X90_97")
 
 
+HOURS_SELECT = {"NACE": list(INDUSTRIES), "ContentsCode": ["Timeverk"], "Tid": "from(1970)"}
+RESIDENTS_SELECT = {"ContentsCode": ["Personer"], "Tid": "from(1970)"}
+
+
+def _selection(line: Mapping[str, Any]) -> dict[str, Any]:
+    """Of a line of ``USERS`` or of ``COSTS``."""
+    return {**line["select"], **({line["by"]: list(line["ages"])} if line.get("by") else {}), "ContentsCode": [line["contents"]], "Tid": LAST_TEN}
+
+
+def questions() -> list[tuple[str, dict[str, Any]]]:
+    return [*((line["table"], _selection(line)) for line in (*USERS.values(), *COSTS.values())), ("09174", HOURS_SELECT), ("05803", RESIDENTS_SELECT)]
+
+
 def _years(name: str, line: Mapping[str, Any], dataset: Mapping[str, Any], split_by: str | None) -> dict[str, dict[str, float | None]]:
     """SSB's cells as code -> year -> figure. An answer split by a variable nobody asked for would be read as a figure it is not, so it stops the run."""
     split = [v for v, size in zip(dataset["id"], dataset["size"]) if v != "Tid" and size > 1]
@@ -96,7 +109,7 @@ def users(retrieved_at: str, get=pxweb.ask, lines: Mapping[str, Mapping[str, Any
     records = []
     for name, line in lines.items():
         by = line["by"]
-        url, dataset = _asked(get, line["table"], {**line["select"], **({by: list(line["ages"])} if by else {}), "ContentsCode": [line["contents"]], "Tid": LAST_TEN})
+        url, dataset = _asked(get, line["table"], _selection(line))
         found = _years(name, line, dataset, by)
         for code, (first, last, *less) in line["ages"].items():
             years = dict(found[code])
@@ -112,7 +125,7 @@ def costs(retrieved_at: str, get=pxweb.ask, lines: Mapping[str, Mapping[str, Any
     records = []
     for name, line in lines.items():
         adds = line.get("adds")
-        url, dataset = _asked(get, line["table"], {**line["select"], "ContentsCode": [line["contents"]], "Tid": LAST_TEN})
+        url, dataset = _asked(get, line["table"], _selection(line))
         parts = list(_years(name, line, dataset, adds).values())
         years = {year: None if any(p[year] is None for p in parts) else round(sum(p[year] for p in parts) * line["kroner"]) for year in sorted(parts[0])}
         records.append({"type": COST, "id": f"ssb:service-cost:{name}", "line": name, "table": line["table"], "contents_code": line["contents"], "added_over": adds, "cell": dict(line["select"]), "years": years,
@@ -123,14 +136,14 @@ def costs(retrieved_at: str, get=pxweb.ask, lines: Mapping[str, Mapping[str, Any
 def hours(retrieved_at: str, get=pxweb.ask) -> list[dict[str, Any]]:
     """Million hours worked in each industry, by employees and the self-employed, since 1970."""
     line = {"table": "09174"}
-    url, dataset = _asked(get, "09174", {"NACE": list(INDUSTRIES), "ContentsCode": ["Timeverk"], "Tid": "from(1970)"})
+    url, dataset = _asked(get, "09174", HOURS_SELECT)
     names = pxweb.labels(dataset, "NACE")
     return [{"type": HOURS, "id": f"ssb:industry-hours:{code}", "line": code, "table": "09174", "contents_code": "Timeverk", "industry": names.get(code, code).lstrip("¬ "), "years": dict(sorted(years.items())),
              "provenance": _provenance(url, dataset, retrieved_at)} for code, years in _years("hours", line, dataset, "NACE").items()]
 
 
 def residents(retrieved_at: str, get=pxweb.ask) -> list[dict[str, Any]]:
-    url, dataset = _asked(get, "05803", {"ContentsCode": ["Personer"], "Tid": "from(1970)"})
+    url, dataset = _asked(get, "05803", RESIDENTS_SELECT)
     years = _years("residents", {"table": "05803"}, dataset, None)[""]
     return [{"type": RESIDENTS, "id": "ssb:residents-by-year", "line": "residents", "table": "05803", "contents_code": "Personer", "years": dict(sorted(years.items())), "provenance": _provenance(url, dataset, retrieved_at)}]
 

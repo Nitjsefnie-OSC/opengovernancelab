@@ -384,6 +384,9 @@ function halfLoaded() {
     el("p", {}, el("button", { type: "button", onclick: () => location.reload() }, "Last siden på nytt")));
   arrived("");
 }
+// "Hopp til hovedinnhold" leads to the content of the view the reader is on. "#view" is not the address of a view, so the link is
+// not followed: the address and the view stay, and the focus and the scroll go to the content (issue #978).
+document.querySelector("a.skip").addEventListener("click", event => { event.preventDefault(); view.focus({ preventScroll: true }); view.scrollIntoView(); });
 let turns = 0;
 const MOVED = { "regelide-kommune": "service-types" };   // a page that is now a part of another: an old link leads there (issue #866)
 function route() {
@@ -420,7 +423,7 @@ function route() {
     : name === "build-basis" ? buildBasisView()
     : name === "catalogue" ? catalogueView()
     : name === "changed-doc" ? changedDocumentView(args[0])
-    : name === "changed-sections" ? changedSectionsView(args[0])
+    : name === "changed-sections" ? changedSectionsView(args[0], args[1])
     : name === "changes" ? changesView()
     : name === "decision" ? decisionView(args[0])
     : name === "departementer" ? (args.length ? ministry.open(...args) : ministriesView())

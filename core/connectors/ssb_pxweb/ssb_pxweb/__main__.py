@@ -28,6 +28,9 @@ used, if they are at most 14 days old and for the same set of kommuner, and the 
 (issue #547). They keep the time they were read, and the portal shows that day. A 401 or 403 is a refusal and no fault that passes:
 then nothing kept is used.
 
+These six ask SSB at most 30 questions a minute, as SSB's guide says, and join the questions about one table (``together``, issue #951). With
+``--shared DIR`` the commands of one build use each other's answers and count the questions together. Start each build with an empty DIR.
+
 Exit codes: 0 all hard checks pass; 1 a hard check failed (files are still
 written, with ``ok: false``); 2 a source could not be read (nothing is written).
 """
@@ -44,7 +47,7 @@ from pathlib import Path
 from public_services import last_good
 from public_services.http import Refused, SourceError
 
-from . import __version__, accounts, breakdown, catalogue, counts, country_figures, indicators, klass, population, production, pxweb, regions, service_use, simulation, state_services, topics, users
+from . import __version__, accounts, breakdown, catalogue, counts, country_figures, indicators, klass, population, production, pxweb, regions, service_use, simulation, state_services, together, topics, users
 
 STAMP_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 RECORDS_FILE = "ssb_population_by_age.jsonl"
@@ -411,18 +414,20 @@ def main(argv: list[str] | None = None) -> int:
     cat.add_argument("--retrieved-at", type=_stamp)
     for keeps in (pop, use, acc, ind, tot, sta):
         keeps.add_argument("--last-good", type=Path, help="a folder that keeps the files of the last good run, for a run in which SSB cannot be read")
+        keeps.add_argument("--shared", type=Path, help="a folder the commands of one build share, so that SSB is asked once for a table more than one of them needs")
     args = parser.parse_args(argv)
     if args.command == "population" and args.last_good and args.alternatives != pop.get_default("alternatives"):
         parser.error("--last-good keeps the default alternatives, so it does not go with --alternatives")
+    get = together.Together(args.shared) if args.command in KEPT else pxweb.ask
     asks = {
         "regions": lambda: run_regions(args.out, args.to, args.retrieved_at),
         "tables": lambda: run_tables(args.out, [t for t in args.variables.split(",") if t], args.retrieved_at),
-        "service-users": lambda: run_service_users(args.out, args.date, args.retrieved_at),
-        "duty-indicators": lambda: run_duty_indicators(args.out, args.date, args.retrieved_at),
-        "function-totals": lambda: run_function_totals(args.out, args.retrieved_at),
-        "state-services": lambda: run_state_services(args.out, args.retrieved_at),
-        "accounts": lambda: run_accounts(args.out, args.date, args.retrieved_at),
-        "population": lambda: run_population(args.out, args.date, [a for a in args.alternatives.split(",") if a], args.retrieved_at),
+        "service-users": lambda: run_service_users(args.out, args.date, args.retrieved_at, get=get),
+        "duty-indicators": lambda: run_duty_indicators(args.out, args.date, args.retrieved_at, get=get),
+        "function-totals": lambda: run_function_totals(args.out, args.retrieved_at, get=get),
+        "state-services": lambda: run_state_services(args.out, args.retrieved_at, get=get),
+        "accounts": lambda: run_accounts(args.out, args.date, args.retrieved_at, get=get),
+        "population": lambda: run_population(args.out, args.date, [a for a in args.alternatives.split(",") if a], args.retrieved_at, get=get),
     }
     try:
         if getattr(args, "last_good", None):
