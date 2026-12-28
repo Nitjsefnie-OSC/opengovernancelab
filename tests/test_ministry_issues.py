@@ -266,14 +266,41 @@ def test_a_tie_shows_the_words_found_when_the_build_ran_or_says_why_not(held):
     own = Evidence(held.rows, held.documents.values(), REQUESTS, PROPOSALS, Facts([*FACTS, CLOSED], words()))
     row = shown(own, issue("koe", requests=[OLD], priority=f"{HOD}:koe", sources=["antall", "stengt"], audits=["storting:audit:7"]))["koe"]
     assert row["requests"][0]["passages"] == ["Stortinget ber om noe (2025-2026)."] and row["requests"][0]["read_on"] == "2026-12-28" and row["requests"][0]["unfinished"]["passages"] == ["2025–2026 7 Køene Nei"]
-    assert (row["sources"][1]["passages"], row["sources"][1]["no_proof"], row["sources"][1]["retold"]) == ([], "refused", "Dronene er raske.")
+    assert (row["sources"][1]["passages"], row["sources"][1]["no_proof"], row["sources"][1]["retold"]) == ([], "refused", {"text": "Dronene er raske.", "generated_by": MADE, "written_on": "2026-12-28", "review_status": "unreviewed"})
     assert [(n, p, w) for n, p, w in proofs(row) if not p] == [("stengt", None, "refused")] and len(list(proofs(row))) == 6
     unread = Evidence(held.rows, held.documents.values(), REQUESTS, PROPOSALS, Facts(FACTS))   # no file of words was given to the build
     row = shown(unread, issue("koe", requests=[NEW], priority=f"{HOD}:koe"))["koe"]
     assert [(p, w) for _, p, w in proofs(row)] == [(None, "not_read")] * 2 and row["signs"] == ["storting", "priority"]
 
 
-CLOSED = {"id": "stengt", "what": "Forsøket", "no_proof": "refused", "retold": "Dronene er raske.", **SAID}
+CLOSED = {"id": "stengt", "what": "Forsøket", "no_proof": "refused", "retold": "Dronene er raske.", "generated_by": MADE, "written_on": "2026-12-28", "review_status": "unreviewed", **SAID}
+AT_THE_MINISTRY = {**SAID, "url": "https://www.regjeringen.no/notat.pdf"}   # the program that reads the pages asks nothing there
+
+
+@pytest.mark.parametrize("change, faults", [
+    ({}, []), ({"retold": None}, ["lacks_retold"]), ({"generated_by": None}, ["retold_generated_by"]), ({"generated_by": {"model": "Prøvemodell"}}, ["retold_generated_by"]),
+    ({"written_on": None}, ["retold_written_on"]), ({"review_status": "reviewed"}, ["retold_review_status"]),
+])
+def test_what_ai_read_in_a_closed_source_carries_its_own_mark(change: dict, faults: list[str]):
+    assert row_faults({**CLOSED, **change}) == faults
+
+
+def test_words_may_be_typed_in_only_from_the_site_we_never_ask_and_the_row_says_so():
+    typed = {"id": "notat", "what": "Forslaget", "quote": "Det kan bli forbudt.", "typed_in": "not_asked", **AT_THE_MINISTRY}
+    assert row_faults(typed) == [] and row_faults({**typed, **SAID}) == ["typed_in_without_need"] and row_faults({**typed, "typed_in": "noe"}) == ["typed_in_without_need"]
+    line = draft(issue("koe", sources=["notat"]))
+    def wrong(row: dict) -> list[str]:
+        return proof_faults(line, Evidence(lambda name: [], [], [], [], Facts([row])))
+    assert wrong(typed) == [] and wrong({k: v for k, v in typed.items() if k != "typed_in"}) == ["koe: fact_without_proof: notat"]
+    seen = Facts([typed]).shown("notat")
+    assert (seen["proof"], seen["passages"], seen["typed_in"], seen["read_on"]) == ("words", ["Det kan bli forbudt."], "not_asked", "2026-12-27")
+
+
+def test_the_price_of_a_currency_is_worked_out_from_two_rates_for_the_euro():
+    rates = [at({"id": i, "what": "Én euro", "value": v, "decimals": 4, "unit": u, **SAID}, f"{u} {v}") for i, v, u in (("nok", 10.625, "kroner"), ("usd", 1.0678, "dollar"))]
+    held_ = Facts([*rates, {"id": "dollar", "what": "Dollarkursen", "reckon": {"op": "rate", "of": ["nok", "usd"]}, "decimals": 2, "unit": "kroner"}], words())
+    seen = held_.shown("dollar")
+    assert held_.faults(["nok", "usd", "dollar"]) == [] and (seen["figure"], seen["how"], seen["proof"]) == ("9,95 kroner", "10,625 kroner delt på 1,0678 dollar", "worked_out")
 
 
 @pytest.mark.parametrize("change, wrong", [
@@ -362,9 +389,16 @@ def test_a_line_without_its_mark_stops_the_build(tmp_path: Path):
 def test_a_tie_without_proof_stops_the_build_and_the_note_counts_the_rest(tmp_path: Path, monkeypatch):
     said = "ministry issues: every tie to a source has the source's own words, an exact address at SSB or a reason why not"
     build = with_issues(tmp_path / "held", draft(LISTED))
-    assert failed(build) == [] and build.notes["ministry_issue"]["proof"] == {"ties": 10, "words": 8, "ssb": 0, "worked_out": 2, "without": [], "laws_without_a_source": 0}
+    assert failed(build) == [] and build.notes["ministry_issue"]["proof"] == {"ties": 10, "words": 8, "ssb": 0, "worked_out": 2, "without": [], "typed_in": [], "laws_without_a_source": 0}
     monkeypatch.setitem(REQUESTS[0], "find", [])
     assert said in failed(with_issues(tmp_path / "none", draft(LISTED)))
+
+
+def test_a_row_shown_with_neither_proof_nor_reason_stops_the_build_whatever_let_it_in(tmp_path: Path, monkeypatch):
+    said = "ministry issues: everything a source is said to say has its proof beside it, or says why there is none"
+    monkeypatch.setattr(Evidence, "said", lambda self, row: {"passages": [], "no_proof": None, "read_on": None})
+    build = with_issues(tmp_path, draft(LISTED))
+    assert failed(build) == [said]
 
 
 def test_the_plain_page_has_the_sources_own_words_and_a_mark_on_every_line_ai_wrote(served):
@@ -428,10 +462,11 @@ def test_the_page_orders_by_the_same_rule_as_the_build(signs: list[str]):
 @needs_node
 def test_the_page_says_in_words_what_it_could_not_show_and_marks_what_ai_read_there(served):
     data = answer(served[1], HOD)["data"]
-    row = {**data["issues"][0], "laws": [{"document_id": "law:2001-01-01-1", "title": "Prøveloven"}], "topics": [], "sources": [{**data["issues"][0]["sources"][0], "passages": [], "no_proof": "refused", "retold": "Dronene er raske."}]}
+    row = {**data["issues"][0], "laws": [{"document_id": "law:2001-01-01-1", "title": "Prøveloven"}], "topics": [], "sources": [{**data["issues"][0]["sources"][0], "passages": [], "no_proof": "refused", "retold": {"text": "Dronene er raske.", "generated_by": MADE, "written_on": "2026-12-28", "review_status": "unreviewed"}},
+                                                                                                       {**data["issues"][0]["sources"][0], "typed_in": "not_asked"}]}
     row["requests"] = [{**row["requests"][0], "passages": [], "no_proof": "not_found"}]
     words_ = text(render("ministryIssues.draw", {"__args": [HOD, {**data, "issues": [row]}]}))
-    assert "Gjengitt av KI Dronene er raske. Ikke vist med kildens ord. Nettstedet slipper ikke programmet vårt inn" in words_
+    assert "Gjengitt av KI Dronene er raske. Prøvemodell 1, 28.12.2026 Ikke validert Ikke vist med kildens ord. Nettstedet slipper ikke programmet vårt inn" in words_ and "KI leste ordene der. Programmet vårt henter ikke fra dette nettstedet, så de er ikke hentet på nytt." in words_
     assert "Stortinget har bedt om: Ikke vist med kildens ord. Vi fant ikke igjen ordene i kilden da siden ble laget." in words_ and "(lest 28.12.2026)" in words_
     assert "Prøveloven. KI har valgt lovene. Vi viser ikke hvilken paragraf valget bygger på." in words_
 
@@ -475,13 +510,14 @@ def test_every_point_in_the_repository_rests_on_rows_that_hold_and_every_row_is_
     assert sorted(set(used)) == sorted(r["id"] for r in rows)
 
 
-def test_every_tie_in_the_repository_says_where_its_words_stand_and_six_sources_are_closed():
-    """What the build holds hard, seen before a build. The closed ones are regjeringen.no (two), NRK, Naval News and Norges Bank's data (two)."""
+def test_every_tie_in_the_repository_says_where_its_words_stand_and_two_sources_are_closed():
+    """What the build holds hard, seen before a build. The closed ones are NRK and Naval News. Two quotes from regjeringen.no are typed in, since our program asks nothing there."""
     rows = lines_of(step.FACTS_FILE)
     held = Evidence(lambda name: [], [], lines_of(step.REQUESTS_FILE), lines_of(step.PROPOSALS_FILE), Facts(rows))
     drafts = [d for d in lines_of(DRAFTS) if d["kind"] == KIND]
     assert [f for d in drafts for f in proof_faults(d, held)] == []
-    assert sorted(r["id"] for r in rows if r.get("no_proof")) == ["dollar", "drone-response", "kilde-kdd-korttidsutleie-2", "kilde-kdd-korttidsutleie-3", "nato-taskforce", "pound"]
+    assert sorted(r["id"] for r in rows if r.get("no_proof")) == ["drone-response", "nato-taskforce"]
+    assert sorted(r["id"] for r in rows if r.get("typed_in")) == ["kilde-kdd-korttidsutleie-2", "kilde-kdd-korttidsutleie-3"]
 
 
 def test_the_script_says_which_sentence_and_which_request_no_longer_stand_on_their_page():

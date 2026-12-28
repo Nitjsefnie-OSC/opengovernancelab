@@ -3,7 +3,7 @@
 // source's own words or figure. AI has tied the sources to the issue, and the page and the text say so. The figure behind a way shows what the issue rests on, never that
 // the way works. An issue with an audit behind it leads on to that report's own task (workbench_ministry.js). Nothing is chosen beforehand.
 const issueTask = (() => {
-  const { LABEL, slug } = workbench, { filled, joined, count } = sectionReport, { matterOf, paid: paidFor, postName, NO_POST, NOT_DONE: GOES_ON, wordsOf, unread } = ministryIssues, AI = " (forslag fra KI)";
+  const { LABEL, slug } = workbench, { filled, joined, count } = sectionReport, { matterOf, paid: paidFor, postName, NO_POST, NOT_DONE: GOES_ON, TYPED, wordsOf, unread } = ministryIssues, AI = " (forslag fra KI)";
   const fact = (text, refs) => ({ label: LABEL.fact, text, refs }), sum = (text, refs) => ({ label: LABEL.sum, text, refs }), quote = text => "«" + text + "»";
   // The source's own words where the build found them; else what AI read there, marked as AI's, and why the words are missing. None of that is called a fact.
   const lack = said => " " + PROOF.none + ". " + unread(said), stop = text => text + (/[.!?]»?$/.test(text) ? "" : "."), told = (lead, said, refs) => said.passages.length ? fact(lead + wordsOf(said), refs) : { label: LABEL.retold, text: lead.replace(/: $/, ".") + lack(said), refs };
@@ -14,7 +14,7 @@ const issueTask = (() => {
   function pointSays(p) {
     const refOf = f => f.url ? [{ publisher: f.publisher, title: f.title + (f.page ? ", side " + f.page + " i PDF-en" : ""), url: f.url, date: BUILT }] : [], refs = p.facts.flatMap(refOf), unique = refs.filter((r, i) => refs.findIndex(o => o.url === r.url && o.title === r.title) === i);
     return [{ label: p.kind === "forslag" ? LABEL.proposal : LABEL.analysis, text: p.text, refs: unique }, ...p.facts.map(f => { const lead = f.what + ": " + (f.figure ? f.figure + ". " : ""), note = f.note ? " " + f.note : "";
-      return f.how ? sum(lead + "Det er " + f.how + "." + note, unique) : f.no_proof ? { label: LABEL.retold, text: (lead + (f.retold || "")).trim() + lack(f) + note, refs: refOf(f) } : fact((lead + (f.passages.length ? stop(wordsOf(f)) : "")).trim() + note, refOf(f)); })];
+      return f.how ? sum(lead + "Det er " + f.how + "." + note, unique) : f.no_proof ? { label: LABEL.retold, text: (lead + (f.retold ? f.retold.text + " (" + kiMade(f.retold) + ". Ikke validert.)" : "")).trim() + lack(f) + note, refs: refOf(f) } : fact((lead + (f.passages.length ? stop(wordsOf(f)) + (f.typed_in ? TYPED : "") : "")).trim() + note, refOf(f)); })];
   }
   // What the sources say of the issue, one piece at a time, so that the reader can take a piece out.
   function factsOf(name, row, m) {

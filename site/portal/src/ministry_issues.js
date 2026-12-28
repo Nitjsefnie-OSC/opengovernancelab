@@ -22,6 +22,7 @@ const ministryIssues = (() => {
   // What a source says, in its own words as the build found them there, or in plain words why they are missing (issue #1103).
   const wordsOf = said => said.passages.map(quote).join(" "), unread = said => NO_PROOF[said.no_proof] || "Vi mangler ordene fra kilden her.";
   const words = said => said.passages.length ? wordsOf(said) : [el("strong", {}, PROOF.none + ". "), unread(said)];
+  const TYPED = " KI leste ordene der. Programmet vårt henter ikke fra dette nettstedet, så de er ikke hentet på nytt.";
   const readOn = said => said.passages.length && said.read_on ? " (lest " + day(said.read_on) + ")" : "";
   const NOT_DONE = " skriver at rapporteringen om vedtaket ikke er avsluttet: ", LAWS = "KI har valgt lovene. Vi viser ikke hvilken paragraf valget bygger på.";
   const session = s => s.replace("-", "–");
@@ -57,7 +58,7 @@ const ministryIssues = (() => {
   const prioritySign = row => !row.priority ? null : el("li", {}, el("strong", {}, "Departementet skriver selv: "), words(row.priority), " ", outside(row.priority.url, row.priority.title), ", side " + row.priority.page + " i PDF-en" + readOn(row.priority) + ".");
 
   // What a choice between plans rests on: AI's points, each with the figures and quotes under it. A figure is the source's own, or says how we worked it out.
-  const factLine = f => el("li", {}, el("strong", {}, f.what + ": "), f.figure ? f.figure + ". " : "", f.how ? "Vårt regnestykke: " + f.how + ". " : [f.retold ? [kiTag("fakta"), " " + f.retold + " "] : "", f.passages.length || f.no_proof ? [words(f), " "] : "", outside(f.url, f.publisher + ", " + f.title), (f.page ? ", side " + f.page + " i PDF-en" : "") + readOn(f), (f.also || []).map(a => [". Se også ", outside(a.url, a.title)]), ".", kiExact(f), " "], f.note || "");
+  const factLine = f => el("li", {}, el("strong", {}, f.what + ": "), f.figure ? f.figure + ". " : "", f.how ? "Vårt regnestykke: " + f.how + ". " : [f.retold ? [kiTag("fakta"), " " + f.retold.text, kiBeside(f.retold), " "] : "", f.passages.length || f.no_proof ? [words(f), " "] : "", outside(f.url, f.publisher + ", " + f.title), (f.page ? ", side " + f.page + " i PDF-en" : "") + readOn(f), (f.also || []).map(a => [". Se også ", outside(a.url, a.title)]), ".", f.typed_in ? TYPED : "", kiExact(f), " "], f.note || "");
   const sources = row => !(row.sources || []).length ? null : [el("h4", {}, "Flere kilder bak teksten"), el("p", { class: "soft" }, "KI har brukt dem i begrunnelsen eller forslagene. De teller ikke som tegn."), el("ul", { class: "di-facts" }, row.sources.map(factLine))];
   const topics = row => !(row.topics || []).length ? null : [el("h4", {}, "Grunnlaget for valget"), el("p", { class: "soft" }, "KI har skrevet punktene og valgt kildene under hvert av dem."),
     row.topics.map(t => el("details", { class: "di-topic" }, el("summary", {}, t.title), el("div", { class: "d-in" }, t.points.map(p => [el("p", {}, kiTag(p.kind), " ", p.text), el("ul", { class: "di-facts" }, p.facts.map(factLine))]),
@@ -100,5 +101,5 @@ const ministryIssues = (() => {
         el("p", { class: "soft" }, "En sak må ha minst to tegn. Et tegn viser hvem som har pekt på saken, ikke hvor viktig den er. Det er KI som har koblet kildene til sakene, og det kan være feil. Vi vet ikke hva departementet har gjort etterpå.")),
       said, list, first.length < MOST ? el("p", { class: "soft" }, "Listen har færre enn ti saker fordi vi ikke fant to tegn for flere.") : null, others);
   }
-  return { draw, order, listed, matterOf, lacksOf, paid, postName, NO_POST, NOT_DONE, LAWS, factLine, wordsOf, unread, SIGNS };
+  return { draw, order, listed, matterOf, lacksOf, paid, postName, NO_POST, NOT_DONE, LAWS, TYPED, factLine, wordsOf, unread, SIGNS };
 })();

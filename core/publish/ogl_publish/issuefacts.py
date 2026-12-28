@@ -4,7 +4,8 @@ Some issues are a choice between plans, and the reader needs the prices, the law
 documents. A row says where the source's own words stand (``find``, as in ``ogl_publish.factwords``) with address, publisher and, for a PDF, the page, and the build looks them up, also in the law. It may hold a figure
 (``value``, ``unit``), and then the digits of the figure must stand in the words; a figure from a table of SSB names the ``table`` and the address the cell is read at (``data_url``) and has no words, and
 one that is the sum of several cells has them in ``cells`` (code, name and figure of each). A row with ``reckon`` holds no figure:
-the build works it out here from rows that have one, so that no sum is typed in. A row whose source refuses programs says so (``no_proof``), and is shown without the words: ``retold`` is what AI read there, in AI's own words, and the page marks it.
+the build works it out here from rows that have one, so that no sum is typed in. A row whose source refuses programs says so (``no_proof``), and is shown without the words: ``retold`` is what AI read there, in AI's own words, with the model, the day and
+``review_status`` on the row itself, and the page marks it. The program that reads the pages asks nothing of regjeringen.no: there the words may be typed in (``quote``, with ``typed_in: not_asked``), and the page says so.
 A row that only ``ministry_work`` uses may still have the words typed in (``quote``); a ministry's issue may not rest on one (issue #1103). ``scripts/ministry_priorities.py`` reads those again.
 """
 
@@ -15,11 +16,13 @@ from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from . import factwords, ssbexact
+from .kommunebrief import marking_faults
 
-OPERATIONS = {"minus": 2, "each": 1, "indexed": 3, "how_many": 2, "exchanged": 2, "per": 2}   # and how many rows each takes: a - b; a by a number; a at the prices of b and not of c; how many b for one a; a in another money at the rate b; what one b costs when they cost a in all
+OPERATIONS = {"minus": 2, "each": 1, "indexed": 3, "how_many": 2, "exchanged": 2, "per": 2, "rate": 2}   # and how many rows each takes: a - b; a by a number; a at the prices of b and not of c; how many b for one a; a in another money at the rate b; what one b costs when they cost a in all; what one b is in a, when both are given for one euro
 NUMBER_WORDS = {2: "to|two", 3: "tre|three", 4: "fire|four", 5: "fem|five", 6: "seks|six", 7: "sju|syv|seven", 8: "åtte|eight", 9: "ni|nine", 10: "ti|ten", 11: "elleve|eleven", 12: "tolv|twelve"}
 SCALE = {"kroner": 1, "millioner kroner": 10**6, "milliarder kroner": 10**9}   # units that can be told in each other
 COUNTED = {"årsverk": 1, "tusen årsverk": 1000}   # units a sum of money can be shared out over
+NOT_ASKED, NEVER_ASKED = "not_asked", "https://www.regjeringen.no/"   # scripts/kommune_briefs/asking.py asks nothing of this site
 NAMED = 4   # how many cells of a sum the page names; the rest are told together
 
 
@@ -38,6 +41,8 @@ def row_faults(row: Mapping[str, Any]) -> list[str]:
     looked_up = "find" in row or "no_proof" in row
     out = [fault for fault in factwords.faults(row)] if looked_up else []
     out += ["lacks_retold"] if row.get("no_proof") and "value" not in row and not row.get("retold") else []   # what AI read there, told in AI's words and marked so
+    out += [f"retold_{fault}" for fault in marking_faults(row)] if row.get("retold") else []   # AI's text in a source file carries its own mark (AGENTS.md, rule 4)
+    out += ["typed_in_without_need"] if "typed_in" in row and not (row["typed_in"] == NOT_ASKED and row.get("quote") and str(row.get("url")).startswith(NEVER_ASKED)) else []
     out += ["words_typed_in"] if looked_up and row.get("quote") else []
     out += [f"lacks_{part}" for part in (*(() if looked_up else ("quote" if "table" not in row else "data_url",)), "publisher", "title", "read_on") if not row.get(part)]
     if not str(row.get("url", "")).startswith("https://"):
@@ -54,8 +59,8 @@ def _told_in(value: float, words: str) -> bool:
 
 
 def proof_faults(row: Mapping[str, Any]) -> list[str]:
-    """What stops a row from being shown beside a ministry's issue: it neither says where its words stand, nor is a figure with an exact address at SSB, nor is worked out here, nor says why it has no proof."""
-    if "reckon" in row or "find" in row or "no_proof" in row:
+    """What stops a row from being shown beside a ministry's issue: it neither says where its words stand, nor is a figure with an exact address at SSB, nor is worked out here, nor says why it has no proof, or why the words are typed in."""
+    if "reckon" in row or "find" in row or "no_proof" in row or row.get("typed_in") == NOT_ASKED:
         return []
     return [] if _exact(row) else ["fact_without_proof"]
 
@@ -112,6 +117,8 @@ class Facts:
             result = result / how["by"]
         elif how["op"] == "exchanged":
             result, unit = result * parts[1][0], f"{units[0].rpartition(' ')[0]} {units[1]}".strip()   # milliarder pund become milliarder kroner
+        elif how["op"] == "rate":
+            return result / parts[1][0], row["unit"]
         elif how["op"] == "how_many":
             many = _in(id_, result, units[0], units[1]) / parts[1][0]
             return round(many / how["round_to"]) * how["round_to"] if "round_to" in how else many, row["unit"]
@@ -162,9 +169,9 @@ class Facts:
             if not how:
                 return None
             of = [figure(i) for i in how["of"]]
-            return {"minus": "{0} minus {1}", "each": "{0} delt på " + str(how.get("by")), "indexed": "{0} ganget med prisveksten, {1} delt på {2}", "how_many": "{0} delt på {1}", "exchanged": "{0} ganget med {1}", "per": "{0} delt på {1}"}[how["op"]].format(*of) + (f", rundet av til nærmeste {how['round_to']}" if "round_to" in how else "")
-        said = {part: row.get(part) for part in ("retold", "note", "publisher", "title", "url", "page")}
+            return {"minus": "{0} minus {1}", "each": "{0} delt på " + str(how.get("by")), "indexed": "{0} ganget med prisveksten, {1} delt på {2}", "how_many": "{0} delt på {1}", "exchanged": "{0} ganget med {1}", "per": "{0} delt på {1}", "rate": "{0} delt på {1}"}[how["op"]].format(*of) + (f", rundet av til nærmeste {how['round_to']}" if "round_to" in how else "")
+        said = {part: row.get(part) for part in ("typed_in", "note", "publisher", "title", "url", "page")}
         if cells := sorted(row.get("cells", ()), key=lambda c: -c["value"]):
             named, rest = cells[:NAMED], sum(c["value"] for c in cells[NAMED:])
             said["note"] = " ".join(filter(None, ["Vi har lagt sammen " + ", ".join(f"{c['name']} ({told(c['value'])})" for c in named) + (f" og andre grupper ({told(rest)})" if rest else "") + ".", said["note"]]))
-        return {"id": id_, "what": row["what"], "figure": figure(id_) if how or "value" in row else None, "how": told_how(), **said, **self.seen(id_)}
+        return {"id": id_, "what": row["what"], "figure": figure(id_) if how or "value" in row else None, "how": told_how(), "retold": {"text": row["retold"], **{k: row.get(k) for k in ("generated_by", "written_on", "review_status")}} if row.get("retold") else None, **said, **self.seen(id_)}

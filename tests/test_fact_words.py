@@ -291,3 +291,8 @@ def test_what_a_ministrys_issues_are_tied_to_is_read_too():
     asked = fact_words.issue_places([{"kind": "ministry_issues"}])
     assert fact_words.issue_places([{"kind": "ministry_brief"}]) == {} and len(asked) > 400
     assert not [u for u, _ in asked.values() if "regjeringen.no" in u or "lovdata.no" in u] and {u.split("?")[0] for u, _ in asked.values()} >= {"https://data.stortinget.no/eksport/stortingsvedtak"}
+
+
+def test_the_central_banks_file_of_rates_gives_a_line_for_each_day_and_currency():
+    page = b'<?xml version="1.0"?><gesmes:Envelope><Cube><Cube time="2026-12-23"><Cube currency="USD" rate="1.0678"/><Cube currency="NOK" rate="10.625"/></Cube>\n<Cube time="2026-12-22"><Cube currency="NOK" rate="10.6"/></Cube></Cube></gesmes:Envelope>'
+    assert fact_words.text_of(URL, lambda _: page)[1] == ["2026-12-23 | USD | 1.0678", "2026-12-23 | NOK | 10.625", "2026-12-22 | NOK | 10.6"]

@@ -112,6 +112,9 @@ def text_of(url: str, get: Callable[[str], bytes] = asking.get) -> tuple[list[st
     if "<stortingsvedtak_liste" in text[:2000]:   # Stortinget's own list of what it decided in a session: a line for each decision
         lines = [" ".join(framsikt.plain(html.unescape(said)).split()) for said in re.findall(r"(?s)<stortingsvedtak_tekst>(.*?)</stortingsvedtak_tekst>", text)]
         return lines, lines
+    if "<Cube><Cube time=" in "".join(text[:2000].split("\n")):   # the European Central Bank's file of rates: a line for each day and currency, as in a table
+        lines = [f"{day} | {currency} | {rate}" for day, rates in re.findall(r'(?s)<Cube time="([\d-]+)">(.*?)</Cube>', text) for currency, rate in re.findall(r'currency="(\w+)" rate="([\d.]+)"', rates)]
+        return lines, lines
     if "<html" in text[:2000].lower():
         text = framsikt.plain(re.sub(r"(?is)<tr\b.*?</tr>", _row, _blocks(text)))
     lines = text.replace("\t", " | ").splitlines()

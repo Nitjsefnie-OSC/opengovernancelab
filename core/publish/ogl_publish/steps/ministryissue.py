@@ -99,6 +99,6 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     shown = [(f"{r['ministry']} {r['issue']}", *p) for r in rows for p in proofs(r)]
     build.check_none("ministry issues: everything a source is said to say has its proof beside it, or says why there is none", [(whose, name) for whose, name, proof, why in shown if proof not in factwords.PROOFS and why not in factwords.REASONS])
     build.notes[TABLE] = {"drafts": len(drafts), "shown": sum(r["listed"] for r in rows),
-                          "proof": {"ties": len(shown), **{kind: sum(proof == kind for _, _, proof, _ in shown) for kind in factwords.PROOFS}, "without": [f"{whose}: {name}: {why}" for whose, name, proof, why in shown if not proof], "laws_without_a_source": sum(len(r["laws"]) for r in rows)},
+                          "proof": {"ties": len(shown), **{kind: sum(proof == kind for _, _, proof, _ in shown) for kind in factwords.PROOFS}, "without": [f"{whose}: {name}: {why}" for whose, name, proof, why in shown if not proof], "typed_in": sorted({f"{r['ministry']} {r['issue']}: {f['id']}" for r in rows for f in (*r["sources"], *(f for t in r["topics"] for p in t["points"] for f in p["facts"])) if f["typed_in"]}), "laws_without_a_source": sum(len(r["laws"]) for r in rows)},
                           "also_looked_at": sum(not r["listed"] for r in rows), "refused": refused, "reviewed": 0,
                           "what_the_gate_does_not_see": "whether the issues are the right ones, whether a source is about the issue it is tied to, and whether a proposal is wise"}
