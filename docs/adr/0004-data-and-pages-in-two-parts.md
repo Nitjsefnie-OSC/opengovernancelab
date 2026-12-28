@@ -102,7 +102,7 @@ The owner said yes to this on 28 December 2026. A pull request that changes only
 3. QA merges without the mark. When several are ready, all but the last carry `[skip netlify]`, and they share one publish.
 4. Everything already merged goes live with it, also changes to the data whose data is made.
 5. A page that needs a new value from the data goes out together with that data. It is merged with the changes to the data, and the lane stays closed until `portal-data` is green for a commit that holds both.
-6. The other way round holds too: new data can break an old page. On 28 December 2026 services without words on whom they are for stopped the citizens' list for 15 minutes (pull request #1117). So the pages are opened over the new data before a merge, and again on the live site after every publish.
+6. The other way round holds too: new data can break an old page. On 28 December 2026 services without words on whom they are for stopped the citizens' list for 15 minutes (pull request #1117). So the pages are opened over the new data before a merge, and again on the live site after every publish. `node tests/open_every_page.mjs ADDRESS` does it in about a minute.
 
 ## Next
 
