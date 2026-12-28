@@ -3517,6 +3517,9 @@ FORMS_ARE = ("A form is a reporting form in Brønnøysund's Oppgaveregisteret: a
              "Forms and services for citizens, and those of kommuner, are not in the register and are not here.")
 FORMS_NOT_IN_PACK = ("A basis that is not in the packs is not thereby repealed: the packs hold current laws and central regulations, a local regulation "
                      "was never in them, and the register may be out of date. It says only that the document named is not in the data.")
+FORMS_REPEALS = ("repeal is the act that says in its own words that it repeals the document the form states, with those words: from the section of the act as it stands today, or else "
+                 "from Norsk Lovtidend. A program found the sentence and no person has checked it. It does not say which day the repeal took effect, or that the form has no legal basis: a newer "
+                 "act may give it one. Null means that no such sentence was found, and never that the document is repealed. Norsk Lovtidend is read from 2001.")
 FORMS_HOURS = ("Hours per year are worked out: the minutes the register gives for one submission times the submissions it gives for a year. Both are "
                "the owning body's own estimates, not measurements, and some are round guesses. The submissions are read as "
                "figures for the whole country; the register does not say so in words. A form that states several laws counts in full under each, so hours cannot be added across laws.")
@@ -3525,6 +3528,26 @@ FORMS_STATEMENTS = {"link_class": "asserted", "review_status": None,
 FORM_LINK_ROW = ('SELECT l.*, f.number AS form_number, f.title AS form_title, f.owner_name, f.units_stated, f.hours_per_year, d.title AS to_document_title, '
                  'd.short_title AS to_document_short_title, d.kind AS to_document_kind FROM "form_link" AS l JOIN "form" AS f ON f.id = l.form_id '
                  'LEFT JOIN "document" AS d ON d.id = l.to_document_id')
+
+
+def form_repeals(db: sqlite3.Connection) -> dict[str, dict[str, Any]]:
+    """What repeals each document a form states and the packs do not have (issue #1014); empty for a build without the table."""
+    if not _has_table(db, "form_basis_repeal"):
+        return {}
+    return {r["document_id"]: {**{k: r[k] for k in ("act_id", "act_title", "act_short_title", "section_id", "section_number", "lovdata_url", "words", "act_in_force_on", "review_status")}, "act_in_build": bool(r["act_in_build"])}
+            for r in db.execute('SELECT r.*, d.short_title AS act_short_title, s.number AS section_number, s.lovdata_url FROM "form_basis_repeal" AS r '
+                                'LEFT JOIN "document" AS d ON d.id = r.act_id LEFT JOIN "section" AS s ON s.id = r.section_id')}
+
+
+def with_repeals(db: sqlite3.Connection, rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Rows of ``FORM_LINK_ROW`` as they are answered: each with what repeals its document, or null."""
+    found = form_repeals(db)
+    return [dict(r, repeal=found.get(r["to_document_id"])) for r in rows]
+
+
+def form_basis_says(db: sqlite3.Connection) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """The table and the caveat an answer about stated bases has besides its own, when the build knows what repeals them."""
+    return (("form_basis_repeal",), (FORMS_REPEALS,)) if _has_table(db, "form_basis_repeal") else ((), ())
 
 
 FORM_JSON = ("purposes", "asks_for", "attachments", "reuses", "occasions", "languages", "industries", "organisation_forms")
@@ -3549,8 +3572,9 @@ def forms(request: Request) -> Answer:
 def form(request: Request) -> Answer:
     _has_forms(request)
     row = form_of(request.one("form", request.path_args["id"]))
-    row["legal_basis"] = request.rows(f"{FORM_LINK_ROW} WHERE l.form_id = ? ORDER BY l.id", (request.path_args["id"],))
-    return Answer(row, ("form", "form_link"), statements=FORMS_STATEMENTS, caveats=(FORMS_ARE, FORMS_NOT_IN_PACK, FORMS_HOURS))
+    row["legal_basis"] = with_repeals(request.db, request.rows(f"{FORM_LINK_ROW} WHERE l.form_id = ? ORDER BY l.id", (request.path_args["id"],)))
+    tables, said = form_basis_says(request.db)
+    return Answer(row, ("form", "form_link", *tables), statements=FORMS_STATEMENTS, caveats=(FORMS_ARE, FORMS_NOT_IN_PACK, *said, FORMS_HOURS))
 
 
 def section_forms(request: Request) -> Answer:
@@ -3558,7 +3582,7 @@ def section_forms(request: Request) -> Answer:
     request.one("section", request.path_args["id"])
     _has_forms(request)
     rows, page = request.page(f"{FORM_LINK_ROW} WHERE l.to_id = ?", [request.path_args["id"]], alias="l")
-    return Answer(rows, ("form_link", "form"), statements=FORMS_STATEMENTS, caveats=(FORMS_ARE, FORMS_HOURS), page=page)
+    return Answer(with_repeals(request.db, rows), ("form_link", "form"), statements=FORMS_STATEMENTS, caveats=(FORMS_ARE, FORMS_HOURS), page=page)
 
 
 def hours_on(db: Any) -> Any:
@@ -3576,21 +3600,23 @@ def document_forms(request: Request) -> Answer:
     rows, page = request.page(f"{FORM_LINK_ROW} WHERE l.to_document_id = ?", [request.path_args["id"]], alias="l")
     total = request.rows('SELECT COUNT(*) AS links, COUNT(DISTINCT form_id) AS forms FROM "form_link" WHERE to_document_id = ?', (request.path_args["id"],))[0]
     page.update(links=total["links"], forms=total["forms"], hours_per_year=hours_on(request.db)(request.path_args["id"]))
-    return Answer(rows, ("form_link", "form"), statements=FORMS_STATEMENTS, caveats=(FORMS_ARE, FORMS_HOURS), page=page)
+    return Answer(with_repeals(request.db, rows), ("form_link", "form"), statements=FORMS_STATEMENTS, caveats=(FORMS_ARE, FORMS_HOURS), page=page)
 
 
 def form_links(request: Request) -> Answer:
     """Every legal basis a form states, in or out of the packs (issue #302): what a reader filters the forms on."""
     _has_forms(request)
     rows, page = request.page(f"{FORM_LINK_ROW} WHERE 1 = 1", [], alias="l")
-    return Answer(rows, ("form_link", "form"), statements=FORMS_STATEMENTS, caveats=(FORMS_ARE, FORMS_NOT_IN_PACK, FORMS_HOURS), page=page)
+    tables, said = form_basis_says(request.db)
+    return Answer(with_repeals(request.db, rows), ("form_link", "form", *tables), statements=FORMS_STATEMENTS, caveats=(FORMS_ARE, FORMS_NOT_IN_PACK, *said, FORMS_HOURS), page=page)
 
 
 def forms_not_in_packs(request: Request) -> Answer:
     """Stated legal bases whose document is not in Lovdata's packs (value case 2, the second list)."""
     _has_forms(request)
     rows, page = request.page(f"{FORM_LINK_ROW} WHERE l.target_status = 'not_in_current_pack'", [], alias="l")
-    return Answer(rows, ("form_link", "form"), statements=FORMS_STATEMENTS, caveats=(FORMS_NOT_IN_PACK, FORMS_ARE, FORMS_HOURS), page=page)
+    tables, said = form_basis_says(request.db)
+    return Answer(with_repeals(request.db, rows), ("form_link", "form", *tables), statements=FORMS_STATEMENTS, caveats=(FORMS_NOT_IN_PACK, FORMS_ARE, *said, FORMS_HOURS), page=page)
 
 
 SCREENING_IS = ("These are counts of links that are already in the data: what refers to a provision from other documents, the regulations "
@@ -5000,6 +5026,9 @@ NORWEGIAN: dict[str, str] = {
                   "som oppgir flere lover, teller fullt under hver av dem, så timene kan ikke legges sammen på tvers av lover."),
     FORMS_NOT_IN_PACK: ("En hjemmel som ikke er i filene, er ikke dermed opphevet: filene har gjeldende lover og sentrale forskrifter, en lokal forskrift "
                         "har aldri vært i dem, og registeret kan være utdatert. Det betyr bare at dokumentet som er oppgitt, ikke er i datagrunnlaget."),
+    FORMS_REPEALS: ("Feltet repeal er loven eller forskriften som med egne ord sier at den opphever det skjemaet oppgir, med ordene: fra paragrafen slik den står i dag, eller fra "
+                    "Norsk Lovtidend. Et program har funnet setningen, og ingen person har kontrollert den. Den sier ikke hvilken dag opphevingen begynte å gjelde, eller at skjemaet er uten "
+                    "hjemmel: en nyere lov eller forskrift kan gi den. Er feltet tomt, er ingen slik setning funnet. Det betyr ikke at noe er opphevet. Norsk Lovtidend er lest fra 2001."),
     LINKS_ARE: ("Hver rad er hva én forespørsel til en adresse utenfor portalen ga, den dagen som står i raden. En lenke som ikke virket den dagen, "
                 "kan virke i dag, og omvendt. At en lenke er død, sier ikke at siden, skjemaet eller plikten er trukket tilbake: adressen er den kilden "
                 "selv oppgir. Bare svarene 404 og 410 kalles døde. «refused» betyr at nettstedet ikke slipper et program inn, ikke at lenken er død. lovdata.no blir aldri spurt."),
@@ -5121,6 +5150,7 @@ NORWEGIAN_SHORT: dict[str, str] = {
     CHANGED_SECTIONS_REST: "Et tall sier at noe er knyttet til paragrafen, ikke at endringen betyr noe; utkast er uvaliderte.",
     FORMS_ARE: "Bare skjemaer til næringslivet i Oppgaveregisteret er med, ikke innbyggernes eller kommunenes.",
     FORMS_NOT_IN_PACK: "En hjemmel som ikke er i filene, er ikke dermed opphevet.",
+    FORMS_REPEALS: "Et program har funnet setningene som opphever en hjemmel, og ingen har kontrollert dem.",
     FORMS_HOURS: "Timene er regnet ut av etatens egne anslag og kan ikke legges sammen på tvers av lover.",
     SEARCH_WORDS: "Søket finner ord slik de er skrevet og vet ikke at to ord betyr det samme.",
     SEARCH_LANGUAGE: "Et nynorskord finner ikke bokmålsformen eller omvendt, og Grunnloven søkes bare på bokmål.",
@@ -5209,9 +5239,9 @@ ROUTES: tuple[Route, ...] = (
     Route("/v1/link-status", "What each outside link on the portal answered when it was last asked, and where it stands (issue #424)", link_status,
           (Param("verdict", "one of " + ", ".join(LINK_VERDICTS) + ", or noted for those the portal says something of: dead, moved_home, unclear and error"), *PAGING), ("link_status",)),
     Route("/v1/forms", "Reporting forms in Brønnøysund's Oppgaveregisteret (value case 5, the narrow form)", forms, PAGING, ("form",)),
-    Route("/v1/form-links", "Every legal basis a form states, whether or not its document is in Lovdata's packs", form_links, PAGING, ("form_link", "form")),
-    Route("/v1/forms-not-in-packs", "Stated legal bases whose document is not in Lovdata's packs", forms_not_in_packs, PAGING, ("form_link", "form")),
-    Route("/v1/forms/{id}", "One form with the legal bases it states", form, (), ("form", "form_link")),
+    Route("/v1/form-links", "Every legal basis a form states, whether or not its document is in Lovdata's packs", form_links, PAGING, ("form_link", "form", "form_basis_repeal")),
+    Route("/v1/forms-not-in-packs", "Stated legal bases whose document is not in Lovdata's packs", forms_not_in_packs, PAGING, ("form_link", "form", "form_basis_repeal")),
+    Route("/v1/forms/{id}", "One form with the legal bases it states", form, (), ("form", "form_link", "form_basis_repeal")),
     Route("/v1/documents/{id}/forms", "The forms that state a document, or a section of it, as legal basis", document_forms, PAGING, ("form_link", "form")),
     Route("/v1/sections/{id}/forms", "The forms that state a section as legal basis", section_forms, PAGING, ("form_link", "form")),
     Route("/v1/duties", "Laws, or central regulations, with sections that may put a duty on a kommune: unreviewed candidates (value case 9, a draft)", duties,

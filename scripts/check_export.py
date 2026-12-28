@@ -159,7 +159,7 @@ def main(argv: list[str]) -> int:
         on_document = db.execute('SELECT to_document_id FROM "form_link" WHERE in_build = 1 GROUP BY to_document_id ORDER BY COUNT(*) DESC, to_document_id LIMIT 1').fetchone()[0]
         a_form = db.execute('SELECT id FROM "form" ORDER BY legal_bases DESC, id LIMIT 1').fetchone()[0]
         requests += [(f"/sections/{with_forms}/forms", {"limit": 200}), (f"/documents/{on_document}/forms", {"limit": 200}),
-                     (f"/forms/{a_form}", {}), ("/forms", {"limit": 200}), ("/forms-not-in-packs", {"limit": 200})]
+                     (f"/forms/{a_form}", {}), ("/forms", {"limit": 200}), ("/forms-not-in-packs", {"limit": 200}), ("/form-links", {"limit": 200})]
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'document_indicator'").fetchone():
         most = db.execute('SELECT document_id FROM "document_indicator" ORDER BY sections_with_a_count DESC, document_id LIMIT 1').fetchone()[0]
         requests += [("/screening", {"limit": 200}), ("/screening", {"by": "acts_in_notes", "kind": "law", "limit": 200}),

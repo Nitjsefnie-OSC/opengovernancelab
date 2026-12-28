@@ -384,7 +384,9 @@ def test_the_day_an_oral_hearing_is_held_is_never_called_a_deadline(change: dict
 
 def form_source() -> str:
     cited = re.search(r"function actWords\(.+?\n}\n", (ROOT / "site/portal/src/storting.js").read_text("utf-8"), re.S).group(0)
-    cited += re.search(r"function statedAct\(.+?\n}\n", (ROOT / "site/portal/src/lists.js").read_text("utf-8"), re.S).group(0)
+    cited += "".join(re.search(rf"function {name}\(.+?\n}}\n", (ROOT / "site/portal/src/lists.js").read_text("utf-8"), re.S).group(0) for name in ("statedAct", "repealSaid"))
+    core = (ROOT / "site/portal/src/core.js").read_text("utf-8")
+    cited += re.search(r"^const NOT_IN_LOVTIDEND_FILES = .+?;\n", core, re.M | re.S).group(0) + re.search(r"function announcedAt\(.+?\n}\n", core, re.S).group(0)
     cited += "".join(re.findall(r"^const (?:hoursWords|largeNumber|minutesWords) = .+\n", (ROOT / "site/portal/src/lists.js").read_text("utf-8"), re.M))
     cited += re.search(r"^const notBegun = .+\n", (ROOT / "site/portal/src/storting.js").read_text("utf-8"), re.M).group(0)
     shared = WAYS + re.search(r"const workbench = .+?\n}\)\(\);\n", (ROOT / "site/portal/src/workbench.js").read_text("utf-8"), re.S).group(0)
@@ -471,6 +473,49 @@ def test_the_message_says_what_a_missing_basis_does_not_mean_and_that_no_expert_
     meaning, checked = "betyr ikke at den er opphevet, eller at skjemaet er uten hjemmel.", "Hjemlene er sammenlignet med lovdataene av et program. Ingen fagperson har kontrollert resultatet."
     assert any(meaning in t and "En gjeldende lov eller forskrift kan ha samme navn." in t for t in said([OLD])) and checked in said([OLD])
     assert not any(meaning in t for t in said([PLACED])) and checked in said([PLACED])
+
+
+SECTION_22 = {"act_id": "law:2019-06-21-32", "act_title": "Lov om offisiell statistikk og Statistisk sentralbyrå (statistikkloven)", "act_short_title": "Statistikkloven", "act_in_build": True, "section_id": "section:2019-06-21-32:kapittel-6-paragraf-2",
+              "section_number": "22", "lovdata_url": "https://lovdata.no/lov/2019-06-21-32/§22", "words": "Fra samme tid oppheves lov 16. juni 1989 nr. 54 om offisiell statistikk og Statistisk Sentralbyrå.", "act_in_force_on": None, "review_status": "unreviewed"}
+STATISTICS = {"title_as_written": "Statistikkloven", "to_document_id": "law:1989-06-16-54", "repeal": SECTION_22}
+LOCAL = {"title_as_written": "Forskrift om skogsdrift, Oslo mv", "to_document_id": "forskrift:1993-04-02-268", "repeal": None}
+ALL_TEXT = "formMessage.textOf(m, formMessage.empty(), '2026-12-23')"
+
+
+@needs_node
+def test_a_basis_an_act_repeals_is_shown_with_the_acts_acts_own_words():
+    """Statistikkloven § 22 repeals the act of 1989 that form NG states (issue #1014)."""
+    m = form_matter([STATISTICS])
+    assert m["short"]["text"] == "Skjemaet oppgir 1 hjemmel. Den finnes ikke i dataene: lov 16.6.1989 nr. 54 («Statistikkloven»). En nyere lov sier at den oppheves."
+    said = m["found"][1]
+    assert said["label"] == "Funnet av et program" and said["text"] == "Om lov 16.6.1989 nr. 54: § 22 i Statistikkloven (lov 21.6.2019 nr. 32) sier: «" + SECTION_22["words"] + "» Vi vet ikke hvilken dag det begynte å gjelde. Ikke validert."
+    assert said["refs"] == [{"publisher": "Lovdata", "title": "Statistikkloven § 22", "url": SECTION_22["lovdata_url"], "date": "Vi vet ikke hvilken dag filene ble hentet"}]
+    text = " ".join(b["text"] for b in form_matter([STATISTICS], then=ALL_TEXT))
+    assert SECTION_22["words"] in text and "betyr ikke at den er opphevet" not in text and "At en hjemmel oppheves, betyr ikke at skjemaet er uten hjemmel." in text
+
+
+@needs_node
+def test_a_local_regulation_keeps_the_caution_and_no_word_of_repeal_is_added():
+    m, text = form_matter([LOCAL]), " ".join(b["text"] for b in form_matter([LOCAL], then=ALL_TEXT))
+    assert len(m["found"]) == 1 and "opphev" not in m["short"]["text"] + m["found"][0]["text"]
+    assert m["means"] == "At en hjemmel ikke finnes i dataene, betyr ikke at den er opphevet, eller at skjemaet er uten hjemmel."
+    assert text.count("opphev") == 1 and "Det kan være en lokal forskrift" in text
+
+
+@needs_node
+def test_a_form_with_both_says_which_basis_nothing_was_found_to_repeal():
+    m = form_matter([STATISTICS, LOCAL])
+    assert m["short"]["text"].endswith("Nyere lover eller forskrifter sier at 1 av disse oppheves.")
+    assert m["means"].startswith("Vi fant ingen lov eller forskrift som opphever forskrift 2.4.1993 nr. 268. At en hjemmel ikke finnes i dataene, betyr ikke") and "At en hjemmel oppheves, betyr ikke" in m["means"]
+
+
+@needs_node
+def test_words_from_lovtidend_lead_to_the_announcement_and_the_acts_own_day_is_told():
+    customs = {"title_as_written": "Tollforskriften", "to_document_id": "forskrift:2008-12-17-1502", "repeal": {**SECTION_22, "act_id": "forskrift:2022-12-13-2162", "act_title": "Forskrift om oppheving", "act_short_title": None, "act_in_build": False,
+               "section_id": None, "section_number": None, "lovdata_url": None, "words": "Forskrift 17. desember 2008 nr. 1502 oppheves", "act_in_force_on": "2023-01-01"}}
+    said = form_matter([customs])["found"][1]
+    assert said["text"].endswith("Forskrift om oppheving (forskrift 13.12.2022 nr. 2162) i Norsk Lovtidend sier: «Forskrift 17. desember 2008 nr. 1502 oppheves». Forskriften trådte i kraft 1.1.2023. Ikke validert.")
+    assert said["refs"][0]["url"] == "https://lovdata.no/dokument/LTI/forskrift/2022-12-13-2162" and said["refs"][0]["date"] == "Slik det sto i Norsk Lovtidend. Forskriften er fra 13.12.2022"
 
 
 @needs_node

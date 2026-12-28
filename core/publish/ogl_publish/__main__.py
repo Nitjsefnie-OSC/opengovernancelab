@@ -47,6 +47,7 @@ def _build(args: argparse.Namespace) -> int:
         euacts,
         euchanges,
         formpreviews,
+        formrepeals,
         forms,
         groups,
         hearings,
@@ -142,6 +143,8 @@ def _build(args: argparse.Namespace) -> int:
             inputs.append(Input(name=outdatedreferences.CHECKS, path=str(args.reference_checks), source="this project's checks of possible outdated references", licence="Apache-2.0", licence_verified=False,
                                 attribution="Kontrollene av mulige utdaterte henvisninger er skrevet i prosjektet, fra leseres meldinger med lenke til kilden."))
         steps.append(outdatedreferences.run)
+        if args.forms:
+            steps.append(formrepeals.run)  # which act repeals a basis a form states (issue #1014)
     lengths = args.law_changes.with_name(lawstack.FILE) if args.law_changes and args.repeals and args.in_force_decrees else None
     if lengths and lengths.exists():
         # How long the sections of each law were and are made: the connector writes it beside law_changes.jsonl, from the same files (issue #963).
