@@ -200,7 +200,10 @@ def fingerprint(values: Mapping[str, float]) -> str:
     """One hash of the figures a brief rests on, so the file can say which ones were read without holding any of them.
 
     A whole float is the same figure as the integer: SSB gives 7, and the database's ``real`` column gives it back as 7.0. Each is
-    written as the build holds it: a whole number as 7, but ``per80``, a quotient the build works out to one decimal, as 12.0."""
+    written as the build holds it: a whole number as 7, but ``per80``, a quotient the build works out to one decimal, as 12.0.
+    A ``per80`` with no value raises ``ValueError``: there is no figure for the text to have been read against."""
+    if missing := sorted(name for name, v in values.items() if name.startswith("per80:") and v is None):
+        raise ValueError(f"no value for {', '.join(missing)}: a figure that is missing cannot be fingerprinted")
     plain = {name: float(v) if name.startswith("per80:") else int(v) if isinstance(v, float) and v.is_integer() else v for name, v in values.items()}
     return hashlib.sha256("\n".join(f"{name}={plain[name]!r}" for name in sorted(plain)).encode()).hexdigest()
 
