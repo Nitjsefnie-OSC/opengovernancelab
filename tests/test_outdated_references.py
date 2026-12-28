@@ -168,6 +168,24 @@ def rows(tmp_path, repeals_file) -> dict:
     return {(r["section_id"].split(":", 1)[1], r["kind"]): r for r in build.rows("outdated_reference")} | {"notes": build.notes["outdated_references"]}
 
 
+def test_a_law_cited_by_name_next_to_ekteskapsloven_is_cited_by_name_only():
+    """Lov 22. juni 2012 nr. 43 § 8, the words as Lovdata's pack has them (issue #988)."""
+    law = "lov/2012-06-22-43"
+    words = (f"deling av reisekostnader ved samvær etter {link('lov/1981-04-08-7', 'barnelova')}, oppfostringsbidrag etter {link('lov/1992-07-17-100', 'barnevernloven')}"
+             f" og bidrag etter {link('lov/1991-07-04-47', 'ekteskapsloven')}.")
+    found = step.read_file(("nl/x.xml", document(law, "Lov", section(law, "8", words))))
+    _, _, _, around, near = next(x for x in found["links"] if x[2] == "barnevernloven")
+    assert "ekteskap" in near
+    assert step.set_aside("document_repealed", around, near, "§ 8", "Lov", "nl/x.xml") == "name_only"
+
+
+@pytest.mark.parametrize(("near", "kept_apart"), [
+    ("jf. arkivlova kap. 2", None), ("jf. kapittel 2 i arkivlova", None), ("reglene i kapitlet om arkiv i arkivlova", None), ("delkapittel II i arkivlova", None), ("arkivlova kap 2", None),
+    ("selskapet etter arkivlova", "name_only"), ("kravet til kapital i arkivlova", "name_only"), ("kapasiteten etter arkivlova", "name_only"),
+])
+def test_only_a_chapter_counts_as_a_number_near_the_name(near, kept_apart):
+    assert step.set_aside("document_repealed", near, near, "§ 1", "Lov", "nl/x.xml") == kept_apart
+
 def test_the_number_of_a_footnote_is_not_read_as_part_of_the_provision():
     mark = '<sup class="footnotereference" data-unique-footnote-counter="1">1</sup>'
     cites = link(A + "/§13-7", "13-7" + mark)
