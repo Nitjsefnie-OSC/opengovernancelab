@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import subprocess
 import tarfile
 import zipfile
@@ -14,6 +15,7 @@ from typing import Any
 from urllib.error import HTTPError
 
 import pytest
+import yaml
 
 from ogl_publish.tvilling.common import Files, Source
 from ogl_publish.tvilling.pack import FILES, PARTS, Pack
@@ -299,3 +301,12 @@ def test_a_night_without_the_pack_still_publishes(tmp_path: Path):
     assert given.returncode == 0 and given.stdout.splitlines() == [f"ARGS --tvilling-pack {tmp_path}/tvilling-pack"]
     (export,) = [line for line in script.splitlines() if "-m ogl_publish export" in line]
     assert '${surfaces[@]+"${surfaces[@]}"}' in export
+
+
+def test_the_workflow_reads_other_sites_without_a_token_that_can_write():
+    flow = yaml.safe_load((ROOT / ".github/workflows/tvilling-pack.yml").read_text("utf-8"))
+    make, keep = flow["jobs"]["make"], flow["jobs"]["keep"]
+    assert flow["permissions"] == {"contents": "read"} and "permissions" not in make and "env" not in make and keep["permissions"] == {"contents": "write"}
+    assert "default_branch" in make["if"] and keep["needs"] == "make" and not any("actions/checkout" in s.get("uses", "") for s in keep["steps"])
+    assert all(re.search(r"@[0-9a-f]{40}$", s["uses"]) for s in make["steps"] + keep["steps"] if "uses" in s)
+    assert keep["env"]["TAG"] == "tvilling-pack" and program.STORED.endswith(f"/tvilling-pack/{program.FILE}") and flow[True]["schedule"] == [{"cron": "41 3 3 * *"}]
