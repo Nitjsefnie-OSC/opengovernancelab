@@ -484,6 +484,17 @@ def test_other_forms_with_the_same_basis_are_counted_and_those_of_another_owner_
 
 
 @needs_node
+def test_a_form_that_states_a_whole_act_shares_it_with_the_forms_that_state_a_section_of_it():
+    """Issue #1015: two forms on the act and one on a section of it are 2 others."""
+    act = {"to_document_id": "law:2003-12-19-124", "to_document_title": "Prøveloven"}
+    whole, section = {**act, "to_id": "law:2003-12-19-124", "to_kind": "law"}, {**PLACED, **act}
+    rows = [whole, {"form_id": "f2", "form_title": "Søsken", **whole}, {"form_id": "f3", "form_title": "Nabo", "owner_name": "NABOETATEN", **section}, {"form_id": "f3", "form_title": "Nabo", "owner_name": "NABOETATEN", **section, "to_id": "s2"}]
+    assert [f["text"] for f in form_matter(rows)["shared"]] == ["2 andre skjemaer oppgir Prøveloven eller en paragraf i loven. 1 av dem har en annen eier: «Nabo» (NABOETATEN)."]
+    # A form that states a section shares that section, and not the rest of the act.
+    assert [f["text"] for f in form_matter([section, *rows[1:3]])["shared"]] == ["1 annet skjema oppgir § 2 i Prøveloven. Det har en annen eier: «Nabo» (NABOETATEN)."]
+
+
+@needs_node
 @pytest.mark.parametrize(("links", "says"), [([PLACED], "Skjemaet oppgir 1 hjemmel. Den finnes i dataene."), ([OLD], "Skjemaet oppgir 1 hjemmel. Den finnes ikke i dataene: lov 3.6.1994 nr. 15 («Lov om noe gammelt»)."),
                                               ([{"title_as_written": "Uklar lov"}], "Skjemaet oppgir 1 hjemmel. Vi klarte ikke å lese hva registeret viser til: «Uklar lov»."),
                                               ([PLACED, {**PLACED, "to_id": "s2"}], "Skjemaet oppgir 2 ulike hjemler. Alle finnes i dataene.")])

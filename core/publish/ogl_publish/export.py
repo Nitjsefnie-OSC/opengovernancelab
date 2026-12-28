@@ -487,7 +487,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
             "last_change": last_change,
             **({"section_comments": comments} if has_comments else {}),  # section id -> the directorates' comments to it; only sections that have one
             **({"who_can_change": _law_power_once(api.who_can_change_of(db, dict(document)), law_power)} if has_power else {}),  # the body that can change it, with the law's sentence (issue #593)
-            **({"affected": rests.of(key)} if rests else {}),  # section id -> the services, duties, regulations and forms that rest on it (ogl_publish.consequence)
+            **({"affected": rests.of(key)} if rests else {}),  # section id -> the services, duties, regulations and forms that rest on it, and the document's id -> those that name it as a whole (ogl_publish.consequence)
             **({"legal_sources": sorted(legal)} if legal_sources else {}),  # what data/legal_sources has for this document
             **({"origins": {act: origins[act] for act in sorted(a for a in named_here if a in origins)}} if has_origin else {}),  # act id -> where it came from
         })

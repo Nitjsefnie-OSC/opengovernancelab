@@ -2142,10 +2142,11 @@ def consequences(request: Request) -> Answer:
             raise ApiError(400, f"at most {MOST_SECTIONS} sections")
         found = [(i, request.one("section", i)["document_id"]) for i in ids]
     held, parts = consequence.Parts(request.db), {}
-    for of in dict.fromkeys(d for _, d in found):
+    sections, documents = [i for i, _ in found], [document] if document else list(dict.fromkeys(d for _, d in found))
+    for of in documents:
         parts.update(held.of(of))
-    sections = [i for i, _ in found]
-    return Answer(consequence.answer_of(parts, sections, consequence.places_of(request.db, sections), section_services_of(request.db)["services"]),
+    places = consequence.places_in(request.db, document) if document else consequence.places_of(request.db, sections)
+    return Answer(consequence.answer_of(parts, sections, places, section_services_of(request.db)["services"], documents, whole=bool(document)),
                   consequence.tables(request.db), statements=CURATED_TYPES, caveats=consequence_caveats())
 
 
