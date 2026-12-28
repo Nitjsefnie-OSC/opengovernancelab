@@ -11,8 +11,9 @@ import re
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from typing import Any
 
+from . import ssbexact
 from .kommunebrief import NBSP, STATBANK, Figure, amount, number
-from .ministry import MAIN, RIGHT, landing_of
+from .ministry import LINES, MAIN, RIGHT, landing_of
 
 KIND = "ministry_brief"
 MORE = ("ideas",)
@@ -55,13 +56,35 @@ def _said(part: Any) -> Iterator[str]:
     if isinstance(part, str):
         yield part
     elif isinstance(part, (Mapping, list)):
-        for value in part.values() if isinstance(part, Mapping) else part:
+        for value in (v for k, v in part.items() if k != "find") if isinstance(part, Mapping) else part:   # what a fact is looked up with is never shown (ogl_publish.factwords)
             yield from _said(value)
 
 
 def grade_faults(brief: Mapping[str, Any]) -> list[str]:
     """The sentences of a brief that read as a grade of the ministry."""
     return list(dict.fromkeys(text for text in _said(brief) if any(pattern.search(text) for pattern in _AS_GRADE)))
+
+
+_FACTOR = {line["id"]: line.get("factor", 1) for line in LINES}
+
+
+def _parts(*found: Mapping[str, Any] | None) -> tuple[Mapping[str, Any], ...]:
+    return tuple(p for p in found if p)
+
+
+def _group(line: Mapping[str, Any]) -> str:
+    band = line["bands"][0]
+    return "all" if (band["from"], band["to"]) == (0, None) else f"{band['from']}+" if band["to"] is None else f"{band['from']}-{band['to']}"
+
+
+def _at_ssb(line: Mapping[str, Any], year: str) -> dict[str, Any] | None:
+    """The address of one year of a line at SSB, with the figure as SSB writes it: a line in millions of tonnes is in thousands there."""
+    if line["kind"] == RIGHT:
+        return ssbexact.residents("0", _group(line), year, line["years"][year])
+    quarters = "top%2841%29" in line["data_url"]   # SSB has the line by quarter, and the year is ours
+    factor = _FACTOR.get(line["id"], 1)
+    unit = "" if factor == 1 else " (SSB har tallet i tusen)" if factor > 1 else " (SSB har tallet i tusen tonn)"
+    return ssbexact.as_asked(line["data_url"], f"{line['title']}, {year}{unit}", [f"{year}K{q}" for q in range(1, 5)] if quarters else [year], round(line["years"][year] / factor, 6))
 
 
 class MinistryFigures:
@@ -107,20 +130,21 @@ class MinistryFigures:
             years = staff["fte"]   # staff:now, or staff:change:2016
             before, last = parts[2] if parts[1] == "change" else min(years), max(years)
             value = {"now": years[last], "change": years[last] - years[before]}[parts[1]]
-            return Figure(value, number(abs(value)), f"Avtalte årsverk i {ministry} med underliggende virksomheter: {number(years[before])} i {before} og {number(years[last])} i {last}.", staff["table"], "Ansatte i staten, etter enhet", given=parts[1] == "now")
+            return Figure(value, number(abs(value)), f"Avtalte årsverk i {ministry} med underliggende virksomheter: {number(years[before])} i {before} og {number(years[last])} i {last}.", staff["table"], "Ansatte i staten, etter enhet",
+                          _parts(*(ssbexact.as_asked(staff["data_url"].replace("%2CAnsatte", ""), f"Avtalte årsverk, {y}", [y], years[y]) for y in dict.fromkeys((before, last) if parts[1] == "change" else (last,)))), given=parts[1] == "now")
         if kind == "line":
             line = next(r for r in page["lines"] if r["id"] == parts[1])
             now, unit, year = line["value"], line["unit"], line["year"]
             if parts[2] == "now":
-                return self._line(line, now, in_words(now, unit), f"{line['title']}: {whole(now, unit)} i {year}.", given=not line["summed"])
+                return self._line(line, now, in_words(now, unit), f"{line['title']}: {whole(now, unit)} i {year}.", (year,), given=not line["summed"])
             if parts[2] == "since":
                 old = line["years"][parts[3]]
-                return self._line(line, now - old, in_words(abs(now - old), unit), f"{line['title']}: {whole(old, unit)} i {parts[3]} og {whole(now, unit)} i {year}.")
+                return self._line(line, now - old, in_words(abs(now - old), unit), f"{line['title']}: {whole(old, unit)} i {parts[3]} og {whole(now, unit)} i {year}.", (parts[3], year))
             then = next(a["value"] for a in line["ahead"] if a["alternative"] == MAIN and a["year"] == parts[3])
             value, text = {"ahead": (then, in_words(then, unit)), "change": (then - now, in_words(abs(then - now), unit)), "percent": (round(100 * (then - now) / now), number(abs(100 * (then - now) / now)))}[parts[2]]
             said = f"{line['title']}: {whole(now, unit)} i {year} og {whole(then, unit)} i {parts[3]}"
             if line["kind"] == RIGHT:   # everyone of the age, so the figure ahead is SSB's own
-                return Figure(value, text, f"{said}, etter SSBs hovedalternativ.", AHEAD, "Framskrevet folkemengde etter alder", given=False)
+                return Figure(value, text, f"{said}, etter SSBs hovedalternativ.", AHEAD, "Framskrevet folkemengde etter alder", _parts(_at_ssb(line, year), ssbexact.national_ahead(_group(line), parts[3], then)), given=False)
             return self._ours(line, ministry, value, text, f"{said}, hvis like stor del av hver aldersgruppe bruker tjenesten som i dag. Regnet ut av prosjektet, ikke en prognose.")
         if kind == "cost":
             line = next(r for r in page["lines"] if r["id"] == parts[1])
@@ -131,8 +155,8 @@ class MinistryFigures:
             return self._ours(line, ministry, change, kroner(change), f"{line['title']}: med samme beløp for hver som i budsjettet for {cost['year']}, gir alder alene en endring på {signed(change)} fram til {parts[2]}. Regnet ut av prosjektet, ikke en prognose.")
         return None
 
-    def _line(self, line: Mapping[str, Any], value: float, text: str, statement: str, given: bool = False) -> Figure:
-        return Figure(value, text, statement, line["table"], line["title"], given=given)
+    def _line(self, line: Mapping[str, Any], value: float, text: str, statement: str, years: tuple[str, ...], given: bool = False) -> Figure:
+        return Figure(value, text, statement, line["table"], line["title"], _parts(*(_at_ssb(line, y) for y in years)), given=given)
 
     def _ours(self, line: Mapping[str, Any], ministry: str, value: float, text: str, statement: str) -> Figure:
         """A figure no source gives: our arithmetic, named as ours and shown on the ministry's own page with what it is made of."""

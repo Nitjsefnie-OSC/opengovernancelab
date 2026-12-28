@@ -38,7 +38,7 @@ const floorPage = (() => {
     return svg("svg", { viewBox: "0 0 800 150", preserveAspectRatio: "xMidYMax meet", "aria-hidden": "true" }, out);
   }
 
-  function draw(body) {
+  function draw(body, lovlab) {   // lovlab: the case in Lovlab on factory-made homes, when the build has it
     const data = body.data, rows = data.floor.filter(kiMarked), M = floorModel.make(rows, floorModel.startOf(data)), { NEEDS, PROJECTS, given } = M;
     const values = Object.fromEntries(rows.flatMap(r => r.values).map(v => [v.key, v])), project = id => PROJECTS.find(p => p.id === id), need = id => NEEDS.find(n => n.id === id);
     const plans = M.of("plan"), laws = M.of("law"), groups = M.of("assumption"), measured = NEEDS.filter(n => n.row.known.length);
@@ -131,6 +131,7 @@ const floorPage = (() => {
       const trend = (words, end) => button("trend-" + end, words, () => { for (const k of ["pod_trend", "trend_years", "food_trend"]) { const { [k]: gone, ...rest } = changed, x = values[k][end]; changed = x === given[k] ? rest : { ...rest, [k]: x }; } refresh(true); });
       fill(part.homes, el("h3", {}, "Bolig og mat sammen"), ai(), el("p", {}, "En smart boenhet og gratis basismat, garantert. Begynn med noen få, og utvid når det virker."), el("ol", { class: "fl-cards fl-three" }, TOGETHER.map(step)),
         el("h3", {}, "To ting avgjør hvor fort det går"), el("ul", { class: "fl-cards fl-pair" }, lever("pod_rules", `Prisen på huset faller da med hele trenden, og ikke bare ${nf(v("pod_slow"))} prosent av den. Søknad og fundament blir ${nf(v("pod_rules.easier"))} prosent billigere.`), lever("plots", `Uten dette får bare ${nf(v("pod_plots"))} prosent av boenhetene i trinn to og tre plass.`)),
+        lovlab ? [ai("Forslag fra KI", lovlab), el("p", {}, link("lab/sak/" + enc(lovlab.case), "Se hele saken i Lovlab: " + lovlab.title))] : null,
         laws.length ? details("fl-lover", "Se paragrafene som må endres (" + laws.length + ")", laws.map(r => el("section", { class: "fl-law" }, el("h4", {}, place(r.laws[0])), el("p", {}, kind("Lovens egne ord", "ok")), el("blockquote", {}, r.laws[0].quote), ai("Forslag fra KI", r), el("p", {}, r.text), el("p", {}, "Ny ordlyd kan være:"), el("blockquote", { class: "fl-new" }, r.proposed), el("p", {}, el("strong", {}, "For: "), r.gains), el("p", {}, el("strong", {}, "Imot: "), r.against), r.laws[0].section_id ? el("p", {}, link("lab/" + enc(r.laws[0].section_id), "Prøv en endring i Lovlab")) : null))) : null,
         el("h3", {}, "Småsamfunn der folk bor, lærer og lager ting"), el("ul", { class: "fl-cards fl-one" }, lever("village", "Gjelder boenheter som bestilles samtidig med dette, eller senere.")),
         el("div", { class: "fl-near" }, near("v_share", "", "prosent av nye boenheter kommer i småsamfunn", 10), near("v_homes", "", "boliger i hvert", 5), near("village.eases", "", "færre årsverk i omsorgen per 1000 boenheter", 1), near("village.learns", "", "færre årsverk i skolen per 1000 boenheter", 1)),
@@ -217,11 +218,11 @@ const floorPage = (() => {
 
   return { async open(parts) {
     const movedOn = pageWatch();
-    const body = await api("/simulator");
+    const [body, cases] = await Promise.all([api("/simulator"), api("/lab-cases").catch(notThere)]);
     if (movedOn()) return;
     visit("SIM Norge: gulvet først");
     if (!(body.data.floor || []).length) return simPage.open();
-    const page = draw(body), node = page.node(parts.filter(Boolean));
+    const page = draw(body, cases && cases.data.find(c => c.case === "ferdige-boenheter")), node = page.node(parts.filter(Boolean));
     show(trailBar(), node); page.start();
   } };
 })();

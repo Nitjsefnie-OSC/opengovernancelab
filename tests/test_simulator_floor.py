@@ -35,6 +35,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms)), f = document.getElementB
   const top = page().cloneNode(true); top.querySelectorAll("details > :not(summary)").forEach(n => n.remove()); out.first = words(top); out.nav = [...page().querySelectorAll("nav a")].map(a => [a.getAttribute("href"), a.getAttribute("aria-current")]);
   const today = [...page().querySelectorAll(".ready li")]; out.today = today.map(n => [words(n), [...n.querySelectorAll("a[href^=http]")].length]); out.money = words(key("need-money"));
   out.law = [...page().querySelectorAll('td[data-head="Det loven sier"]')].map(n => words(n.firstElementChild)); out.fields = [...page().querySelectorAll('.fl-assumed input[type="number"]')].map(n => n.id.slice(5)); out.groups = [...page().querySelectorAll(".sim-assumed")].map(words);
+  const lab = page().querySelector('a[href="#lab/sak/ferdige-boenheter"]'); out.lab = lab && [words(lab), words(lab.closest("p").previousElementSibling)];
   await press("plan-both"); out.plan = [at(), words(page().querySelector("#fl-spill [role=status]"))]; await press("need-home"); out.detail = words(page().querySelector("#fl-spill .fl-box")); out.all = words(page());
   // Every part that shows what the model reckoned, and whether the words that it rests on guesses stand in it.
   out.marked = [".fl-scene", "#fl-spill .fl-box", ".fl-top", ".fl-homes"].map(s => [s, [...page().querySelectorAll(s)].every(n => s === ".fl-top" || words(n).includes("KI-antakelser, ikke validert"))]);
@@ -76,6 +77,8 @@ def drawn(tmp_path_factory) -> dict:
         pytest.skip("Chrome or Chromium is needed to draw the page")
     folder = tmp_path_factory.mktemp("page")
     export(load(built(folder).write(folder / "builds"), folder / "served"), folder / "dist", ROOT / "site" / "portal")
+    case = next(json.loads(line) for line in (ROOT / "core" / "publish" / "drafts" / "model_drafts.jsonl").read_text("utf-8").splitlines() if '"id": "lab-case-ferdige-boenheter"' in line)
+    (folder / "dist" / "data" / "lab_cases.json").write_text(json.dumps([case]), "utf-8")   # the small build has no cases
     (folder / "dist" / "run.html").write_text(RUN, "utf-8")
     server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(folder / "dist")))
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -85,6 +88,11 @@ def drawn(tmp_path_factory) -> dict:
     finally:
         server.shutdown()
     return json.loads(html.unescape(re.search(r'<pre id="out">(.*?)</pre>', done.stdout, re.S).group(1)))
+
+
+def test_the_choice_of_homes_leads_to_the_case_in_lovlab(drawn):
+    words, mark = drawn["lab"]
+    assert words.startswith("Se hele saken i Lovlab: ") and "Forslag fra KI" in mark and "Ikke validert" in mark
 
 
 # --- the rows ------------------------------------------------------------------------------------------------------------

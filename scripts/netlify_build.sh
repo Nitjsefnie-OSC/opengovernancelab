@@ -707,7 +707,7 @@ build=$("$PYTHON" -c "import json; print(json.load(open('$WORK/builds/current.js
 
 # The outline of every kommune from Kartverket (issues #160 and #318), so that the page can find the reader's kommune from
 # the place. About 70 seconds, four requests at a time. It is a map beside the build and no part of it, so if Kartverket
-# cannot be read the site is published without it and the page does not show the button. The owner said yes to these lines
+# cannot be read, and an earlier build left none in OGL_KEPT_DIR (issue #1071), the site is published without it and the page does not show the button. The owner said yes to these lines
 # on 22 Dec 2026. Set OGL_KARTVERKET_DIR to a folder that already holds kommunegrenser.json to build without asking.
 step "kommune boundaries (Kartverket)"
 borders=()
@@ -715,6 +715,7 @@ wait_for kartverket "Kartverket's boundaries"
 if [ -s "$KVDIR/kommunegrenser.json" ]; then
   borders=(--kommune-borders "$KVDIR/kommunegrenser.json")
   wc -c "$KVDIR/kommunegrenser.json"
+  grep '^\[kartverket\]' "$WORK/kartverket.log" 2> /dev/null || true  # the day they were read, when it was an earlier run that read them
 else
   tail -n 5 "$WORK/kartverket.log"
   rm -f "$KVDIR/kommunegrenser.json"

@@ -6,6 +6,7 @@ import json
 import math
 import os
 import subprocess
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -79,6 +80,56 @@ def test_the_areas_are_kept_for_a_week_and_read_again_when_a_kommune_comes_or_th
     assert fetched(two, "14") == 3                               # a week has gone
     kept.write_text(kept.read_text("utf-8").replace("Kartverket", "Kartverkot"), "utf-8")
     assert fetched(two, "15") == 3                               # what is kept is damaged
+
+
+def failing(areas: dict, *closed: str):
+    """The source, where the addresses in ``closed`` cannot be read: a kommune's number, or "list"."""
+    get = source(areas)
+
+    def ask(address: str):
+        if ("list" if address == boundaries.API else address.removeprefix(boundaries.API + "/").split("/")[0]) in closed:
+            raise SourceError(f"{address} could not be read: URLError: Network is unreachable")
+        return get(address)
+    return ask
+
+
+def test_one_area_that_cannot_be_read_does_not_cost_the_whole_map(tmp_path: Path, capsys):
+    """Issue #1071: one of 358 requests failed on 28 December 2026, and the live page lost the button that finds the reader's kommune."""
+    kept, areas = tmp_path / "store" / "k.json", {code: area(code, [square(10, 60, 1)]) for code in ("0001", "0002")}
+    with pytest.raises(SourceError):
+        run(tmp_path / "none", failing(areas, "0002"), "2026-12-01T00:00:00Z", kept)   # nothing is kept yet
+    run(tmp_path / "first", source(areas), "2026-12-01T00:00:00Z", kept)
+    for name, closed in (("area", "0002"), ("list", "list")):
+        manifest = run(tmp_path / name, failing(areas, closed), "2026-12-28T00:00:00Z", kept)   # more than a week later
+        assert manifest["ok"] and manifest["retrieved_at"] == "2026-12-01T00:00:00Z" and "the areas read 2026-12-01 are used" in capsys.readouterr().err
+        assert (tmp_path / name / "kommunegrenser.json").read_bytes() == (tmp_path / "first" / "kommunegrenser.json").read_bytes()
+
+
+def test_what_is_kept_is_not_used_for_other_kommuner_or_across_a_new_year_or_when_it_is_damaged(tmp_path: Path):
+    kept, areas = tmp_path / "store" / "k.json", {"0001": area("0001", [square(10, 60, 1)])}
+    run(tmp_path / "first", source(areas), "2026-12-20T00:00:00Z", kept)
+    more = {**areas, "0002": area("0002", [square(12, 60, 1)])}
+    for get, day in ((failing(more, "0002"), "2026-12-28"), (failing(areas, "list"), "2027-01-02")):
+        with pytest.raises(SourceError):
+            run(tmp_path / "out", get, f"{day}T00:00:00Z", kept)
+    kept.write_text(kept.read_text("utf-8").replace("Kartverket", "Kartverkot"), "utf-8")
+    with pytest.raises(SourceError):
+        run(tmp_path / "out", failing(areas, "list"), "2026-12-28T00:00:00Z", kept)
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_request_that_fails_is_tried_again_with_longer_and_longer_waits(monkeypatch):
+    from kartverket import __main__ as entry
+    waited, asked = [], []
+
+    def closed(request, timeout):
+        asked.append(request.full_url)
+        raise urllib.error.URLError("Network is unreachable")
+    monkeypatch.setattr(entry.time, "sleep", waited.append)
+    monkeypatch.setattr(entry.urllib.request, "urlopen", closed)
+    with pytest.raises(SourceError):
+        entry.http_json("https://example.org/a")
+    assert waited == list(entry.WAITS) == sorted(waited) and len(asked) == len(waited) + 1 and sum(waited) >= 40
 
 
 def test_a_night_without_the_kommune_boundaries_still_publishes(tmp_path):

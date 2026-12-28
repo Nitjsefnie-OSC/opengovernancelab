@@ -21,7 +21,7 @@ const exploreView = (() => {
   let sel = null, narrow = {}, meant = {}, lights = null, found = null, left = null, made = null, all = [], typing = 0;
   let timeline = Promise.resolve();   // the time line is read last, and nothing waits for it
   let root = null, ready = null, pageTitle = "", opener = null, modalFor = null;
-  let N = {}, edges = [], news = [], strip = "waiting", asOf = "Lovdatas filer", asOfDays = [];
+  let N = {}, edges = [], news = [], strip = "waiting", asOf = "Lovdatas filer", asOfDays = [], stopped = false;   // stopped: the reader's press on the ticker's button
   const $ = id => document.getElementById("xp-" + id);
   // An act's id names its kind, its date and its number: forskrift:2026-12-15-2813.
   const actOf = id => { const m = /^(law|forskrift):(\d{4}-\d{2}-\d{2})-(\d+)$/.exec(id || ""); return m ? { act: id, kind: m[1], date: m[2], no: m[3] } : { act: id }; };
@@ -176,12 +176,19 @@ const exploreView = (() => {
   const toStage = () => $("stage").scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 
   // ---- the view's own elements ------------------------------------------------------------------------------------------
+  // The ticker runs by itself, so a button with words stops and starts it (WCAG 2.2.2, issue #978). It is there only when there is a
+  // ticker to stop; with less motion asked for the ticker stands still, and the style sheet takes the button away.
+  function drawMotion() {
+    $("motion").hidden = !news.length; $("motion").textContent = stopped ? "Start bevegelsen" : "Stopp bevegelsen";
+    $("tick").classList.toggle("stopped", stopped);
+  }
   function drawStrip() {
     const ticks = news.map((x, i) => el("button", { type: "button", "data-news": i }, el("span", { class: "k" }, TYPE[x.t]), x.name, el("small", {}, `i kraft ${day(x.in_force)} · endret ved ${actName(x)}`)));
     $("asof").replaceChildren(...(strip === "read" ? asOfDays.map(words => el("span", {}, words)) : []));
     const copies = ticks.map(t => { const c = t.cloneNode(true); c.setAttribute("aria-hidden", "true"); c.tabIndex = -1; return c; });
     ticks.forEach((t, i) => { t.tabIndex = i ? -1 : 0; });   // one stop for the keyboard; the arrows go from change to change (issue #978)
     $("tick").replaceChildren(strip === "failed" ? el("p", {}, "Vi fikk ikke hentet endringene akkurat nå.") : el("div", { role: "toolbar", "aria-label": "Endringene. Bla med piltastene." }, ticks, copies));
+    drawMotion();
   }
   function shell() {
     const choice = (id, label, all, more = []) => el("label", {}, label, el("select", { id: "xp-" + id }, el("option", { value: "" }, all), more.map(([value, words]) => el("option", { value }, words))));
@@ -189,7 +196,7 @@ const exploreView = (() => {
     root.replaceChildren(
       el("div", { id: "xp-app" },
         el("div", { class: "news", role: "region", "aria-label": "Siste endringer" }, el("b", {}, "Siste endringer ", el("small", { id: "xp-asof" })), el("div", { class: "tick", id: "xp-tick" }),
-          button("hear", "Lovendringer", "hear"), button("tema", "", "hear"), el("a", { class: "close", href: "#" }, "Lukk Tvillingen")),
+          button("motion", "Stopp bevegelsen", "hear", true), button("hear", "Lovendringer", "hear"), button("tema", "", "hear"), el("a", { class: "close", href: "#" }, "Lukk Tvillingen")),
         el("div", { id: "xp-pyramid" },
           el("div", { id: "xp-top" },
             el("div", { class: "tbar", role: "search" }, el("h1", { id: "xp-title", tabindex: "-1" }, "Tvillingen"),
@@ -252,6 +259,7 @@ const exploreView = (() => {
       items[at].tabIndex = -1; next.tabIndex = 0; next.focus();
     });
     $("hear").addEventListener("click", () => { location.hash = "lovendringer"; });
+    $("motion").addEventListener("click", () => { stopped = !stopped; drawMotion(); });
   }
 
   // Three columns where there is room for the pyramid between the two sides of the budget; else one under the other.

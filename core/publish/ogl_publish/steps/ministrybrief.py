@@ -1,7 +1,8 @@
 """The summaries of the ministries a model has written, let into the build only through the gate the kommuner's briefs go through (issue #634).
 
 The input is the build's file of drafts (``--model-drafts``): the lines of kind ``ministry_brief``. Their figures are those of ``ogl_publish.ministry``, the
-very ones the page shows, so the text and the tables under it cannot say two things.
+very ones the page shows, so the text and the tables under it cannot say two things. A fact with no proof that does not say why stops the build, as in the
+kommuner's briefs (``ogl_publish.factwords``, issue #1050).
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ TABLES = (MINISTRY_BRIEF,)
 
 def run(build: Build, options: Mapping[str, Any]) -> None:
     held = all(t in build.tables for t in ministry.TABLES)
-    let_in(build, MINISTRY_BRIEF, "ministry brief", MinistryFigures(lambda name: build.rows(name) if name in build.tables else None) if held else None, MORE)
+    let_in(build, MINISTRY_BRIEF, "ministry brief", MinistryFigures(lambda name: build.rows(name) if name in build.tables else None) if held else None, MORE, proven=True)
     if held:
         rows = build.rows(KIND)
         build.check_none("ministry brief: it is of a ministry that is there today, and has at least two ideas", [r["ministry"] for r in rows if r["ministry"] not in ministry.MINISTRIES or len(r["ideas"]) < FEWEST_IDEAS])

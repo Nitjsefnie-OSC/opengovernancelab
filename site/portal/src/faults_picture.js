@@ -52,7 +52,7 @@ function faultPicture(rows, inList) {
   }
   function tell() {
     for (let i = buttons.length - 1; i >= 0; i -= 1) if (buttons[i][0] === "harm_kind") buttons.splice(i, 1);   // drawn again below
-    if (one) says.replaceChildren(el("h3", {}, faultPlace(one)), el("p", {}, one.wrong_nb), el("p", {}, el("strong", {}, "Hvorfor det betyr noe: "), one.why_nb), el("p", { class: "soft" }, FAULT_WEIGHTS[one.weight] + " · " + FAULT_TYPES[one.type][0] + " · " + FAULT_BASES[one.basis]),
+    if (one) says.replaceChildren(el("h3", {}, faultPlace(one)), el("p", {}, faultSaid(one)), el("p", {}, el("strong", {}, "Hvorfor det betyr noe: "), one.why_nb), el("p", { class: "soft" }, FAULT_WEIGHTS[one.weight] + " · " + FAULT_TYPES[one.type][0] + " · " + FAULT_BASES[one.basis]),
       el("p", { class: "fault-next" }, link("mulige-feil/" + one.id.replace("rule-fault-", ""), "Se kilden og forslaget"), back()));
     else if (chosen) { const [key, value] = chosen, own = rows.filter(r => (key === "harm_kind" ? faultHarm(r) : r[key]) === value), [name, means] = meaning(key, value), first = own.filter(r => r.weight === 1).length, kommune = own.filter(r => r.mentions_kommune).length;
       says.replaceChildren(...[el("h3", {}, number(own.length) + " · " + name), el("p", {}, means), el("p", {}, key === "type" ? [el("strong", {}, number(first)), " kan gi feil svar. "] : null, el("strong", {}, number(kommune)), " gjelder kommuner."),
@@ -69,5 +69,5 @@ function faultPicture(rows, inList) {
   return el("section", { class: "fault-picture not-in-note", "aria-labelledby": "feil-bilde" }, el("h2", { class: "small", id: "feil-bilde" }, number(rows.length) + " mulige feil, én prikk for hver"), el("p", { class: "soft" }, "Jo høyere opp, jo mer kan det skade. Trykk på et nivå, en type eller en prikk."),
     el("div", { class: "fault-triangle" }, drawing, el("div", { class: "fault-levels" }, FAULT_LEVELS.filter(w => levels[w].count).map(w => button("weight", w, { style: "--top:" + (100 * levels[w].top / height).toFixed(1) + "%" }, el("b", {}, number(levels[w].count)), FAULT_WEIGHTS[w])))),
     el("div", { class: "fault-types" }, types.map(t => button("type", t, { style: "--dot:var(" + FAULT_COLOURS[t] + ")" }, FAULT_TYPES[t][0] + " " + number(count("type", t))))), says,
-    el("p", { class: "soft fault-by" }, "Hvor alvorlig en feil er" + (sorted.length ? ", og hva som kan gå galt, er vurdert av KI (" + aiWrote(sorted.map(r => ({ generated_by: r.harm.generated_by, drafted: r.harm.sorted_on }))) + ")" : ", er vurdert av KI") + ". ", notReviewed()));
+    el("p", { class: "soft fault-by" }, "Hvor alvorlig en feil er" + (sorted.length ? ", og hva som kan gå galt," : ",") + " er vurdert av KI" + (faultBy(rows) ? " (" + faultBy(rows) + ")" : "") + ". ", notReviewed()));
 }

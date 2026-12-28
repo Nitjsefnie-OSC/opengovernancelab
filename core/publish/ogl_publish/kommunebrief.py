@@ -18,8 +18,8 @@ bodies have published, so what is checked is another thing.
 4. The figures of the build are the ones the model read: the brief carries a fingerprint of them. When SSB's figures change,
    an analysis may no longer follow, so the brief goes out until it is read and written again.
 5. A pattern rests on at least two sources, and a decision has at least two alternatives, from different fields.
-6. In the summary of a kommune and of the country, every outside fact has its proof (``ogl_publish.factwords``): the source's own words, or the
-   address of exactly its figures at SSB, or a plain reason why there is none. A fact with none of them stops the build (issue #669).
+6. In the summary of a kommune, of the country and of a ministry, every outside fact has its proof (``ogl_publish.factwords``): the source's own words, or the
+   address of exactly its figures at SSB, or a plain reason why there is none. A fact with none of them stops the build (issues #669 and #1050).
 
 **What the gate cannot see.** Whether an outside page says what the fact says it does, whether an analysis follows from its
 facts, whether a word ("dobles") fits the figures, and whether a proposal is wise. Text that passes is still unreviewed,
@@ -200,7 +200,10 @@ def fingerprint(values: Mapping[str, float]) -> str:
     """One hash of the figures a brief rests on, so the file can say which ones were read without holding any of them.
 
     A whole float is the same figure as the integer: SSB gives 7, and the database's ``real`` column gives it back as 7.0. Each is
-    written as the build holds it: a whole number as 7, but ``per80``, a quotient the build works out to one decimal, as 12.0."""
+    written as the build holds it: a whole number as 7, but ``per80``, a quotient the build works out to one decimal, as 12.0.
+    A ``per80`` with no value raises ``ValueError``: there is no figure for the text to have been read against."""
+    if missing := sorted(name for name, v in values.items() if name.startswith("per80:") and v is None):
+        raise ValueError(f"no value for {', '.join(missing)}: a figure that is missing cannot be fingerprinted")
     plain = {name: float(v) if name.startswith("per80:") else int(v) if isinstance(v, float) and v.is_integer() else v for name, v in values.items()}
     return hashlib.sha256("\n".join(f"{name}={plain[name]!r}" for name in sorted(plain)).encode()).hexdigest()
 
