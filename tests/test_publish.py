@@ -16,6 +16,8 @@ from urllib.parse import quote
 
 import pytest
 
+from node_script import run_node
+
 from ogl_ontology.groups.production import lines as production_lines
 from ogl_ontology.services.build_basis import basis_lines, solution_lines
 from ogl_publish.__main__ import DRAFTS_LICENCE
@@ -2199,7 +2201,7 @@ def test_the_footer_says_of_each_source_what_is_the_case_for_its_licence():
 def test_a_source_line_gives_the_ground_for_reuse_and_no_warning_where_no_licence_is_stated(source: dict, licence: str, ground: str):
     core = (Path(__file__).resolve().parents[1] / "site/portal/src/core.js").read_text("utf-8")
     code = core[core.index("const LICENCE_NOTES"):core.index("// Where a reader can open each source")] + core[core.index("const OUR_READING"):core.index("function foot(")]
-    said = subprocess.run(["node", "-e", code + f"process.stdout.write(termsOf({json.dumps(source)}))"], capture_output=True, text=True, check=True).stdout
+    said = run_node(code + f"process.stdout.write(termsOf({json.dumps(source)}))", check=True).stdout
     assert said.startswith(licence) and (ground in said.removeprefix(licence) and "Vi kan bruke innholdet fordi" in said and said.endswith("ikke en juridisk vurdering.") if ground else said == licence)
     assert licence or "isens" not in said
 

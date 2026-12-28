@@ -5,10 +5,11 @@ from __future__ import annotations
 import json
 import re
 import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
+
+from node_script import run_node
 
 SRC = Path(__file__).resolve().parents[1] / "site" / "tvilling" / "src"
 # file: the headings whose column AI filled ("ki") or a program found ("pr"), as they stand in the code, and how many times.
@@ -149,14 +150,14 @@ def test_the_column_of_money_stands_under_the_economy():
     """The group goes by the column's name, so the years must be in the list of names before the first column is asked for its group."""
     begins = _code("temaer.js").split("function addAspects() { if (!KOM) return; ", 1)[1]
     assert begins.startswith("fillYears(GMAP); ")
-    if not (node := shutil.which("node")):
+    if not shutil.which("node"):
         pytest.skip("no node")
     themes, start = (SRC / "temaer.js").read_text("utf-8"), (SRC / "start.js").read_text("utf-8")
     program = ("const DATA = {money: {years: [2030, 2031]}};\n" + start[start.index("const bY ="):] + themes[: themes.index("let KOM = null")]
                + themes[themes.index("const aspOf ="): themes.index("function addAspects()")]
                + "fillYears(GMAP);\nconst own = {a: '{Y}', get b() { return '{Y}'; }, c: {'Kroner i {Y}': ['{Y-1}', 1]}}; fillYears(own);\n"
                "console.log(JSON.stringify([['Kroner i 2031', 'Fra 2030', 'Endring fra 2030', 'Budsjett 2031', 'Kroner i 2027'].map((h) => aspOf({h})), own.a, own.b, own.c]))")
-    done = subprocess.run([node, "-e", program], capture_output=True, text=True, timeout=30)
+    done = run_node(program, timeout=30)
     assert done.returncode == 0, done.stderr[-800:]
     assert json.loads(done.stdout) == [["Økonomi"] * 4 + ["Annet"], "2031", "{Y}", {"Kroner i 2031": ["2030", 1]}]
 
