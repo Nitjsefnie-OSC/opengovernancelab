@@ -178,6 +178,7 @@ FAULTS = {
     "the reader's reasons sent to the agency": ('    if (!keep) { head("RAPPORTERING", "report");', '    mine("", s.why, "why"); if (!keep) { head("RAPPORTERING", "report");', "WB-D1", "W-08 what the reader wrote"),
     "an issue's sources told as proof that a way works": ('p(NOT_DONE); p(NOT_PROOF);', 'p(NOT_DONE);', "WB-D3", "the page and both texts say"),
     "every way in the note though the reader took none": ('.filter(a => a.on && (!a.way || s.take.includes(a.id) || s.choice === a.id))', '.filter(a => a.on)', "WB-D3", "W-04 no way is chosen"),
+    "every point behind an issue's choice in the text at first": ('skip: m.facts.filter(f => f.topic).map(f => f.id)', 'skip: []', "WB-D3", "the points behind the choice start outside the text"),
     "an issue's title told as the ministry's own": ('s.title.trim() || m.title + AI', 's.title.trim() || m.title', "WB-D3", "what AI wrote stands in AI's frame"),
     "possible demands told as demands": ('p("Tallene er mulige krav, ikke validert. " + NOT_ALL, "lover");', 'p("Tallene er kravene. " + NOT_ALL, "lover");', "WB-D2", "W-02 possible demands"),
     "a list of demands called complete": ('const NOT_ALL = "Listen er ikke komplett.', 'const NOT_ALL = "Listen er komplett.', "WB-D2", "W-09 the page and the text say that the list"),
@@ -1023,6 +1024,28 @@ def test_a_point_on_the_bench_is_ais_and_its_figures_are_the_sources_or_our_sum(
                             ["Regnestykke fra Forvaltningstvilling Norge", "Hver: 449,1 millioner kroner. Det er 24,3 milliarder kroner delt på 54.", "Rapport, side 3 i PDF-en"]]
     assert said["proposed"] == "Forslag fra KI"
     assert said["refs"] == 0   # a point has its own sources; they do not stand under every way
+
+
+@needs_node
+def test_the_points_behind_a_choice_start_outside_the_text_and_the_text_says_how_many():
+    """Issue #1095: a case with nine topics started at 3,710 words. A draft holds what is left out, so one saved with nothing left out keeps every point."""
+    bench = re.search(r"const issueTask = .+?\n}\)\(\);\n", (ROOT / "site/portal/src/workbench_issue.js").read_text("utf-8"), re.S).group(0)
+    source = {"figure": None, "how": None, "note": None, "publisher": "Etaten", "title": "Rapport", "url": "https://example.org/r.pdf", "page": 3}
+    fact = lambda id_: {**source, "id": id_, "what": f"Kilde {id_}", "quote": f"Sitat {id_}"}
+    point = lambda text_, id_: {"text": text_, "kind": "analyse", "facts": [fact(id_)]}
+    row = {**issue("koe"), "issue": "koe", "signs": [], "findings": {}, "requests": [], "audits": [], "priority": None, "laws": [], "sources": [fact("egen")],
+           "topics": [{"title": "Kostnad", "points": [point("Vognene er bestilt.", "a"), point("Skipene er dyre.", "b")], "lacks": "Vi fant ingen pris."}, {"title": "Nytte", "points": [point("De kan lete.", "c")], "lacks": None}]}
+    said = assignment(f"""(() => {{ const kiMade = () => "KI", ministryIssues = {{ matterOf: r => "sak-" + r.issue, paid: () => ({{ counted: [], others: [], whole: 0 }}), lacksOf: () => [] }}; {bench}
+      const i = {{ ...issueTask.issueOf({json.dumps(HOD)}, {json.dumps(row)}, {{ audits: [], lines: [], budget: null, dated: () => "I dag" }}), code: "", areas: [], lawSource: {{}} }}, start = issueTask.empty(i);
+      const text = skip => issueTask.textOf(i, {{ ...start, skip }}, "2026-12-28").map(b => b.text); return {{ skip: start.skip, first: text(start.skip), one: text(["t-c"]), own: text(["s-egen"]), saved: text([]) }}; }})()""")
+    points, left = ["Vognene er bestilt.", "Skipene er dyre.", "De kan lete."], "fra KI om grunnlaget for valget er ikke med i teksten."
+    held = lambda text_: [x for x in points if x in text_]
+    assert said["skip"] == ["t-a", "t-b", "t-c"]
+    assert held(said["first"]) == [] and any("Sitat egen" in x for x in said["first"]) and f"3 punkter {left} Temaer: «Kostnad» og «Nytte»." in said["first"]
+    assert any("Vi fant ingen pris." in x for x in said["first"])   # what was not found is still said
+    assert held(said["one"]) == points[:2] and f"1 punkt {left} Temaer: «Nytte»." in said["one"]
+    assert held(said["saved"]) == held(said["own"]) == points and not any(left in x for x in said["saved"] + said["own"])
+    assert "Dere har tatt ut 1 opplysning." in said["own"] and not any("Dere har tatt ut" in x for x in said["first"])
 
 
 @needs_node
