@@ -119,6 +119,12 @@ def collect(dist: Path) -> dict[str, Link]:
             link = add(url, file, name or None, row, page)
             if link and file == "data/forms.json" and name == "web_address" and owner:
                 link.forms.append((owner.get("number"), owner.get("title")))
+    # /tvilling/ is made from data/ and a pack from outside the build (issue #1153): what it adds is the addresses that stand nowhere in data/.
+    known = set(links)
+    for path in sorted((dist / "tvilling").glob("*.json")):
+        for url, name, _ in _values(json.loads(path.read_text("utf-8")), "", None):
+            if url not in known:
+                add(url, path.relative_to(dist).as_posix(), name or None, None, None)
     for path in sorted(p for p in (*dist.iterdir(), *dist.glob("parts/*"), *dist.glob("demo/*/*")) if p.suffix in (".html", ".js", ".txt")):  # the portal's own files with the parts that come later, and the demos beside it
         for url in _IN_PAGE.findall(path.read_text("utf-8")):
             if "${" not in url and not url.startswith(_NAMES_ONLY):
