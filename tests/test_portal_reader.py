@@ -16,6 +16,7 @@ from urllib.parse import urlencode
 
 import pytest
 
+from ogl_publish import outsidelinks
 from ogl_publish.api import ROUTES, Api
 from ogl_publish.export import export
 from ogl_publish.store import load
@@ -342,6 +343,75 @@ def test_the_check_before_publishing_passes_on_a_good_folder_and_fails_on_a_chan
     index.write_text(json.dumps(files), "utf-8")
     bad = subprocess.run([*script, str(changed)], capture_output=True, text=True)
     assert bad.returncode == 1 and any("search" in line for line in json.loads(bad.stdout)["wrong"])
+    lacking = tmp_path / "lacking"
+    shutil.copytree(folder, lacking)
+    (lacking / "data" / "outside_links" / "1.json").unlink()   # issue #1109
+    bad = subprocess.run([*script, str(lacking)], capture_output=True, text=True)
+    assert bad.returncode == 1 and "data/outside_links.json names data/outside_links/1.json, which is not in the folder" in json.loads(bad.stdout)["wrong"]
+
+
+def _parts_faults(dist: Path) -> list[str]:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    try:
+        import check_export
+    finally:
+        sys.path.pop(0)
+    return check_export.parts_not_as_named(dist)
+
+
+@pytest.fixture
+def links_in_parts(tmp_path, monkeypatch) -> tuple[Path, dict]:
+    """A folder with only the list of outside links, cut in several parts as the export cuts it, and what the index says."""
+    monkeypatch.setattr(outsidelinks, "PART_BYTES", 250)   # three links to a part
+    said, texts = outsidelinks.in_parts([{"url": f"https://a.example.no/{n}", "carried_by": [], "places": 1, "forms": []} for n in range(9)])
+    (tmp_path / outsidelinks.PARTS).mkdir(parents=True)
+    for name, text in {**texts, outsidelinks.FILE: json.dumps(said)}.items():
+        (tmp_path / name).write_text(text, "utf-8")
+    assert len(texts) == 3 and _parts_faults(tmp_path) == []
+    return tmp_path, said
+
+
+def test_a_part_of_the_outside_links_that_is_gone_or_changed_is_found_before_publishing(links_in_parts):
+    """Issue #1109: the folder would go out, and only the weekly link check would stop."""
+    dist, said = links_in_parts
+    first, second = (dist / part["file"] for part in said["parts"][:2])
+    whole = first.read_text("utf-8")
+    first.write_text(whole.replace("example.no/0", "example.no/x"), "utf-8")                        # the same size and number of links
+    assert _parts_faults(dist) == ["data/outside_links/1.json is not the part data/outside_links.json names: the size or the checksum differs"]
+    first.write_text("[", "utf-8")
+    assert any("1.json could not be read as a list of links" in line for line in _parts_faults(dist))
+    first.write_text(whole, "utf-8")
+    second.unlink()
+    held = said["links"] - said["parts"][1]["links"]
+    assert _parts_faults(dist) == ["data/outside_links.json names data/outside_links/2.json, which is not in the folder", f"the parts hold {held} links, and data/outside_links.json says 9"]
+
+
+@pytest.mark.parametrize("change, found", [
+    (lambda said: said["parts"][0].update(sha256="0" * 64), ["the size or the checksum differs"]),
+    (lambda said: said["parts"][0].update(bytes=1), ["the size or the checksum differs"]),
+    (lambda said: said["parts"][0].update(links=99), ["1.json holds 3 links, and data/outside_links.json says 99"]),
+    (lambda said: said.update(links=99), ["the parts hold 9 links, and data/outside_links.json says 99"]),
+    (lambda said: said["parts"].pop(), ["3.json is in the folder, and data/outside_links.json does not name it", "the parts hold 6 links"]),
+    (lambda said: said["parts"].append(said["parts"][0]), ["names data/outside_links/1.json more than once", "the parts hold 12 links", "3 links stand more than once"]),
+    (lambda said: said["parts"][0].update(file="data/outside_links/../outside_links.json"), ["1.json is in the folder", "which is not in the folder", "the parts hold 6 links"]),
+    (lambda said: said.pop("parts"), ["could not be read as a list of parts"])])
+def test_an_index_that_does_not_fit_its_parts_is_found_before_publishing(links_in_parts, change, found):
+    dist, said = links_in_parts
+    change(said)
+    (dist / outsidelinks.FILE).write_text(json.dumps(said), "utf-8")
+    wrong = _parts_faults(dist)
+    assert len(wrong) == len(found) and all(words in line for words, line in zip(found, wrong)), wrong
+
+
+def test_a_part_over_the_limit_is_found_before_publishing_but_not_a_single_larger_row(links_in_parts, monkeypatch):
+    dist, said = links_in_parts
+    monkeypatch.setattr(outsidelinks, "PART_BYTES", 200)
+    assert [line for line in _parts_faults(dist) if "the limit for a part is 200" not in line] == [] and len(_parts_faults(dist)) == len(said["parts"])
+    monkeypatch.setattr(outsidelinks, "PART_BYTES", 50)                                             # every row is larger, and has a part alone
+    said, texts = outsidelinks.in_parts([row for part in said["parts"] for row in json.loads((dist / part["file"]).read_text("utf-8"))])
+    for name, text in {**texts, outsidelinks.FILE: json.dumps(said)}.items():
+        (dist / name).write_text(text, "utf-8")
+    assert len(texts) == 9 and _parts_faults(dist) == []
 
 
 def test_the_front_page_counts_come_from_the_build(both):
