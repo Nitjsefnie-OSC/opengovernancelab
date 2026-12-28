@@ -155,25 +155,31 @@ const consequence = (() => {
   // ---- the page of its own: #konsekvens finds the provision, #konsekvens/<section or document> answers ------------------------------
   const EXAMPLES = [["section:2011-06-24-30:kapittel-3-paragraf-2", "Helse- og omsorgstjenesteloven § 3-2"], ["section:2005-06-17-64:kapittel-4-paragraf-6", "Barnehageloven § 16"], ["section:2009-12-18-131:kapittel-4-paragraf-2", "Sosialtjenesteloven § 18"]];
   async function view(asked) {
+    const movedOn = pageWatch();
     const find = () => [el("section", { class: "group" }, el("h2", { class: "small" }, "Velg en bestemmelse"), sectionFinder("Hvilken paragraf vil dere endre?", "konsekvens/"),
       el("p", { class: "soft" }, "Gjelder det en hel lov eller forskrift? ", link("lover", "Finn den i listen"), ", og velg «Hvis loven endres» på siden dens."))];
     const top = lead => [trailBar(), el("p", { class: "overline" }, "Konsekvenser"), el("h1", { class: "small" }, "Hvis vi endrer denne bestemmelsen, hvem påvirkes, og hva koster det?"), el("p", { class: "lead" }, lead)];
     if (!asked) {
       const examples = (await Promise.all(EXAMPLES.map(([id, words]) => api("/sections/" + enc(id)).then(b => ({ id, words, title: sectionOwnTitle(b.data.number, b.data.title), body: b }), notThere)))).filter(Boolean);
+      if (movedOn()) return;
       visit("Konsekvenser");
       show(...top("Velg en paragraf. Du får vite hvilke kommuner som kan bli påvirket, hvor mange innbyggere det gjelder, hva tjenestene koster i dag, og hvilke tjenester som må sjekkes. Det vi ikke vet, sier vi."), find(),
         examples.length ? el("section", { class: "group" }, el("h2", { class: "small" }, "Eller prøv en av disse"), el("ul", { class: "list" }, examples.map(e => el("li", {}, link("konsekvens/" + enc(e.id), e.words), e.title ? el("div", { class: "soft" }, e.title) : null)))) : null);
-      foot(examples.length ? examples[0].body : await api("/build"));
+      const from = examples.length ? examples[0].body : await api("/build");
+      if (movedOn()) return;
+      foot(from);
       return;
     }
     let held = null;
     const isSection = asked.startsWith("section:"), body = await api((isSection ? "/sections/" : "/documents/") + enc(asked)), d = isSection ? body.data.document : body.data, law = docName(d.title, d.short_title), full = isSection ? law + " " + sectionHead(body.data.number) : law;
+    if (movedOn()) return;
     const name = isSection ? sectionHead(body.data.number) : itOf(d)[0], answer = block(isSection ? { sections: [asked], name } : { document: asked, name }, { level: "h2", bare: true, then: f => { held = f; } });
     visit("Konsekvens: " + short(full, 26));
     show(trailBar(), el("p", { class: "overline" }, "Konsekvenser"), el("h1", { class: "small" }, "Hvis " + lowerFirst(full) + " endres"), isSection && sectionOwnTitle(body.data.number, body.data.title) ? el("p", { class: "lead" }, sectionOwnTitle(body.data.number, body.data.title)) : null, atLovdata(d, isSection ? body.data : undefined), answer,
       isSection && body.data.text ? el("details", {}, el("summary", {}, "Les paragrafen"), el("p", { style: "white-space:pre-line" }, body.data.text)) : null,
       el("section", { class: "group not-in-note" }, el("h2", { class: "small" }, "Gå videre"), el("ul", { class: "list" }, [isSection ? ["lab/", "Prøv en ny ordlyd i Lovlab"] : null, isSection ? ["arbeidsbenk/paragraf/", "Lag et utkast til konsekvenskapittel, med alternativer"] : null, [isSection ? "section/" : "document/", "Se alt som er knyttet til " + (isSection ? "paragrafen" : name)]].filter(Boolean).map(([at, words]) => el("li", {}, link(at + enc(asked), words))), isSection ? el("li", {}, link("konsekvens/" + enc(d.id), "Se hva som gjelder hvis hele " + itOf(d)[0] + " endres"), " · ", link("document/" + enc(d.id), "Åpne " + itOf(d)[0])) : null, el("li", {}, link("konsekvens", "Velg en annen bestemmelse")))));
     await answer.ready;
+    if (movedOn()) return;
     foot(body, ...(held ? [held.body] : []));
   }
   return { QUESTIONS, facts, figuresOf, statements, block, fold, way, ofChange, view };

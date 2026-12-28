@@ -60,8 +60,10 @@ function openQuestion(name, words, choices, get, set) {
 }
 
 async function hearingBench(id) {
+  const movedOn = pageWatch();
   if (!id) { location.replace("#horinger"); return; }
   const [body, all] = await Promise.all([api("/hearings"), api("/service-areas")]), now = Date.now();
+  if (movedOn()) return;
   const h = [...body.data.storting_hearings, ...(body.data.ministry_consultations || [])].find(x => x.id === id);
   // The ministries' list may be missing from a build whole. That says nothing of this consultation, and the reader's draft is still in the browser.
   if (!h && !body.data.ministry_consultations && !id.startsWith("storting:")) {
@@ -72,6 +74,7 @@ async function hearingBench(id) {
   }
   if (!h) { visit("Høringssvar"); show(el("h1", { class: "small" }, "Fant ikke høringen"), el("p", {}, "Høringen er ikke lenger blant dem siden har lest, eller adressen er feil. ", link("horinger", "Se høringene"))); foot(body); return; }
   const areas = all.data.filter(a => a.cost_lines.length), kommuner = await kommuneNames(areas), m = { ...hearingAnswer.matterOf(h, now, stortingListed(body)), code: "", kommune: "", areas, figures: null, duties: null, lawSource: {} }, mine = mineKommune();
+  if (movedOn()) return;
   const near = areas.filter(a => (a.laws || []).some(l => m.laws.some(x => x.document_id === l.document_id)));   // filled in only where the consultation names a law of one single area
   const first = () => ({ ...hearingAnswer.empty(), kommune: mine && kommuner.some(k => k.code === mine.code) ? mine.code : "", area: near.length === 1 ? near[0].id : "" });
   const place = s => { const k = kommuner.find(x => x.code === s.kommune); m.code = k ? k.code : ""; m.kommune = k ? k.name : ""; };

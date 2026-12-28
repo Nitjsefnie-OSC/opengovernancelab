@@ -19,8 +19,10 @@ const lawWords = bases => bases.map(b => docName(b.document_title, b.document_sh
 
 // One kommune: what it has a form for, and what it has made regulations on.
 async function kommuneLocalView(code) {
+  const movedOn = pageWatch();
   if (!/^\d{4}$/.test(code || "")) { location.replace("#kommune"); return; }
   const [whole, forms, rules] = await Promise.all([api("/kommuner/" + code), api("/kommuner/" + code + "/service-forms").catch(notThere), api("/kommuner/" + code + "/local-regulations").catch(notThere)]);
+  if (movedOn()) return;
   const name = whole.data.region_name, services = forms ? forms.data : [], rows = services.flatMap(s => s.forms.map(f => ({ ...f, service: s.service_type ? s.service_type.label : s.title, at: s.service_type && s.service_type.id, area: s.under_law ? s.area : "Kommunens egne ordninger" })));
   visit("Skjemaer og forskrifter: " + short(name, 20));
   show(trailBar(), el("p", { class: "not-in-note" }, link("kommune/" + enc(code), "Tilbake til " + name)),
