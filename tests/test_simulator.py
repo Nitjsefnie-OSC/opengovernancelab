@@ -240,6 +240,15 @@ def test_the_budget_of_any_year_balances_and_the_first_two_are_the_adopted_ones(
         assert all(told["budgets"][n]["b"][k] == pytest.approx(groups[k][n], abs=.5) for k in groups)
 
 
+def test_the_budget_says_what_is_missing_and_never_takes_more_from_the_fund_than_there_is(told):
+    """Issue #1092: the line for the fund held the whole deficit, so the table went up where the headline said that money was missing."""
+    split = told["split"]
+    assert split["off"] < 1e-6 and split["sums"] < 1e-6 and split["least"] >= 0 and split["noise"] == 0, "what is beyond the rule and what nobody pays are together the gap, and 0 when there is none"
+    assert split["above"] < 1e-6, "what comes from the fund is never more than the fund and that year's oil money"
+    assert split["short"] and split["unpaid"] and split["spare"], "the paths have years beyond the rule, years with an empty fund and years with money to spare"
+    assert split["course"] and split["course"] == list(range(split["course"][0], 2061)), "today's course is short every year from the first one on"
+
+
 def test_every_figure_and_assumption_is_used_and_none_is_made_up_in_the_model(told, data, values, assumed):
     left = {"value_2025", "gases_1990"} | {f["key"] for f in data["figures"] if f["value"] is None}
     unused = (set(values) | set(assumed)) - set(told["asked"])

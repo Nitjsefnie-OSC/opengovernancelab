@@ -19,7 +19,8 @@ SRC = ROOT / "site/portal/src"
 PAGE = (SRC / "workbench_citizen.js").read_text("utf-8")
 WAYS = re.search(r"const workbenchWays = .+?\n}\)\(\);\n", (SRC / "workbench_ways.js").read_text("utf-8"), re.S).group(0)
 HEALTH, SOCIAL, CHILD = "law:1999-07-02-63", "law:2009-12-18-131", "law:2021-06-18-97"
-STUBS = """const day = w => { const [y, m, d] = w.split("-").map(Number); return d + "." + m + "." + y; }, number = String, docName = (t, s) => s || t, sectionHead = n => "§ " + n, sectionReport = { filled: t => !!String(t || "").trim() };
+NATIONAL, CHILD_BENEFIT = "law:1997-02-28-19", "law:2002-03-08-4"
+STUBS = """const day = w => { const [y, m, d] = w.split("-").map(Number); return d + "." + m + "." + y; }, number = String, docName = (t, s) => s || t, sectionHead = n => "§ " + n, andList = w => w.length < 2 ? w.join("") : w.slice(0, -1).join(", ") + " og " + w[w.length - 1], sectionReport = { filled: t => !!String(t || "").trim() };
 const enc = encodeURIComponent; var lowerFirst = t => t, tag = t => t, short = t => t;
 """
 
@@ -53,9 +54,11 @@ def run(then: str, rights: list[str] = (), service: bool = True):
     ("2027-04-24", 3, "2027-05-18"),   # a Saturday, then Whit Sunday, and Whit Monday that is 17 May
     ("2028-04-26", 3, "2028-05-18"),   # 17 May on a Wednesday
     ("2026-06-01", 3, "2026-06-22"),
+    ("2026-11-30", 6, "2027-01-11"),   # dagpenger and the like (issue #1084)
+    ("2026-11-20", 6, "2027-01-04"),   # New Year's Day, and a weekend follows
 ])
 def test_a_time_limit_that_ends_on_a_day_off_runs_to_the_next_working_day(got: str, weeks: int, last: str):
-    found = run(f"L.lastDay(m, s('{got}'), '{got}').days", [HEALTH if weeks == 4 else SOCIAL])
+    found = run(f"L.lastDay(m, s('{got}'), '{got}').days", [{3: SOCIAL, 4: HEALTH, 6: NATIONAL}[weeks]])
     assert [(d["weeks"], d["last"]) for d in found] == [(weeks, last)]
 
 
@@ -78,23 +81,47 @@ def test_a_moved_day_says_so_with_both_sections_and_a_day_that_is_not_moved_says
     assert "§ 7-7 sier" in health["moved"][2]["text"] and len(health["sums"][0]["refs"]) == 4   # why the rule holds for a health service too
 
 
-@pytest.mark.parametrize(("rights", "service"), [([], False), ([SOCIAL, CHILD, HEALTH], True)])
-def test_where_two_time_limits_are_possible_both_are_shown_until_the_reader_has_said_which(rights: list[str], service: bool):
+def test_where_two_time_limits_are_possible_both_are_shown_until_the_reader_has_said_which():
     """24 days after the decision, three weeks have passed and four have not."""
     def said(law: str, today: str = "2026-12-27"):
-        return run(f"[L.limitOf(m, s('2026-12-03', '{law}'), '{today}').sums.map(x => x.text), L.pastOf(m, s('2026-12-03', '{law}'), L.lastDay(m, s('2026-12-03', '{law}'), '{today}'))]", rights, service)
+        return run(f"[L.limitOf(m, s('2026-12-03', '{law}'), '{today}').sums.map(x => x.text), L.pastOf(m, s('2026-12-03', '{law}'), L.lastDay(m, s('2026-12-03', '{law}'), '{today}'))]", [SOCIAL, CHILD, HEALTH])
     sums, past = said("")
     assert len(sums) == 2 and "siste dag 31.12.2026" in sums[0] and "siste dag 24.12.2026" in sums[1]
     assert past == "Fristen på tre uker er gått ut. Gjelder vedtaket en helse- eller omsorgstjeneste, er fristen fire uker, og siste dag er 31.12.2026."
     assert said("health") == [["Fikk du vedtaket 3.12.2026, er siste dag 31.12.2026. Det er fire uker etter."], ""]
     sums, past = said("other")
-    assert len(sums) == 1 and "24.12.2026" in sums[0] and "Helse- og omsorgstjenester har fire uker." in past
-    assert ("Noen lover har en annen frist." in past) is (not service)
-    assert "fire uker" in said("", "2027-01-20")[1]
+    assert len(sums) == 1 and "24.12.2026" in sums[0] and past == "Fristen på tre uker er gått ut. Men helse- og omsorgstjenester har fire uker. Spør den som traff vedtaket, om klagen likevel kan behandles."
+    assert said("", "2027-01-20")[1].startswith("Alle fristene er gått ut, også den på fire uker.")
+
+
+def test_a_decision_on_dagpenger_has_six_weeks_and_is_not_told_as_too_late_after_three():
+    """Folketrygdloven § 21-12 (issue #1084). Any other decision has three possible days, and the reader is asked which it is."""
+    def said(law: str, today: str = "2026-12-28"):
+        return run(f"[L.lastDay(m, s('2026-11-30', '{law}'), '{today}').state, L.limitOf(m, s('2026-11-30', '{law}'), '{today}').sums.map(x => x.text), L.pastOf(m, s('2026-11-30', '{law}'), L.lastDay(m, s('2026-11-30', '{law}'), '{today}'))]", service=False)
+    assert said("nav") == ["open", ["Fikk du vedtaket 30.11.2026, er siste dag 11.1.2027. Det er seks uker etter."], ""]
+    state, sums, past = said("", "2026-12-29")
+    assert state == "part" and [x.split("siste dag ")[1].split(". ")[0] for x in sums] == ["28.12.2026", "11.1.2027", "21.12.2026"]
+    assert past == "Fristen på tre og fire uker er gått ut. Gjelder vedtaket en ytelse etter folketrygdloven eller barnetrygdloven, er fristen seks uker, og siste dag er 11.1.2027."
+    assert said("other")[2].startswith("Fristen på tre uker er gått ut. Men helse- og omsorgstjenester har fire uker og ytelser etter folketrygdloven og barnetrygdloven har seks uker. Noen lover har en annen frist.")
+    assert said("nav", "2027-01-12")[2].startswith("Fristen vi har regnet ut, er gått ut.") and "også den på seks uker" in said("", "2027-01-12")[2]
+
+
+def test_the_choice_with_three_weeks_does_not_name_nav_and_the_one_with_six_does_not_promise_it_for_all_of_nav():
+    titles = run("Object.fromEntries(m.limits.map(l => [l.kind, l.title]))", service=False)
+    assert "Nav" not in titles["other"] and "økonomisk sosialhjelp" in titles["other"] and "kontantstøtte" in titles["other"]
+    assert titles["nav"].startswith("En ytelse etter folketrygdloven eller barnetrygdloven") and "Nav" not in titles["nav"]
+
+
+def test_a_complaint_to_nav_can_be_spoken_and_is_sent_where_the_letter_says():
+    nav, other, open_ = (run(f"L.textOf(m, s('2026-11-20', '{law}'), '2026-12-27').map(b => b.text).join('\\n')", service=False) for law in ("nav", "other", ""))
+    assert "Til: den enheten som står i brevet du fikk." in nav and "skriftlig eller muntlig" in nav and "undertegnet" not in nav and "følg den tidligste" not in nav
+    assert "Folketrygdloven § 21-12 sier: «Fristen for klage og anke er seks uker»" in nav and "Barnetrygdloven § 15 sier" in nav and "§ 21-1 sier" in nav and "§ 29 sier" not in nav   # and why the day is moved
+    for text in (other, open_):
+        assert "Til: den som traff vedtaket." in text and "undertegnet" in text and "følg den tidligste" in text and "muntlig" not in text
 
 
 def test_a_service_with_one_time_limit_asks_nothing():
-    assert [run("m.limits.map(l => l.weeks)", rights) for rights in ([HEALTH], [SOCIAL], [SOCIAL, CHILD])] == [[4], [3], [3]]
+    assert [run("m.limits.map(l => l.weeks)", rights) for rights in ([HEALTH], [SOCIAL], [SOCIAL, CHILD], [NATIONAL], [CHILD_BENEFIT])] == [[4], [3], [3], [6], [6]]
 
 
 def test_the_letter_has_the_moved_day_with_its_sections_and_only_the_time_limit_the_reader_chose():
@@ -102,7 +129,7 @@ def test_the_letter_has_the_moved_day_with_its_sections_and_only_the_time_limit_
     health, both = run(letter % "health", service=False), run(letter % "", service=False)
     assert "er siste dag 4.1.2027" in health and "§ 149 sier" in health and "§ 7-5 sier" in health and "§ 29 sier" not in health
     assert "er siste dag 4.1.2027" in both and "er siste dag 28.12.2026" in both
-    assert "Du har ikke valgt hva slags tjeneste vedtaket gjelder. Teksten har begge fristene." in run("L.missingOf(m, s('2026-12-04'))", service=False)
+    assert "Du har ikke valgt hva slags tjeneste vedtaket gjelder. Teksten har alle fristene." in run("L.missingOf(m, s('2026-12-04'))", service=False)
 
 
 def test_no_rule_quoted_for_a_service_with_its_own_rules_is_forvaltningslovens():
