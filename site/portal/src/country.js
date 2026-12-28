@@ -209,7 +209,9 @@ const unknown = () => el("section", {}, el("h2", {}, "Dette vet vi ikke"), el("u
   "Hva de fleste rundskrivene krever. Vi har bare gått gjennom noen av dem.", "Hvor god kvaliteten på tjenestene er. Tallene viser penger og folk, ikke resultatet for innbyggerne."].map(t => el("li", {}, t))));
 
 async function open(place) {
+  const movedOn = pageWatch();
   const body = await api("/country"), d = body.data, e = d.economy;
+  if (movedOn()) return;
   visit("Hele landet");
   const parts = [["regler", "Kravene"], d.rules.circulars && d.rules.circulars.length ? ["rundskriv", "Rundskriv"] : null, e ? ["okonomi", "Økonomien"] : null, e && d.robek ? ["robek", "ROBEK"] : null, d.services ? ["tjenestene", "Hva tjenestene koster"] : null, e && e.years.length ? ["framover", "Framover"] : null, e ? ["nytt-krav", "Prøv et nytt krav"] : null, e ? ["kommunene", "Alle kommuner"] : null].filter(Boolean);
   show(trailBar(), el("div", { class: "landet" }, el("p", { class: "overline" }, "For Stortinget"), el("h1", { class: "small" }, "Kravene til kommunene og økonomien deres, for hele landet"),

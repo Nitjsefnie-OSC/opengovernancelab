@@ -28,10 +28,10 @@ function glance(name, m) {
 function auditsPart(name, audits) {
   if (!audits) return missing("riksrevisjonen", "Hva Riksrevisjonen mener bør bli bedre", "rapportene fra Riksrevisjonen", AUDITS, "Se rapportene hos Riksrevisjonen");
   const one = a => el("details", {}, el("summary", {}, el("span", {}, el("strong", {}, a.title), el("span", { class: "ki-when" }, auditName(a)), a.conclusions.length ? el("span", { class: "d-first" }, "«" + a.conclusions[0].text + "»") : null)),
-    el("div", { class: "d-in" }, a.overall ? overall(a.overall) : null, a.conclusions.length ? [el("h4", {}, "Dette fant Riksrevisjonen"), el("ul", {}, a.conclusions.map(point))] : null,
-      a.advice.length ? [el("h4", {}, "Dette anbefaler Riksrevisjonen"), advice(a.advice)] : null,
-      a.graded_sentences.length ? [el("h4", {}, "Slik gjengir kontrollkomiteen kritikken"), el("ul", {}, a.graded_sentences.map(quoted))] : null,
-      a.other_graded_sentences.length ? [el("h4", {}, "Kritikk i rapporten som ikke navngir dette departementet"), el("ul", {}, a.other_graded_sentences.map(quoted))] : null,
+    el("div", { class: "d-in" }, a.overall ? overall(a.overall) : null, a.conclusions.length ? [el("h3", {}, "Dette fant Riksrevisjonen"), el("ul", {}, a.conclusions.map(point))] : null,
+      a.advice.length ? [el("h3", {}, "Dette anbefaler Riksrevisjonen"), advice(a.advice)] : null,
+      a.graded_sentences.length ? [el("h3", {}, "Slik gjengir kontrollkomiteen kritikken"), el("ul", {}, a.graded_sentences.map(quoted))] : null,
+      a.other_graded_sentences.length ? [el("h3", {}, "Kritikk i rapporten som ikke navngir dette departementet"), el("ul", {}, a.other_graded_sentences.map(quoted))] : null,
       a.ministries.length > 1 ? el("p", { class: "soft" }, "Rapporten gjelder også ", a.ministries.filter(x => x !== name).map((x, i) => [i ? ", " : "", link(at(x), x)]), ".") : null,
       el("p", { class: "go" }, link("arbeidsbenk/departement/" + enc(name) + "/" + enc(a.id.split(":").pop()), "Lag et oppdrag eller et notat om dette")),
       el("p", {}, a.recommendation_url ? [outside(a.recommendation_url, "Les Stortingets behandling"), " · "] : null, outside(a.document_url, "Les hele rapporten"), " · ", outside(a.case_url, "Se saken"))));
@@ -43,7 +43,7 @@ function auditsPart(name, audits) {
     source("Riksrevisjonen, gjengitt i innstillingene fra Stortingets kontroll- og konstitusjonskomité. Noen setninger om ansvaret er fra rapportene selv."));
 }
 // The grade is the audit's, never the ministry's (issue #709): it stands under this name only, with the sentence that names the ministry responsible.
-const overall = o => [el("h4", {}, "Riksrevisjonens samlede vurdering av undersøkelsen: " + o.grade), o.passages.length ? el("ul", {}, o.passages.map(quoted)) : null,
+const overall = o => [el("h3", {}, "Riksrevisjonens samlede vurdering av undersøkelsen: " + o.grade), o.passages.length ? el("ul", {}, o.passages.map(quoted)) : null,
   o.passages.some(p => p.text.includes(o.responsible)) ? null : el("p", {}, "Om ansvaret står det: «" + o.responsible + "»", o.report ? [" ", outside(o.report.url, "Riksrevisjonens rapport, side " + o.report.page + " i PDF-en")] : null)];
 // A quote, with the list it leads inside the quotation marks.
 // A point of Riksrevisjonen's with a list of its own keeps that list (issue #707). `said` is the point as a quotation: the marks open before what leads and close after the last point.
@@ -147,8 +147,10 @@ function absent(name, m) {
   return words.length ? el("div", {}, words.map(w => el("p", { class: "note" }, w))) : null;
 }
 async function openMinistry(...args) {
+  const movedOn = pageWatch();
   const place = args.length > 1 && PLACES.includes(args.at(-1)) ? args.pop() : null, name = args.join("/");
   const body = await api("/ministries/" + enc(name)), m = body.data, held = [m.budget, m.staff, m.lines, m.audits].some(Boolean);
+  if (movedOn()) return;
   visit(short(name, 30));
   const issues = held ? ministryIssues.draw(name, m) : null;
   const parts = !held ? [] : [issues ? ["saker", "Saker å se på først"] : null, ["riksrevisjonen", "Riksrevisjonen"], m.own_page ? ["horinger", "Høringer"] : null, m.services ? ["tjenester", "Tjenester"] : null, !m.lines || m.lines.length ? ["brukere", "Brukere og framtid"] : null, ["budsjett", "Budsjett"], ["ansatte", "Ansatte"], ["lover", "Lover og forskrifter"]].filter(Boolean);

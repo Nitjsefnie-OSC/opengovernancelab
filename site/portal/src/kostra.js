@@ -21,8 +21,10 @@ function kostraItem(r) {
       : el("div", { class: "soft" }, "Tjenestetype: ikke beskrevet ennå."));
 }
 async function kostraFunctionsView(shown) {
+  const movedOn = pageWatch();
   if (kostraParts.has(shown)) return kostraParts.open(shown);   // one function, or one of SSB's areas, taken apart
   const body = await api("/kostra-functions");
+  if (movedOn()) return;
   const { functions, groups, totals } = body.data;
   shown = KOSTRA_SHOW[shown] ? shown : "all";
   visit("KOSTRA-funksjoner");

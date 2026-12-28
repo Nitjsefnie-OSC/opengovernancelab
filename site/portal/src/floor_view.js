@@ -216,7 +216,9 @@ const floorPage = (() => {
   }
 
   return { async open(parts) {
+    const movedOn = pageWatch();
     const body = await api("/simulator");
+    if (movedOn()) return;
     visit("SIM Norge: gulvet først");
     if (!(body.data.floor || []).length) return simPage.open();
     const page = draw(body), node = page.node(parts.filter(Boolean));

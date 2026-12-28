@@ -435,7 +435,9 @@ const simPage = (() => {
   }
 
   return { async open(code, more) {
+    const movedOn = pageWatch();
     const body = await api("/simulator");
+    if (movedOn()) return;
     visit("SIM Norge");
     const page = draw(body), node = page.node(code, more);
     show(trailBar(), node); page.start();

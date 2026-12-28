@@ -1118,7 +1118,8 @@ CHANGED_SECTIONS_ARE = ("A changed section is a section of a law or a central re
                         "names an act because it changed the section, added it, or set when a change applies. What the change said is not here, "
                         "nor any change before the last, nor local regulations.")
 CHANGED_SECTIONS_DAY = ("The day is the one Lovdata's note under the section gives for the act, since parts of one act often apply from different days. Where the note gives "
-                        "no day, it is the day in the document's header, and the row says so. Where the note says the day is not decided, or the header names several acts and does not say which its day is for, there is none.")
+                        "no day, it is the day in the document's header, and the row says so. Where the note says the day is not decided, or the header names several acts and does not say which its day is for, there is none. "
+                        "There is none either when a part of the change applies already and nothing gives its day; the days of the other parts are then in other_days.")
 CHANGED_SECTIONS_REST = ("What rests on a changed section is counted from links in the build: the reporting forms that state the section as legal "
                          "basis, and, where the build has them, this project's own draft service types and candidates for duties on kommuner, which "
                          "no person has validated. A count says that something is tied to the section. It does not say that the change matters "
@@ -4894,7 +4895,8 @@ NORWEGIAN: dict[str, str] = {
                            "en endring fordi den endret paragrafen, tilføyde den eller fastsatte når noe gjelder fra. Hva endringen gikk ut på, "
                            "står ikke her. Endringer før den siste og lokale forskrifter er heller ikke med."),
     CHANGED_SECTIONS_DAY: ("Datoen er den Lovdatas note under paragrafen oppgir, for deler av samme endring gjelder ofte fra ulike dager. Oppgir noten ingen dato, står datoen fra "
-                           "hodet i loven eller forskriften, og det står ved paragrafen. Sier noten at datoen ikke er bestemt, eller nevner hodet flere endringer uten å si hvilken datoen gjelder, står det ingen dato."),
+                           "hodet i loven eller forskriften, og det står ved paragrafen. Sier noten at datoen ikke er bestemt, eller nevner hodet flere endringer uten å si hvilken datoen gjelder, står det ingen dato. "
+                           "Det står heller ingen dato når en del av endringen er i kraft uten at vi kjenner dagen, selv om andre deler har en dato."),
     CHANGED_SECTIONS_REST: ("Det som hviler på en endret paragraf, er talt fra lenker i bygget: rapporteringsskjemaene som oppgir paragrafen som "
                             "lovhjemmel, og, der bygget har dem, prosjektets egne utkast til tjenestetyper og mulige kommuneplikter, som ingen person "
                             "har validert. Et tall sier at noe er knyttet til paragrafen. Det sier ikke at endringen betyr noe for det: den som "
@@ -5025,7 +5027,7 @@ NORWEGIAN_SHORT: dict[str, str] = {
     COMING_CHANGES_WORDS: "De nye ordene er endringslovens egne, men et program finner ikke alle i forskrifter.",
     COMING_CHANGE_TEXTS: "Tekstene om hva endringene betyr, er skrevet av KI og ikke kontrollert.",
     CHANGED_SECTIONS_ARE: "En lov eller forskrift uten paragrafer i listen er ikke dermed uendret.",
-    CHANGED_SECTIONS_DAY: "Datoen er fra noten under paragrafen, ellers fra hodet i dokumentet.",
+    CHANGED_SECTIONS_DAY: "Datoen er fra noten under paragrafen, ellers fra hodet, og noen står uten dato.",
     CHANGED_SECTIONS_REST: "Et tall sier at noe er knyttet til paragrafen, ikke at endringen betyr noe; utkast er uvaliderte.",
     FORMS_ARE: "Bare skjemaer til næringslivet i Oppgaveregisteret er med, ikke innbyggernes eller kommunenes.",
     FORMS_NOT_IN_PACK: "En hjemmel som ikke er i filene, er ikke dermed opphevet.",

@@ -70,7 +70,9 @@ const labScenario = (() => {
       local.length ? el("section", { class: "group" }, el("h2", { class: "small" }, "For kommunene"), list("k", local)) : null];
   }
   async function open(code) {
+    const movedOn = pageWatch();
     const body = await api("/scenario-laws"), choices = body.data, given = code ? read(code) : null, first = choices.flatMap(c => c.laws)[0];
+    if (movedOn()) return;
     visit("Lab: scenario");
     const { known, unknown } = given ? touched(given, choices) : { known: [], unknown: [] }, kept = labBench.keptSections();
     show(trailBar(), el("p", {}, el("span", { class: "tag draft merke-utkast" }, "Første utkast")),

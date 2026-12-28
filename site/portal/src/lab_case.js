@@ -43,8 +43,10 @@ const labCase = (() => {
 
     // All the new words as one try over the laws they stand in. The sections are read now, so the try stands on the words of today.
     async function tryAll() {
+      const movedOn = pageWatch();
       told.textContent = "Henter paragrafene …";
       let read; try { read = await Promise.all(changes.map(l => api("/sections/" + enc(l.section_id)))); } catch (error) { told.textContent = "Vi fikk ikke hentet paragrafene akkurat nå. Prøv igjen."; return; }
+      if (movedOn()) return;
       const parts = read.map((b, i) => { const base = labModel.split(b.data.text, b.data.ledd).ledd; return { id: changes[i].section_id, base, rows: rowsWith(base, changes[i].change) }; });
       if (parts.some(p => !p.rows)) { told.textContent = "En av paragrafene er endret, så forslaget passer ikke lenger."; return; }
       const each = key => changes.map(l => sectionName(l.section_number) + ": " + l[key]).join(" ");
@@ -77,7 +79,9 @@ const labCase = (() => {
     return body && body.data.length ? el("section", { class: "group" }, el("h2", { class: "small" }, "Eller se et ferdig forslag"), el("ul", { class: "list" }, body.data.map(lineOf))) : null;
   }
   async function open(asked) {
+    const movedOn = pageWatch();
     const body = await api("/lab-cases"), c = body.data.find(x => x.case === asked);
+    if (movedOn()) return;
     visit("Lab: " + (c ? short(c.title, 40) : "saker"));
     show(trailBar(), el("p", {}, el("span", { class: "tag draft merke-utkast" }, "Første utkast")), el("p", { class: "crumbs" }, link("lab", "Lovlab"), c ? [" › ", link("lab/sak", "Saker")] : ""),
       el("h1", { class: "small" }, c ? c.title : "Saker i Lovlab"), asked && !c ? el("p", { class: "error" }, "Vi fant ikke saken i lenken. Velg en under.") : null,

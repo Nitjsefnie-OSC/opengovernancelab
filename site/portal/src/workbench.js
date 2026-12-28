@@ -205,7 +205,9 @@ const workbench = (() => {
   const madeBy = b => kiMade(b);
 
   async function listView(code) {
+    const movedOn = pageWatch();
     const [whole, areas, all] = await Promise.all([api("/kommuner/" + enc(code)), api("/service-areas"), api("/decision-sheets").catch(notThere)]);
+    if (movedOn()) return;
     const name = whole.data.region_name, b = own(whole), sheets = sheetsOf(all, code), saved = drafts(code), named = areas.data.filter(a => a.cost_lines.length);
     visit("Arbeidsbenk: " + short(name, 20));
     show(el("p", {}, link("kommune/" + enc(code), "Tilbake til " + name)), el("p", { class: "overline" }, "Arbeidsbenk · " + name), el("h1", { class: "small" }, "Hva vil du lage en sak om?"),
@@ -228,6 +230,7 @@ const workbench = (() => {
   // figures and possible duties. `o` is one persona's own part: `m` the matter, `first` an empty draft, `textOf` and `missingOf` the text,
   // `parts` its three first steps, `words` whether the length is told, `into` the system the text is for, `pick` what is said without figures, and hooks for its own controls.
   async function bench(o) {
+    const movedOn = pageWatch();
     const { key, m, first, textOf, missingOf, areas } = o, steps = o.steps || STEPS, now = new Date().toLocaleDateString("sv-SE"), stored = read(key, first());
     let s = stored || first(), copied = null, timer = null, storing = true, undo = null, search = "", showAll = false, asked = 0;
     if (o.tidy) o.tidy(s);
@@ -337,12 +340,14 @@ const workbench = (() => {
     const page = el("div", { class: "wb" }, el("div", { class: "wb-work" }, saken, analysen, alternativene), teksten);
     fill();
     await loadArea();
+    if (movedOn()) return;
     visit(o.visited);
     show(o.heads(stored), el("div", { class: "tabs wb-steps", role: "group", "aria-label": "Gå til en del av saken" }, ["wb-saken", "wb-analysen", "wb-alternativene", "wb-teksten"].map((id, i) => step(id, (i + 1) + ". " + steps[i]))), page);
     draw(); foot(...o.bodies);
   }
 
   async function open(code, matter, part) {
+    const movedOn = pageWatch();
     if (code === "horing") return hearingBench(matter);
     if (code === "skjema") return formBench(matter);
     if (code === "paragraf") return sectionBench(matter);
@@ -356,6 +361,7 @@ const workbench = (() => {
     if (!code) { const mine = mineKommune(); if (!mine) { location.replace("#kommune"); return; } history.replaceState(null, "", "#" + address(mine.code)); return listView(mine.code); }
     if (!matter) return listView(code);
     const [whole, all, sheets, others] = await Promise.all([api("/kommuner/" + enc(code)), api("/service-areas"), api("/decision-sheets").catch(notThere), api("/service-ideas").catch(notThere)]);
+    if (movedOn()) return;
     const sheet = sheets ? sheets.data.find(x => x.id === matter && x.region_code === code && kiMarked(x)) || null : null;   // a decision the reader has compared on its own page (issue #584)
     const name = whole.data.region_name, b = sheet || own(whole), areas = all.data.filter(a => a.cost_lines.length), decision = sheet ? sheetMatter(sheet) : b ? b.decisions.find(d => slug(d.title) === matter) : null, about = decision ? null : areas.find(a => areaKey(a) === matter);
     if (!decision && !about) { lostView(code, matter); return; }

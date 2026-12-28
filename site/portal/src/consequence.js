@@ -80,6 +80,9 @@ const consequence = (() => {
   const furtherItem = s => el("li", {}, link("service-type/" + enc(s.id), s.label), el("div", { class: "soft" }, THROUGH[s.how][0] + ". ", link(s.through_section_id ? "section/" + enc(s.through_section_id) : "document/" + enc(s.through_document_id), "Se " + THROUGH[s.how][1].toLowerCase()), s.links > 1 ? " (" + number(s.links) + " slike lenker)" : "", "."));
   const small = thousands => Math.abs(thousands) < 1000 ? number(Math.round(thousands * 1000)) + " kr" : kroner(thousands);   // under a million, kroner in full
 
+  // While an answer is on its way the box says what a copy made now is to say in its place (issue #921): share.js and note.js read it.
+  const waits = (box, name, on) => on ? box.setAttribute("data-waiting", "Svaret på hvem og hva som bygger på " + name + ", var ikke hentet da teksten ble kopiert.") : box.removeAttribute("data-waiting");
+
   function draw(box, f, options) {
     const id = "konsekvens-" + ++made, o = options || {}, head = o.level || "h3", below = "h" + (Number(head[1]) + 1), direct = f.services, answers = el("div", { class: "four" }), wide = el("div", {}), body = el("div", {});
     const pick = el("select", { id: id + "-tjeneste" }, direct.length > 1 ? el("option", { value: "" }, "Alle " + number(direct.length) + " tjenestene samlet") : null, direct.length ? null : el("option", { value: "" }, "Velg en tjeneste"),
@@ -108,8 +111,8 @@ const consequence = (() => {
       return fold; };
     async function fill() {
       const mine = ++run, services = chosen();
-      answers.setAttribute("aria-busy", "true");
-      let next; try { next = services.length ? await figuresOf(services) : null; } catch (error) { if (!error || !error.failed) throw error; if (mine === run) { answers.removeAttribute("aria-busy"); answers.replaceChildren(notFetched("tallene", fill)); wide.replaceChildren(); } return; }
+      answers.setAttribute("aria-busy", "true"); waits(box, f.target.name, true);
+      let next; try { next = services.length ? await figuresOf(services) : null; } catch (error) { if (!error || !error.failed) throw error; if (mine === run) { waits(box, f.target.name, false); answers.removeAttribute("aria-busy"); answers.replaceChildren(notFetched("tallene", fill)); wide.replaceChildren(); } return; }
       if (mine !== run) return;
       g = next; kommuneTable = null;
       const four = statements(f, g, services), [who, people, cost, which] = four, mine_ = keep.get("kommune");
@@ -119,7 +122,7 @@ const consequence = (() => {
         card(which, direct.length ? folding(direct.map(s => serviceItem(f, s)), n => "Vis de " + number(n) + " andre") : null,
           f.further.length ? el("details", { class: "more" }, el("summary", {}, "Se tjenester som henger sammen gjennom en annen bestemmelse (" + number(f.further.length) + ")"), el("p", { class: "soft" }, "En slik lenke sier at to bestemmelser henger sammen. Den sier ikke at tjenesten blir berørt."), el("ul", { class: "list" }, f.further.map(furtherItem))) : null));
       wide.replaceChildren(...(g && g.kommuner ? [allKommuner()] : []));   // the table needs the width of the page, so it stands under the four answers
-      answers.removeAttribute("aria-busy");
+      answers.removeAttribute("aria-busy"); waits(box, f.target.name, false);
       box.said = () => four.map(s => asLine(s, four));
       reckon();
     }
@@ -134,8 +137,9 @@ const consequence = (() => {
   function block(target, options) {
     const o = options || {}, box = el("section", { class: "consequence", id: o.id || null, tabindex: o.id ? "-1" : null, "aria-label": "Hvis " + target.name + " endres" }, el("p", { class: "soft", role: "status" }, "Henter hvem og hva som bygger på " + target.name + " …"));
     const start = async () => {
+      waits(box, target.name, true);
       try { const f = await facts(target); await draw(box, f, o); if (o.then) o.then(f); }
-      catch (error) { if (error && error.failed) box.replaceChildren(notFetched("svaret", start)); else box.replaceChildren(el("p", {}, "Vi har ikke dataene som trengs for å svare på dette nå.")); }
+      catch (error) { waits(box, target.name, false); if (error && error.failed) box.replaceChildren(notFetched("svaret", start)); else box.replaceChildren(el("p", {}, "Vi har ikke dataene som trengs for å svare på dette nå.")); }
     };
     box.said = () => [];   // the answers as plain text, once they have come
     box.ready = start();
@@ -155,25 +159,31 @@ const consequence = (() => {
   // ---- the page of its own: #konsekvens finds the provision, #konsekvens/<section or document> answers ------------------------------
   const EXAMPLES = [["section:2011-06-24-30:kapittel-3-paragraf-2", "Helse- og omsorgstjenesteloven § 3-2"], ["section:2005-06-17-64:kapittel-4-paragraf-6", "Barnehageloven § 16"], ["section:2009-12-18-131:kapittel-4-paragraf-2", "Sosialtjenesteloven § 18"]];
   async function view(asked) {
+    const movedOn = pageWatch();
     const find = () => [el("section", { class: "group" }, el("h2", { class: "small" }, "Velg en bestemmelse"), sectionFinder("Hvilken paragraf vil dere endre?", "konsekvens/"),
       el("p", { class: "soft" }, "Gjelder det en hel lov eller forskrift? ", link("lover", "Finn den i listen"), ", og velg «Hvis loven endres» på siden dens."))];
     const top = lead => [trailBar(), el("p", { class: "overline" }, "Konsekvenser"), el("h1", { class: "small" }, "Hvis vi endrer denne bestemmelsen, hvem påvirkes, og hva koster det?"), el("p", { class: "lead" }, lead)];
     if (!asked) {
       const examples = (await Promise.all(EXAMPLES.map(([id, words]) => api("/sections/" + enc(id)).then(b => ({ id, words, title: sectionOwnTitle(b.data.number, b.data.title), body: b }), notThere)))).filter(Boolean);
+      if (movedOn()) return;
       visit("Konsekvenser");
       show(...top("Velg en paragraf. Du får vite hvilke kommuner som kan bli påvirket, hvor mange innbyggere det gjelder, hva tjenestene koster i dag, og hvilke tjenester som må sjekkes. Det vi ikke vet, sier vi."), find(),
         examples.length ? el("section", { class: "group" }, el("h2", { class: "small" }, "Eller prøv en av disse"), el("ul", { class: "list" }, examples.map(e => el("li", {}, link("konsekvens/" + enc(e.id), e.words), e.title ? el("div", { class: "soft" }, e.title) : null)))) : null);
-      foot(examples.length ? examples[0].body : await api("/build"));
+      const from = examples.length ? examples[0].body : await api("/build");
+      if (movedOn()) return;
+      foot(from);
       return;
     }
     let held = null;
     const isSection = asked.startsWith("section:"), body = await api((isSection ? "/sections/" : "/documents/") + enc(asked)), d = isSection ? body.data.document : body.data, law = docName(d.title, d.short_title), full = isSection ? law + " " + sectionHead(body.data.number) : law;
+    if (movedOn()) return;
     const name = isSection ? sectionHead(body.data.number) : itOf(d)[0], answer = block(isSection ? { sections: [asked], name } : { document: asked, name }, { level: "h2", bare: true, then: f => { held = f; } });
     visit("Konsekvens: " + short(full, 26));
     show(trailBar(), el("p", { class: "overline" }, "Konsekvenser"), el("h1", { class: "small" }, "Hvis " + lowerFirst(full) + " endres"), isSection && sectionOwnTitle(body.data.number, body.data.title) ? el("p", { class: "lead" }, sectionOwnTitle(body.data.number, body.data.title)) : null, atLovdata(d, isSection ? body.data : undefined), answer,
       isSection && body.data.text ? el("details", {}, el("summary", {}, "Les paragrafen"), el("p", { style: "white-space:pre-line" }, body.data.text)) : null,
       el("section", { class: "group not-in-note" }, el("h2", { class: "small" }, "Gå videre"), el("ul", { class: "list" }, [isSection ? ["lab/", "Prøv en ny ordlyd i Lovlab"] : null, isSection ? ["arbeidsbenk/paragraf/", "Lag et utkast til konsekvenskapittel, med alternativer"] : null, [isSection ? "section/" : "document/", "Se alt som er knyttet til " + (isSection ? "paragrafen" : name)]].filter(Boolean).map(([at, words]) => el("li", {}, link(at + enc(asked), words))), isSection ? el("li", {}, link("konsekvens/" + enc(d.id), "Se hva som gjelder hvis hele " + itOf(d)[0] + " endres"), " · ", link("document/" + enc(d.id), "Åpne " + itOf(d)[0])) : null, el("li", {}, link("konsekvens", "Velg en annen bestemmelse")))));
     await answer.ready;
+    if (movedOn()) return;
     foot(body, ...(held ? [held.body] : []));
   }
   return { QUESTIONS, facts, figuresOf, statements, block, fold, way, ofChange, view };

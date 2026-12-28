@@ -170,13 +170,17 @@ async function buildBasisBlock(id) {   // null when the build has none; the rest
   return { body, node: shortBlock(node, 3) };
 }
 async function buildBasisView() {
+  const movedOn = pageWatch();
   const body = await api("/build-basis"), d = body.data, whole = d.services.filter(s => s.has_basis);
+  if (movedOn()) return;
   visit("Byggegrunnlag");
   const count = name => d.services.filter(s => partOf(s, name).count).length;
   const column = (head, name) => ({ head, number: true, value: s => partOf(s, name).count || null });
+  const demos = await demoList();
+  if (movedOn()) return;
   show(trailBar(), el("p", {}, aiMark(), notReviewed(), el("span", { class: "soft" }, "Grunnlagene og listen over løsninger er skrevet av KI (" + writtenBy([...whole, ...d.solutions, ...d.shared_parts, ...d.catalogues]) + "). Ingen fagperson har lest dem.")), el("p", { class: "overline" }, "Tjenester"), el("h1", { class: "small" }, "Hvilke tjenester kan bygges fra det vi har?"),
     el("p", { class: "lead" }, number(whole.length) + " av " + number(d.services.length) + " tjenester har et fullt grunnlag: regler, data, saksgang og testtilfeller. For resten har vi lovteksten og det som er koblet til den, men ingen har skrevet reglene ennå."),
-    el("ul", { class: "list" }, whole.map(s => el("li", {}, link("service-type/" + enc(s.id), s.label), el("span", { class: "tag ok" }, number(partOf(s, "rules").count) + " regler, " + number(partOf(s, "tests").count) + " testtilfeller")))), await demoList(),
+    el("ul", { class: "list" }, whole.map(s => el("li", {}, link("service-type/" + enc(s.id), s.label), el("span", { class: "tag ok" }, number(partOf(s, "rules").count) + " regler, " + number(partOf(s, "tests").count) + " testtilfeller")))), demos,
     el("section", { class: "group" }, el("h2", { class: "small" }, "Hva vi har for hver tjeneste"),
       el("p", {}, number(count("guidance")) + (count("guidance") === 1 ? " tjeneste har" : " tjenester har") + " rundskriv eller veiledning som nevner paragrafene. " + number(count("costs")) + " har et kostnadstall for området i KOSTRA. " + number(count("solutions")) + " har minst én løsning vi kjenner."),
       el("p", { class: "soft" }, "Listen over tjenester og paragrafene bak dem er skrevet av KI (" + aiWrote(d.services.map(s => ({ generated_by: s.service_type_generated_by, drafted: s.service_type_drafted }))) + "). ", notReviewed()),
