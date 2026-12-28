@@ -84,7 +84,8 @@ def dead_links_offered(dist: Path, db: sqlite3.Connection) -> list[str]:
     wrong += [f"links_noted.json calls a link dead that the check did not: {url}" for url in sorted(listed - dead)[:20]]
     page = dist / "index.html"
     if page.is_file():
-        past = re.findall(r'el\("a", \{ href: ([a-z]\w*\.(?:\w*url|web_address|eli|catalogue_page))\b', page.read_text("utf-8"))
+        code = "\n".join(p.read_text("utf-8") for p in (page, *sorted(dist.glob("parts/*.js"))))  # with the parts it fetches when they are opened (issue #1072)
+        past = re.findall(r'el\("a", \{ href: ([a-z]\w*\.(?:\w*url|web_address|eli|catalogue_page))\b', code)
         wrong += [f"the page links to {name} without looking at the check" for name in sorted(set(past) - {"body.url"})]  # body.url: the reader's own report on GitHub
     return wrong
 

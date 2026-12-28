@@ -96,4 +96,4 @@ At most three publishes a day, at about 07:00, 13:00 and 19:00 in Norway, since 
 ## Next
 
 - Run only the tests a change can affect on a pull request, and the whole suite on main.
-- Fetch the large parts of the page (SIM Norge, Lovlab, the pyramid) when they are opened, each from its own files, so that pull requests on different topics do not meet in the same lines.
+- Done in issue #1072: the large parts of the page (SIM Norge, the bench in Lovlab, the Twin and the workbenches) are fetched when they are opened.

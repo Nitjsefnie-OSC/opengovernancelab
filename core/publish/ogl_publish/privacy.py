@@ -131,6 +131,7 @@ NAMED: dict[tuple[str, str], str] = {
     ("data/explore.json", "name"): "a law, a regulation or a service type",
     ("data/pyramid.json", "name"): "a law, a regulation, a published guidance document, a service type, a form, or a broad group such as pupils or kommuner",
     ("data/pyramid.json", "owner_name"): _BODY,
+    ("data/pyramid_picture.json", "names"): "a law or a regulation",
     ("table regelide_kommune_form", "name"): "a form on a kommune's own site, by the name the link to it has",
     ("data/kommune_local/*.json", "name"): "a form on a kommune's own site, by the name the link to it has",
     ("data/kommune_local/*.json", "kommune_name"): "a kommune, by the name Norsk Lovtidend's header gives it in \"Gjelder for\"",

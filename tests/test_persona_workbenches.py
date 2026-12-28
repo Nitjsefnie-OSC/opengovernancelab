@@ -25,6 +25,7 @@ from ogl_publish import api
 from ogl_publish.build import Build, Input, sha256_of
 from ogl_publish.decisionsheet import sections_fingerprint
 from ogl_publish.export import export
+from ogl_publish.portal import page as portal_page
 from ogl_publish.steps import decisionsheet, ministries, ministrybrief, ministryissue
 from ogl_publish.store import load
 
@@ -43,6 +44,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "workbench_tasks.mjs"
 CODE = SCRIPT.read_text("utf-8")
 PAGE = (ROOT / "site" / "portal" / "src" / "workbench.js").read_text("utf-8")
+WAYS = re.search(r"const workbenchWays = .+?\n}\)\(\);\n", (ROOT / "site/portal/src" / "workbench_ways.js").read_text("utf-8"), re.S).group(0)
 LIST = json.loads((ROOT / "core" / "ontology" / "lab" / "persona_workbenches" / "workbenches.json").read_text("utf-8"))
 PERSONAS = LIST["personas"]
 STEPS = {"issue", "analysis", "alternatives", "text"}
@@ -75,7 +77,7 @@ def test_a_workbench_is_called_built_only_when_every_case_of_it_is_walked_and_to
 
 
 def test_the_battery_knows_the_labels_the_page_writes():
-    on_page = re.search(r"const LABEL = \{(.+?)\};", PAGE).group(1)
+    on_page = re.search(r"const LABEL = \{(.+?)\};", WAYS).group(1)
     assert set(re.findall(r'"([^"]+)"', on_page)) == set(re.findall(r'"([^"]+)"', re.search(r"LABELS = \[(.+?)\]", CODE).group(1)))
 
 
@@ -274,7 +276,7 @@ def runs(tmp_path_factory) -> dict:
         build = with_a_ministry(tmp, held(), a_sheet(), *on_small_build(), *alternatives(), *for_one_section(), idea(id="service-idea-first"), idea(id="service-idea-second", title="Prøv hjelp på skjerm", way="digital", areas=["service_area:proving"]))
     decisionsheet.run(build, {})
     export(load(build.write(tmp / "builds"), tmp / "served"), tmp / "dist", ROOT / "site" / "portal")
-    page = (tmp / "dist" / "index.html").read_text("utf-8")
+    page = portal_page(ROOT / "site" / "portal")   # whole, with the workbenches in it, so that a fault can be put anywhere (issue #1072)
     server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(tmp / "dist")))
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
@@ -346,7 +348,7 @@ def test_the_day_an_oral_hearing_is_held_is_never_called_a_deadline(change: dict
            "committee": "Prøvekomiteen", "url": "https://example.no", "cases": [{"title": "Prøvesak"}], "laws": [], **change}
     lines = (ROOT / "site/portal/src/workbench_hearing.js").read_text("utf-8"), (ROOT / "site/portal/src/hearings.js").read_text("utf-8")
     script = """const day = w => { const [y, m, d] = w.slice(0, 10).split("-").map(Number); return d + "." + m + "." + y; };
-      const workbench = {};""" + lines[1] + lines[0] + f"\nconst m = hearingAnswer.matterOf({json.dumps(row)}, Date.parse('2026-12-22T12:00:00+01:00')); console.log(JSON.stringify([m.whenIs, m.end.text, m.facts.map(f => f.text)]));"
+      const workbench = {}, lowerFirst = t => t.charAt(0).toLowerCase() + t.slice(1);""" + lines[1] + lines[0] + f"\nconst m = hearingAnswer.matterOf({json.dumps(row)}, Date.parse('2026-12-22T12:00:00+01:00')); console.log(JSON.stringify([m.whenIs, m.end.text, m.facts.map(f => f.text)]));"
     done = subprocess.run([NODE, "-e", script], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr[-800:]
     assert json.loads(done.stdout)[:2] == [heading, says]
@@ -357,7 +359,7 @@ def form_source() -> str:
     cited = re.search(r"function actWords\(.+?\n}\n", (ROOT / "site/portal/src/storting.js").read_text("utf-8"), re.S).group(0)
     cited += re.search(r"function statedAct\(.+?\n}\n", (ROOT / "site/portal/src/lists.js").read_text("utf-8"), re.S).group(0)
     cited += "".join(re.findall(r"^const (?:hoursWords|largeNumber|minutesWords) = .+\n", (ROOT / "site/portal/src/lists.js").read_text("utf-8"), re.M))
-    shared = re.search(r"const workbench = .+?\n}\)\(\);\n", (ROOT / "site/portal/src/workbench.js").read_text("utf-8"), re.S).group(0)
+    shared = WAYS + re.search(r"const workbench = .+?\n}\)\(\);\n", (ROOT / "site/portal/src/workbench.js").read_text("utf-8"), re.S).group(0)
     return cited + shared + re.search(r"const formMessage = .+?\n}\)\(\);\n", (ROOT / "site/portal/src/workbench_form.js").read_text("utf-8"), re.S).group(0)
 
 
@@ -495,7 +497,7 @@ def section_report(then: str, **more):
     """What the utreder's workbench makes of one section, from rows made here. A layer that is not given is one the build does not have."""
     helpers = """const day = w => { const [y, m, d] = w.slice(0, 10).split("-").map(Number); return d + "." + m + "." + y; }, number = String, enc = encodeURIComponent, sectionHead = n => "§ " + n, sectionLabel = (n, t) => "§ " + n + " " + t, sectionOwnTitle = (n, t) => t === "§ " + n ? null : t, docName = (t, s) => s || t,
       lowerFirst = t => t.charAt(0).toLowerCase() + t.slice(1), citedAct = p => { const [, y, m, d, n] = p.match(/lov\\/(\\d+)-(\\d+)-(\\d+)-(\\d+)/); return "lov " + Number(d) + ". " + { "06": "juni" }[m] + " " + y + " nr. " + n; }, issuedUnder = r => r.type === "HJEMLER", basisInText = r => r.type === "HJEMMEL_IN_TEXT", lineName = l => l.label, kroner = n => n + " tusen kr", groupWords = g => g;"""
-    source = "".join(re.search(rf"const {name} = .+?\n}}\)\(\);\n", (ROOT / "site/portal/src" / file).read_text("utf-8"), re.S).group(0) for name, file in (("workbench", "workbench.js"), ("sectionReport", "workbench_section.js")))
+    source = WAYS + "".join(re.search(rf"const {name} = .+?\n}}\)\(\);\n", (ROOT / "site/portal/src" / file).read_text("utf-8"), re.S).group(0) for name, file in (("workbench", "workbench.js"), ("sectionReport", "workbench_section.js")))
     d = {"section": {"id": "s1", "number": "2", "title": "Prøving", "text": "Kommunen skal prøve.", "lovdata_url": "https://lovdata.no/lov/x/§2", "document": {"id": "law:x", "title": "Prøveloven", "short_title": None}}, "asOf": {"laws": "2026-12-22T00:00:00Z", "regulations": "2026-12-21T00:00:00Z"}, "incoming": [], **more}
     done = subprocess.run([NODE, "-e", f"{helpers}\n{source}\nconst m = sectionReport.matterOf({json.dumps(d)}), s = sectionReport.empty(), said = () => sectionReport.textOf(m, s, '2026-12-24').map(b => (b.label ? b.label + ': ' : '') + b.text), layer = id => m.layers.find(l => l.id === id);\nconsole.log(JSON.stringify({then}))"], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr[-800:]
@@ -545,7 +547,7 @@ def test_without_ais_text_each_alternative_asks_the_reader_for_the_reasons_until
 
 def test_two_laws_with_one_name_are_told_apart_by_their_date_and_whether_they_are_in_force():
     """QA on PR #566: «forvaltningsloven § 28» gave two rows a reader could not tell apart."""
-    code = (ROOT / "site" / "portal" / "src" / "workbench_section.js").read_text("utf-8")
+    code = (ROOT / "site" / "portal" / "src" / "workbench_ways.js").read_text("utf-8")
     row = code[code.index("Flere paragrafer passer"):]
     assert "madeOn(s), inForceTag(s.document_in_force_state" in row[:row.index("Vi fant ikke paragrafen")]
 

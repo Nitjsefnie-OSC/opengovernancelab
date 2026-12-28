@@ -520,6 +520,7 @@ def _serve(args: argparse.Namespace) -> int:
     from wsgiref.simple_server import make_server
 
     from .api import Api
+    from .portal import PARTS, served
 
     api = Api(args.database)
     site = args.site.resolve() if args.site else None
@@ -530,10 +531,11 @@ def _serve(args: argparse.Namespace) -> int:
         if site is None or path.startswith("/v1"):
             return api(environ, start_response)
         if path in ("/", "/index.html"):  # the page joined from its parts on each request, so an edit shows at once
-            from .portal import page
-
             start_response("200 OK", [("Content-Type", kinds[".html"]), ("Cache-Control", "no-cache")])
-            return [page(site).encode("utf-8")]
+            return [served(site)[0].encode("utf-8")]
+        if path.startswith(f"/{PARTS}/") and (part := served(site)[1].get(path[1:])) is not None:  # what the page fetches when it is opened (issue #1072)
+            start_response("200 OK", [("Content-Type", kinds[path[path.rindex("."):]]), ("Cache-Control", "no-cache")])
+            return [part.encode("utf-8")]
         target = (site / path.lstrip("/")).resolve()
         if path.endswith("/"):  # a folder's own page, such as demo/<slug>/, as a static host serves it
             target = target / "index.html"
