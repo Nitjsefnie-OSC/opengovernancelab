@@ -165,3 +165,25 @@ def test_the_finder_finds_the_services_the_main_search_finds_and_leads_a_barneha
     assert done.returncode == 0, done.stderr[-1500:]
     at = "arbeidsbenk/innbygger/service_type%3A"
     assert json.loads(done.stdout.split("FOUND")[1]) == {"sykehjemsplass": [at + "plass-i-sykehjem"], "hjemmehjelp": [at + "hjemmet"], "barnehageplass": [at + "barnehageplass"], "tøtte": [at + "stoettekontakt"], "finnesikke": []}
+
+
+def test_a_service_that_does_not_say_whom_it_is_for_stands_on_the_list():
+    """Services read from the kommuner's own pages have no such words. One of them stopped the whole list on 28 December 2026."""
+    home = HOME.replace('recipients: "alle"', "recipients: null").replace("seen[q] = links(list);", "seen[q] = [links(list), words(list)];")
+    assert home.count("recipients: null") == 1 and "words(list)" in home
+    lower = "lowerFirst = t => t.charAt(0).toLowerCase() + t.slice(1);\n"
+    script = STUBS + lower + (SRC / "find.js").read_text("utf-8") + re.search(r"const workbench = .+?\n}\)\(\);\n", (SRC / "workbench.js").read_text("utf-8"), re.S).group(0) + PAGE + home % (json.dumps([["badeplass", "Kommunal badeplass"]]), json.dumps(["", "badeplass", "null"]))
+    done = subprocess.run([NODE, "-e", script], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr[-1500:]
+    seen = json.loads(done.stdout.split("FOUND")[1])
+    for asked in ("", "badeplass"):
+        links, words = seen[asked]
+        assert links == ["arbeidsbenk/innbygger/service_type%3Abadeplass"] and "Prøveloven § 1" in words and "For:" not in words and "null" not in words
+    assert seen["null"][0] == []
+
+
+def test_no_page_changes_the_first_letter_of_words_a_service_may_lack():
+    for path in sorted(SRC.glob("*.js")):
+        for line in path.read_text("utf-8").splitlines():
+            for at in re.finditer(r"lowerFirst\((\w+)\.recipients\)", line):
+                assert f"{at[1]}.recipients ?" in line[: at.start()], f"{path.name}: a service without recipients stops this page"
