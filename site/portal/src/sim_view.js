@@ -27,7 +27,7 @@ const simPage = (() => {
     oil: ["Olje og gass", v => v < .05 ? "ingen nye felt" : v < .95 ? "mindre leting" : v < 1.05 ? "som ventet" : v < 1.95 ? "mer leting" : "lete etter alt", "Leting og nye felt. Det tar mange år før et nytt felt gir olje."],
     catch: ["Fiske etter torsk og sild", v => nf(v * 100) + " % av rådet", "Målt mot det forskerne anbefaler. Kvotene for de første årene er alt satt."],
     climate: ["Kutt i utslipp", yearly("%"), "Gjelder utslipp utenom olje, gass og jordbruk. Kutt utover dagens fart koster penger hvert år etterpå, og hvert nytt kutt koster mer enn det forrige. De krever også mer kraft."],
-    power: ["Ny kraft", yearly("TWh"), "Vind, vann og sol, og naturen det tar. Den koster omtrent det den kan selges for."],
+    power: ["Ny kraft", yearly("TWh"), "Vind, vann og sol, og naturen det tar. På land koster den omtrent det den kan selges for. Bygges det mer enn landet har plass til, må resten bli havvind, og den må staten betale for."],
     farm: ["Mat fra norske gårder", v => signed(v, 2) + " % i året", "Betales med støtte, og jorda setter en grense."],
     protect: ["Mer sikring mot flom og skred", none(yearly("mrd. kr")), "Kommer i tillegg til det som gjøres i dag."],
     migration: ["Netto innvandring", v => nf(v * 100) + " % av SSBs hovedbane", "De som kommer, trenger bolig og tjenester, og færre av dem er i jobb de første årene."],

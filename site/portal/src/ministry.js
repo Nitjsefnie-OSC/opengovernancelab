@@ -27,9 +27,9 @@ function glance(name, m) {
 
 function auditsPart(name, audits) {
   if (!audits) return missing("riksrevisjonen", "Hva Riksrevisjonen mener bør bli bedre", "rapportene fra Riksrevisjonen", AUDITS, "Se rapportene hos Riksrevisjonen");
-  const one = a => el("details", {}, el("summary", {}, el("span", {}, el("strong", {}, a.title), el("span", { class: "ki-when" }, auditName(a)), a.conclusions.length ? el("span", { class: "d-first" }, "«" + a.conclusions[0] + "»") : null)),
-    el("div", { class: "d-in" }, a.overall ? overall(a.overall) : null, a.conclusions.length ? [el("h4", {}, "Dette fant Riksrevisjonen"), el("ul", {}, a.conclusions.map(c => el("li", {}, c)))] : null,
-      a.advice.length ? [el("h4", {}, "Dette anbefaler Riksrevisjonen"), a.advice.some(x => x.kind === "item") ? advice(a.advice) : a.advice.map(x => el("p", {}, x.text))] : null,
+  const one = a => el("details", {}, el("summary", {}, el("span", {}, el("strong", {}, a.title), el("span", { class: "ki-when" }, auditName(a)), a.conclusions.length ? el("span", { class: "d-first" }, "«" + a.conclusions[0].text + "»") : null)),
+    el("div", { class: "d-in" }, a.overall ? overall(a.overall) : null, a.conclusions.length ? [el("h4", {}, "Dette fant Riksrevisjonen"), el("ul", {}, a.conclusions.map(point))] : null,
+      a.advice.length ? [el("h4", {}, "Dette anbefaler Riksrevisjonen"), advice(a.advice)] : null,
       a.graded_sentences.length ? [el("h4", {}, "Slik gjengir kontrollkomiteen kritikken"), el("ul", {}, a.graded_sentences.map(quoted))] : null,
       a.other_graded_sentences.length ? [el("h4", {}, "Kritikk i rapporten som ikke navngir dette departementet"), el("ul", {}, a.other_graded_sentences.map(quoted))] : null,
       a.ministries.length > 1 ? el("p", { class: "soft" }, "Rapporten gjelder også ", a.ministries.filter(x => x !== name).map((x, i) => [i ? ", " : "", link(at(x), x)]), ".") : null,
@@ -46,11 +46,15 @@ function auditsPart(name, audits) {
 const overall = o => [el("h4", {}, "Riksrevisjonens samlede vurdering av undersøkelsen: " + o.grade), o.passages.length ? el("ul", {}, o.passages.map(quoted)) : null,
   o.passages.some(p => p.text.includes(o.responsible)) ? null : el("p", {}, "Om ansvaret står det: «" + o.responsible + "»", o.report ? [" ", outside(o.report.url, "Riksrevisjonens rapport, side " + o.report.page + " i PDF-en")] : null)];
 // A quote, with the list it leads inside the quotation marks.
-const quoted = s => el("li", {}, "«" + s.text + (s.items.length ? "" : "»"), s.items.length ? el("ul", {}, s.items.map((x, i) => el("li", {}, x + (i === s.items.length - 1 ? "»" : "")))) : null);
+// A point of Riksrevisjonen's with a list of its own keeps that list (issue #707). `said` is the point as a quotation: the marks open before what leads and close after the last point.
+const listed = (items, end = "") => items.length ? el("ul", {}, items.map((x, i) => el("li", {}, x + (i === items.length - 1 ? end : "")))) : null;
+const said = s => ["«" + s.text + (s.items.length ? "" : "»"), listed(s.items, "»")];
+const point = p => el("li", {}, p.text, listed(p.items));
+const quoted = s => el("li", {}, said(s));
 // A paragraph leads the items that follow it, so they are drawn as its list.
 function advice(rows) {
   const out = []; let list = null;
-  for (const r of rows) { if (r.kind === "item") { if (!list) out.push(list = el("ul", {})); list.append(el("li", {}, r.text)); } else { out.push(el("p", {}, r.text)); list = null; } }
+  for (const r of rows) { if (r.kind === "item") { if (!list) out.push(list = el("ul", {})); list.append(point(r)); } else { out.push(el("p", {}, r.text)); list = listed(r.items); if (list) out.push(list); } }
   return out;
 }
 
@@ -176,5 +180,5 @@ function waiting(rows) {
   return !rows || !rows.length ? null : el("section", {}, el("h2", {}, "Rapporter Stortinget ikke er ferdig med"), el("p", {}, "Riksrevisjonen har levert disse. Vi viser funnene på siden til departementet når komiteen har behandlet dem."),
     el("ul", {}, rows.map(a => el("li", {}, outside(a.document_url, a.title), " ", el("span", { class: "soft" }, auditName(a) + ". "), outside(a.case_url, "Se saken")))));
 }
-return { open: openMinistry, amountOf, auditName, cards, waiting, glance, auditsPart, hearingsPart, linesPart, budgetPart, staffPart, absent, NOTHING };
+return { open: openMinistry, amountOf, auditName, cards, waiting, glance, auditsPart, hearingsPart, linesPart, budgetPart, staffPart, absent, NOTHING, said };
 })();

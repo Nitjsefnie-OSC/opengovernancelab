@@ -63,7 +63,7 @@ Path, type, status, date, and related issues and pull requests. The convention i
 | [docs/lab/2026-12-24-bills-from-kudos.md](lab/2026-12-24-bills-from-kudos.md) | lab | proposed | 2026-12-24 | issues #151, #574 |
 | [docs/lab/2026-12-22-bufdir-guidance.md](lab/2026-12-22-bufdir-guidance.md) | lab | proposed | 2026-12-22 | issues #152, #191 |
 | [docs/lab/2026-12-22-stored-publisher-documents.md](lab/2026-12-22-stored-publisher-documents.md) | lab | proposed | 2026-12-22 | issues #152, #456 |
-| [docs/lab/2026-12-22-guidance-links.md](lab/2026-12-22-guidance-links.md) | lab | proposed | 2026-12-22 | issues #152, #191 |
+| [docs/lab/2026-12-22-guidance-links.md](lab/2026-12-22-guidance-links.md) | lab | proposed | 2026-12-22 | issues #152, #191, #681 |
 | [docs/lab/2026-12-22-kor-register.md](lab/2026-12-22-kor-register.md) | lab | proposed | 2026-12-22 | issues #122, #235; PRs #371, #400 |
 | [docs/lab/2026-12-23-outdated-references.md](lab/2026-12-23-outdated-references.md) | lab | proposed | 2026-12-23 | issues #119, #216, #554 |
 | [docs/lab/2026-12-22-reporting-duties.md](lab/2026-12-22-reporting-duties.md) | lab | proposed | 2026-12-22 | issues #122, #235, #254; PR #371 |

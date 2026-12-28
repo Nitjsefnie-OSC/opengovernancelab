@@ -1779,6 +1779,22 @@ def test_the_catalogues_services_come_as_registered_with_no_legal_basis_made_up_
     assert [(e["input"], e["licence_verified"]) for e in body["provenance"]] == [("catalogue_services", False), ("model_drafts", False), ("regelide_kommune", True), ("service_types", True)]   # the ties are the project's
 
 
+def test_an_entry_the_catalogue_names_no_body_for_is_left_out_and_counted(tmp_path: Path, monkeypatch):
+    """Issue #972. Altinn's test entries reach the catalogue with an organisation number and no name; they are no 77th body."""
+    nameless = {**CATALOGUE[1], "id": "service:altinn:acn-test", "competent_authority": [{"id": "492037605", "id_scheme": "no-orgnr", "name": {}}]}
+    nobody = {**CATALOGUE[1], "id": "service:altinn:nobody", "competent_authority": []}
+    monkeypatch.setattr(sys.modules[__name__], "CATALOGUE", [*CATALOGUE, nameless, nobody])
+    build = make_build(tmp_path)
+    api = Api(load(build.write(tmp_path / "builds"), tmp_path / "served"))
+    body = get(api, "/v1/catalogue-services")
+    assert {nameless["id"], nobody["id"]}.isdisjoint(r["id"] for r in body["data"])
+    assert body["page"]["services"] == 5 and body["page"]["bodies"] == 3
+    note = build.notes["services"]
+    assert note["catalogue_services_left_out"] == {"services": 2, "reason": "no_body_name", "ids": ["service:altinn:acn-test", "service:altinn:nobody"],
+                                                   "organisation_numbers": ["492037605"]}
+    assert (note["catalogue_services"], note["catalogue_bodies"]) == (5, 3)
+
+
 def test_a_service_a_kommune_has_registered_reaches_the_sections_through_its_service_type(tmp_path: Path):
     """Issue #191. The tie is the project's draft and says so; a service without one has the reason; one not read says that."""
     build = make_build(tmp_path)

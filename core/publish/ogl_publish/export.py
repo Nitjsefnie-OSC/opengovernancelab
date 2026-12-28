@@ -73,6 +73,7 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/service_areas.json    service areas linked to sections (unreviewed), with users and cost per area and per kommune
     data/hearings.json         the hearings of Stortinget's committees and the ministries' newest consultations
     data/past_year_changes.json  what changed in the last twelve months, rule by rule, and where each change came from
+    data/twin_time.json       the changes and the state budgets since 2014, for the time line of the Twin
     data/eu_changes.json       EU acts on their way to Norway, with the Norwegian laws and regulations they touch (unreviewed ties)
     data/pending_bills.json    the bills Stortinget has not finished, and those it has passed that no announced act names yet
     data/law_decisions.json    the law decisions of the sessions read from Stortinget, each with its acts, cases, events and votes
@@ -494,6 +495,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
     has_past_year = api._has_table(db, "past_year_change")
     if has_past_year:
         writer.write("data/past_year_changes.json", api.past_year_of(db))
+        writer.write("data/twin_time.json", api.twin_time_of(db))
     has_eu_changes = api._has_table(db, "eu_change")
     if has_eu_changes:
         writer.write("data/eu_changes.json", api.eu_changes_of(db))
@@ -806,7 +808,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         **({name: list(api.coming_caveats(db)) for name in ("coming_changes", "document_coming_changes")} if has_coming else {}),
         "law_decisions": [api.LAW_CASES_ARE, api.ORIGIN_IS], "law_decision": [api.LAW_CASES_ARE, api.ORIGIN_IS],
         "hearings": ([api.HEARINGS_ARE, api.HEARINGS_READING] if has_hearings else []),
-        **({"past_year_changes": [api.PAST_YEAR_IS, api.PAST_YEAR_FROM]} if has_past_year else {}),
+        **({"past_year_changes": [api.PAST_YEAR_IS, api.PAST_YEAR_FROM], "twin_time": [api.SINCE_2014_IS, api.BUDGET_YEARS_ARE]} if has_past_year else {}),
         **({"eu_changes": [api.EU_CHANGES_ARE, api.EU_CHANGES_STATE, api.EU_CHANGES_TIE]} if has_eu_changes else {}),
         **({"pending_bills": [api.PENDING_BILLS_ARE, api.PENDING_BILLS_READING]} if has_pending else {}),
         "service_types": [api.SERVICE_TYPES_ARE, api.CURRENT_LAW_ONLY], "service_type": [api.SERVICE_TYPES_ARE], "section_services": list(api.section_services_caveats(db)),
@@ -924,7 +926,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                        "ministries": provenance(*api.ministry_tables(db)),
                        "country": provenance(*api.country_tables(db)),
                        **({"hearings": provenance(*api.hearing_tables(db))} if has_hearings else {}),
-                       **({"past_year_changes": provenance("past_year_change")} if has_past_year else {}),
+                       **({"past_year_changes": provenance("past_year_change"), "twin_time": provenance(*api.twin_time_tables(db))} if has_past_year else {}),
                        **({"eu_changes": provenance("eu_change")} if has_eu_changes else {}),
                        **({"pending_bills": provenance(*api.PENDING_BILL_TABLES)} if has_pending else {}),
                        **{"duties" + mark: provenance("duty_candidate", "document") for _, mark in duty_marks},
@@ -1011,7 +1013,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         "caveats_nb_short": {kind: [api.NORWEGIAN_SHORT.get(c) or local_short.get(c) or c for c in lines] for kind, lines in caveats.items()},
         "statements": {"references": api.ASSERTED, "eu_acts": api.EU_STATEMENTS, "changes": api.ASSERTED, "section_changes": api.ASSERTED,
                        "consequences": api.CURATED_TYPES, "kommune_spending": api.ASSERTED, "document_changes": api.ASSERTED, "document_origin": api.ASSERTED, "law_decisions": api.ASSERTED, "law_decision": api.ASSERTED, "hearings": api.HEARINGS_STATEMENTS, **({"pending_bills": api.HEARINGS_STATEMENTS} if has_pending else {}), **({"eu_changes": api.EU_CHANGES_STATEMENTS} if has_eu_changes else {}), "service_areas": api.CURATED, "service_area": api.CURATED, "service_types": api.CURATED_TYPES, "service_type": api.CURATED_TYPES, "section_services": api.CURATED_TYPES,
-                       **({"past_year_changes": api.PAST_YEAR_STATEMENTS} if has_past_year else {}),
+                       **({"past_year_changes": api.PAST_YEAR_STATEMENTS, "twin_time": api.TWIN_TIME_STATEMENTS} if has_past_year else {}),
                        "build_basis": api.BUILD_BASIS_STATEMENTS, "service_build_basis": api.BUILD_BASIS_STATEMENTS,
                        "catalogue_services": api.CATALOGUE_STATEMENTS, "regelide_services": api.REGELIDE_STATEMENTS, "kommune_service_forms": api.REGELIDE_STATEMENTS, "local_regulations": api.ASSERTED, "kommune_pages": api.KOMMUNE_PAGES_STATEMENTS, "regelide_section": api.REGELIDE_STATEMENTS, "kostra_function": api.KOSTRA_STATEMENTS, "decision_sheets": api.DECISION_SHEETS_SAY, "meeting_steps": api.MEETING_STEPS_SAY, "section_alternatives": api.SECTION_WAYS_SAY, "document_who_can_change": api.WHO_CAN_CHANGE_SAY, "role_briefs": api.ROLE_BRIEFS_SAY, "service_ideas": api.SERVICE_IDEAS_SAY, "change_alternatives": api.CHANGE_ALTERNATIVES_SAY, "background_texts": api.BACKGROUND_TEXTS_SAY, "hazard_texts": api.HAZARD_TEXTS_SAY, "notice_texts": api.NOTICE_TEXTS_SAY, "ministry_texts": api.MINISTRY_TEXTS_SAY, "area_texts": api.AREA_TEXTS_SAY, "kostra_functions": api.KOSTRA_STATEMENTS, "link_status": api.LINKS_STATEMENTS, "section_kostra_indicators": api.KOSTRA_INDICATOR_STATEMENTS, "changed_sections": api.CHANGED_STATEMENTS, "document_changed_sections": api.CHANGED_STATEMENTS, "coming_changes": api.COMING_STATEMENTS, "document_coming_changes": api.COMING_STATEMENTS,
                        "accuracy": api.ACCURACY_STATEMENTS, "building_checklists": api.CHECKLIST_STATEMENTS, "section_checklist_points": api.CHECKLIST_STATEMENTS, "service_prototypes": api.PROTOTYPE_STATEMENTS, "form_previews": api.ASSERTED, "state_services": api.STATE_MORE_STATEMENTS,

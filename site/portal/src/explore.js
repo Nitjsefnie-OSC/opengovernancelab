@@ -19,6 +19,7 @@ const exploreView = (() => {
   const TESTS = { type: (r, v) => r.type === v, niva: (r, v) => r.level === v, bygger: (r, v) => v === "0" ? !r.up : r.up >= +v, krysser: r => r.crosses, under: (r, v) => v === "0" ? !r.down : r.down >= +v, endret: (r, v) => String(r.changed || "").startsWith(v), kilde: (r, v) => r.source[1] === v };
   const FIELDS = { ttype: "type", tlevel: "niva", tup: "bygger", tdown: "under", tchanged: "endret", tsource: "kilde" }, links = el("div", { id: "xp-links" });
   let sel = null, narrow = {}, meant = {}, lights = null, found = null, left = null, made = null, all = [], typing = 0;
+  let timeline = Promise.resolve();   // the time line is read last, and nothing waits for it
   let root = null, ready = null, pageTitle = "", opener = null, modalFor = null;
   let N = {}, edges = [], news = [], strip = "waiting", asOf = "Lovdatas filer";
   const $ = id => document.getElementById("xp-" + id);
@@ -98,14 +99,14 @@ const exploreView = (() => {
   const narrowed = () => FILTERS.some(key => narrow[key]);
   // From the address: what is chosen, and what the lists are narrowed to.
   function readAddress(picture) {
-    const parts = location.hash.replace(/^#/, "").split("/").slice(1), out = { sel: null, narrow: {} };
-    if (picture === "valg") for (const part of parts.slice(1)) { const at = part.indexOf("="), key = part.slice(0, at); let value = part.slice(at + 1); try { value = decodeURIComponent(value); } catch (e) { continue; } if (KINDS.includes(key) && value) out.sel = { kind: key, id: value }; else if (FILTERS.includes(key) && value) out.narrow[key] = value; }
+    const parts = location.hash.replace(/^#/, "").split("/").slice(1), out = { sel: null, narrow: {}, time: null };
+    if (picture === "valg") for (const part of parts.slice(1)) { const at = part.indexOf("="), key = part.slice(0, at); let value = part.slice(at + 1); try { value = decodeURIComponent(value); } catch (e) { continue; } if (KINDS.includes(key) && value) out.sel = { kind: key, id: value }; else if (FILTERS.includes(key) && value) out.narrow[key] = value; else if (key === "tid") out.time = value; }
     else if (picture && !PARTS.some(([at]) => at === "utforsk/" + picture)) out.sel = { kind: "syn", id: picture };   // a perspective has its own address; any other leads to the whole
     return out;
   }
   // A choice is a step the browser can go back from. Words that are being typed are not.
   function writeAddress(step) {
-    const parts = [sel && sel.kind !== "syn" ? sel.kind + "=" + enc(sel.id) : null, ...FILTERS.map(key => narrow[key] ? key + "=" + enc(narrow[key]) : null)].filter(Boolean);
+    const parts = [sel && sel.kind !== "syn" ? sel.kind + "=" + enc(sel.id) : null, ...FILTERS.map(key => narrow[key] ? key + "=" + enc(narrow[key]) : null), twinTime.key() ? "tid=" + twinTime.key() : null].filter(Boolean);
     const at = "#utforsk" + (parts.length ? "/valg/" + parts.join("/") : sel ? "/" + sel.id : "");
     if (at !== location.hash) try { history[step ? "pushState" : "replaceState"](history.state, "", at); } catch (e) { /* a page in a frame may not write its address; the choice stands without it */ }
   }
@@ -125,9 +126,17 @@ const exploreView = (() => {
     const on = Object.keys(TESTS).filter(key => narrow[key]);
     left = !found && !on.length ? null : new Set(all.filter(r => (!found || found.nodes.has(r.i)) && on.every(key => TESTS[key](r, narrow[key]))).map(r => r.i));
   }
+  // The ties between laws and money were made for the budgets of 2026 and 2027, so they are not shown in an older year, and the page says so.
+  const beforeTies = () => twinTime.year !== null && twinTime.year < 2026;
+  function relight() {
+    const old = beforeTies(), alone = old && inMoney(sel) && sel.kind !== "begge" ? new Map([[(sel.kind === "inntekt" ? "from:" : "to:") + sel.id, { now: Infinity }]]) : null;
+    budgetRiver.light(sel ? old ? alone : meant.money : found ? found.money : null);
+    pyramidView.light(old ? null : lights, left, ends());
+    $("tyear").textContent = !sel || twinTime.year === null || twinTime.year === 2027 ? "" : old ? "Koblingene mellom lover og penger har vi bare for budsjettene i 2026 og 2027, så de lyser ikke i " + twinTime.year + "." : "Beløpene under «Kommer inn» og «Går ut» er fra budsjettet for 2027.";
+  }
   // The ties from laws to money, as lines that leave the pyramid where the band stands.
   function ends() {
-    if (!sel || !twinLinks.there) return [];
+    if (!sel || !twinLinks.there || beforeTies()) return [];
     const at = (node, key, weak) => { const m = budgetRiver.meets(key); return m ? [{ node, ...m, weak }] : []; };
     if (sel.kind === "punkt") { const i = all.findIndex(r => r.id === sel.id); return [...meant.money].flatMap(([key, o]) => at(i, key, o.weak)); }
     return sel.kind === "inntekt" || sel.kind === "utgift" ? [...meant.nodes].flatMap(i => at(i, (sel.kind === "inntekt" ? "from:" : "to:") + sel.id, false)) : [];
@@ -135,8 +144,7 @@ const exploreView = (() => {
   const nameOf = s => s.kind === "punkt" ? (all.find(r => r.id === s.id) || {}).name : s.kind === "departement" ? s.id : s.kind === "tema" ? pyramidPerspectives.themeName(pyramidPerspectives.themeAt(s.id)) : s.kind === "syn" ? pyramidPerspectives.list[pyramidPerspectives.at(s.id)].name : budgetRiver.nameOf(s);
   function refresh() {
     narrowTo();
-    budgetRiver.light(sel ? meant.money : found ? found.money : null);
-    pyramidView.light(lights, left, ends());
+    relight();
     made.redraw(); drawChosen(); drawCard();
     $("tministry").value = sel && sel.kind === "departement" ? sel.id : ""; for (const id in FIELDS) $(id).value = narrow[FIELDS[id]] || ""; if (narrow.krysser) $("tup").value = "krysser"; for (const s of $("filters").querySelectorAll("select:not(#xp-tsort)")) s.classList.toggle("set", !!s.value); if ($("pq").value.trim() !== (narrow.ord || "")) $("pq").value = narrow.ord || "";
     $("tname").textContent = sel ? "Tabellen: " + nameOf(sel) + " og det som henger sammen med det" : narrowed() ? "Tabellen: det du har søkt etter og avgrenset til" : "Tabellen: alt i pyramiden";
@@ -189,9 +197,9 @@ const exploreView = (() => {
                 el("div", { class: "tsort" }, el("label", {}, "Sorter tabellen", el("select", { id: "xp-tsort" })), button("tdir", "Snu ↓", "btn")))),
             el("div", { id: "xp-chosen" }, el("p", { id: "xp-said", role: "status" }), button("why", "Se hvorfor", "btn", true), button("reset", "Vis alt", "btn pri", true))),
           el("div", { id: "xp-body" }, el("div", { id: "xp-view" }, el("nav", { class: "pictures", "aria-label": "Gå til en del av siden" }, PARTS.map(([at, words]) => el("a", { href: "#" + at, onclick: e => { e.preventDefault(); $(PARTS.find(p => p[0] === at)[2]).scrollIntoView({ block: "start" }); } }, words))),
-          el("div", { id: "xp-parts" }, el("div", { id: "xp-rtop" }), el("div", { id: "xp-prow" })), el("div", { id: "xp-stage" }, el("div", { id: "xp-pbody" }), el("div", { id: "xp-rstage" })),
-          el("div", { id: "xp-table" }, el("p", { class: "xnote", role: "status" }, "Henter …")),
-          el("section", { id: "xp-card", "aria-label": "Detaljer" }, el("div", { class: "cbar" }, el("b", {}, "Detaljer"), button("cclose", "Lukk", "btn")), links, el("div", { class: "tabout" },
+          el("section", { id: "xp-time", "aria-label": "Tidslinje" }, el("p", { class: "xnote", role: "status" }, "Henter tidslinjen …")), el("div", { id: "xp-parts" }, el("div", { id: "xp-rtop" }), el("div", { id: "xp-prow" })), el("div", { id: "xp-stage" }, el("div", { id: "xp-pbody" }), el("div", { id: "xp-rstage" })),
+          el("div", { id: "xp-tlist" }), el("div", { id: "xp-table" }, el("p", { class: "xnote", role: "status" }, "Henter …")),
+          el("section", { id: "xp-card", "aria-label": "Detaljer" }, el("div", { class: "cbar" }, el("b", {}, "Detaljer"), button("cclose", "Lukk", "btn")), el("p", { class: "xnote", id: "xp-tyear" }), links, el("div", { class: "tabout" },
             el("details", { id: "xp-pabout" }, el("summary", {}, "Om pyramiden og departementene"), el("div", { id: "xp-ppanel" })), el("details", { id: "xp-rabout" }, el("summary", {}, "Om budsjettet, med tabeller"), el("div", { id: "xp-rpanel" })))))))),
       el("div", { id: "xp-modal" }, el("div", { class: "dlg", role: "dialog", "aria-modal": "true", "aria-labelledby": "xp-mtitle" },
         el("div", { class: "dhead" }, el("h3", { id: "xp-mtitle" }), button("mshow", "Vis i pyramiden", "btn pri"), button("mclose", "Lukk", "btn")), el("div", { id: "xp-mbody" }))));
@@ -243,12 +251,12 @@ const exploreView = (() => {
     const money = Promise.all([api("/state-budget"), api("/budget-ties")].map(p => p.then(answer => answer.data).catch(error => { if (error && error.failed) lost = true; return null; })));   // without them the picture stands; what was lost on the way is never told as a tie that is not there
     measure();
     if (!await pyramidView.open($("pbody"), more)) { $("table").replaceChildren(el("p", { class: "error xfail", role: "alert" }, "Det gikk ikke å hente tabellen. ", el("a", { href: "#" }, "Tilbake til forsiden"))); return false; }
-    budgetRiver.open($("stage"), (next, button) => { if (next === undefined) { pyramidView.light(lights, left, ends()); return; } choose(next); if (button.dataset.rwho) $("rname").focus({ preventScroll: true }); });
+    budgetRiver.open($("stage"), (next, button) => { if (next === undefined) { relight(); return; } choose(next); if (button.dataset.rwho) $("rname").focus({ preventScroll: true }); });
     pyramidView.onChoice(next => choose(next, "pyramid"));
     table();
-    const [budget, pairs] = await money; twinLinks.read(pyramidView.model(), budgetRiver.rows, budget, pairs, lost);
+    const [budget, pairs] = await money; twinLinks.read(pyramidView.model(), budgetRiver.rows, budget, pairs, lost); timeline = twinTime.start(() => writeAddress(false), relight);
     let was = ""; new ResizeObserver(room).observe($("top")); let onPhone = phone(); addEventListener("resize", () => { if (phone() !== onPhone) { onPhone = phone(); drawCard(); } });
-    new ResizeObserver(() => { const now = $("stage").clientWidth + "x" + $("stage").clientHeight; if (now === was || !$("stage").clientWidth) return; was = now; measure(); budgetRiver.paint(); pyramidView.light(lights, left, ends()); }).observe($("stage"));
+    new ResizeObserver(() => { const now = $("stage").clientWidth + "x" + $("stage").clientHeight; if (now === was || !$("stage").clientWidth) return; was = now; measure(); budgetRiver.paint(); relight(); }).observe($("stage"));
     return true;
   }
   function open(picture) {
@@ -271,6 +279,7 @@ const exploreView = (() => {
       if (ok) {
         const at = readAddress(picture); narrow = at.narrow;
         if (same(at.sel, sel)) refresh(); else choose(at.sel, null, null);
+        timeline.then(() => { if (location.hash === address) twinTime.open(at.time); });
       }
       const part = PARTS.find(([to]) => to === "utforsk/" + picture);
       if (opened) $("title").focus({ preventScroll: true });  // the keyboard and a screen reader start at its top

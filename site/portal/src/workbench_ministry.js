@@ -13,7 +13,7 @@ const ministryTask = (() => {
   // The advice as it is given: a paragraph and the items under it are one piece, since an item alone does not say who should do it.
   function adviceOf(rows) {
     const out = [];
-    for (const r of rows) if (r.kind === "item" && out.length) out[out.length - 1].push(r.text); else out.push([r.text]);
+    for (const r of rows) if (r.kind === "item" && out.length) out[out.length - 1].push(r.text, ...r.items); else out.push([r.text, ...r.items]);
     return out;
   }
   // One figure of whom the services are for, and what the ages alone bring. SSB's own projection is a fact; ours is a sum, and says so.
@@ -41,7 +41,7 @@ const ministryTask = (() => {
     const words = s => [s.text, ...s.items].map(quote).join(" "), others = audit.ministries.filter(x => x !== name);
     return { name, title: "Oppfølging av rapporten «" + audit.title + "»", audit, report: fact("Riksrevisjonen har levert rapporten «" + audit.title + "», " + ministry.auditName(audit) + "." + (others.length ? " Den gjelder også " + joined(others) + "." : ""), [...report, ...at]),
       grades: [...overallOf(audit.overall, words).map(t => fact(t, at)), ...audit.graded_sentences.map(s => fact("Slik gjengir kontrollkomiteen kritikken: " + words(s), at))], elsewhere: audit.other_graded_sentences.length,
-      found: audit.conclusions.map((c, i) => ({ id: "c" + i, ...fact("Riksrevisjonen fant: " + quote(c), at) })), advice: adviceOf(audit.advice).map((a, i) => ({ id: "a" + i, ...fact("Riksrevisjonens anbefaling: " + a.map(quote).join(" "), at) })),
+      found: audit.conclusions.map((c, i) => ({ id: "c" + i, ...fact("Riksrevisjonen fant: " + words(c), at) })), advice: adviceOf(audit.advice).map((a, i) => ({ id: "a" + i, ...fact("Riksrevisjonens anbefaling: " + a.map(quote).join(" "), at) })),
       numbers: (d.lines || []).map(figureOf), ...ideasOn(d.brief, audit), brief: d.brief, texts: d.texts || [], dated: d.dated, rule: d.rule || null };
   }
   const empty = () => ({ v: 1, kind: LETTER, agency: "", skip: [], take: [], ideas: [], goal: "", measure: "", task: "", report: "", own: { title: "", gives: "", costs: "" }, choice: "", why: "" });

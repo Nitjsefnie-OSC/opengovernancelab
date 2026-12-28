@@ -164,6 +164,10 @@
        "checked": "Issue #384 lets the words of a citation go on past a letter after a space ('§ 14 a', '§ 2 A-1'); where the reading stops is untouched. Every passage of the release publisher-documents as it stood on 25 Dec 2026 (7,102 records of Udir, Nav, Bufdir, the courts, Stortinget's recommendations and the bills' remarks) was tied against the pinned packs (2668bc57, 621e94d7) with the reader on main and with this one, without the publishers' own names: 14,994 of 14,994 rows are equal in every column but cited_as, and the counts of places not tied are equal. In 17 rows cited_as now has the letter, as in 'arbeidsmiljøloven § 2 A-1'."
       }
      ]
+    },
+    {
+     "method_version": 4,
+     "rules": "6a04e58d491d5eed4917e60ef3a7ba8fbf466f7571dfd1a4a3b79d1afe8f7f7e"
     }
    ]
   },

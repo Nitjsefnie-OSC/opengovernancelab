@@ -51,6 +51,24 @@ def test_the_budget_balances_and_oil_the_fund_and_loans_stand_apart():
     assert [k for k, g in held.items() if not g["counted"]] == ["petroleum"] and sum(g["now"] for g in held.values() if g["counted"]) == 200
 
 
+def test_every_year_is_summed_the_same_way_and_a_year_that_does_not_balance_says_so():
+    older = [dfo(2014, c, p, n) for c, p, n in YEAR] + [dfo(2015, c, p, n) for c, p, n in YEAR if c != "5800"]
+    assert {r["year"] for r in statebudget.post_rows(older + OLD, NEW)} == {2026, 2027}
+    rows = statebudget.year_rows(statebudget.post_rows(older + OLD, NEW, every_year=True))
+    found, now = statebudget.through_time(rows), statebudget.of(statebudget.post_rows(OLD, NEW))
+    assert found["years"] == [2014, 2015, 2026, 2027] and found["left_over"] == [0, -30, 0, 0] and found["sources"] == ["dfo", "dfo", "dfo", "stortinget"]
+    for key in ("income", "receivers"):
+        assert {g["id"]: g["amounts"][2:] for g in found[key]} == {g["id"]: [g["before"], g["now"]] for g in now[key] if g["id"] != "petroleum"}
+    assert found["ministries"] == [{"id": "Finansdepartementet", "amounts": [105, 105, 105, 210]}] and not marking_faults({"id": "by", **found["receivers_by"]})
+    assert statebudget.through_time([]) is None
+
+
+def test_military_support_to_ukraine_is_sorted_the_same_way_before_and_after_it_had_a_chapter_of_its_own():
+    """Post 79 of the defence ministry's chapter until 2025, chapter 1750 from 2026: else defence seems to shrink by the amount."""
+    of = lambda chapter, post: statebudget.receiver(chapter, post, "transfers_to_others", "Forsvarsdepartementet")
+    assert of("1700", 79) == of("1750", 79) == "abroad" and of("1700", 78) == "defence"
+
+
 def test_a_figure_that_is_lost_shows_in_the_balance():
     short = [{**NEW[0], "appropriations": [a for a in NEW[0]["appropriations"] if a["kapittel"] != "5440"]}]
     before, now = statebudget.of(statebudget.post_rows(OLD, short))["balance"]
