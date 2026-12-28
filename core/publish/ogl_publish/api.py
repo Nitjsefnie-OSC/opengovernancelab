@@ -2290,6 +2290,8 @@ def section_label(number: str | None, title: str | None) -> str:
     if part:
         word, own = part
         head = section_head(number)
+        if title == own and re.fullmatch(r"[A-Z]", own):  # "kapI" titled "I": the title says the letter is the number (issue #1076)
+            return f"{word} {own}"
         if not title or title == own or title.lower() == head.lower():
             return head
         if title.lower().startswith(word.lower()):  # "Vedlegg 3 Skjema …"
