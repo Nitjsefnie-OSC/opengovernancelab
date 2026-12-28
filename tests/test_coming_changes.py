@@ -58,10 +58,20 @@ def test_a_later_date_in_the_parenthesis_is_no_start_day(note, act, day):
     ("i kraft straks og 1 juli 2006", ["2006-07-01"]),
     ("ikr. hhv. 1 apr 1996 og 1 juli 1996", ["1996-04-01", "1996-07-01"]),
     ("i kraft for krav forfalt tidligst 1 mars 2002", ["2002-03-01"]),
+    ("i kraft straks, men 1 jan 2025 for statsforvalteren", ["2025-01-01"]),
+    ("i kraft straks men 1 jan 2025 for statsforvalteren", ["2025-01-01"]),
 ])
 def test_a_start_day_is_read_after_the_words_that_say_so(words, days):
     (act,) = read_note(f"Endret ved lov 15 juni 2001 nr. 53 ({words}).")
     assert act["times"] == [("in_force", day, None) for day in days]
+
+
+def test_power_that_is_delivered_is_not_the_word_for_in_force():
+    """Forskrift 21 des 2022 nr. 2457, word for word: "kraft som leveres" is electric power, and the day is one the change has effect from."""
+    note = ("Tilføyd ved forskrift 21 des 2022 nr. 2457 (med virkning fra og med inntektsåret 2023 og med virkning for kontrakter mellom kraftprodusent og strømleverandør "
+            "inngått i 2022, 2023 og 2024 og for kraft som leveres fra og med 1 jan 2023).")
+    (act,) = read_note(note)
+    assert act["times"] == [("effect", "2023-01-01", None)]
 
 
 def lovdata_file(dokid: str, title: str, body: str) -> str:

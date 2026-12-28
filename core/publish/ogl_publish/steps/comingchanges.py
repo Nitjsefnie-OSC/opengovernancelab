@@ -93,12 +93,12 @@ _DECIDES = re.compile(r"\b(?:fr[aå] den ti[a-zæøå]*|når)\s+(?P<who>[^,.;()]
 _HANGS_ON = re.compile(r"\b(?:i kraft|ikr\.)\s+(?:når|samtidig|frå same tid|fra samme tid)\b", re.IGNORECASE)
 _UNTIL = re.compile(r"\b(?:til og med|gjelder til|gjeld til|fram til|inntil|opphører)\s*$", re.IGNORECASE)
 _EFFECT = re.compile(r"\bvirkning|\bverknad|\bvirking|\bpåbegynt|\bstarter opp\b|\bgjelder (?:for|fra)\b", re.IGNORECASE)
-_IN_FORCE = re.compile(r"\bkraft\b|\bkrat\b|\bikr\b|\bikraft|\biverk", re.IGNORECASE)
+_IN_FORCE = re.compile(r"\bi\s+kraft\b|\bkrat\b|\bikr\b|\bikraft|\biverk", re.IGNORECASE)
 # A date is the day a change comes into force only when it follows the words that say so: "i kraft 1 jan", "ikr. for den offentlige
 # helsetjenesten fra 1 jan". A date later in the same parenthesis is of something else, "dødsfall før 1. januar 2014" or "historisk
 # versjon datert 20. juni 2025", and "ikrafttredelsen" and "ikrafttredelsesvedtaket" are not those words (issue #1070).
 _STARTS = re.compile(r"(?:\bkraft|\bkrat|\bikr\b\.?|\bikraft(?:satt|tredd|trådt)?|\biverksatt)"
-                     r"(?:\s+(?:fra(?:\s+og\s+med)?|frå|den|straks\s+og|hhv\.|hv\.|for\s[^.;()]*?\s(?:fra|tidligst)))*\s*$", re.IGNORECASE)
+                     r"(?:\s+(?:fra(?:\s+og\s+med)?|frå|den|straks\s*,?\s*(?:og|men)|hhv\.|hv\.|for\s[^.;()]*?\s(?:fra|tidligst)))*\s*$", re.IGNORECASE)
 _AND = re.compile(r"^\s*(?:,|og|/|,\s*og)?\s*$")
 _ITSELF = re.compile(r"\bendring(?:en|a)?\s+(?:er\s+|vert\s+|blir\s+)?(?P<how>endr|oppheve?)", re.IGNORECASE)
 # The verb of a clause. In the present tense the change is still to come; in the past the text shown has it already.
