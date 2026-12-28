@@ -93,9 +93,10 @@ The hard checks also stopped data on GitHub twice that afternoon, for a row with
 
 Changes go live when they are ready, not at fixed hours. The owner on 28 December 2026: "Det er kult om vi kan pushe live når ting er klart." Until then, changes to the data waited for 07:00, 13:00 or 19:00.
 
-- QA tests changes to the data together, in batches of about three to five that touch different parts, so that one fault does not hold back many others.
-- A batch that has passed is merged with `[skip netlify]`. When `portal-data` is green for the newest commit on main, it is published at once.
-- What passes while the data is being made goes live with the next publish.
+- QA tests changes to the data together. Operations suggests batches of about three to five that touch different parts, so that one fault does not hold back many others.
+- A change to the data goes live only on a tree that QA has built for real: `scripts/netlify_build.sh`, `check_export` and `node tests/open_every_page.mjs` on exactly that commit, or a page-side change over it. A pull request merged after that build goes out with the next publish, never unchecked in this one.
+- A batch that has passed is merged with `[skip netlify]`. As soon as `portal-data` is green for the newest commit on main, it is published by a page-side pull request merged without the mark. That is the only way to publish. `page_side()` in `scripts/portal_data.py` decides what is page-side (`python scripts/portal_data.py page-side` lists it). Any other merge without the mark makes Netlify make everything itself, and on 27 December 2026 such a build was stopped at the limit of about 18 minutes. The same build took QA 21 minutes on a loaded machine on 28 December.
+- Only one `portal-data` run works at a time. A merge while one runs waits, and a newer merge replaces the one waiting, so of the commits that wait only the newest is made. Wait for the run of the newest commit on main before the publishing merge; one push too many can add a whole run (about 12 to 25 minutes).
 - Each publish costs credits, so there are at most thirteen a day in all, and more only when the owner asks. A private person's name, a wrong statement of the law and a broken site are put right at once, also past that number.
 
 ### The fast lane for the user interface
