@@ -39,7 +39,7 @@ from bs4 import BeautifulSoup
 from ogl_ontology.services import basis_document
 
 from ..build import Build
-from ..modeltext import Sources, marking_faults
+from ..modeltext import Sources, is_day, marking_faults
 from ..rulefaults import plain, stands_in
 from ..tables import Column, Table
 from .euacts import _members
@@ -53,7 +53,7 @@ PARTS = ("body", "deadline", "send_to")
 OWN, GENERAL, UNREAD = "own", "general", "unread"
 REASONS = ("not_read", "words_changed", "section_not_read", "outdated_reference", "no_section")
 FIELDS = {"id", "kind", "written_on", "generated_by", "review_status", "document", "general", "read_sections", "rules"}
-RULE_FIELDS = {"levels", "sections", "services", "adds", "about_nb", "no_appeal", *NOTES, *PARTS}
+RULE_FIELDS = {"levels", "sections", "services", "adds", "about_nb", "written_on", "no_appeal", *NOTES, *PARTS}   # written_on: the day of a rule written later than its line
 SOURCE_FIELDS = {"publisher", "title", "url", "last_changed", "read_on"}
 GENERAL_LAW = "LOV-1967-02-10"
 FEW_GONE = 5
@@ -102,6 +102,8 @@ def line_faults(lines: Iterable[Mapping[str, Any]]) -> list[tuple[str, str]]:
         seen[(x["document"], x["general"])] += 1
         if not x["rules"] or any(not set(r) <= RULE_FIELDS or not r.get("levels") or not set(r["levels"]) <= set(LEVELS) for r in x["rules"]):
             faults.append((name, "a rule has a field that is not known, or does not say whether it is for the kommuner or the state"))
+        elif any("written_on" in r and not is_day(r["written_on"]) for r in x["rules"]):
+            faults.append((name, "a rule has a day that is not a day"))
         elif any(_answer_faults(r[k]) for r in x["rules"] for k in (*PARTS, "no_appeal", *NOTES) if k in r):
             faults.append((name, "an answer has no sentence, or not the words it rests on"))
         elif any("no_appeal" in r and any(k in r for k in PARTS) for r in x["rules"]):
@@ -254,12 +256,13 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
                 found.append(nothing("not_read", [document]))
             new = law.new_sections(document, line) if rules else []
             for r in rules:
+                written_on = r.get("written_on", line["written_on"])
                 rest = {k: unread("section_not_read", new) for k in PARTS} if new else general[level]
                 no = law.answer(r["no_appeal"]) if "no_appeal" in r else None
                 if no and no["state"] == UNREAD:   # what took the right to complain away is gone: nobody can say what holds
                     no, r = None, {"about_nb": r.get("about_nb"), **{k: r["no_appeal"] for k in PARTS}}
                 found.append({"document_ids": [document], "about": r.get("about_nb"), "no_appeal": no, **{k: law.answer(r[k]) if k in r else None for k in NOTES}, **{k: None if no else law.answer(r[k]) if k in r else rest[k] for k in PARTS},
-                              **{k: line[k] for k in marks}})
+                              **{k: line[k] for k in marks}, "written_on": written_on})
         merged = _merged(found or [nothing("no_section", [])])
         rows += [{"service_type_id": t["id"], "ordinal": n, **r} for n, r in enumerate(merged, start=1)]
         states = {a["state"] for r in merged for a in (*(r[k] for k in PARTS), r["no_appeal"]) if a}

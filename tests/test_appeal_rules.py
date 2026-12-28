@@ -274,7 +274,10 @@ def test_the_test_of_knowledge_keeps_the_general_rule_and_the_licences_statsforv
     line = committed()["appeal-lov-1989-06-02-27"]
     of = lambda service, *numbers: [(r.get("about_nb"), r.get("body", {}).get("answer_nb", "")[:16]) for r in appealrules.rules_for(line, "kommune", f"service_type:{service}", numbers)]  # noqa: E731
     assert of("kunnskapsproeven-etter-alkoholloven", "1-7c") == [(None, "")] and of("skjenkebevilling", "1-7", "4-2", "4-5", "7-1") == [(None, "Statsforvalteren")]
-    manager, owner = of("endring-av-bevilling", "1-7c", "1-10")
+    manager, owner, premises = of("endring-av-bevilling", "1-7c", "1-10")
+    assert "skjenkelokalet eller skjenketiden (kapittel 4)" in premises[0] and premises[1] == "Statsforvalteren"
+    named = [r for r in line["rules"] if r.get("about_nb") == premises[0]]
+    assert [p["section"] for p in named[0]["body"]["passages"]] == ["1-16", "1-16", "4-2", "4-4"]
     assert "styrer" in manager[0] and manager[1] == "" and "eierskifte" in owner[0] and owner[1] == "Statsforvalteren"
 
 
@@ -284,10 +287,21 @@ def test_supervision_of_barnehager_has_one_answer_and_the_check_stops_two_that_l
     line = committed()["appeal-lov-2005-06-17-64"]
     (rule,) = appealrules.rules_for(line, "kommune", service, ["10", "53"])
     assert rule["body"]["answer_nb"] == "Statsforvalteren." and rule["body"]["passages"][0]["section"] == "12" and "§ 53" in rule["body"]["passages"][0]["quote"]
-    assert appealrules.not_told_apart(rows_of(line, service, ["10", "53"])) == []
+    assert rule["about_nb"].endswith("(§ 53)") and appealrules.not_told_apart(rows_of(line, service, ["10", "53"])) == []
     assert not any("10" in r.get("sections", ()) for r in line["rules"])
     before = {**line, "rules": [r for r in line["rules"] if service not in r.get("services", ())]}   # as the line was
     assert appealrules.not_told_apart(rows_of(before, service, ["10", "53"])) == [(service, line["document"], "")]
+
+
+def test_a_rule_written_later_has_its_own_day_and_the_rest_of_the_line_keeps_the_lines(tmp_path: Path):
+    lines = committed()
+    for name in ("appeal-lov-1989-06-02-27", "appeal-for-2005-06-08-538", "appeal-lov-2005-06-17-64"):
+        assert lines[name]["written_on"] == "2026-12-27" and {r["written_on"] for r in lines[name]["rules"] if "written_on" in r} == {"2026-12-28"}
+    later = "2026-12-30"
+    of = lambda day: (*LINES[:2], {**LINE, "rules": [{"levels": ["kommune"], "body": BODY}, {"levels": ["kommune"], "body": BODY, "about_nb": "Gebyr", "written_on": day}]})  # noqa: E731
+    rows = [r for r in built(tmp_path, of(later)).rows("service_type_appeal") if r["service_type_id"] == TYPE]
+    assert {r["about"]: r["written_on"] for r in rows} == {None: MADE["written_on"], "Gebyr": later}
+    assert "a rule has a day that is not a day" in {f for _, f in appealrules.line_faults(of("i går"))}
 
 
 def test_two_rules_of_one_act_that_nothing_tells_apart_stop_the_build(tmp_path: Path):
