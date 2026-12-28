@@ -509,6 +509,19 @@ def test_a_build_that_is_ended_from_outside_still_writes_its_last_line(tmp_path,
 
 
 @needs_bash
+def test_nothing_the_shell_says_later_comes_after_the_last_line(tmp_path):
+    """Issue #930: bash reports a killed command when it gets to it, which can be after the script's last line. When it
+    does depends on timing, so here a line is written to stderr right after the script's own handler, as the shell would."""
+    script = SCRIPT.read_text("utf-8")
+    start = script.index("stopped() {")
+    handler = script[start:script.index("\n}\n", start) + 3]
+    lines = f"memory() {{ echo 'memory said'; }}\n{handler}STEP='law graph'\nfalse || {{ stopped || true; echo 'Hangup  a late report' >&2; }}"
+    run = subprocess.run(["bash", "-euo", "pipefail", "-c", lines], capture_output=True, text=True, timeout=60, env={**os.environ, "WORK": str(tmp_path)})
+    assert run.returncode == 0, run.stderr
+    assert run.stderr.splitlines()[-1] == 'build stopped: step "law graph", exit code 1, memory said'
+
+
+@needs_bash
 def test_the_last_line_has_the_connectors_own_words_of_what_was_wrong(tmp_path):
     fake = RECORDING_PYTHON.replace('echo "a stand-in failure of $what"; exit 2', 'echo "error: SSB table 12364: HTTP 400 from https://data.ssb.no/x"; exit 2')
     assert fake != RECORDING_PYTHON

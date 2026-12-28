@@ -10,7 +10,8 @@ Everything else is counted here from the build, so that a reader can see why an 
 - ``priority``: the ministry says in its own budget proposal that it is a goal or a concern.
 
 The more signs, the higher it stands; with as many, the one with most money in its chapters comes first. An issue with fewer than ``FEWEST`` signs is not on
-the list, and the page shows ``MOST``. No model gives a score. The signs say that others have pointed at the issue, not that it matters most.
+the list, and the page shows ``MOST``. An issue that is a choice between plans may also have ``topics``: what each plan costs, what speaks against it, what the law
+says. Each point there names its own sources (``issuefacts``), and what was looked for and not found is said. The topics give no sign and move nothing. No model gives a score. The signs say that others have pointed at the issue, not that it matters most.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
+from .issuefacts import Facts
 from .kommunebrief import loose_digits, marking_faults
 from .ministry import MAIN, landing_of
 from .ministrybrief import grade_faults
@@ -28,7 +30,8 @@ TABLE = "ministry_issue"
 SIGNS = ("audit", "storting", "money", "change", "priority")
 SHARE, MOVED, FEWEST, MOST = 5, 5, 2, 10
 THEN = "2035"
-LISTS = ("signs", "audits", "findings", "requests", "chapters", "lines", "priority", "laws", "ways", "generated_by")   # the columns that hold JSON
+KINDS_OF_POINT = ("analyse", "forslag")   # a point says what the sources mean, or proposes something; the page marks each
+LISTS = ("signs", "audits", "findings", "requests", "chapters", "lines", "priority", "laws", "ways", "topics", "generated_by")   # the columns that hold JSON
 TYPES = ("utfordring", "mulighet")
 DEMANDS = "kommunekrav"   # the task of the workbench that asks for fewer demands on kommuner; any other task is an audit's
 
@@ -52,8 +55,9 @@ def _way(change: float | None) -> str | None:
 class Evidence:
     """What the build holds of each ministry, and the two source files the issues are tied to."""
 
-    def __init__(self, rows: Callable[[str], Iterable[Mapping[str, Any]] | None], documents: Iterable[Mapping[str, Any]], requests: Iterable[Mapping[str, Any]], proposals: Iterable[Mapping[str, Any]]) -> None:
-        self.rows, self.pages = rows, {}
+    def __init__(self, rows: Callable[[str], Iterable[Mapping[str, Any]] | None], documents: Iterable[Mapping[str, Any]], requests: Iterable[Mapping[str, Any]], proposals: Iterable[Mapping[str, Any]],
+                 facts: Facts | None = None) -> None:
+        self.rows, self.pages, self.facts = rows, {}, facts or Facts((), lambda section: None)
         self.documents = {d["id"]: d for d in documents}
         self.requests = {r["id"]: r for r in requests}
         proposals = list(proposals)
@@ -68,7 +72,18 @@ class Evidence:
 
 
 def _texts(issue: Mapping[str, Any]) -> list[str]:
-    return [issue["title"], issue["why"], *(w[k] for w in issue["ways"] for k in ("field", "what", "gives", "costs"))]
+    return [issue["title"], issue["why"], *(w[k] for w in issue["ways"] for k in ("field", "what", "gives", "costs")), *(w["needs"] for w in issue["ways"] if w.get("needs")),
+            *(t for topic in issue.get("topics", ()) for t in (topic["title"], *(p["text"] for p in topic["points"]), topic.get("lacks")) if t)]
+
+
+def _topics(issue: Mapping[str, Any], held: Facts) -> tuple[list[dict[str, Any]], list[str]]:
+    """The points of each topic with the sources they rest on, and why they cannot be shown."""
+    points = [p for topic in issue.get("topics", ()) for p in topic["points"]]
+    faults = [f"point_without_a_source: {p['text'][:60]}" for p in points if not p["facts"]] + [f"unknown_kind_of_point: {p['kind']}" for p in points if p.get("kind", "analyse") not in KINDS_OF_POINT]
+    faults += held.faults(i for p in points for i in p["facts"])
+    if faults:
+        return [], faults
+    return [{"title": t["title"], "points": [{"text": p["text"], "kind": p.get("kind", "analyse"), "facts": [held.shown(i) for i in p["facts"]]} for p in t["points"]], "lacks": t.get("lacks")} for t in issue.get("topics", ())], []
 
 
 def _row(draft: Mapping[str, Any], issue: Mapping[str, Any], held: Evidence) -> tuple[dict[str, Any], list[str]]:
@@ -101,7 +116,7 @@ def _row(draft: Mapping[str, Any], issue: Mapping[str, Any], held: Evidence) -> 
     found = known("audit", issue["audits"], audits)
     first = {}   # the place of the finding that is about this very issue, when an audit has several
     for a, start in issue.get("findings", {}).items():
-        at = next((n for n, c in enumerate(audits[a]["conclusions"]) if c.startswith(start)), None) if a in found else None
+        at = next((n for n, c in enumerate(audits[a]["conclusions"]) if " ".join([c["text"], *c["items"]]).startswith(start)), None) if a in found else None
         if at is None:
             faults.append(f"finding_not_in_audit: {a}")
         else:
@@ -113,6 +128,8 @@ def _row(draft: Mapping[str, Any], issue: Mapping[str, Any], held: Evidence) -> 
     faults += [f"priority_of_another_ministry: {p['id']}" for p in own if p["ministry"] != ministry]
     if issue.get("task") not in (None, DEMANDS):
         faults.append(f"unknown_task: {issue['task']}")
+    topics, wrong = _topics(issue, held.facts)
+    faults += wrong
     amount = sum(chapters[c]["now"] for c in paid)
     share = round(100 * amount / page["budget"]["now"], 1) if page["budget"]["now"] else 0
     signs = {"audit": any(audits[a]["conclusions"] for a in found), "storting": bool(asked), "money": share >= SHARE, "priority": bool(own),
@@ -121,7 +138,8 @@ def _row(draft: Mapping[str, Any], issue: Mapping[str, Any], held: Evidence) -> 
         "ministry": ministry, "issue": issue["id"], "type": issue["type"], "title": issue["title"], "why": issue["why"], "signs": [s for s in SIGNS if signs[s]],
         "audits": found, "findings": first, "requests": asked, "chapters": paid, "amount": amount, "share": share, "lines": moves,
         "priority": {k: own[0][k] for k in ("quote", "page", "title", "url")} if own else None,
-        "laws": [{"document_id": i, "title": held.documents[i]["short_title"] or held.documents[i]["title"]} for i in laws], "ways": [{k: w[k] for k in ("field", "what", "gives", "costs")} for w in issue["ways"]],
+        "laws": [{"document_id": i, "title": held.documents[i]["short_title"] or held.documents[i]["title"]} for i in laws], "ways": [{**{k: w[k] for k in ("field", "what", "gives", "costs")}, "needs": w.get("needs"), "today": bool(w.get("today"))} for w in issue["ways"]],
+        "topics": topics,
         "task": issue.get("task") or (next(iter(found), "").rpartition(":")[2] or None), "written_on": draft["written_on"], "edited_on": draft.get("edited_on"), "generated_by": draft["generated_by"],
         "review_status": draft["review_status"], "mark": mark("proposal", draft["generated_by"], draft["written_on"], draft.get("edited_on")),
     }, faults

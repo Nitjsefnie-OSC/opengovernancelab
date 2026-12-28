@@ -46,6 +46,10 @@ READS: dict[str, tuple[str, Mapping[str, Sequence[str] | str], str, Sequence[str
 }
 
 
+def questions() -> list[tuple[str, dict[str, Any]]]:
+    return [(table, {**selection, "Tid": "top(1)"}) for table, selection, _, _ in READS.values()]
+
+
 def read(retrieved_at: str, get=pxweb.ask, reads: Mapping[str, tuple] = READS) -> list[dict[str, Any]]:
     """The records, in the order of ``READS`` and then of SSB's functions."""
     records: list[dict[str, Any]] = []
