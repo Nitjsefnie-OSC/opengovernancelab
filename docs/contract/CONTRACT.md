@@ -587,6 +587,8 @@ What a build and an exported file may hold about people, readers and protected t
 | `table checklist_point` | `owner_name` | the public body that owns a checklist point: DiBK, KOSTRA or a kommune |
 | `data/building_checklists.json` | `owner_name` | the public body that owns a checklist point: DiBK, KOSTRA or a kommune |
 | `tvilling/data.json` | `names` | groups of services that a kommune spends money on |
+| `tvilling/lag-kabel.json` | `name` | a power link between Norway and another country |
+| `tvilling/lag-ref.json` | `name` | a series of figures, such as the electricity made each year |
 | `demo/*/tests.json` | `birth` | a figure, a date or a yes or no in an invented test case of a demo, about nobody |
 | `demo/*/tests.json` | `personal_income` | a figure, a date or a yes or no in an invented test case of a demo, about nobody |
 | `demo/*/tests.json` | `named_by_person` | a figure, a date or a yes or no in an invented test case of a demo, about nobody |

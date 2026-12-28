@@ -147,6 +147,8 @@ NAMED: dict[tuple[str, str], str] = {
     ("demo/*/tests.json", "personal_income"): _INVENTED,
     ("demo/*/tests.json", "named_by_person"): _INVENTED,
     ("tvilling/data.json", "names"): "groups of services that a kommune spends money on",
+    ("tvilling/lag-kabel.json", "name"): "a power link between Norway and another country",
+    ("tvilling/lag-ref.json", "name"): "a series of figures, such as the electricity made each year",
     ("feed/changes.xml", "author"): _PROJECT,
     ("feed/changes.xml", "name"): _PROJECT,
     ("feed/changes-with-forms.xml", "author"): _PROJECT,
