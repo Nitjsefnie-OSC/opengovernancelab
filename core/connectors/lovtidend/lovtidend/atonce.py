@@ -15,7 +15,7 @@ One record for each act in the packs, so that an act that says nothing of this k
 § 3"), a part ("Endringene under I"), a range ("§§ 3 til 7") or two laws is not read. Neither is a sentence about the whole act when the act
 says anything else of when something takes effect ("Endringen av § 4 gjelder likevel fra 1. januar 2010"), a section that another such sentence in the act names too ("§ 2-8 sjunde ledd trer i kraft
 1. juli"), or a sentence that names no law when the act's header lists more than one document it changes. An empty list therefore says only
-that no such sentence was read.
+that no such sentence was read. It is often empty for an act that does take effect at once, since the reader leaves an act when it meets words it does not know.
 """
 
 from __future__ import annotations
@@ -46,10 +46,24 @@ _DAY = r"(?:og\s+med\s+)?(?:\w+dag\s+)?(?:den\s+)?(?:\d|ti(?:d|da|den)?\b|dag\w*
 _WHEN_AT_ALL = re.compile(rf"\bi\s?kraft\b(?!\s+av\b)|\bikraft|\bi\s+verk\b|\btil\s+å\s+gjelde\b"
                           rf"|\b(?:gjelder|gjeld|gjelde|gjeldende|anvendes|iverksettes|virkning|verknad)\b[^;:]{{0,400}}?\b(?:straks\b|(?:fra|frå)\s+(?:det\s+)?{_DAY})"
                           r"|\b(?:gjelder|gjeld|gjelde)\s+(?:(?:likevel|bare|berre)\s+)*(?:fra|frå)\b"
-                          r"|\b(?:gjelder|gjeld|gjelde|virkning|verknad)\s+(?:likevel\s+)?(?:først|fyrst|tidligst|tidlegast)\b", re.IGNORECASE)
+                          r"|\b(?:gjelder|gjeld|gjelde|virkning|verknad)\s+(?:likevel\s+)?(?:ikk(?:e|je)\s+)?(?:først|fyrst|tidligst|tidlegast|før)\b"
+                          r"|\b(?:settes|sett|sette|trer)\s+i\s?kraft\b"
+                          r"|\b(?:gjelder|gjeld|gjelde|anvendelse|virkning|verknad)\b[^;:]{0,300}?\b(?:19|20)\d\d\s+(?:og|eller)\s+(?:senere|seinare)\b"
+                          r"|\blikevel\b[^;:]{0,100}?\b(?:virkning|verknad|gjelde|gjeld|gjelder|anvendes)\b", re.IGNORECASE)
 # "Samtidig oppheves …", "Fra samme tid …" and "Når loven trer i kraft, …" hang on the day of the act itself, and say no other day.
-_HANGS_ON = re.compile(r"^(?:Samtidig\b|Fr[aå]\s+(?:den\s+)?(?:samme|same)\s+ti|Når\s+(?:denne\s+)?(?:lov|forskrift|endring|vedtak)\w*(?:\s+her)?\s+(?:trer|tar|tek)\b)(?!.*\b(?:bestemmer|fastset\w*|avgjer|senere|seinare)\b)", re.IGNORECASE)
-_TITLE = re.compile(r"^(?:(?:delt|delvis|vedtak\s+om|forskrift\s+om)\s+)*ikraft\w+\s+av\b(?!.*\b(?:trer|gjelder|gjeld|tek|settes)\b)", re.IGNORECASE)
+_HANGS_ON = re.compile(r"^(?:Samtidig\b|Fr[aå]\s+(?:den\s+)?(?:samme|same)\s+ti|Når\s+(?:denne\s+)?(?:lov|forskrift|endring|vedtak)\w*(?:\s+her)?\s+(?:trer|tar|tek)\b)(?!.*\b(?:bestemmer|fastset\w*|avgjer|senere|seinare|gjeld(?:er)?|skal\s+gjelde|ikk(?:e|je)|unn?a?t\w+)\b|.*\bfr[aå]\s+(?:og\s+med\s+)?\d)", re.IGNORECASE)
+# Beside the sentence on the whole act, in the same paragraph, only what is known to say nothing against it may stand: what is repealed at the same time, how long
+# the act applies, and who may give transitional rules. An unknown sentence there leaves the act unread: phrases that set a day are too many to list.
+_ACT = r"(?:(?:denne|dette|disse)\s+)?(?:lov(?:en|a)|forskrift(?:en|a)?|vedtaket|instruksen|endring(?:en|ene|a|ane)|bestemmelsen)(?:\s+her)?"
+_BESIDE = re.compile(r"^(?:(?:Samtidig|Fr[aå]\s+(?:samme|same|sammen)\s+(?:tid\w*|dag|dato))\s+(?:oppheves|vert|blir)\b"
+                     rf"|{_ACT}\s+(?:gjelder\s+(?:frem\s+|fram\s+)?(?:til|inntil)|opphører|oppheves)\b"
+                     r"|(?:Departementet|Kongen)\s+kan\s+(?:gi|fastsette|gje)\s+(?:nærmere\s+|nærare\s+)?overgangs\w+\.?$)(?!.*\b(?:gjelder\s+fra|gjeld\s+frå|likevel|først|virkning|verknad|kraft)\b)", re.IGNORECASE)
+# A sentence about the changes themselves, or about the act with a date, wherever it stands: "Endringene gjelder likevel bare ved inndriving av krav som forfaller 1. mars 2002 eller senere".
+_OF_THE_ACT = re.compile(r"^\W*(?:\(?(?:\d{1,2}|[a-zæøå])[.)]\s*)?(?:(?:(?:De\s+)?øvrige\s+|Resten\s+av\s+)?endring(?:en|ene|a|ane|er|ar)\b.*\b(?:gjeld\w*|virkning\w*|verknad\w*|anvend\w*|i\s?kraft)\b"
+                         r"|(?:(?:Denne|Dette)\s+)?(?:lov(?:en|a)?|forskrift(?:en|a)?|vedtaket)(?:\s+her)?\s+(?:gjeld\w*|(?:får|gis|har|skal\s+ha)\s+(?:virkning|verknad))\b.*(?:\b(?:19|20)\d\d\b|bestemmer|fastset))", re.IGNORECASE)
+# After that paragraph, any of these words is enough to leave the act unread.
+_AFTER = re.compile(r"\b(?:gjeld\w*|virkning\w*|verknad\w*|anvend\w*|i?kraft\w*|unn?a?tak\w*|unntatt|unnateke|likevel|først|fyrst|sen(?:ere|est)|seina(?:re|st)|bare|berre|tidligst|tidlegast)\b", re.IGNORECASE)
+_TITLE = re.compile(r"^(?:(?:delt|delvis|vedtak\s+om|forskrift\s+om)\s+)*ikraft\w+\s+av\b(?!.*\b(?:trer|gjelder|gjeld|tek|settes|skjer|bestem\w*|senere|seinare)\b)", re.IGNORECASE)
 
 
 def _key(number: str) -> str:
@@ -65,12 +79,15 @@ def _sections(listed: str) -> list[str] | None:
 
 
 def said_in(texts: list[str]) -> list[dict[str, Any]]:
-    """What the blocks of an act say takes effect at once."""
+    """What the blocks of an act say takes effect at once: the sentences that name sections, or else the one on the whole act when nothing in the act speaks against it."""
     whole, named, others = [], [], []
-    for text in texts:
-        for sentence in _SENTENCE.split(text) if _WHEN_AT_ALL.search(text) else ():
+    at = None   # where the sentence on the whole act stands
+    for place, text in enumerate(texts):
+        for sentence in _SENTENCE.split(text):
             if not _WHEN_AT_ALL.search(sentence):
-                if _LEFT_OUT.search(sentence) and "straks" in text:   # "Loven trer i kraft straks. Kapittel 3 er unntatt."
+                if _OF_THE_ACT.match(sentence) and not _BESIDE.match(sentence.strip()):
+                    others.append(sentence)
+                if _LEFT_OUT.search(sentence) and "straks" in text and not _BESIDE.match(sentence.strip()):   # "Loven trer i kraft straks. Kapittel 3 er unntatt."
                     others.append(sentence)
                 continue
             words = sentence.strip().rstrip(".") + "."
@@ -78,6 +95,7 @@ def said_in(texts: list[str]) -> list[dict[str, Any]]:
                 others.append(sentence)
             elif (found := _WHOLE.match(sentence)) and not _AGAINST.search(found["rest"]):
                 whole.append({"words": words, "law": None, "sections": None})
+                at = place
             elif (found := _NAMED.match(sentence)) and not _AGAINST.search(found["rest"]) and (sections := _sections(found["list"])):
                 law = (found["law"] or "").lower()
                 law = None if law in ("", "loven", "lova", "forskriften", "forskrifta") else law
@@ -88,7 +106,10 @@ def said_in(texts: list[str]) -> list[dict[str, Any]]:
     for said in named:
         said["sections"] = [n for n in said["sections"] if not any(n in {_key(m[1]) for m in _ONE.finditer(other)} for other in others if not _TITLE.match(other))]
     named = [said for said in named if said["sections"]]
-    return named if named else whole if len(whole) == 1 and not others else []
+    if named or len(whole) != 1 or others:
+        return named
+    beside = [s.strip() for s in _SENTENCE.split(texts[at]) if s.strip().rstrip(".") + "." != whole[0]["words"]]
+    return whole if all(_BESIDE.match(s) or _HANGS_ON.match(s) for s in beside) and not any(_AFTER.search(t) for t in texts[at + 1:] if not (_BESIDE.match(t) or _HANGS_ON.match(t))) else []
 
 
 def read_act(act: str, announced: str | None, markup: str) -> dict[str, Any]:

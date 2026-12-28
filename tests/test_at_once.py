@@ -57,7 +57,7 @@ def test_where_the_words_leave_a_doubt_nothing_is_read(blocks):
     assert atonce.said_in(blocks) == []
 
 
-@pytest.mark.parametrize("other", [
+ANOTHER_DAY = [
     "Endringen av § 4 gjelder likevel fra 1. januar 2010.",   # lov 11. desember 2009 nr. 116
     "Endringen av § 8-8 gjelder likevel fra 1. januar 2011.",   # lov 11. desember 2009 nr. 129
     # forskrift 24. oktober 2003 nr. 1259
@@ -72,11 +72,35 @@ def test_where_the_words_leave_a_doubt_nothing_is_read(blocks):
     "Når loven trer i kraft, fastsetter Kongen når § 4 skal gjelde.", "Når lova tek til å gjelde, avgjer Kongen resten.", "Når loven trer i kraft, venter § 4 til senere.", "Når lova tek til å gjelde, ventar § 4 til seinare.",
     "Kapittel 3 blir sett i verk seinare.", "Kapittel 3 tek til å gjelde seinare.", "Ikrafttredelsen av kapittel 3 bestemmes av Kongen.",
     "Når departementet bestemmer det, trer kapittel 3 i kraft.", "Når loven trer i kraft, bestemmer Kongen når § 4 skal gjelde.",
-    "Kapittel 3 er unntatt.", "Med unntak av kapittel 3.", "Kapittel 3 er unnateke.",
-])
+    # Lov 2. desember 2016 nr. 85 and forskrift 9. desember 2016 nr. 1563 (QA on PR 1144, third round)
+    "§ 4-13 nr. 2 skal likevel bare ha virkning for regnskapsår som begynner 1. januar 2017 eller senere.", "§ 6 skal likevel bare ha virkning for regnskapsår som begynner 1. januar 2017 eller senere.",
+    "§ 4-13 skal likevel ha virkning for nye saker.", "Samtidig tek § 5 ikkje til å gjelde.", "§ 5 gjelder ikke før 1. januar 2027.", "Når loven trer i kraft, gjelder § 5 fra 1. januar 2027.", "Samtidig trer § 5 ikke i kraft.", "Fra samme tid trer § 5 i kraft, unntatt tredje ledd.", "§ 5 settes i kraft av Kongen.",
+    "Ikrafttredelse av § 5 skjer senere.",   # a sentence it does not know, beside the one it reads
+]
+# Not about a day by their words alone, so they count only beside the sentence on the whole act.
+UNKNOWN_BESIDE = [
+    "Samtidig med loven kommer nye regler fra 1. januar 2027.",
+    "For § 5 er det satt en egen dag.",
+    "Kapittel 3 er unntatt.",
+    "Med unntak av kapittel 3.",
+    "Kapittel 3 er unnateke.",
+]
+
+
+@pytest.mark.parametrize("other", ANOTHER_DAY + UNKNOWN_BESIDE)
 def test_an_act_that_says_another_day_too_is_not_read_as_a_whole(other):
     """QA on PR 1144: the first two and the third were read as acts that take effect at once as a whole."""
     assert atonce.said_in([f"Endringsloven trer i kraft straks. {other}"]) == []
+
+
+@pytest.mark.parametrize("other", ANOTHER_DAY)
+def test_another_day_counts_in_an_earlier_paragraph_too(other):
+    assert atonce.said_in([other, "Departementet kan gi forskrift.", "Endringsloven trer i kraft straks."]) == []
+
+
+@pytest.mark.parametrize("other", ["§ 4 er unntatt.", "Unntak gjelder § 4.", "Med unnatak av § 4.", "§ 4 er unnateke."])
+def test_a_section_that_is_taken_out_beside_the_sentence_is_left_out(other):
+    assert atonce.said_in([f"Endringene i § 3 og § 4 trer i kraft straks. {other}"])[0]["sections"] == ["3"]
 
 
 @pytest.mark.parametrize("tail", ["unntatt eldre saker", "med unntak av eldre saker", "med unnatak av eldre saker", "unnateke eldre saker", "bortsett fra eldre saker", "utanom eldre saker", "men ikke eldre saker", "men eldre saker venter",
@@ -84,6 +108,27 @@ def test_an_act_that_says_another_day_too_is_not_read_as_a_whole(other):
 def test_each_word_that_takes_something_out_of_straks_leaves_the_sentence_unread(tail):
     assert atonce.said_in([f"Forskriften trer i kraft straks og gjelder {tail}."]) == []
     assert atonce.said_in([f"Endringene i § 7 trer i kraft straks og gjelder {tail}."]) == []
+
+
+@pytest.mark.parametrize("before", [
+    "Endringene gjelder likevel bare ved inndriving av krav som forfaller 1. mars 2002 eller senere",   # forskrift 22. februar 2002 nr. 180
+    "Endringene gjelder for regnskapsår som starter 1. januar 2026 eller senere, med unntak av loven del I § 2-4 tredje ledd.",   # forskrift 18. desember 2026 nr. 3070, shortened
+    "(2) Endringane får verknad for saker som er sende inn etter jul.", "Øvrige endringer har virkning for nye saker.", "Denne forskriften gjelder saker fra og etter året 2020.", "Loven her får virkning når Kongen bestemmer.",
+    "Bestemmelsen skal gjelde for kontrakter som sies opp 1. oktober 2009 eller senere.",
+])
+def test_a_sentence_about_the_changes_themselves_counts_wherever_it_stands(before):
+    assert atonce.said_in([before, "Departementet kan gi forskrift.", "Endringene trer i kraft straks."]) == []
+
+
+@pytest.mark.parametrize("after", ["Kapittel 3 er unntatt.", "§ 5 venter likevel.", "Kapittel 3 kommer senere.", "Dette gjelder bare nye saker.", "Først skal § 5 prøves.", "§ 5 får ingen virkning ennå.", "Anvendelsen av § 5 er utsatt.", "Kapittel 3 kommer senest til jul.", "Kapittel 3 kjem seinare.", "Kapittel 3 kjem seinast til jul."])
+def test_a_word_of_doubt_in_a_later_paragraph_leaves_the_act_unread(after):
+    assert atonce.said_in(["Loven trer i kraft straks.", "Departementet kan gi overgangsregler.", after]) == []
+
+
+@pytest.mark.parametrize("beside", ["Samtidig oppheves forskrift 23. juni 2020 nr. 1280 om unntak fra en plikt.", "Fra samme dag oppheves forskrift 30. januar 2004 nr. 239 om avgifter.", "Forskriften gjelder til 31. desember 2020.",
+                                    "Loven opphører å gjelde når kjennelsen er avsagt.", "Forskriften oppheves 1. januar 2010.", "Departementet kan gi overgangsbestemmelser.", "Frå same tidspunkt blir forskrift 5. mai 2006 nr. 485 oppheva."])
+def test_what_is_known_to_say_nothing_against_it_may_stand_beside_the_sentence(beside):
+    assert [s["words"] for s in atonce.said_in([f"Forskriften trer i kraft straks. {beside}"])] == ["Forskriften trer i kraft straks."]
 
 
 def test_words_that_are_not_about_a_day_do_not_stand_in_the_way():
