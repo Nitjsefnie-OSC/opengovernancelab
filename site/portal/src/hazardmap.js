@@ -232,7 +232,9 @@ function placeLine(p, onMap) {
     el("p", {}, el("button", { type: "button", onclick: () => onMap(p) }, "Vis på kartet"))));
 }
 async function one(code) {
+  const movedOn = pageWatch();
   const [k, texts, build] = await Promise.all([data("farekart/" + enc(code) + ".json"), api("/hazard-texts").catch(notThere), api("/build")]);
+  if (movedOn()) return;
   if (!k) return all("Vi fant ikke noe farekart for kommune " + code + ". Velg kommunen i listen.");
   visit("Farekart: " + k.name);
   const order = p => inZone(p) ? 0 : !lookInto(p) ? 3 : states(p).some(s => s === "near" || s === "beyond") ? 1 : 2, rows = [...k.places].sort((a, b) => a.name.localeCompare(b.name, "nb"));
@@ -299,7 +301,9 @@ const national = country => !country.network ? null : el("section", {}, el("h2",
   REPORTS.map(([name, quotes]) => [el("h3", {}, name), quotes.map(([words, report, page]) => el("blockquote", { class: "quote" }, el("p", {}, "«" + words + "»"), el("p", { class: "soft" }, outside(report + "#page=" + page, (report === HANS ? "DSBs evaluering av Hans" : "DSBs analyser av krisescenarioer 2019") + ", side " + page))))]));
 
 async function all(says) {
+  const movedOn = pageWatch();
   const [country, texts, build, law] = await Promise.all([data("farekart.json"), api("/hazard-texts").catch(notThere), api("/build"), quotedRule(POWER_LAW, () => "")]);   // no link and no quote when the section is not there, or says something else now
+  if (movedOn()) return;
   visit("Farekart");
   if (!country) {
     show(trailBar(), el("p", { class: "overline" }, "Farekart"), el("h1", { class: "small" }, "Skoler og sykehjem i faresoner"), el("p", { class: "soft sources" }, "Kilde: ", outside("https://temakart.nve.no/", "NVE")), el("p", {}, "Farekartet er ikke med på siden akkurat nå. Det blir laget en gang i uken. Du kan se sonene hos NVE så lenge."), el("p", {}, outside("https://temakart.nve.no/", "Åpne NVEs kart")));

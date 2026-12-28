@@ -85,13 +85,16 @@ function formFigures(f) {
     figureTile("Tid i året", hoursWords(f.hours_per_year), "lest som tall for hele landet, regnet ut"), figureTile("Innsendinger i året", number(f.submissions_per_year), "etatens anslag"), figureTile("Tid per innsending", each, (both ? "elektronisk, " + minutesWords(f.minutes_paper) + " på papir · " : f.minutes_electronic ? "" : "på papir · ") + "etatens anslag")), hoursAreEstimates()];
 }
 async function formView(id) {
+  const movedOn = pageWatch();
   const body = await api("/forms/" + enc(id));
+  if (movedOn()) return;
   const f = body.data, inside = f.legal_basis.filter(l => l.to_id), outside = f.legal_basis.filter(l => !l.to_id && statedAct(l).sure), unsure = f.legal_basis.length - inside.length - outside.length;
   visit(short(f.number || f.title, 26));
   const picture = focusGraph({ label: f.number || f.title, sub: "Skjema" }, [
     { key: "skjemahjemmel", nodes: inside.map(l => ({ label: l.to_kind === "section" ? sectionHead(l.section_number) : docName(l.to_document_title, l.to_document_short_title),
       sub: l.to_kind === "section" ? docName(l.to_document_title, l.to_document_short_title) : (KIND[l.to_kind] || ""), hash: l.to_kind === "section" ? "section/" + enc(l.to_id) : "document/" + enc(l.to_id) })), max: 8 }]);
   const small = await smallFormOf(f);
+  if (movedOn()) return;
   show(trailBar(), el("div", { class: "formtop" }, el("div", {}, el("p", {}, el("span", { class: "tag strong" }, "Skjema"), f.number ? el("span", { class: "tag" }, f.number) : null),
     el("h1", { class: "small" }, f.title),
     el("p", { class: "soft" }, f.owner_name || "", f.units_stated ? " · gjelder " + number(f.units_stated) + " enheter ifølge registeret" : ""),
@@ -152,8 +155,10 @@ function formsAnalysis(rows) {
 // it: a document's id gives the forms whose stated basis was placed on that document or a section of it (the same forms a
 // law's page counts), and any other text is put in the field.
 async function formsView(outside, narrowed) {
+  const movedOn = pageWatch();
   const onDocument = /^(law|forskrift):/.test(narrowed || "") ? narrowed : null;
   const [body, links, named] = await Promise.all([everyRow("/forms"), everyRow("/form-links"), onDocument ? api("/documents/" + enc(onDocument)).catch(notThere) : null]);
+  if (movedOn()) return;
   const all = formRows(body.data, links.data), rows = onDocument ? all.filter(r => r.documents.has(onDocument)) : all;
   const documentName = named ? docName(named.data.title, named.data.short_title) : onDocument;
   const owners = [...new Set(rows.map(r => r.owner_name).filter(Boolean))].sort((a, b) => a.localeCompare(b, "nb"));
@@ -354,6 +359,7 @@ const moreLead = (p, words) => el("p", { class: "lead" }, number(p.found) + " pa
       + (p.borderline ? number(p.borderline) + (p.borderline === 1 ? " er et grensetilfelle. " : " er grensetilfeller. ") : "")
       + "Ingen er validert av en person.");
 async function moreDutiesView(asked) {
+  const movedOn = pageWatch();
   const kind = asked === "forskrift" ? "forskrift" : "law", words = DUTY_KIND[kind], list = el("ol", { class: "list" }), wrap = el("div", {}, list);
   const load = async (after, button) => {
     const body = await api("/more-duties", { limit: 100, after, kind });
@@ -364,6 +370,7 @@ async function moreDutiesView(asked) {
     return body;
   };
   const body = await load(null, null), p = body.page;
+  if (movedOn()) return;
   visit("Flere pliktkandidater (utkast)");
   show(trailBar(), el("p", {}, el("span", { class: "tag draft merke-utkast" }, "Første utkast"), p.found_by_a_model ? el("span", { class: "tag draft merke-ki" }, "Funnet av KI") : null, notReviewed()),
     el("p", { class: "overline" }, words.over), el("h1", { class: "small" }, "Flere paragrafer i " + (kind === "law" ? "lov" : "sentrale forskrifter") + " som kan legge en plikt på kommunen"),
@@ -409,6 +416,7 @@ function dutyCounts(kind, page, others) {
       page.outside_counts.map(c => line(c.id, c.source, "minst " + number(c.value), "oppgaver", () => [(COUNTED_BY[c.counter] || (() => null))(), c.url ? el("p", {}, outside(c.url, "Åpne kilden: " + c.found_in)) : null]))]));
 }
 async function dutiesView(asked) {
+  const movedOn = pageWatch();
   const kind = asked === "forskrift" ? "forskrift" : "law", words = DUTY_KIND[kind];
   const list = el("ol", { class: "list" }), wrap = el("div", {}, list);
   const load = async (after, button) => {
@@ -418,7 +426,8 @@ async function dutiesView(asked) {
     const next = more(body, load); if (next) wrap.append(next);
     return body;
   };
-  const body = await load(null, null), others = await api("/more-duties", { limit: 1, kind }).catch(notThere);   // null when the build has none
+  const body = await load(null, null), others = await api("/more-duties", { limit: 1, kind }).catch(notThere), meets = kind === "law" ? await dutyServicesOf("") : null;   // null when the build has none
+  if (movedOn()) return;
   visit(kind === "law" ? "Pliktkandidater (utkast)" : "Pliktkandidater i forskrift (utkast)");
   show(trailBar(), el("p", {}, el("span", { class: "tag draft merke-utkast" }, "Første utkast"), notReviewed()),
     el("p", { class: "overline" }, words.over), el("h1", { class: "small" }, words.title),
@@ -427,7 +436,7 @@ async function dutiesView(asked) {
       others.page.found_by_a_model ? ", de fleste funnet av KI. Ingen er validert." : ", funnet av " + PROGRAM + ". Ingen er validert.") : null,
     el("p", {}, "Vis: ", kind === "law" ? el("strong", {}, "lover") : link(DUTY_KIND.law.address, "lover"), " · ", kind === "forskrift" ? el("strong", {}, "sentrale forskrifter") : link(DUTY_KIND.forskrift.address, "sentrale forskrifter")),
     el("p", {}, link("supervision", "Se paragrafer som kan gi staten tilsyn med kommunen"), " · ", link("reporting", "Se hva kommunen skal rapportere"), " · ", link("departementer", "Se hvilke departementer pliktene kommer fra"),
-      kind === "law" && await dutyServicesOf("") ? [" · ", link("duty-services", "Se hvilke plikter vi ikke fant en tjeneste til")] : null), reviewIt(), caveats(body), dutyKinds(body.page, kind), dutyCounts(kind, body.page, others && others.page), el("h2", { class: "small" }, kind === "law" ? "Lov for lov" : "Forskrift for forskrift"), wrap);
+      meets ? [" · ", link("duty-services", "Se hvilke plikter vi ikke fant en tjeneste til")] : null), reviewIt(), caveats(body), dutyKinds(body.page, kind), dutyCounts(kind, body.page, others && others.page), el("h2", { class: "small" }, kind === "law" ? "Lov for lov" : "Forskrift for forskrift"), wrap);
   foot(body);
 }
 // The words about them on a law's or a regulation's own page: in the lead, and over their table.
@@ -435,8 +444,10 @@ const moreFound = rows => "I tillegg har " + foundIn(rows) + (rows.some(byWords)
 const moreSection = (further, name) => el("section", { class: "group", id: "flere-plikter" }, el("h2", { class: "small" }, "Flere paragrafer, funnet av " + foundIn(further.data) + " (" + number(further.data.length) + ") ", notReviewed()),
       el("p", {}, "Disse står for seg fordi de er funnet på en annen måte. Ordene er paragrafens egne." + (further.data.some(byModel) ? " Der KI har funnet paragrafen, står modellen og datoen i raden." : "")), caveats(further), moreDutyTable(further.data, name));
 async function dutiesDocument(id) {
+  const movedOn = pageWatch();
   const [doc, body, others] = await Promise.all([api("/documents/" + enc(id)), all("/documents/" + enc(id) + "/duties"), all("/documents/" + enc(id) + "/more-duties").catch(notThere)]);
   const d = doc.data, further = others && others.data.length ? others : null, meets = await dutyServicesOf(id);
+  if (movedOn()) return;
   visit(short(docName(d.title, d.short_title), 24) + " · pliktkandidater");
   show(trailBar(), el("p", {}, el("span", { class: "tag draft merke-utkast" }, "Første utkast"), notReviewed(), " ", inForceTag(d.in_force_state, d.in_force_next, d.kind, d.in_force_decree || d.in_force_decrees)),
     el("p", { class: "overline" }, "Paragrafer som kan legge en plikt på " + dutyWhom(body.data)), el("h1", { class: "small" }, docName(d.title, d.short_title)),
@@ -467,8 +478,10 @@ function ministryFinding(rows, page) {
     most.length ? el("p", {}, "Flest slike paragrafer utenom har ", most.map((r, i) => [i ? (i === most.length - 1 ? " og " : ", ") : "", link("departementer/" + enc(r.ministry), r.ministry), " (" + number(r.law_duty_candidates) + ")"]), ".") : null);
 }
 async function ministriesView() {
+  const movedOn = pageWatch();
   const body = await api("/ministries"), page = body.page, duties = page.law_duty_candidates !== null;
   const others = duties ? await api("/more-duties", { limit: 1, kind: "law" }).catch(notThere) : null;   // the second list is not counted by ministry
+  if (movedOn()) return;
   const withShare = (part, whole) => r => number(r[part]) + (r[whole] ? " (" + share(r[part], r[whole]) + ")" : "");
   visit("Departementer");
   const pages = ministry.cards(body.data);
@@ -544,7 +557,9 @@ function supervisionCaveats(body) {
       "At radene stemmer, viser ikke at listen er fullstendig.", ...body.caveats_nb_short.slice(kept)] : undefined });
 }
 async function supervisionView() {
+  const movedOn = pageWatch();
   const [body, general] = await Promise.all([api("/supervision-powers", { over: "kommune", limit: 200 }), api("/supervision-powers", { over: "law", limit: 1 })]);
+  if (movedOn()) return;
   const sections = new Set(body.data.map(r => r.section_id)).size;
   visit("Statlig tilsyn (utkast)");
   show(trailBar(), el("p", {}, el("span", { class: "tag draft merke-utkast" }, "Første utkast"), notReviewed()),
@@ -578,7 +593,9 @@ function reportingOnSection(body) {
     body.data.map(r => [el("p", {}, "Ber om: " + asksWords(r) + (recipientWords(r) ? ". Mottaker, slik teksten sier det: " + recipientWords(r) : "") + "."), reportingSentences(r)]), el("p", {}, link("reporting", "Se alle paragrafene")), caveats(body));
 }
 async function reportingView() {
+  const movedOn = pageWatch();
   const [kor, drafts] = await Promise.all([everyRow("/kor-duties").catch(notThere), everyRow("/reporting-duties").catch(notThere)]);
+  if (movedOn()) return;
   if (!kor && !drafts) throw new Error("Dette bygget har ingen rapporteringsplikter");
   visit("Rapportering fra kommunen");
   const choice = (id, label, values, words) => { const s = el("select", { id }, el("option", { value: "" }, "Alle"), values.map(v => el("option", { value: v }, words ? words[v] : v))); return [s, el("label", { for: id }, label, s)]; };
@@ -614,7 +631,9 @@ async function reportingView() {
   foot(...[kor, drafts].filter(Boolean));
 }
 async function korDutyView(id) {
+  const movedOn = pageWatch();
   const body = await everyRow("/kor-duties"), r = body.data.find(d => d.id === id);
+  if (movedOn()) return;
   if (!r) throw new Error("Ingen rapporteringsplikt har id " + id + " i dette bygget");
   visit(short(r.title, 26));
   const line = (name, ...what) => [el("dt", {}, name), el("dd", {}, ...what)], on = korOn(r), marked = r.legal_basis.filter(b => b.on_the_reporting_list).length;
@@ -642,6 +661,7 @@ function countChoice(base, by, withForms, withDuties) {
       key === by ? el("strong", { class: "tag strong", "aria-current": "true" }, label) : el("a", { class: "tag", href: "#" + base + "/" + key }, label)));
 }
 async function screeningView(by, kind) {
+  const movedOn = pageWatch();
   by = COUNTS[by] ? by : "regulations_under";
   const list = el("ol", { class: "list" }), wrap = el("div", {}, list);
   const load = async (after, button) => {
@@ -653,6 +673,7 @@ async function screeningView(by, kind) {
     return body;
   };
   const body = await load(null, null);
+  if (movedOn()) return;
   const withForms = body.data.some(r => r.forms !== null && r.forms !== undefined) || body.provenance.some(p => p.input === "forms");
   visit("Hva henger det mest på");
   show(trailBar(), el("p", {}, el("span", { class: "tag draft merke-utkast" }, "Første utkast")),
@@ -666,8 +687,10 @@ async function screeningView(by, kind) {
   foot(body);
 }
 async function screeningDocument(id, by) {
+  const movedOn = pageWatch();
   by = COUNTS[by] ? by : "regulations_under";
   const [doc, body] = await Promise.all([api("/documents/" + enc(id)), all("/documents/" + enc(id) + "/screening", { by })]);
+  if (movedOn()) return;
   const d = doc.data, withForms = body.data.some(r => r.forms !== null && r.forms !== undefined);
   visit(short(docName(d.title, d.short_title), 26) + " · tellinger");
   show(trailBar(), el("p", {}, el("span", { class: "tag draft merke-utkast" }, "Første utkast")),

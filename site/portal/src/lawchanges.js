@@ -133,12 +133,14 @@ const lawChanges = (() => {
   }
 
   async function open(askedScope, askedArea) {
+    const movedOn = pageWatch();
     const get = (path, params) => api(path, params).catch(error => error && error.failed ? { failed: true } : null), code = /^\d{4}$/.test(askedScope || "") ? askedScope : null;
     const whole = async () => { const b = await get("/coming-changes", { limit: 200 }); for (let next = b && b.page && b.page.next_after; next; ) { const m = await api("/coming-changes", { limit: 200, after: next }); b.data.push(...m.data); next = m.page.next_after; } return b; };
     const [comingBody, billsBody, hearingsBody, typesBody, areasBody, euBody] = await Promise.all([whole().catch(error => { if (error && error.failed) return { failed: true }; throw error; }), get("/pending-bills"), get("/hearings"), get("/service-types"), get("/service-areas"), get("/eu-changes")]);
     const held = b => b && !b.failed ? b.data : null, areas = held(areasBody) || [], withFigures = areas.filter(a => a.cost_lines.length), kommuner = await kommuneNames(withFigures).catch(error => { if (error && error.failed) return null; throw error; });
     const chosen = (kommuner || []).find(k => k.code === code) || null, scope = chosen ? chosen.code : code || askedScope === "kommune" ? "kommune" : "alle", area = areas.some(a => a.id === askedArea) ? askedArea : null, own = {};
     if (chosen) await Promise.all(withFigures.map(a => get("/service-areas/" + enc(a.id) + "/kommuner/" + enc(chosen.code)).then(b => { if (b && b.failed) own.lost = true; else if (b) own[a.id] = b.data.lines; })));
+    if (movedOn()) return;
     const now = Date.now(), heard = held(hearingsBody) || { storting_hearings: [], ministry_consultations: null };
     const given = { coming: held(comingBody) || [], bills: (held(billsBody) || { bills: [] }).bills, hearings: heard, areas, types: held(typesBody) || [], eu: held(euBody) };
     const lostNames = !kommuner || Boolean(areasBody && areasBody.failed), lostCost = Boolean(own.lost);

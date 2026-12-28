@@ -84,11 +84,14 @@ const issueTask = (() => {
 })();
 
 async function ministryIssueBench(name, matter) {
+  const movedOn = pageWatch();
   const body = await api("/ministries/" + enc(name)).catch(notThere);
+  if (movedOn()) return;
   if (!body) return ministryChoose("Vi fant ikke departementet i adressen.");
   const T = issueTask, row = (body.data.issues || []).find(r => T.matterOf(r) === matter && kiMarked(r));
   if (!row) return ministryMatters(name, "Vi fant ikke saken i adressen.");
   const dated = lawDated(body.build), rule = await quotedRule(MINISTRY_RULES.letter, dated), takes = [];
+  if (movedOn()) return;
   const m = { ...T.issueOf(name, row, { ...body.data, rule, dated }), code: "", areas: [], duties: null, lawSource: {} };
   const today = m.ways.find(w => w.today);
   const choice = sectionChoice(s => T.alternativesOf(m, s), "Hva vil dere gjøre?", ""), form = ministryForm(ui => { for (const t of takes) t.hidden = ui.s.kind !== ministryTask.NOTE; });

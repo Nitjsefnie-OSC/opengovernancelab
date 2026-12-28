@@ -33,7 +33,9 @@ const dutyServiceCounts = p => el("div", { class: "figures-wrap" }, el("table", 
   el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "Hva KI mener paragrafen ber om"), el("th", { scope: "col" }, "Paragrafer"))),
   el("tbody", {}, ["service", "how", "own", "not_a_duty"].map(s => el("tr", {}, el("th", { scope: "row" }, DUTY_ASKS[s], " ", el("span", { class: "soft" }, DUTY_ASKS_MEANS[s])), el("td", {}, number(p[s])))))));
 async function dutyServicesView(of) {
+  const movedOn = pageWatch();
   const body = await everyRow("/duty-services", of ? { document: of } : {}), rows = body.data, p = body.page, law = of && rows.length ? dutyLaw(rows[0]) : null;
+  if (movedOn()) return;
   visit(law ? "Plikter og tjenester: " + short(law, 24) : "Plikter og tjenester");
   show(trailBar(), el("p", {}, el("span", { class: "tag draft merke-ki" }, "Lest av KI"), notReviewed(), rows.length ? el("span", { class: "soft" }, " " + dutyServiceBy(rows) + ".") : null),
     el("p", { class: "overline" }, law || "Kommunens plikter i lov"), el("h1", { class: "small" }, "Hvilke plikter fant vi ingen tjeneste til?"),

@@ -29,7 +29,9 @@ function accuracyLink(r) {
       r.not_covered && r.not_covered.length ? " Ingen lenke for " + r.not_covered.map(sectionName).join(", ") + "." : ""));
 }
 async function accuracyView() {
+  const movedOn = pageWatch();
   const body = await api("/accuracy"), { figures: f, sections, links, about } = body.data;
+  if (movedOn()) return;
   visit("Hvor godt treffer lovgrafen?");
   const all = sections.flatMap(s => s.references.map(r => ({ ...r, target: s }))), differ = all.filter(r => r.found_by !== "both"), counted = sections.map(s => s.both + s.only_count);
   const total = counted.reduce((a, b) => a + b, 0), top = sections[counted.indexOf(Math.max(...counted))], none = sections.filter(s => !s.both && !s.only_count).length;

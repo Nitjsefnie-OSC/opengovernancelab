@@ -38,7 +38,9 @@ async function solutionsBlock(t) {
 // The two ways to see the same list: the services, or the services with their solutions.
 const servicesOrSolutions = here => el("nav", { class: "twoways not-in-note", "aria-label": "Tjenester eller løsninger" }, [["service-types", "Tjenester"], ["losninger", "Løsninger"]].map(([hash, words]) => { const a = link(hash, words); if (hash === here) a.setAttribute("aria-current", "page"); return a; }));
 async function solutionsView() {
+  const movedOn = pageWatch();
   const [body, known] = await Promise.all([api("/service-types"), solutionSources()]);
+  if (movedOn()) return;
   visit("Løsninger");
   const rows = body.data.filter(t => !ofState(t)).map(t => ({ t, list: solutionsOf(t, known) })).sort((a, b) => a.t.label.localeCompare(b.t.label, "nb"));
   const have = rows.filter(r => r.list.length), none = rows.filter(r => !r.list.length), of = type => have.filter(r => r.list.some(s => s.type === type));
