@@ -33,6 +33,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms)), f = document.getElementB
   out.land = { years: await until2060(), all: words(moving), name: moving.querySelector("a").getAttribute("aria-label") };
   moving.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" })); const at = seen()[0]; await wait(3000); out.land.held = [at, seen()[0], moving.classList.contains("held")]; moving.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse" }));
   await press(moving.querySelector("a")); out.land.leads = d().activeElement.id;
+  const slide = async y => { const s = d().getElementById("sim-year"); s.value = y; s.dispatchEvent(new Event("input", { bubbles: true })); await wait(400); return [...d().querySelectorAll(".sim table")].filter(t => words(t.querySelector("caption"))?.startsWith("Inntekter i " + y)).map(t => [...t.querySelectorAll("tbody tr")].map(r => [words(r.querySelector("th")), words(r.querySelector("td"))]))[0]; }, was = d().getElementById("sim-year").value; out.budget = [await slide(2035), await slide(2060), words(sim)]; await slide(was);
   out.all = words(sim); const over = () => d().documentElement.scrollWidth - d().documentElement.clientWidth; out.wide = over(); out.at = f.contentWindow.location.hash;
   await press(d().querySelectorAll(".sim-question button")[1]); out.tried = [f.contentWindow.location.hash, words(d().querySelector("#sim-spill [role=status]"))];
   const tax = d().getElementById("sim-tax"); tax.value = 99; tax.dispatchEvent(new Event("input", { bubbles: true })); await wait(400); out.taxed = f.contentWindow.location.hash; out.rules = [[...d().querySelectorAll(".sim-rules")].find(a => a.textContent.includes("veien din")).getAttribute("href"), [...d().querySelectorAll(".sim-question tbody tr")].filter(r => !r.querySelector(".sim-rules")).length];
@@ -127,6 +128,15 @@ def test_every_assumption_can_be_seen_and_changed_before_the_first_result(drawn,
     assert "KI foreslo 3." in said and "noen endret av deg" in page and address.endswith("/a:fund_return=4"), "the address says what the result rests on"
     assert not re.search(r"I 2060 mangler det 4,\d prosent", page), "the first result is worked out again"
     assert drawn["refused"] == ["Modellen kan ikke regne med det tallet. Det gamle står.", "4"]
+
+
+def test_the_budget_table_names_what_is_missing(drawn):
+    """Issue #1092."""
+    early, late, page = drawn["budget"]
+    late_, over = dict(late), "Ut over 3 prosent (det som mangler)"
+    assert over not in dict(early) and "Fra oljefondet, inntil 3 prosent av fondet" in late_
+    missing = late_[over]
+    assert f"Det som mangler i 2060, er {missing} milliarder kroner" in page and "når 3 prosent av oljefondet er brukt. Fra 20" in page
 
 
 def test_no_table_has_both_adopted_budgets_and_the_models_results(drawn):
