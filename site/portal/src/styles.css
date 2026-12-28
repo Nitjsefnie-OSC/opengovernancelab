@@ -405,6 +405,9 @@
   .chart .dot { fill: var(--accent); stroke: var(--bg); stroke-width: 2; }
   .chart .hit { fill: transparent; }
   .chart .grid { stroke: var(--line); stroke-width: 1; }
+  .nr-line { fill: none; stroke-width: 2; stroke-linecap: round; } .nr-ahead { stroke-dasharray: 2 5; } .nr-dot { stroke: var(--bg); stroke-width: 1.5; } .nr-at { stroke: var(--soft); stroke-width: 1; }   /* the pictures of oil, gas and electricity (resources.js) */
+  .nr-chart { min-width: 0; } .nr-chart svg { touch-action: pan-y; } .nr-now { min-height: 3.2em; margin: 4px 0; font-size: .9rem; } .nr-key { display: flex; flex-wrap: wrap; gap: 2px 16px; list-style: none; margin: 4px 0 8px; padding: 0; font-size: .9rem; }
+  .nr-key i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-right: 6px; vertical-align: -2px; } .nr-key .nr-dashes { width: 24px; height: 0; border-radius: 0; border-top: 2px dashed var(--ink); vertical-align: middle; } .nr-scroll { overflow: auto; max-height: 26rem; }
   .chart text { fill: var(--soft); font-size: 12px; }
   .chart text.value { fill: var(--ink); font-weight: 500; }
   .figures { border-collapse: collapse; width: 100%; font-size: .95rem; margin: 8px 0 4px; }
@@ -448,6 +451,7 @@
     table.rows .num { text-align: left; white-space: normal; }   /* a figure stands beside its head, not at the far edge */
     table.rows.plain thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }   /* nothing to press in it, and each value names its head */
     table.rows td[data-head]::before { content: attr(data-head) ": "; color: var(--soft); }
+    table.rows td.nr-none { display: none; }
   }
   .pager { margin: 10px 0 0; } .pager button { min-height: 40px; padding: 6px 14px; }
   .graphbox { margin: 10px 0 0; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); padding: 8px; }

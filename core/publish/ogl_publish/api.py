@@ -32,7 +32,7 @@ from ogl_ontology.ids.citation import chapter_key, chapter_number, cite_names, m
 
 from . import VERSION, citedin, country, countrybrief, ssbexact
 from . import ministry as ministry_figures
-from . import ministrybrief, ministryissue, ministrywork, serviceuse, simulator, statebudget
+from . import ministrybrief, ministryissue, ministrywork, referenceseries, serviceuse, simulator, statebudget
 from .rulefaults import STATES as RULE_FAULT_STATES, stands_in
 from .rulepower import passes_on
 from .steps import lawstack, stategrants
@@ -2432,6 +2432,20 @@ def simulated(request: Request) -> Answer:
     return Answer(found, SIMULATOR_TABLES, statements=SIMULATOR_STATEMENTS, caveats=(SIMULATOR_IS, STATE_BUDGET_IS))
 
 
+REFERENCE_TABLES = (referenceseries.VALUES, referenceseries.SERIES, referenceseries.GAP)
+REFERENCE_IS = ("Each figure is the publisher's own, for one year. A year of kind forecast is what the publisher expects, and never this project's or a model's forecast. A series with `summed` holds a sum this project has made of the "
+                "publisher's figures. The publishers do not count alike: figures of two of them for the same thing need not agree, and prices of different years are not set side by side.")
+REFERENCE_STATEMENTS = {"link_class": "asserted", "review_status": "unreviewed", "meaning": "the figures and the forecasts are the publishers'; the short titles, which series stand together and the sums named in summed are this project's"}
+
+
+def reference_series(request: Request) -> Answer:
+    """Oil and gas, and electricity, year by year: measured, and what the publisher itself expects."""
+    found = referenceseries.of(ministry_figures.rows_of(request.db))
+    if found is None:
+        raise ApiError(404, "this build has no reference series")
+    return Answer(found, REFERENCE_TABLES, statements=REFERENCE_STATEMENTS, caveats=(REFERENCE_IS,))
+
+
 SERVICE_USE_TABLES = (serviceuse.USERS, serviceuse.COST, serviceuse.HOURS)
 SERVICE_USE_IS = ("The users of each service by age and the hours worked are SSB's. What one user costs is this project's arithmetic: SSB's sum for the service divided by SSB's number of users in the same year. It is an average, so those with small and with "
                   "great needs are added together, and it is at the prices of that year. The services do not add up to all the public sector does, and one person may use several. The hours are those of SSB's national accounts, foreign-going shipping among them: unpaid work, and work done abroad for what is imported, are not in them.")
@@ -4620,6 +4634,8 @@ NORWEGIAN: dict[str, str] = {
     PERSPECTIVES_ARE: ("De tre måtene å se landet på har temaer som vi har valgt. Tallene er SSBs for hele landet, og tabellen står ved hvert tall. Der vi har lagt sammen eller delt SSBs tall, står det. Tall for årene som kommer, er SSBs framskriving. "
                        "KI har valgt hvilke lover som hører til et tema, og skrevet hva som skiller seg ut og hva som kan gjøres. Det er skrevet før siden ble bygd, og ingen har validert det. Et program har sjekket at ordene står i loven, og satt inn tallene. "
                        "Det kan ikke se om en annen lov betyr mer, eller om analysen er riktig. Lovene er eksempler, og listen er ikke komplett."),
+    REFERENCE_IS: ("Hvert tall er utgiverens eget og gjelder ett år. Et anslag er det utgiveren selv venter, aldri vårt eller en KI-modells. Der vi har lagt sammen utgiverens tall, står det ved tallene. "
+                   "Utgiverne teller ikke likt, så to av dem kan ha ulike tall for det samme. Beløp i priser fra ulike år kan ikke settes rett ved siden av hverandre."),
     SERVICE_USE_IS: ("Brukerne av hver tjeneste etter alder og timene med arbeid er SSBs tall. Hva én bruker koster, har vi regnet ut: SSBs sum for tjenesten delt på SSBs antall brukere samme år. Det er et gjennomsnitt, så de med små og de med store behov er lagt "
                      "sammen, og det er i prisene for det året. Tjenestene er ikke alt det offentlige gjør, og én person kan bruke flere. Timene er de i SSBs nasjonalregnskap, også utenriks sjøfart: ulønnet arbeid, og arbeid i andre land for det vi importerer, er ikke med."),
     SIMULATOR_IS: ("SIM Norge er en modell for å prøve valg, og ikke en prognose. Hvert tall den starter fra, er lest i kilden det lenker til, eller regnet ut av oss fra slike tall, og da står det hvordan. Der ingen kilde har et tall, "
@@ -5066,6 +5082,7 @@ NORWEGIAN_SHORT: dict[str, str] = {
     OUTDATED_MISSES: "Listen er ikke fullstendig: henvisninger uten lenke hos Lovdata mangler.",
     MINISTRIES_ARE: "Departementet er det Lovdata oppgir; det sier ikke hvem reglene gjelder for.",
     MINISTRY_BUDGET_IS: "Budsjettet er det Stortinget vedtok i desember, uten inntekter, lån og overføringen til oljefondet.",
+    REFERENCE_IS: "Et anslag er det utgiveren selv venter, og utgiverne teller ikke likt.",
     SERVICE_USE_IS: "Hva én bruker koster, er et gjennomsnitt vi har regnet ut av SSBs tall.",
     SIMULATOR_IS: "En modell for å prøve valg, ikke en prognose, og antakelsene i den er skrevet av KI og ikke validert.",
     STATE_BUDGET_IS: "Budsjettet er det Stortinget vedtok i desember; olje og gass, overføringen til oljefondet og lån står for seg.",
@@ -5183,6 +5200,7 @@ ROUTES: tuple[Route, ...] = (
           ministries, (), ("document", "duty_candidate", *ministry_figures.TABLES, ministrybrief.KIND)),
     Route("/v1/ministries/{name}", "One ministry: its state budget, its staff, the people its services are for and what the ages alone will bring, what Riksrevisjonen found, an AI summary, the issues to look at first, work that automation and AI might ease, and its laws and regulations",
           ministry, (), ("document", "duty_candidate", *ministry_figures.TABLES, ministrybrief.KIND, ministryissue.TABLE, ministrywork.TABLE, "in_force_decree")),
+    Route("/v1/reference-series", "Oil and gas, and electricity, year by year: what was measured and what the publisher itself expects, with the source of each series and what was not found", reference_series, (), REFERENCE_TABLES),
     Route("/v1/service-use", "The users of eleven public services by age, what one user costs, and the hours worked since 1970 by what the work is for", service_use, (), SERVICE_USE_TABLES),
     Route("/v1/simulator", "What SIM Norge starts from: figures with their sources, residents by age, fish, weather, the state budget by what drives it, and every assumption an AI wrote", simulated, (), SIMULATOR_TABLES),
     Route("/v1/state-budget", "The state budget by chapter and post, spending and income, for this year and the next, with the sums per ministry and per source of income", state_budget, (), (statebudget.TABLE,)),

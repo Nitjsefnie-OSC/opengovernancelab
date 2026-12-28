@@ -38,6 +38,7 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/budget_ties.json      which posts of the state budget pay for what a law or a section is about, an AI model's pairs, for the money in Lovlab
     data/pyramid.json          every law and regulation with what stands under it, by layer and ministry, for the pyramid in Utforsk
     data/state_budget.json     the state budget by chapter and post, spending and income, this year and the next; only when the build has it
+    data/reference_series.json  oil and gas, and electricity, year by year, with the publishers' own forecasts; only when the build has them
     data/service_use.json      the users of eleven public services by age, what one costs, and the hours worked since 1970; only when the build has them
     data/simulator.json        what SIM Norge starts from: figures with their sources, and every assumption an AI wrote; only when the build has it
     data/catalogue_services.json  the services registered in Felles datakatalog
@@ -122,6 +123,7 @@ from . import (  # one to a line, in alphabetical order (issue #620)
     plainpages,
     privacy,
     pyramid,
+    referenceseries,
     sectionhistory,
     serviceuse,
     simulator,
@@ -595,6 +597,9 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
     used = serviceuse.of(ministry.rows_of(db))
     if used:
         writer.write("data/service_use.json", used)
+    reference = referenceseries.of(ministry.rows_of(db))
+    if reference:
+        writer.write("data/reference_series.json", reference)
 
     # --- where to complain about a decision on each service (only when the build has the rules) ---
     has_appeals = api._has_table(db, "service_type_appeal")
@@ -893,6 +898,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         **({"budget_ties": [api.BUDGET_TIES_ARE]} if api._has_table(db, "budget_tie") else {}),
         **({"state_budget": [api.STATE_BUDGET_IS]} if budget else {}),
         **({"service_use": [api.SERVICE_USE_IS]} if used else {}),
+        **({"reference_series": [api.REFERENCE_IS]} if reference else {}),
         **({"simulator": [api.SIMULATOR_IS, api.STATE_BUDGET_IS]} if simulated else {}),
         "pyramid": [api.PYRAMID_IS, *([api.MINISTRY_BUDGET_IS] if "ministry_budget" in pyramid.tables(db) else []), *([api.STATE_BUDGET_IS] if budget else []), *([api.PYRAMID_GROUPS_ARE] if "group_tie" in pyramid.tables(db) else []), *([api.PERSPECTIVES_ARE] if "perspective_figure" in pyramid.tables(db) else []), api.SERVICE_TYPES_ARE, api.CURRENT_LAW_ONLY],
         "section_comments": ([*api.comments_say(db)[1], *comments_not_read] if has_comments else []),
@@ -971,6 +977,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                        "pyramid": provenance(*pyramid.tables(db)),
                        **({"state_budget": provenance(statebudget.TABLE)} if budget else {}),
                        **({"service_use": provenance(*api.SERVICE_USE_TABLES)} if used else {}),
+                       **({"reference_series": provenance(*api.REFERENCE_TABLES)} if reference else {}),
                        **({"simulator": provenance(*api.SIMULATOR_TABLES)} if simulated else {}),
                        **({"lab_cases": provenance("lab_case", "lab_case_section", "section", "document")} if api._has_table(db, "lab_case") else {}),
                        **({"scenario_laws": provenance("scenario_choice", "scenario_law", "section", "document")} if api._has_table(db, "scenario_choice") else {}),
@@ -1094,6 +1101,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
             "notice_texts": api.NOTICE_TEXTS_SAY,
             "outdated_references": api.OUTDATED_SUGGESTED,
             "pyramid": api.PYRAMID_STATEMENTS,
+            "reference_series": api.REFERENCE_STATEMENTS,
             "references": api.ASSERTED,
             "regelide_section": api.REGELIDE_STATEMENTS,
             "regelide_services": api.REGELIDE_STATEMENTS,
