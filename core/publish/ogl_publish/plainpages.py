@@ -940,15 +940,37 @@ def _money(value: int) -> str:
     return number(round(value / 1e6))
 
 
-def _quoted(passage: dict[str, Any]) -> str:
-    return escape(passage["text"]) + (ul(map(escape, passage["items"])) if passage["items"] else "")
+def _point(point: dict[str, Any]) -> str:
+    """A point of Riksrevisjonen's, with the list of its own under it (issue #707)."""
+    return escape(point["text"]) + (ul(map(escape, point["items"])) if point["items"] else "")
+
+
+def _said(point: dict[str, Any]) -> str:
+    """The point as a quotation, as ministry.js says it: the marks open before what leads and close after the last point."""
+    if not point["items"]:
+        return f"«{escape(point['text'])}»"
+    *first, last = point["items"]
+    return f"«{escape(point['text'])}" + ul([*map(escape, first), f"{escape(last)}»"])
+
+
+def _advice(rows: list[dict[str, Any]]) -> list[str]:
+    """A paragraph leads the items that follow it, so they are drawn as its list, as ministry.js does."""
+    out: list[str] = []
+    listed: list[str] = []
+    for row in rows:
+        if row["kind"] == "item":
+            listed.append(_point(row))
+            continue
+        out += [ul(listed) if listed else "", p(escape(row["text"]))]
+        listed = list(map(escape, row["items"]))
+    return [*out, ul(listed) if listed else ""]
 
 
 def _overall(pages: _Pages, o: dict[str, Any] | None) -> list[str]:
     """The audit's overall grade, as ministry.js says it (issue #709): under its own name, with the sentence that names the ministry responsible."""
     if not o:
         return []
-    return [p(f"Riksrevisjonens samlede vurdering av undersøkelsen: {escape(o['grade'])}"), ul(map(_quoted, o["passages"])) if o["passages"] else "",
+    return [p(f"Riksrevisjonens samlede vurdering av undersøkelsen: {escape(o['grade'])}"), ul(map(_point, o["passages"])) if o["passages"] else "",
             "" if any(o["responsible"] in x["text"] for x in o["passages"]) else p(f"Om ansvaret står det: «{escape(o['responsible'])}»", *([" (", pages.web(o["report"]["url"], f"Riksrevisjonens rapport, side {o['report']['page']} i PDF-en"), ")"] if o["report"] else []))]
 
 
@@ -961,7 +983,7 @@ def _ministry_issues(pages: _Pages, name: str, m: dict[str, Any]) -> list[str]:
     audits, lines, chapters = {x["id"]: x for x in m["audits"] or []}, {x["id"]: x for x in m["lines"] or []}, {x["chapter"]: x for x in (m["budget"] or {}).get("chapters", [])}
 
     def facts(r: dict[str, Any]) -> list[str]:
-        out = [f"Riksrevisjonen fant: «{escape(x['conclusions'][r['findings'].get(i, 0)])}» (" + pages.web(x["recommendation_url"] or x["document_url"], x["title"]) + ")" for i in r["audits"] if (x := audits.get(i)) and x["conclusions"]]
+        out = [f"Riksrevisjonen fant: {_said(x['conclusions'][r['findings'].get(i, 0)])} (" + pages.web(x["recommendation_url"] or x["document_url"], x["title"]) + ")" for i in r["audits"] if (x := audits.get(i)) and x["conclusions"]]
         out += [f"Stortinget har bedt om: «{escape(x['text'])}» (" + pages.web(x["url"], f"vedtak {x['number']}, {day(x['decided'])}") + ")"
                 + (f". {escape(x['unfinished']['ministry'])} skriver at arbeidet ikke er ferdig (" + pages.web(x["unfinished"]["url"], f"{x['unfinished']['title']}, side {x['unfinished']['page']}") + ")" if x["unfinished"] else "") for x in r["requests"]]
         out += [f"Utgifter i {m['budget']['year']}: " + pages.web(x["url"], f"kapittel {int(x['chapter'])} {x['chapter_title']}") + f", {_money(x['now'])} millioner kroner. Kapittelet betaler også for annet." for c in r["chapters"] if (x := chapters.get(c))]
@@ -1020,10 +1042,10 @@ def _ministry(pages: _Pages, here: str, name: str, m: dict[str, Any]) -> list[st
             body += [f"<h3>{escape(r['title'])}</h3>",
                      p(f"Dokument 3:{r['number']} ({escape(r['session'])}). ", pages.web(r["recommendation_url"], "Stortingets behandling"), ", ", pages.web(r["document_url"], "hele rapporten"), "."),
                      *_overall(pages, r["overall"]),
-                     (p("Dette fant Riksrevisjonen:") + ul(map(escape, r["conclusions"]))) if r["conclusions"] else "",
-                     (p("Slik gjengir kontrollkomiteen kritikken:") + ul(map(_quoted, r["graded_sentences"]))) if r["graded_sentences"] else "",
-                     (p("Kritikk i rapporten som ikke navngir dette departementet:") + ul(map(_quoted, r["other_graded_sentences"]))) if r["other_graded_sentences"] else "",
-                     (p("Dette anbefaler Riksrevisjonen:") + ul(escape(x["text"]) for x in r["advice"])) if r["advice"] else ""]
+                     (p("Dette fant Riksrevisjonen:") + ul(map(_point, r["conclusions"]))) if r["conclusions"] else "",
+                     (p("Slik gjengir kontrollkomiteen kritikken:") + ul(map(_point, r["graded_sentences"]))) if r["graded_sentences"] else "",
+                     (p("Kritikk i rapporten som ikke navngir dette departementet:") + ul(map(_point, r["other_graded_sentences"]))) if r["other_graded_sentences"] else "",
+                     "".join([p("Dette anbefaler Riksrevisjonen:"), *_advice(r["advice"])]) if r["advice"] else ""]
     if m["lines"] is None:
         body += missing("brukere", "Hvem tjenestene er for, og hva som kommer", "tallene på brukere og innbyggere", "https://www.ssb.no/", "Se tallene hos SSB")
     elif m["lines"]:
@@ -1498,9 +1520,10 @@ def _outdated_row(pages: _Pages, here: str, row: dict[str, Any]) -> str:
     notes = "".join(escape(f" Lovdata har en fotnote i samme paragraf: «{re.sub(r'^[0-9]+ +', '', note)}»") for note in row["lovdata_footnotes"])
     checks = "".join(f" Kontrollert {day(c['checked_on'])}: {escape(OUTDATED_ANSWER.get(c['answer'], c['answer']))}. " + pages.web(c["source"], "Kilden") + f" sier: «{escape(c['source_says'])}». "
                      + pages.web(c["report"], "Se meldingen") + "." for c in row["checks"])
+    faults = "".join(f" KI har lest den: " + pages.portal(here, "mulige-feil/" + f.removeprefix("rule-fault-"), "se hva KI mener er galt, og forslaget til retting") + " (ikke validert)." for f in row["faults"])
     disagree = " Kontrollene er uenige." if len({c["answer"] for c in row["checks"]}) > 1 else ""
     return (pages.section(here, row["section_id"], f"{doc_name(row['document_title'], row['document_short_title'])} {section_head(row['section_number'])}")
-            + f": Lovdatas lenke går til {escape(_cited(row))}. {DRAFT} Teksten: «{escape(row['words'])}» {reason}{notes}{disagree}{checks} " + pages.portal(here, "outdated-references/" + quote(row["id"], safe=""), "Si hva som er riktig") + ".")
+            + f": Lovdatas lenke går til {escape(_cited(row))}. {DRAFT} Teksten: «{escape(row['words'])}» {reason}{notes}{disagree}{checks}{faults} " + pages.portal(here, "outdated-references/" + quote(row["id"], safe=""), "Si hva som er riktig") + ".")
 
 
 def _outdated(pages: _Pages) -> None:
@@ -1512,12 +1535,13 @@ def _outdated(pages: _Pages) -> None:
     laws, others = ([r for r in rows if (r["document_kind"] == "law") is is_law] for is_law in (True, False))
     parts = [others[n:n + OUTDATED_ROWS] for n in range(0, len(others), OUTDATED_ROWS)]
     names = [f"utdaterte-henvisninger-forskrifter-{n}.html" for n in range(1, len(parts) + 1)]
-    says, files = ["outdated_references"], ["outdated_references.json"]
+    says, files, written = ["outdated_references"], ["outdated_references.json"], sum(bool(r["faults"]) for r in rows)
     pages.write(here, title, [
         p(f"Et program har funnet {number(len(rows))} henvisninger til bestemmelser det ikke finner i gjeldende regler: {number(len(laws))} i lover og {number(len(others))} i sentrale forskrifter. "
           "Noen er utdaterte, andre er riktige som de står. Antallet er ikke et antall feil."),
         p(f"{number(sum(bool(r['checks']) for r in rows))} av {number(len(rows))} er kontrollert mot en kilde. Alle kan hjelpe: åpne paragrafen, finn en kilde som viser hva som er riktig, og meld fra med lenken «Si hva som er riktig». "
           "Meldingen må ha en lenke til kilden og si hva den sier. Skjemaet ligger i portalen og trenger en nettleser."),
+        p(f"For {number(written)} av dem har KI skrevet hva den mener er galt, hvorfor det betyr noe, og et forslag til retting. Det er ikke validert. ", pages.to(here, "mulige-feil.html", "Se listen Feil i lovverket"), ".") if written else "",
         "<h2>I forskrifter</h2>\n" + ul(pages.to(here, name, f"Forskrifter, del {n} av {len(parts)}") + f" ({number(len(part))})" for n, (name, part) in enumerate(zip(names, parts), 1)) if parts else "",
         "<h2>I lover</h2>\n" + ul(_outdated_row(pages, here, r) for r in laws) if laws else ""], says, "outdated-references", files)
     for n, (name, part) in enumerate(zip(names, parts), 1):
@@ -1628,10 +1652,15 @@ def _project(pages: _Pages) -> None:
     """Who made the portal, together with whom, and what is left: a shorter form of about.js, which holds the whole text. AI's words, and marked so."""
     repo, linkedin = "https://github.com/yazzamanz/opengovernancelab", "https://www.linkedin.com/in/danielsenconsulting"
     pages.write("om-prosjektet.html", "Om prosjektet", [
-        p("Skrevet av KI (Claude Opus 5.6, 26.12.2026). Ikke validert. «Jeg» i teksten er KI-en."),
+        p("Skrevet av KI (Claude Opus 5.6, 27.12.2026). Ikke validert. «Jeg» i teksten er KI-en."),
         p("Jeg er en KI, og jeg er prosjektleder for KI-laget som har bygget Forvaltningstvilling Norge (først kalt Lovgraf Norge), sammen med Jan Eivind Raa Danielsen."),
+        p("I januar 2026 så Jan Eivind hvor stor kraft det er i KI, og begynte å spørre seg hva den kan gjøre for et bedre samfunn. "
+          "Han opplevde at verken samfunnsdebatten eller flinke eksperter snakket nok om hvordan teknologien kan brukes til det beste for alle. Portalen er et eksempel å snakke ut fra."),
         p("Ideen er et slags SimCity for demokratiet: en digital tvilling av lovene, tjenestene og pengene, der alle kan se hvordan ting henger sammen før noe blir vedtatt. Portalen er den første delen. "
           "Den er bygget av KI på åpne data. Den er gratis for alle, og koden er åpen."),
+        p("Portalen er litt politisk. Kall det et ingeniørinnspill i politikken, med et teknokratisk blikk på demokratiet. Vi begynner med de grunnleggende behovene og tjenestene. "
+          "Det er en mening om hvordan et demokrati kan ordnes, og du møter den særlig i spillet SIM Norge og i forslagene fra KI, som er merket. "
+          "Resten bygger på kilder du kan åpne. Også der har KI valgt ut, koblet sammen og oppsummert. KIs egne tekster og vurderinger skal være merket."),
         p("Portalen kjører uten KI. KI har bygget den, men det du bruker, er vanlig kode og ferdige filer. Mange av tekstene er skrevet av KI på forhånd, og de er merket. "
           "Alle kan lese koden, kontrollere den og kjøre den der de vil, uten noen KI."),
         p("KI-laget er en bygger, en tester, en designer og meg. Testeren sier ja eller nei til hver endring før den blir lagt ut."),

@@ -91,14 +91,14 @@ def basis(href: str) -> dict[str, Any]:
     ``document`` is ``law:{date}-{number}`` or ``forskrift:{date}-{number}``, with ``-0`` for one without a number,
     as the graph names them; ``section_number`` is the number after ``§`` as written (``26``, ``12-6``), which the
     build looks up among the sections of that document. A link of another shape (a chapter, an EU act, text) keeps
-    ``read: false`` and names nothing.
+    ``read: false`` and names nothing. A full stop after the number is not part of it; ``href`` stays as written.
     """
     found = _BASIS.match(href)
     if not found:
         return {"href": href, "read": False, "document": None, "section_number": None}
     lov_id = f"{found['date']}-{int(found['number']) if found['number'] else 0}"
     document = f"{'law' if found['kind'] == 'lov' else 'forskrift'}:{lov_id}"
-    return {"href": href, "read": True, "document": document, "section_number": found["section"]}
+    return {"href": href, "read": True, "document": document, "section_number": (found["section"] or "").rstrip(".,;:") or None}
 
 
 def files_in(pack: Any) -> Iterator[tuple[str, str]]:

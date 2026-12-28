@@ -108,6 +108,36 @@ def shape_faults(line: Mapping[str, Any]) -> list[str]:
     return faults
 
 
+def _letters(text: str) -> str:
+    return re.sub(r"\W+", "", text).lower()
+
+
+def _place(part: str, text: str) -> int | None:
+    """Where in the letters of ``text`` the part first stands as whole words: "§ 6 a" is not in "§ 6 annet ledd"."""
+    found = re.search(rf"(?<!\w){re.escape(part)}(?!\w)", text) if _letters(part) else None
+    return len(_letters(text[:found.start()])) if found else None
+
+
+def is_about(line: Mapping[str, Any], words: str, citation: str) -> bool:
+    """Whether a finding is about the very citation a program found in ``words``, which are the text around it and can be cut.
+
+    The quote and the words are laid over each other at the citation, and every letter and figure they share has to be the same: "§ 3" in another sentence is another citation.
+    A row is about the first place the citation stands, and only that one is tried: a second "§ 5" can be the section of another act.
+    A quote can hold a second citation that nothing is wrong with. So when the finding says which words to change, they have to be in the citation, or the analysis has to name the section cited."""
+    said, around, cited, fix = _letters(line["quote"]), _letters(words), _letters(citation), line["fix"]
+    changes = [(m.start(), m.end()) for m in re.finditer(re.escape(_letters(fix["from"])), said)] if fix else []
+    named = any(re.search(rf"§\s*{re.escape(number)}(?![\w-])", line["wrong_nb"]) for number in re.findall(r"§\s*(\d+(?:-\d+)*)", citation))
+    start = _place(citation, words)
+    if start is None:
+        return False
+    for found in (m.start() for m in re.finditer(f"(?={re.escape(cited)})", said)):
+        shift = start - found
+        first, last = max(0, shift), min(len(around), shift + len(said))
+        if around[first:last] == said[first - shift:last - shift] and (not fix or named or any(a < found + len(cited) and found < b for a, b in changes)):
+            return True
+    return False
+
+
 def act(document_id: str, title: str | None) -> str:
     """An act as a rule cites it: "lov 27. juni 2008 nr. 71 om planlegging og byggesaksbehandling (plan- og bygningsloven)"."""
     kind, year, month, dayno, number = _DOCUMENT.fullmatch(document_id).groups()  # type: ignore[union-attr]

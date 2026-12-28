@@ -386,13 +386,16 @@ def _chapter_from_href(href: str | None) -> str | None:
 
 
 def _section_from_href(href: str | None) -> str | None:
-    """Parse target section from Lovdata href fragments like lov/.../§3-2a."""
+    """Parse target section from Lovdata href fragments like lov/.../§3-2a.
+
+    Some links in the packs end with a full stop, "lov/1814-05-17/§19.": it is not part of the number.
+    """
     if not href:
         return None
     match = HREF_SECTION_RE.search(href)
     if not match:
         return None
-    return _normalize_section_body(match.group("body"))
+    return _normalize_section_body(match.group("body").rstrip(".,;:")) or None
 
 
 def _period_is_date_or_abbr(rest: str, index: int) -> bool:
