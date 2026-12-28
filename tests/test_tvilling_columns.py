@@ -15,7 +15,7 @@ SRC = Path(__file__).resolve().parents[1] / "site" / "tvilling" / "src"
 AI = {
     "flater.js": {'bY("Kroner i {Y}")': 1, '"Tjenester"': 1},
     "temaer.js": {'"Største brukergruppe"': 2, '"Brukere til 2040"': 2, '"Området koster"': 1, '"Regnskapsområde"': 1, '"Tjenester på nettsiden"': 1, "s": 1},
-    "samme-tid.js": {'"Tjenester bak"': 1, '"KI spør"': 1},
+    "samme-tid.js": {'"Tema"': 1, '"Tjenester bak"': 1, '"KI spør"': 1},
     "strommer.js": {'"Tjenester"': 1, '"Feil funnet av KI"': 1},
     "roller.js": {"h": 1},   # the four roles
     # PCOL is "Hos valgt kommune" and OCOL "Rollen til valgt organ" (hvem-hvor.js)
@@ -130,6 +130,9 @@ YEARS = {
     # the days AI found the faults, wrote the drafts and made the assumptions, and the year the climate act counts cuts in emissions from
     "strommer.js": {'"Kutt i utslipp siden 1990"', '"25. til 27. desember 2026"', '"27. desember 2026"'},
     "flere-valg.js": set(), "roller.js": set(),
+    # when AI tied the services to the pages and rules and found the faults, and the year of the projection the kommuner plan for
+    "kommune.js": {'"http://www.w3.org/2000/svg"', '"desember 2026"', '"25. til 27. desember 2026"', '"2040"', '" % til 2040"', '"er 80 år eller eldre i 2040, "'},
+    "samme-tid.js": {'"http://www.w3.org/2000/svg"', '"desember 2026"'},
     "lovstabel.js": {'"http://www.w3.org/2000/svg"'},
     # the laws that hold for each service, by their numbers
     "flere-bilder.js": {f'"{number}"' for number in (
@@ -215,7 +218,7 @@ def test_a_layer_on_the_map_says_when_it_was_read():
     assert 'el("div", {}, "Kartet: ", out(src[1], src[0]), ". ", lagRead(k))' in layers and "lagRead(o.k)" in layers
     assert "dayRead(fare[code]?.read || MAP.read)" in page and 'lagRead("flood")' in page
     # where the days come from, and what is said when a layer did not come
-    assert 'lagRead = (k) => dayRead(HAZ4.includes(k) ? MAP?.read : ABOUT?.outside_read_on);' in layers and "read: m.read," in page
+    assert 'lagRead = (k) => dayRead(HAZ4.includes(k) ? MAP?.read : ABOUT?.outside_files?.["lag-" + k + ".json"] || ABOUT?.outside_read_on);' in layers and "read: m.read," in page
     assert 'NOLAG.has(k) ? "Dette laget mangler akkurat nå. " : "Henter … "' in layers and "NOLAG.add(k);" in layers
     assert "mx = wide ? most(\"k\") : lev === \"b\" ? most(\"b\")" in page, "the size of a sign follows the largest kommune in the data"
 
@@ -224,6 +227,9 @@ def test_a_layer_on_the_map_says_when_it_was_read():
 WINDOWS = {
     "trykk.js": {"money": "ki", "wait": "pr", "dept": "ki"},
     "hvem-hvor.js": {"org": "ki"},
+    "kommune.js": {"tema": "ki", "kmreg": "ki"},
+    # "": what is downloaded is a source's own figures and texts. What AI wrote or tied stands in the window with its own mark.
+    "samme-tid.js": {"sted": "", "kret": "", "byd": "", "tall": "", "lok": "", "uts": ""},
 }
 
 
@@ -240,10 +246,11 @@ def test_what_is_downloaded_from_a_window_says_what_ai_made():
         windows = _windows(path.name)
         assert set(windows) == set(WINDOWS.get(path.name, {})), f"{path.name}: {sorted(windows)}"
         for window, code in windows.items():
-            by_ai = WINDOWS[path.name][window] == "ki"
+            who = WINDOWS[path.name][window]
+            by_ai = who == "ki"
             assert bool(re.search(r'\bname: [^{}]{1,60}, ai: \[ ?"", (?:r\.side === "out" \? )?"[^"]{30,}', code)) == by_ai, f"{path.name}: {window}"
-            assert by_ai or (code.count('norske_regler_koblet_av: "Et program. Ikke validert."') == 1 and code.count("Et program har funnet hvilke norske regler de berører. Ikke validert.") == 1)
-            assert by_ai or "kib(" not in code, f"{path.name}: {window}"
+            assert who != "pr" or (code.count('norske_regler_koblet_av: "Et program. Ikke validert."') == 1 and code.count("Et program har funnet hvilke norske regler de berører. Ikke validert.") == 1)
+            assert who != "pr" or "kib(" not in code, f"{path.name}: {window}"
     if (SRC / "vindu-ramme.js").is_file():
         frame = _code("vindu-ramme.js")
         words = 'v.ai[1] + " " + kiWords(v.ai[2] || undefined, v.ai[3])'
@@ -383,3 +390,50 @@ def test_a_layer_belongs_to_a_ministry_by_its_name():
     if not (SRC / "strommer.js").is_file():
         pytest.skip("comes with a later part")
     assert "over: LAYDEP[DATA.dep[m.d]] || []," in _code("strommer.js")
+
+
+def test_the_kommunes_own_figures_have_the_years_of_the_data():
+    if not (SRC / "kommune.js").is_file():
+        pytest.skip("comes with a later part")
+    desk, side = _code("kommune.js"), _code("samme-tid.js")
+    assert 'yrs = (id) => KMD.f[id].y, yrsW = (id) => yrs(id)[0] + " til " + yrs(id).at(-1),' in desk
+    assert "aar: yrs(id)," in desk and "aar: yrs(x.id)," in side and "yrs(id).forEach((y, j)" in side and "yr: () => yrs(KMD.t[0].f[0]).at(-1)," in side
+    assert 'av inntektene i " + fdef("sparepenger")[7]' in desk
+    assert "SZ = (z) => KMD.z[z]" in desk, "the groups by size are the data's"
+
+
+def test_a_topic_shows_the_model_and_the_date_that_come_with_it():
+    """Each topic has its mark in the data. ``kibT`` takes the model and the day out of it, and no topic's mark is given to ``kib`` as if it were a date."""
+    if not (SRC / "kommune.js").is_file():
+        pytest.skip("comes with a later part")
+    desk, side = _code("kommune.js"), _code("samme-tid.js")
+    assert not re.search(r"\bkib\([^()]*\.mark\)", desk + side) and (desk + side).count("kibT(") == 5
+    if not (node := shutil.which("node")):
+        pytest.skip("no node")
+    source = (SRC / "kommune.js").read_text("utf-8")
+    one = source[source.index("  kibT = (what, mark) => {"): source.index("async function getKm")].strip().rstrip(";")
+    program = f"const kib = (...a) => a, say = (d) => 'dag ' + d, num = (s) => s, {one};\nconsole.log(JSON.stringify([kibT('a', 'Forslag fra KI (Claude Opus 5.6, 6.2.2027). Ikke validert.'), kibT('a', '')]))"
+    done = subprocess.run([node, "-e", program], capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr[-800:]
+    assert json.loads(done.stdout) == [["a", "dag 2027-02-06", "Claude Opus 5.6"], ["a"]]
+
+
+def test_what_ai_tied_together_for_a_kommune_says_so_where_it_stands():
+    if not (SRC / "kommune.js").is_file():
+        pytest.skip("comes with a later part")
+    desk, side = _code("kommune.js"), _code("samme-tid.js")
+    for what in ("KI har koblet sidene og reglene til tjenestene og temaene. Tallene er kildenes egne.", "KI har koblet sidene til tjenestene.", "KI har koblet reglene til tjenestene.",
+                 "KI har koblet reglene til tjenestene. Et program har funnet de mulige pliktene.", "KI har koblet tallene til lovene. Tallene er kildenes egne."):
+        assert desk.count(f'kib("{what}", "desember 2026", MIXED)') == 1, what
+    assert 'kib("KI har koblet tallet til loven.", "desember 2026", MIXED), " Kravet står i "' in side
+    assert 'row("a-s-" + DATA.services[j][4], 1, r.name, { ai: 1,' in side
+    assert 'kib("KI har funnet feilen. Ordene fra loven er hentet fra kilden.", "25. til 27. desember 2026")' in desk
+
+
+def test_what_is_missing_for_a_kommune_is_not_a_nought_or_a_no():
+    if not (SRC / "kommune.js").is_file():
+        pytest.skip("comes with a later part")
+    desk = _code("kommune.js")
+    assert 'r.level === "b" || r.robek == null ? "–" : r.robek ? "Ja" : "Nei"' in _code("olje.js") and "L.some((r) => r.robek != null) ?" in _code("olje.js")
+    assert "M.rb == null ? null : el(" in desk and '["0", ""' not in desk and "].filter(Boolean); }" in desk
+    assert desk.count('.sort().pop()]) : "–"') == 2 and ".sort().pop()] : 0" not in desk
