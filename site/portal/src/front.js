@@ -206,7 +206,9 @@ function roleChoice(now) {
 }
 // A task as the start page shows it (issue #299): what the reader wants to do, whether it can be used or is a first draft,
 // the way in, and what it does not cover. The limits stand with the task, so nothing is promised that the page behind does not hold.
-const taskItem = c => el("li", { class: "task" }, el("h4", {}, c.title, " ", c.draft ? el("span", { class: "tag draft merke-utkast" }, "Første utkast") : el("span", { class: "tag ok merke-ok" }, "Kan brukes")),
+// In a list straight under an h2 a task's title is an h3, and under a group's h3 it is an h4: no level is skipped (issue #1061).
+const taskItem = c => taskRow("h3", c), groupTask = c => taskRow("h4", c);
+const taskRow = (heading, c) => el("li", { class: "task" }, el(heading, {}, c.title, " ", c.draft ? el("span", { class: "tag draft merke-utkast" }, "Første utkast") : el("span", { class: "tag ok merke-ok" }, "Kan brukes")),
   el("p", { class: "go" }, link(c.go[0], c.go[1])), el("p", { class: "limits" }, c.limits));
 // The five things the data holds, as the menu names them, and the tools. Each group's heading leads to that thing's own start.
 const THINGS = [["lover", "Lover", "lover"], ["tjenester", "Tjenester", "service-types"], ["kommune", "Kommune", "kommune"], ["stortinget", "Stortinget", "law-decisions"],
@@ -218,7 +220,7 @@ function taskGroups(tasks, first) {
   const order = [...THINGS].sort((x, y) => (y[0] === first) - (x[0] === first));   // the role's thing first; the rest keep their order
   return el("div", { class: "groups" }, order.map(([key, name, start]) => { const mine = tasks.filter(c => c.thing === key);
     return mine.length ? el("section", { class: "group" + (key === first ? " first" : ""), "aria-labelledby": "gruppe-" + key },
-      el("h3", { id: "gruppe-" + key }, start ? link(start, name) : name), el("ul", {}, mine.map(taskItem))) : null; }));
+      el("h3", { id: "gruppe-" + key }, start ? link(start, name) : name), el("ul", {}, mine.map(groupTask))) : null; }));
 }
 // The search as the start page's main act: the same bar as in the header, with the same suggestions (suggest.js).
 function startSearch(id, examples) {
