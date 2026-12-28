@@ -159,10 +159,10 @@ async function citizenHome(says) {
   const at = "arbeidsbenk/innbygger/", body = await everyRow("/service-types"), rows = body.data.filter(t => !ofState(t) && citizenRight(t).length && !CITIZEN_ELSEWHERE.includes(t.id)).sort((a, b) => a.label.localeCompare(b.label, "nb")), away = body.data.filter(t => CITIZEN_ELSEWHERE.includes(t.id)).sort((a, b) => a.label.localeCompare(b.label, "nb"));
   if (movedOn()) return;
   const input = el("input", { type: "search", id: "wb-tjeneste", class: "wb-field", autocomplete: "off" }), count = el("p", { role: "status", class: "soft" }), list = el("ul", { class: "list" });
-  const item = t => { const b = citizenRight(t)[0]; return el("li", {}, link(at + enc(t.id), t.label), el("div", { class: "soft" }, "For: " + lowerFirst(t.recipients) + " · " + docName(b.document_title, b.document_short_title) + " " + sectionHead(b.section_number))); };
+  const item = t => { const b = citizenRight(t)[0]; return el("li", {}, link(at + enc(t.id), t.label), el("div", { class: "soft" }, (t.recipients ? "For: " + lowerFirst(t.recipients) + " · " : "") + docName(b.document_title, b.document_short_title) + " " + sectionHead(b.section_number))); };
   const awayTo = t => link(CITIZEN_OWN_RULES[t.id] ? at + enc(t.id) : "service-type/" + enc(t.id), t.label);
   // The same finder as the main search, so that "hjemmehjelp" finds its service, and after it the names that hold the letters typed so far.
-  const found = q => { const all = [...rows, ...away], first = servicesFor(all, q); return [...first, ...all.filter(t => !first.includes(t) && (t.label + " " + t.recipients).toLowerCase().includes(q))]; };
+  const found = q => { const all = [...rows, ...away], first = servicesFor(all, q); return [...first, ...all.filter(t => !first.includes(t) && (t.label + " " + (t.recipients || "")).toLowerCase().includes(q))]; };
   const draw = () => { const q = input.value.trim().toLowerCase(), met = q ? found(q) : rows; list.replaceChildren(...met.map(t => away.includes(t) ? el("li", {}, awayTo(t), el("div", { class: "soft" }, "Følger andre regler for klage")) : item(t))); count.textContent = met.length ? sectionReport.count(met.length, "tjeneste", "tjenester") + "." : "Ingen treff. Prøv et annet ord, eller velg «Et annet vedtak»."; };
   input.addEventListener("input", draw); draw();
   visit("Arbeidsbenk: innbyggere");
