@@ -39,15 +39,18 @@ class Source:
 
     def __init__(self, out: Path) -> None:
         self.data = out / "data"
+        self.seen: set[str] = set()  # every file read, and every folder a file was read from ("kommune/"): ``marks`` looks for AI's words in them all
 
     def has(self, name: str) -> bool:
         return (self.data / name).is_file()
 
     def read(self, name: str) -> Any:
+        self.seen.add(name.rpartition("/")[0] + "/" if "/" in name else name)
         return json.loads((self.data / name).read_text("utf-8"))
 
     def each(self, folder: str) -> Iterator[tuple[str, Any]]:
         """Every file of a folder with its name without ``.json``, in the order of the names."""
+        self.seen.add(folder.rstrip("/") + "/")
         for path in sorted((self.data / folder).glob("*.json")):
             yield path.stem, json.loads(path.read_text("utf-8"))
 
@@ -106,12 +109,12 @@ class Files:
 
 
 def models_of(rows: Any) -> list[dict[str, str]]:
-    """The models named by ``generated_by`` anywhere in what is given, each once."""
+    """The models named by ``generated_by``, or else by ``checked_by``, anywhere in what is given, each once."""
     found: dict[str, dict[str, str]] = {}
 
     def look(value: Any) -> None:
         if isinstance(value, Mapping):
-            by = value.get("generated_by")
+            by = value.get("generated_by") or value.get("checked_by")
             for model in by if isinstance(by, list) else [by]:
                 if isinstance(model, Mapping) and model.get("model"):
                     found[f"{model['model']} {model.get('version', '')}"] = {"model": model["model"], "version": model.get("version", "")}
