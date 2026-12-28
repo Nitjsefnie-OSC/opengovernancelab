@@ -71,7 +71,9 @@ function outdatedProgress(rows) {
       : el("p", {}, "Alle de " + number(sample.length) + " tilfeldig trukne henvisningene er lest: " + number(said("outdated")) + " er utdaterte, " + number(said("right")) + " er riktige som de står, og for " + number(said("unsure") + said("disagree")) + " er det usikkert eller uenighet."));
 }
 async function outdatedView(one) {
+  const movedOn = pageWatch();
   const body = await everyRow("/outdated-references"), rows = body.data, only = one ? rows.filter(r => r.id === one) : null;
+  if (movedOn()) return;
   const kind = el("select", { id: "henvisning-slag" }, [["", "Lover og forskrifter"], ["law", "Bare lover"], ["forskrift", "Bare forskrifter"]].map(([value, words]) => el("option", { value }, words)));
   const reason = el("select", { id: "henvisning-grunn" }, el("option", { value: "" }, "Alle grunner"), Object.entries(REASON).filter(([key]) => rows.some(r => r.kind === key)).map(([value, words]) => el("option", { value }, words)));
   const kommune = el("input", { type: "checkbox", id: "henvisning-kommune" }), sample = el("input", { type: "checkbox", id: "henvisning-utvalg" });
