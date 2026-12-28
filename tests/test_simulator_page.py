@@ -42,7 +42,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms)), f = document.getElementB
   await press([...what().querySelectorAll(".sim-row button")].find(b => b.textContent === other.textContent)); await press([...what().querySelectorAll("button")].find(b => b.textContent === "Legg hendelsen inn i spillet")); out.placed = [f.contentWindow.location.hash, words(d().querySelector(".sim-placed")), d().querySelectorAll(".sim-chart .sim-event").length, d().querySelectorAll(".sim-chart .sim-l-without").length];
   await press([...d().querySelectorAll(".sim-placed button")].at(-1)); out.gone = f.contentWindow.location.hash;
   const field = d().getElementById("sim-a-fund_return"), said = () => words(d().querySelector("#sim-antakelser [role=status]")), set = v => { field.value = v; field.dispatchEvent(new Event("change", { bubbles: true })); return wait(500); };
-  out.fields = d().querySelectorAll("#sim-antakelser .sim-fields input").length; out.groups = [...d().querySelectorAll("#sim-antakelser .sim-assumed")].map(words); await set("4"); out.changed = [said(), words(sim), f.contentWindow.location.hash]; await set(""); out.refused = [said(), field.value];
+  out.fields = d().querySelectorAll("#sim-antakelser .sim-fields input").length; out.groups = [...d().querySelectorAll("#sim-antakelser .sim-assumed")].map(words); const adopted = () => { const t = [...d().querySelectorAll(".sim table")].find(t => words(t.querySelector("caption")).startsWith("Inntekter, ")); return [...t.querySelectorAll("tbody th")].map(words); };
+  await set("4"); out.changed = [said(), words(sim), f.contentWindow.location.hash]; await slide(2060); out.adopted = adopted(); await set("0"); out.adopted_none = adopted(); await set("4"); await slide(was); await set(""); out.refused = [said(), field.value];
   // Every table and drawing with the model's results, and whether the words that they rest on guesses stand in the same part of the page.
   const from = n => { for (let up = n.parentElement; up && !up.classList.contains("sim"); up = up.parentElement) if (up.matches(".sim > section, .sim-see, .sim-two > div, .sim-hero")) return words(up).includes("KI-antakelser, ikke validert"); return false; };
   out.unmarked = [...d().querySelectorAll(".sim table, .sim-chart, .sim-scene, .sim-land svg")].filter(n => !from(n)).map(n => words(n).slice(0, 80));
@@ -137,6 +138,11 @@ def test_the_budget_table_names_what_is_missing(drawn):
     assert over not in dict(early) and "Fra oljefondet, inntil 3 prosent av fondet" in late_
     missing = late_[over]
     assert f"Det som mangler i 2060, er {missing} milliarder kroner" in page and "når 3 prosent av oljefondet er brukt. Fra 20" in page
+
+
+def test_the_adopted_budget_keeps_its_own_words_whatever_the_reader_assumes(drawn):
+    assert drawn["adopted"] == drawn["adopted_none"] and "Fra oljefondet" in drawn["adopted"]
+    assert not any("prosent" in row or "Til overs" in row for row in drawn["adopted"])
 
 
 def test_no_table_has_both_adopted_budgets_and_the_models_results(drawn):

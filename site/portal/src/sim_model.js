@@ -267,7 +267,7 @@ const simModel = (() => {
       for (const k of TAXES) o[k] = B[k][1] * g + more * B[k][1] / taxes;
       o.fees += (d.duty - r.duty) * price; o.returns = B.returns[1] * g; o.other = B.other[1] * g; o.oil = a.cash * price;
       // What the taxes do not cover, in three parts: what the fund gives within the rule, what is taken beyond it, and what an empty fund cannot pay. The last two are `gap`.
-      o.unpaid = a.unpaid / 100 * d.gdp * price; o.over = Math.max(0, a.gap / 100 * d.gdp * price - o.unpaid); o.fund = a.deficit * price - o.unpaid - o.over;
+      o.unpaid = a.unpaid / 100 * d.gdp * price; o.over = Math.max(0, a.gap / 100 * d.gdp * price - o.unpaid); o.fund = a.deficit * price - o.unpaid - o.over; if (Math.abs(o.fund) < 1e-6) o.fund = 0;   // rounding is not money
       for (const k of ["pens", "sick", "hosp", "edu"]) o[k] = B[k][1] * d[k] / r[k];
       for (const k of ["def", "road", "rest"]) o[k] = B[k][1] * d.pop / r.pop;
       o.new = Math.max(0, d.costs - r.costs) * price;
