@@ -247,6 +247,7 @@ function seenList() {
   return box;
 }
 async function home(asked) {   // asked: the role in the address #for/<role>, shown without being kept
+  const movedOn = pageWatch();
   const role = asked || lens(), as = ROLES[role], mine = as ? NOW.filter(c => (c.roles || []).includes(role)) : [], rest = [...NOW.filter(c => !mine.includes(c)), REPORT];
   const own = as ? rolePage.parts(role) : null, small = as ? null : frontPyramid.part();   // the law pyramid, small, beside the opening words
   const answer = el("div", {});   // the hearings that can be answered now, when they are there
@@ -277,6 +278,7 @@ async function home(asked) {   // asked: the role in the address #for/<role>, sh
   if (role !== "horingsinstans") hearingsNow(answer, FIRST_THING[role] === "kommune").catch(error => { if (!error || !error.failed) throw error; });   // that role's own list holds them; the menu still leads there
   let body = null;
   try { body = await api("/build"); } catch (error) { body = null; }
+  if (movedOn()) return;
   foot(body);
   if (own) await own.done;
   sinceLast(since, body).catch(error => { if (!error || !error.failed) throw error; });   // a list that did not come is no list; nothing is claimed
@@ -285,6 +287,7 @@ async function home(asked) {   // asked: the role in the address #for/<role>, sh
 
 // ---- laws (issue #299): the start for the first thing in the menu. The search, then every way in that exists today. ----
 async function lawsView() {
+  const movedOn = pageWatch();
   const counts = el("p", { class: "lead" });
   show(el("p", { class: "overline" }, "Lover og forskrifter"), el("h1", { class: "small" }, "Lover"), counts,
     startSearch("lover-q", EXAMPLES),
@@ -292,6 +295,7 @@ async function lawsView() {
       el("ul", { class: "tasks" }, NOW.filter(c => c.thing === "lover").map(taskItem))));
   let body = null;
   try { body = await api("/build"); } catch (error) { body = null; }
+  if (movedOn()) return;
   if (body) { const rows = Object.fromEntries(body.data.tables.map(t => [t.table, t.rows]));
     if (rows.rule_fault !== undefined) view.querySelector(".tasks").append(taskItem({ title: "Feil i lovverket", draft: true, go: ["mulige-feil", "Se feilene og hvem som kan rette dem"],
       limits: "Dette er mulige feil, ikke bekreftede feil. KI har funnet steder der lover, forskrifter og rundskriv ser ut til å ikke passe sammen, vise til noe som er borte, eller være skrevet feil. Ingen jurist har kontrollert dem." }));
@@ -304,6 +308,7 @@ async function lawsView() {
 
 // ---- about the data (issue #297): the counts, the sources and what is on its way, on an address of their own ----
 async function aboutView() {
+  const movedOn = pageWatch();
   const stats = el("ul", { class: "stats", "aria-label": "Nøkkeltall fra datagrunnlaget" });
   const about = el("ul", {}), way = el("div", { "aria-live": "polite" }, el("p", { class: "soft" }, "Henter listen …"));
   show(el("p", { class: "overline" }, "Om dataene"), el("h1", { class: "small" }, "Hvor opplysningene kommer fra"),
@@ -351,6 +356,7 @@ async function aboutView() {
   // The page shows a figure from the register, so its footer names the register and its licence too.
   let register = null;
   if (body && body.data.tables.some(t => t.table === "form")) { try { register = await api("/forms", { limit: 1 }); } catch (error) { register = null; } }
+  if (movedOn()) return;
   foot(body, register);
 }
 
@@ -458,6 +464,7 @@ const SEARCHED = [["alt", "Alt"], ["document", "Navn på lover og forskrifter"],
 const searchKinds = (where, q) => el("nav", { class: "searchkinds", "aria-label": "Hva søket viser" }, el("ul", {}, SEARCHED.map(([key, name]) =>
   el("li", {}, el("a", { href: "#search/" + key + "/" + enc(q), "aria-current": key === where ? "true" : null }, name)))));
 async function search(asked, q) {   // asked: "alt" (everything), "section" (the text) or "document" (the names)
+  const movedOn = pageWatch();
   const all = asked !== "section" && asked !== "document", where = asked === "document" ? "document" : "section", shown = all ? "alt" : where;
   document.getElementById("q").value = q;
   // A citation is looked up beside the word search; an answer without one leaves the word hits alone. A lookup that did not
@@ -484,6 +491,7 @@ async function search(asked, q) {   // asked: "alt" (everything), "section" (the
   const body = await api("/search", { q, in: where, limit: 50 });
   const cited = citing ? block(await citing) : null;
   const found = looking ? await looking : null, near = beside(found), named = await lookingNames, names = namesOf(named), apart = await lookingOutside, aside = asideOf(apart), many = apart && apart.data ? apart.data.length : 0;
+  if (movedOn()) return;
   const items = body.data.map(row => where === "section"
     ? el("li", {}, link("section/" + enc(row.id), sectionLabel(row.number, row.title)),
          row.status && row.status !== "in_force" ? el("span", { class: "tag" }, "opphevet paragraf") : null, inForceTag(row.document_in_force_state, null, kindOfId(row.document_id), row.document_in_force_decree),

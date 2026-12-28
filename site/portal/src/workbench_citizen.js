@@ -131,7 +131,9 @@ const CITIZEN_OWN_RULES = {
     ["section:1983-06-03-54:kapittel-2-paragraf-4", "Fristen for å klage er i alle tilfelle tre uker fra vedkommende fikk høve til å klage.", "Fristen. Den samme paragrafen sier: "]] },
 };
 async function citizenOwnRules(t, body) {
+  const movedOn = pageWatch();
   const own = CITIZEN_OWN_RULES[t.id], found = (await Promise.all(own.rules.map(r => quotedRule(r, lawDated(body.build))))).filter(Boolean);
+  if (movedOn()) return;
   visit("Klage: " + short(t.label, 26));
   show(el("p", {}, link("arbeidsbenk/innbygger", "Velg en annen tjeneste")), el("p", { class: "overline" }, "Arbeidsbenk · Rettigheter og tjenester"), el("h1", { class: "small" }, "Slik klager du: " + t.label),
     el("p", { class: "lead" }, "Denne tjenesten har egne regler for klage. Derfor lager vi ikke et utkast til klage her."),
@@ -141,7 +143,9 @@ async function citizenOwnRules(t, body) {
 }
 const citizenRight = t => t.legal_basis.filter(b => b.role === "right" && b.in_build);
 async function citizenHome(says) {
+  const movedOn = pageWatch();
   const at = "arbeidsbenk/innbygger/", body = await everyRow("/service-types"), rows = body.data.filter(t => !ofState(t) && citizenRight(t).length && !CITIZEN_ELSEWHERE.includes(t.id)).sort((a, b) => a.label.localeCompare(b.label, "nb")), away = body.data.filter(t => CITIZEN_ELSEWHERE.includes(t.id)).sort((a, b) => a.label.localeCompare(b.label, "nb"));
+  if (movedOn()) return;
   const input = el("input", { type: "search", id: "wb-tjeneste", class: "wb-field", autocomplete: "off" }), count = el("p", { role: "status", class: "soft" }), list = el("ul", { class: "list" });
   const item = t => { const b = citizenRight(t)[0]; return el("li", {}, link(at + enc(t.id), t.label), el("div", { class: "soft" }, "For: " + lowerFirst(t.recipients) + " · " + docName(b.document_title, b.document_short_title) + " " + sectionHead(b.section_number))); };
   const awayTo = t => link(CITIZEN_OWN_RULES[t.id] ? at + enc(t.id) : "service-type/" + enc(t.id), t.label);
@@ -159,12 +163,15 @@ async function citizenHome(says) {
 }
 
 async function citizenBench(id) {
+  const movedOn = pageWatch();
   if (!id) return citizenHome();
   const [body, written] = await Promise.all([everyRow("/service-types"), api("/area-texts").catch(notThere)]), service = id === "annet" ? null : body.data.find(t => t.id === id && !ofState(t) && citizenRight(t).length && !CITIZEN_ELSEWHERE.includes(id));
+  if (movedOn()) return;
   const own = CITIZEN_OWN_RULES[id] && body.data.find(t => t.id === id); if (own) return citizenOwnRules(own, body);
   if (id !== "annet" && !service) return citizenHome("Vi fant ikke tjenesten i adressen, eller den følger andre regler. Velg en annen, eller «Et annet vedtak».");
   const L = citizenLetter, dated = lawDated(body.build), rights = service ? citizenRight(service) : [], keys = Object.keys(L.RULES), sections = await Promise.all(rights.map(b => api("/sections/" + enc(b.section_id)).catch(notThere)));
   const quoted = await Promise.all(keys.map(k => Promise.all(L.RULES[k].map(r => quotedRule(r, dated)))));
+  if (movedOn()) return;
   const refs = sections.filter(Boolean).map(x => x.data).map(x => ({ publisher: "Lovdata", title: docName(x.document.title, x.document.short_title) + " " + sectionHead(x.number), url: x.lovdata_url || "https://api.lovdata.no/", date: dated(x.document.id) }));
   const m = { name: service ? service.label : "Et annet vedtak", alone: true, service, code: "", areas: [], figures: null, duties: null, lawSource: {}, dated, limits: L.limitsFor(rights), rules: Object.fromEntries(keys.map((k, i) => [k, quoted[i].filter(Boolean)])), texts: written ? written.data.citizen.filter(kiMarked) : [],
     right: refs.length ? { label: workbench.LABEL.analysis, more: ", ikke validert", text: "Tjenesten bygger på " + sectionReport.joined(refs.map(r => r.title)) + ". Om vilkårene er oppfylt, må vurderes i saken.", refs } : null };

@@ -9,6 +9,7 @@ function stortingRead(body) {
   return read ? el("p", { class: "soft" }, "Lest fra Stortinget " + day(read.retrieved_at) + ". Det som er kommet til hos Stortinget etter det, er ikke med.") : null;
 }
 async function lawDecisionsView() {
+  const movedOn = pageWatch();
   const list = el("ol", { class: "list" }), wrap = el("div", {}, list);
   const load = async (after, button) => {
     const body = await api("/law-decisions", { limit: 100, after });
@@ -21,6 +22,7 @@ async function lawDecisionsView() {
     return body;
   };
   const body = await load(null, null);
+  if (movedOn()) return;
   visit("Fra forslag til vedtak");
   const answer = el("div", {});   // the hearings that can be answered now (hearings.js), when they are there
   show(trailBar(), el("p", { class: "overline" }, "Fra forslag til vedtak"), el("h1", { class: "small" }, "Lovvedtak og saken bak dem i Stortinget"),
@@ -32,7 +34,9 @@ async function lawDecisionsView() {
   hearingsNow(answer, false).catch(error => { if (!error || !error.failed) throw error; });   // the menu still leads there
 }
 async function lawDecisionView(id) {
+  const movedOn = pageWatch();
   const body = await api("/law-decisions/" + enc(id));
+  if (movedOn()) return;
   const d = body.data, words = decisionWords(d.law_decision_id);
   visit(words);
   const act = a => el("li", {}, a.in_build ? link("document/" + enc(a.act_id), a.title || actWords(a.act_id.replace(/^law:/, "lov/"))) : (a.title || actWords(a.act_id.replace(/^law:/, "lov/"))),
@@ -93,6 +97,7 @@ function changeItem(r) {
       r.forms ? [" ", el("strong", {}, number(r.forms) + (r.forms === 1 ? " skjema" : " skjemaer") + " i Oppgaveregisteret oppgir dokumentet eller en paragraf i det som lovhjemmel.")] : null));
 }
 async function changesView() {
+  const movedOn = pageWatch();
   const list = el("ul", { class: "list" }), wrap = el("div", {}, list);
   const load = async (after, button) => {
     const body = await api("/changes", { limit: 50, after });
@@ -105,6 +110,7 @@ async function changesView() {
   // Feeds are written with the plain files when the build knows the site's address; a server answering the API has none.
   let feeds = [];
   try { feeds = (await api("/build")).data.feeds || []; } catch (error) { feeds = []; }
+  if (movedOn()) return;
   const feedWords = { "feed/changes.xml": "alle endrede lover og forskrifter", "feed/changes-with-forms.xml": "bare dem som skjemaer hviler på" };
   visit("Sist endret");
   show(trailBar(), el("p", { class: "overline" }, "Første steg mot varsling"), el("h1", { class: "small" }, "Sist endrede lover og forskrifter"),
@@ -139,6 +145,7 @@ const sectionWords = r => /^art\.?\s/i.test(r.section_title || "") ? sectionName
 const CHANGED_ON = { forms: "med skjema", "service-types": "med tjenestetype (utkast)", duties: "mulig kommuneplikt (utkast)" };
 const CHANGED_KIND = { lov: ["law", "lover"], forskrift: ["forskrift", "forskrifter"] };
 async function changedSectionsView(on, kind) {
+  const movedOn = pageWatch();
   if (!CHANGED_ON[on]) on = null;
   if (!CHANGED_KIND[kind]) kind = null;
   const list = el("ul", { class: "list" }), wrap = el("div", {}, list);
@@ -152,6 +159,7 @@ async function changedSectionsView(on, kind) {
     return body;
   };
   const body = await load(null, null), t = body.page, laws = t.laws, regs = t.regulations, column = { forms: "with_forms", "service-types": "with_service_types", duties: "with_duty_candidates" };
+  if (movedOn()) return;
   const of = k => k ? (k === "lov" ? laws : regs) : t, n = (o, k) => o ? of(k)[column[o]] : of(k).sections, there = k => n(k, null) !== null && n(k, null) !== undefined;
   const at = (o, k) => "changed-sections" + (o || k ? "/" + (o || "alle") : "") + (k ? "/" + k : "");
   const choice = (o, k, words) => o === on && k === kind ? el("strong", { "aria-current": "true" }, words + " (" + number(n(o, k) || 0) + ")") : link(at(o, k), words + " (" + number(n(o, k) || 0) + ")");
@@ -177,7 +185,9 @@ async function changedSectionsView(on, kind) {
   foot(body);
 }
 async function changedDocumentView(id) {
+  const movedOn = pageWatch();
   const [doc, body] = await Promise.all([api("/documents/" + enc(id)), api("/documents/" + enc(id) + "/changed-sections")]);
+  if (movedOn()) return;
   const d = doc.data, first = body.data[0], it = d.kind === "law" ? "loven" : "forskriften", days = [...new Set(body.data.map(r => r.applies_from))].sort();
   visit(short(docName(d.title, d.short_title), 24) + " · endrede paragrafer");
   show(trailBar(), el("p", { class: "overline" }, "Paragrafer der noten nevner den siste endringen av " + it), el("h1", { class: "small" }, link("document/" + enc(id), docName(d.title, d.short_title))),

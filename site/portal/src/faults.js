@@ -134,7 +134,9 @@ const faultMarks = () => el("p", {}, el("span", { class: "tag draft merke-utkast
 const faultsWhoAmends = () => el("p", { class: "soft" }, "En lov må endres av Stortinget, og departementet lager forslaget. En forskrift kan departementet eller etaten rette selv. Et rundskriv retter den som har gitt det ut.");
 const FAULT_CHECKED = "Et program slår opp ordene i Lovdatas tekst hver gang siden bygges. Er de borte, står det «Teksten er endret» til noen har lest den nye teksten. Først da kan det stå «Rettet».";
 async function faultsView(first, ...rest) {
+  const movedOn = pageWatch();
   const body = await everyRow("/rule-faults"), rows = body.data.map(r => ({ ...r, harm_kind: faultHarm(r) })), open = rows.filter(r => r.state === "open");
+  if (movedOn()) return;
   if (first === "hos") return faultsOf(rest.join("/"), body, rows);
   if (first) return faultAlone(first, body, rows);
   const top = open.filter(r => r.weight === 1), said = open.filter(r => r.basis === "source_says").length, seen = open.filter(r => r.basis === "text_shows").length, closed = rows.filter(r => r.state === "fixed").length, changed = rows.filter(r => r.state === "text_changed").length;

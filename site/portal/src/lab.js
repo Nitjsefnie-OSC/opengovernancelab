@@ -9,13 +9,16 @@ function sectionsWithAccounts(areas) {
   return linked.filter((l, i) => linked.findIndex(x => x.section_id === l.section_id) === i).map(l => ({ ...l, areas: [...new Set(linked.filter(x => x.section_id === l.section_id).map(x => x.area))] }));
 }
 async function labHome() {
+  const movedOn = pageWatch();
   const areas = await api("/service-areas").catch(notThere);
+  if (movedOn()) return;
   visit("Lovlab");
   const starts = sectionsWithAccounts(areas ? areas.data : []);
   const field = el("input", { type: "search", id: "lab-q", placeholder: "for eksempel rett til plass i barnehage" });
   const form = el("form", { role: "search", "aria-label": "Finn en paragraf til laben" }, el("label", { for: "lab-q" }, "Finn en paragraf i lovteksten"), el("p", {}, field, " ", el("button", { type: "submit" }, "Søk")));
   form.addEventListener("submit", event => { event.preventDefault(); if (field.value.trim()) location.hash = "search/section/" + enc(field.value.trim()); });
   const kept = labBench.keptSections(), cases = await labCase.wayIn();
+  if (movedOn()) return;
   const steps = [["Se", "hva paragrafen henger sammen med, over og under i lovpyramiden"], ["Prøv", "en ny ordlyd, ledd for ledd, og se hvilke koblinger som slår ut"], ["Vurder", "hver kobling: må den endres, eller kan den stå?"], ["Se budsjettet", "med utgiftene og inntektene som ligger nærmest paragrafen, i år og neste år"], ["Spør din egen KI", "om det programmet ikke ser, og få svaret sjekket mot kildene"], ["Sammenlign", "forsøkene dine, og ta dem med videre"]];
   show(trailBar(), el("p", {}, el("span", { class: "tag draft merke-utkast" }, "Første utkast")),
     el("p", { class: "overline" }, "Lovlab · prøv en endring"), el("h1", { class: "small" }, "Hva berøres hvis en paragraf endres?"),
@@ -102,10 +105,12 @@ function labAssumption(lines, address, asked) {
     el("p", { class: "limits" }, "Prosenten er din egen. Dataene sier ikke om en endring i paragrafen endrer kostnaden, eller med hvor mye. Tallene gjelder hele tjenesteområdet i kommunenes regnskap (SSB KOSTRA), ikke paragrafen, og et lavere tall er ikke en innsparing noen har funnet."));
 }
 async function labView(id, asked) {
+  const movedOn = pageWatch();
   const path = "/sections/" + enc(id);
   const extra = of => api(path + "/" + of).then(b => b.data).catch(notThere);   // null when the build has none
   const [body, incoming, acts, history, forms, duty, types, areas, outgoing, comments, circulars, rulings] = await Promise.all([api(path), all(path + "/referred-by"), api(path + "/eu-acts"), api(path + "/changes"),
     formsOn(path + "/forms"), formsOn(path + "/duties"), api(path + "/service-types").catch(notThere), api(path + "/service-areas").catch(notThere), all(path + "/refers-to"), extra("comments"), extra("circular-requirements"), extra("court-decisions")]);
+  if (movedOn()) return;
   const s = body.data, d = s.document, name = sectionNameWithTitle(s.number, s.title), law = docName(d.title, d.short_title);
   visit("Lab: " + name + " " + short(law, 20));
   const basis = incoming.data.filter(issuedUnder), inText = incoming.data.filter(basisInText), refs = incoming.data.filter(r => r.type === "HENVISER_TIL");
@@ -192,6 +197,7 @@ async function kommuneNames(withFigures) {
 // Without a code the page opens on the reader's own kommune, which is kept in their browser; "alle" is every kommune together. Only a
 // choice the reader makes is kept: a kommune opened from someone's link does not take the place of their own.
 async function kommuneView(asked) {
+  const movedOn = pageWatch();
   const code = asked || keep.get("kommune") || "alle";
   const [
     whole,
@@ -219,6 +225,7 @@ async function kommuneView(asked) {
   const chosen = kommuner.find(k => k.code === code) || null;
   const own = {};   // the chosen kommune's own lines of cost, per service area
   if (chosen) await Promise.all(withFigures.map(a => api("/service-areas/" + enc(a.id) + "/kommuner/" + enc(chosen.code)).then(b => { own[a.id] = b.data.lines; }).catch(notThere)));
+  if (movedOn()) return;
   if (chosen && !asked) history.replaceState(null, "", "#kommune/" + enc(chosen.code));   // the address says which kommune is shown, also when it is copied
   visit(chosen ? short(chosen.name, 28) : "Kommunens oppgaver");
   const home = mineKommune();

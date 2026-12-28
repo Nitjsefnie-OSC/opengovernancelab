@@ -120,7 +120,7 @@ def test_an_individual_plan_rests_on_the_health_act_as_well():
 HOME = """(async () => {
   const seen = {}, on = {}, node = (t, a, ...c) => ({ t, a: a || {}, c: c.flat(9).filter(x => x !== null && x !== false && x !== undefined), value: "", addEventListener(e, f) { on[e] = f; }, replaceChildren(...n) { this.c = n; }, set textContent(x) { this.c = [x]; } });
   const words = n => typeof n === "string" ? n : n.c.map(words).join(" "), links = n => typeof n === "string" ? [] : [...(n.a.href ? [n.a.href] : []), ...n.c.flatMap(links)];
-  globalThis.el = node; globalThis.link = (h, t) => node("a", { href: h }, t); globalThis.visit = () => {}; globalThis.foot = () => {}; globalThis.draftList = () => null; globalThis.ofState = () => false;
+  globalThis.el = node; globalThis.link = (h, t) => node("a", { href: h }, t); globalThis.visit = () => {}; globalThis.foot = () => {}; globalThis.pageWatch = () => () => false; globalThis.draftList = () => null; globalThis.ofState = () => false;
   globalThis.localStorage = { length: 0 }; workbench.drafts = () => []; sectionReport.count = (n, a, b) => n + " " + (n === 1 ? a : b);
   let input, list; globalThis.show = (...n) => { const all = x => typeof x === "string" ? [] : [x, ...x.c.flatMap(all)], every = n.flat(9).filter(Boolean).flatMap(all); input = every.find(x => x.a.id === "wb-tjeneste"); list = every.find(x => x.a.class === "list"); };
   const right = [{ role: "right", in_build: true, document_title: "Prøveloven", section_number: "1" }], row = ([id, label]) => ({ id: "service_type:" + id, label, recipients: "alle", legal_basis: right });

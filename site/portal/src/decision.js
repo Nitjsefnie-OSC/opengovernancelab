@@ -77,7 +77,9 @@ function takenOut(gone) {
 }
 const leftOutOf = body => (body && body.page && body.page.left_out) || [];
 async function decisionView(id) {
+  const movedOn = pageWatch();
   const body = await api("/decision-sheets").catch(notThere), sheet = body ? body.data.find(s => s.id === id) : null;   // a request that was lost is told as that, by the page itself
+  if (movedOn()) return;
   const gone = sheet ? null : leftOutOf(body).find(x => x.id === id);
   if (gone) { visit("Forslag tatt bort");
     show(trailBar(), el("h1", { class: "small" }, "Dette forslaget er tatt bort"), el("p", {}, "KI skrev et forslag her. Vi har tatt det bort fordi " + takenOut(gone) + ". Det må skrives på nytt før det kan brukes."),
