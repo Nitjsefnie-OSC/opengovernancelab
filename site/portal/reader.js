@@ -393,7 +393,15 @@ function citePlaces(text, at) {  // the sections and chapters from the mark at `
 }
 // How a query may be read: by its §, with everything before it as the name, or by the first chapter it names. A title may
 // itself hold "kapittel 3", so the longest name comes first, and the first name a document has is used.
+// "paragraf", "paragrafen" and "par." right before a number are § in readings of their own, and a name that ends in one of them
+// is then left out (issue #1096; read_citations in Python).
+const CITE_SIGN_IN_WORDS = /(?<![\p{L}\p{N}_])(?:paragraf(?:en)?(?![\p{L}_])|par\.)\s*(?=\d)/giu;
+const CITE_ENDS_IN_SIGN_WORD = /(?<![\p{L}\p{N}_])(?:paragraf(?:en)?|par)$/u;
 function citeReadings(q) {
+  const signed = q.includes("§") ? q : q.replace(CITE_SIGN_IN_WORDS, "§ ");
+  return signed === q ? citeReadingsAsTyped(q) : [...citeReadingsAsTyped(q).filter(r => !CITE_ENDS_IN_SIGN_WORD.test(r.name)), ...citeReadingsAsTyped(signed)];
+}
+function citeReadingsAsTyped(q) {
   const readings = [], add = (name, at) => { const read = citeName(name) ? citePlaces(q, at) : null; if (read) readings.push({ name: citeName(name), ...read }); return read; };
   const found = CITATION.exec(q), sign = q.indexOf("§");
   if (found) add(found[1], sign);  // a name holds no §, so the first § is the citation's
@@ -464,10 +472,15 @@ async function staticCite(q) {
   const docs = await documents();
   const names = docs.rows.map(r => citeNames(r[1], r[2], r[3], r[4]));
   let matched = [], read = readings[0];
-  for (const reading of readings) {
-    const written = reading.name.endsWith("s") ? [reading.name, reading.name.slice(0, -1)] : [reading.name];  // "matlovens § 7" is read as "matloven" when no name has the s
-    const forms = [...written, ...written.flatMap(citeSpellings)];
-    for (const [asked, rank] of [...forms.flatMap(a => [[a, 0], [a, 1]]), ...forms.map(a => [a, 2])])
+  const forms = name => {  // "matlovens § 7" is read as "matloven" when no name has the s
+    const written = name.endsWith("s") ? [name, name.slice(0, -1)] : [name];
+    return [...written, ...written.flatMap(citeSpellings)];
+  };
+  const asTyped = name => [...forms(name).flatMap(a => [[a, 0], [a, 1]]), ...forms(name).map(a => [a, 2])];
+  // Last, when no reading has a document: the name without its "mm", against titles that end so (match_without_ending in Python).
+  const withoutEnding = name => { const short = name.replace(CITE_AND_MORE, ""); return short === name ? [] : forms(short).map(a => [a, 2]); };
+  for (const [reading, tried] of [asTyped, withoutEnding].flatMap(way => readings.map(r => [r, way(r.name)]))) {
+    for (const [asked, rank] of tried)
       if (!matched.length) matched = docs.rows.filter((r, i) => names[i][rank].has(asked));
     if (matched.length) { read = reading; break; }
   }

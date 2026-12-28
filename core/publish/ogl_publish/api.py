@@ -28,7 +28,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote
 
 from ogl_ontology.duties.kinds import CHAIN_LEVELS, KINDS, UNKNOWN
-from ogl_ontology.ids.citation import chapter_key, chapter_number, cite_names, match_cited, read_citations
+from ogl_ontology.ids.citation import chapter_key, chapter_number, cite_names, match_cited, match_without_ending, read_citations
 
 from . import VERSION, citedin, country, countrybrief, ssbexact
 from . import ministry as ministry_figures
@@ -64,9 +64,9 @@ SEARCH_OUTSIDE = ("The texts outside the sections are searched by themselves: an
                   "A text that is held back because it may be about private persons is not searched, neither its words nor its heading.")
 SEARCH_SIGN = ("The sign § is not searched for, and a number is found wherever it stands in the text. "
                "To find a section by its number use /v1/lookup of the local API with the document and the number.")
-CITE_READS = ("A citation is read as a document's name and the sign § with a section number, or \"kapittel\" with a chapter number. The name is the document's title, the title without the name in "
+CITE_READS = ("A citation is read as a document's name and the sign § (or \"paragraf\", \"paragrafen\" or \"par.\" before the number) with a section number, or \"kapittel\" with a chapter number. The name is the document's title, the title without the name in "
               "brackets at its end, that name in brackets, its short title or the abbreviation after the dash in it, or its id with LOV- or FOR- before the date and "
-              "number. A short code in a regulation's own short title is its name too, with or without a space (\"SAK10\"). A name read from the title or a bracket is used only when no document has it as its short title or id. Capital letters, a full stop at the end and a genitive s are not told apart, and a name no document has as written is tried with -loven for -lova or the reverse, and with the hyphen of \"plan- og\" added; nothing else is guessed, and a name that is "
+              "number. A short code in a regulation's own short title is its name too, with or without a space (\"SAK10\"). A name read from the title or a bracket is used only when no document has it as its short title or id. Capital letters, a full stop at the end and a genitive s are not told apart, and a name no document has as written is tried with -loven for -lova or the reverse, and with the hyphen of \"plan- og\" added, and last with \"m.m.\", \"mm\" or the like left out, against titles that end so; nothing else is guessed, and a name that is "
               "no document's in the build gives no answer. After §§ the citation may list numbers with commas and \"og\" and give a range with \"til\" "
               "or a dash; a range is every section from one end to the other in the document's order. After a single § a further number is read only when it has its own §. "
               "A number with a hyphen right after the name is read as a section without the sign (\"pbl. 18-1\"), and a dot after a single § as a hyphen (\"§ 28.10\"). "
@@ -554,7 +554,9 @@ def cite(request: Request) -> Answer:
                  for d in request.rows('SELECT id, kind, lov_id, title, short_title, in_force_state, in_force_next FROM "document"', ())]
     # Laws first, and of two with one name the one in force first: "forvaltningsloven § 28" is the act of 1967 until the
     # one of 2025 is in force (issue #255). A law a decree has set in force is not put last for a field that lags (issue #283).
-    read, named = next(((r, found) for r in readings if (found := match_cited(r["name"], documents))), (readings[0], []))
+    # The name with its "mm" left out is asked only when no reading has a document as it was typed (issue #1096).
+    read, named = next(((r, found) for match in (match_cited, match_without_ending) for r in readings if (found := match(r["name"], documents))),
+                       (readings[0], []))
     numbers = read["numbers"]
     decrees = decrees_in_force(request.db)
     matched = [{**d, "in_force_decree": brief_decree(decrees, d["id"])} for d in named]
@@ -5013,9 +5015,9 @@ NORWEGIAN: dict[str, str] = {
                      "En tekst vi holder tilbake fordi den kan gjelde privatpersoner, søkes det ikke i, verken i ordene eller i overskriften."),
     SEARCH_SIGN: ("Tegnet § søkes det ikke etter, og et tall finnes hvor som helst i teksten. "
                   "For å finne en paragraf etter nummer, slå opp på dokument og nummer."),
-    CITE_READS: ("En henvisning leses som et dokuments navn og tegnet § med et paragrafnummer, eller «kapittel» med et kapittelnummer. Navnet er dokumentets tittel, tittelen uten navnet i parentes til "
+    CITE_READS: ("En henvisning leses som et dokuments navn og tegnet § (eller «paragraf», «paragrafen» eller «par.» foran tallet) med et paragrafnummer, eller «kapittel» med et kapittelnummer. Navnet er dokumentets tittel, tittelen uten navnet i parentes til "
                  "slutt, navnet i parentesen, korttittelen eller forkortelsen etter tankestreken i den, eller id-en med LOV- eller FOR- foran dato og nummer. En kort kode i en forskrifts egen korttittel er også navnet, med eller uten mellomrom («SAK10»). "
-                 "Et navn fra tittelen eller en parentes brukes bare når ingen dokumenter har det som korttittel eller id. Store og små bokstaver, punktum til slutt og en genitivs-s skilles ikke, og et navn ingen dokumenter har slik det er skrevet, prøves med -lova for -loven eller omvendt, og med bindestreken i «plan- og»; ellers gjettes det ikke, og et navn som ikke er et "
+                 "Et navn fra tittelen eller en parentes brukes bare når ingen dokumenter har det som korttittel eller id. Store og små bokstaver, punktum til slutt og en genitivs-s skilles ikke, og et navn ingen dokumenter har slik det er skrevet, prøves med -lova for -loven eller omvendt, og med bindestreken i «plan- og», og til sist uten «m.m.», «mm» eller lignende, mot titler som slutter slik; ellers gjettes det ikke, og et navn som ikke er et "
                  "dokuments i bygget, gir ikke noe svar. Etter §§ kan henvisningen liste numre med komma og «og» og gi et spenn med «til» eller tankestrek; "
                  "et spenn er alle paragrafer fra den ene enden til den andre i dokumentets rekkefølge. Etter én § leses et nummer til bare når det har sin egen §. "
                  "Et nummer med bindestrek rett etter navnet leses som en paragraf uten tegnet («pbl. 18-1»), og et punktum etter én § som en bindestrek («§ 28.10»). "
