@@ -51,9 +51,10 @@ KOMMUNE, LEVELS = "kommune", ("kommune", STATE)
 NOTES = ("instead", "also")   # what stands beside the three answers: in place of the words on an individual decision and its letter, or with them
 PARTS = ("body", "deadline", "send_to")
 OWN, GENERAL, UNREAD = "own", "general", "unread"
-REASONS = ("not_read", "words_changed", "section_not_read", "outdated_reference", "no_section")
+READ_FOR = {KOMMUNE: "kommune_only", STATE: "state_only"}   # the act is read for this level's decisions and not for the other's
+REASONS = ("not_read", *READ_FOR.values(), "words_changed", "section_not_read", "outdated_reference", "no_section")
 FIELDS = {"id", "kind", "written_on", "generated_by", "review_status", "document", "general", "read_sections", "rules"}
-RULE_FIELDS = {"levels", "sections", "services", "adds", "about_nb", "written_on", "no_appeal", *NOTES, *PARTS}   # written_on: the day of a rule written later than its line
+RULE_FIELDS = {"levels", "sections", "services", "adds", "about_nb", "written_on", "generated_by", "no_appeal", *NOTES, *PARTS}   # written_on and generated_by: for a rule written later than its line, or by another model
 SOURCE_FIELDS = {"publisher", "title", "url", "last_changed", "read_on"}
 GENERAL_LAW = "LOV-1967-02-10"
 FEW_GONE = 5
@@ -104,6 +105,8 @@ def line_faults(lines: Iterable[Mapping[str, Any]]) -> list[tuple[str, str]]:
             faults.append((name, "a rule has a field that is not known, or does not say whether it is for the kommuner or the state"))
         elif any("written_on" in r and not is_day(r["written_on"]) for r in x["rules"]):
             faults.append((name, "a rule has a day that is not a day"))
+        elif any("generated_by" in r and marking_faults({**x, "generated_by": r["generated_by"]}) for r in x["rules"]):
+            faults.append((name, "a rule does not say which model wrote it"))
         elif any(_answer_faults(r[k]) for r in x["rules"] for k in (*PARTS, "no_appeal", *NOTES) if k in r):
             faults.append((name, "an answer has no sentence, or not the words it rests on"))
         elif any("no_appeal" in r and any(k in r for k in PARTS) for r in x["rules"]):
@@ -136,6 +139,16 @@ def rules_for(line: Mapping[str, Any], level: str, service: str, numbers: Iterab
             left -= set() if r.get("adds") else hit
     rest = [r for r in here if not r.get("sections") and "services" not in r]
     return [r for r in here if r in found or (left and r in rest)]
+
+
+def why_none(line: Mapping[str, Any] | None, level: str) -> str:
+    """Why no rule of an act is given for a service at ``level``. An act read for the other level is never called unread (issue #1087):
+    that is so when it has a rule for the other level and none for this one, apart from rules for a named service."""
+    rules = line["rules"] if line else []
+    other = next((x for x in LEVELS if x != level), level)
+    if any(other in r["levels"] for r in rules) and not any(level in r["levels"] and "services" not in r for r in rules):
+        return READ_FOR[other]
+    return "not_read"
 
 
 class _Law:
@@ -253,7 +266,7 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
             line = by_document.get(document)
             rules = rules_for(line, level, t["id"], numbers) if line else []
             if not rules:
-                found.append(nothing("not_read", [document]))
+                found.append(nothing(why_none(line, level), [document]))
             new = law.new_sections(document, line) if rules else []
             for r in rules:
                 written_on = r.get("written_on", line["written_on"])
@@ -262,7 +275,7 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
                 if no and no["state"] == UNREAD:   # what took the right to complain away is gone: nobody can say what holds
                     no, r = None, {"about_nb": r.get("about_nb"), **{k: r["no_appeal"] for k in PARTS}}
                 found.append({"document_ids": [document], "about": r.get("about_nb"), "no_appeal": no, **{k: law.answer(r[k]) if k in r else None for k in NOTES}, **{k: None if no else law.answer(r[k]) if k in r else rest[k] for k in PARTS},
-                              **{k: line[k] for k in marks}, "written_on": written_on})
+                              **{k: line[k] for k in marks}, "generated_by": r.get("generated_by", line["generated_by"]), "written_on": written_on})
         merged = _merged(found or [nothing("no_section", [])])
         rows += [{"service_type_id": t["id"], "ordinal": n, **r} for n, r in enumerate(merged, start=1)]
         states = {a["state"] for r in merged for a in (*(r[k] for k in PARTS), r["no_appeal"]) if a}

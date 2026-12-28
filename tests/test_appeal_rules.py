@@ -124,7 +124,7 @@ def test_an_act_that_has_not_been_read_gives_no_answer(tmp_path: Path):
     build = built(tmp_path, LINES[:2])
     assert rule_of(build)["document_ids"] == [LAW] and {rule_of(build)[k]["reason"] for k in appealrules.PARTS} == {"not_read"}
     state_only = built(tmp_path / "state", (*LINES[:2], {**LINE, "rules": [{"levels": ["stat"], "body": BODY}]}))   # read for the state is not read for a kommune
-    assert rule_of(state_only)["body"]["reason"] == "not_read"
+    assert rule_of(state_only)["body"]["reason"] == "state_only"   # nor is it called unread (issue #1087)
 
 
 def test_words_that_cite_law_that_is_gone_are_not_shown():
@@ -378,3 +378,44 @@ def test_a_decision_nobody_can_complain_about_says_only_that_and_two_acts_have_a
     no = {**RULE, "about": "Kommuneplanen", "no_appeal": {**RULE["body"], "text": "Du kan ikke klage."}, "body": None, "deadline": None, "send_to": None}
     block = render("appealNode", {**DATA, "rules": [no, RULE]})
     assert [text(h) for h in find(block, "h3")] == ["Kommuneplanen", "Andre vedtak etter Prøveloven"] and len(find(block, "dd")) == 3 and "Du kan ikke klage." in text(block)
+
+
+# ---- issue #1087: an act read for one level is never called unread for the other ----
+def test_why_no_rule_is_given_tells_an_act_read_for_the_other_level_from_one_nobody_read():
+    of = lambda *rules: {"rules": [{"levels": [level], **more} for level, more in rules]}  # noqa: E731
+    assert appealrules.why_none(None, "stat") == "not_read" and appealrules.why_none(None, "kommune") == "not_read"
+    assert appealrules.why_none(of(("kommune", {})), "stat") == "kommune_only" and appealrules.why_none(of(("stat", {})), "kommune") == "state_only"
+    assert appealrules.why_none(of(("kommune", {}), ("stat", {"services": ["a"]})), "stat") == "kommune_only"   # a rule for one named service is not the act read for the others
+    assert appealrules.why_none(of(("stat", {"sections": ["9"]})), "stat") == "not_read"   # nothing says it was read for the other level
+
+
+def test_a_service_whose_act_is_read_for_the_other_level_is_never_told_that_nobody_read_it(tmp_path: Path):
+    lines = (*LINES[:2], {**LINE, "rules": [{"levels": ["stat"], "body": BODY}]})
+    (rule,) = [r for r in built(tmp_path, lines).rows("service_type_appeal") if r["service_type_id"] == TYPE]
+    assert {rule[k]["reason"] for k in appealrules.PARTS} == {"state_only"} and not any(rule[k]["text"] for k in appealrules.PARTS)
+
+
+def test_a_rule_by_another_model_is_marked_with_that_model(tmp_path: Path):
+    model = {"model": "annen testmodell", "version": "2"}
+    of = lambda by: (*LINES[:2], {**LINE, "rules": [{"levels": ["kommune"], "body": BODY, "generated_by": by}]})  # noqa: E731
+    (rule,) = [r for r in built(tmp_path, of(model)).rows("service_type_appeal") if r["service_type_id"] == TYPE]
+    assert rule["generated_by"] == model
+    assert "a rule does not say which model wrote it" in {f for _, f in appealrules.line_faults(of({"model": "uten versjon"}))}
+
+
+@pytest.mark.parametrize("name, service, sections", [("appeal-for-2024-06-03-900", "service_type:stat-klage-paa-standpunktkarakter", ["10-4", "10-5", "10-6"]),
+                                                     ("appeal-for-2024-06-03-900", "service_type:stat-klage-paa-eksamen", ["10-7", "10-8"]),
+                                                     ("appeal-lov-2009-12-18-131", "service_type:stat-klage-paa-sosiale-tjenester-i-nav", ["47"])])
+def test_the_state_pages_for_grades_exams_and_social_services_have_their_own_rules(name: str, service: str, sections: list[str]):
+    rules = appealrules.rules_for(committed()[name], "stat", service, sections)
+    assert rules and all(r["body"]["answer_nb"].startswith(("Statsforvalteren.", "En klagenemnd som statsforvalteren")) for r in rules)
+    assert appealrules.not_told_apart([{"service_type_id": service, "document_ids": [name], "about": r.get("about_nb")} for r in rules]) == []
+    if "900" in name:   # the ten days of § 10-2, not the three weeks of forvaltningsloven
+        assert all("10 dager" in r["deadline"]["answer_nb"] and r["deadline"]["passages"][0]["section"] == "10-2" for r in rules)
+
+
+@needs_node
+def test_the_block_says_for_whose_decisions_the_act_is_read():
+    unread = {**UNREAD, "reason": "kommune_only"}
+    block = render("appealNode", {**DATA, "rules": [{**RULE, "body": unread, "deadline": unread, "send_to": unread}]})
+    assert "Vet ikke. KI har lest Prøveloven for kommunens vedtak, ikke for statens." in text(block) and "ikke lest hva" not in text(block)

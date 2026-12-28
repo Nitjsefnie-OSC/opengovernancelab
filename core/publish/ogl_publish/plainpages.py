@@ -1248,7 +1248,8 @@ def _provider(t: Mapping[str, Any]) -> str:
 
 
 APPEAL_PARTS = (("body", "Hvem avgjør klagen?"), ("deadline", "Hvor lang tid har du?"), ("send_to", "Hvor sender du klagen?"))
-APPEAL_UNREAD = {"not_read": "KI har ikke lest hva loven eller forskriften sier om klage ennå.", "words_changed": "Teksten KI leste, er endret eller borte. Vi må lese den på nytt.",
+APPEAL_UNREAD = {"not_read": "KI har ikke lest hva loven eller forskriften sier om klage ennå.", "kommune_only": "KI har lest {acts} for kommunens vedtak, ikke for statens.", "state_only": "KI har lest {acts} for statens vedtak, ikke for kommunens.",
+                 "words_changed": "Teksten KI leste, er endret eller borte. Vi må lese den på nytt.",
                  "section_not_read": "Det er kommet en paragraf om klage som KI ikke har lest ennå.", "outdated_reference": "Paragrafen viser til en regel som ikke finnes lenger. Derfor viser vi ikke svaret."}   # appeals.js APPEAL_UNREAD
 
 
@@ -1265,7 +1266,7 @@ def _appeal(pages: _Pages, here: str, found: dict[str, Any]) -> list[str]:
 
     def answer(a: dict[str, Any], acts: str) -> str:
         if a["state"] == "unread":
-            return "Vet ikke. " + APPEAL_UNREAD[a["reason"]] + (f" Se {places(a['passages'])}." if a["passages"] else "")
+            return "Vet ikke. " + APPEAL_UNREAD[a["reason"]].replace("{acts}", acts) + (f" Se {places(a['passages'])}." if a["passages"] else "")
         return escape(a["text"]) + (f" Dette er den vanlige regelen, for KI fant ingen egen regel i {acts}. Se " if a["state"] == "general" else " Står i ") + places(a["passages"]) + "."
 
     out, known, general = ["<h2>Slik klager du på et vedtak</h2>"], [r for r in found["rules"] if r["documents"]], places(found["general"])
