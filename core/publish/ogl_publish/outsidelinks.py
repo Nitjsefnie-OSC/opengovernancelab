@@ -8,6 +8,9 @@ list was 31.5 MB, more than a host takes of one file, and no build could be put 
 
 **An address with a slot for the kommune** ("{code}", which the page fills in as it draws) is listed for one kommune. As it stands
 it opens for nobody, and one kommune tells whether the address works (issue #767).
+
+**A file that repeats another file's addresses is not read** (``SAID_ELSEWHERE``), and an address is listed with its first
+``PLACES_KEPT`` places: the list is one file, and the export stops when a file is over its limit.
 """
 
 from __future__ import annotations
@@ -23,7 +26,9 @@ from typing import Any
 
 FILE = "data/outside_links.json"
 OWN_FILES = (FILE, "data/link_status.json", "data/links_noted.json")
-PLACES_KEPT = 5
+PLACES_KEPT = 3
+# Where the same addresses stand by another key: the pages of a service are in data/kommune_local/ too, and the services on a section's page in data/state_services.json.
+SAID_ELSEWHERE = ("data/service_pages/", "data/section_state/")
 
 
 def host_of(url: str) -> str:
@@ -91,7 +96,7 @@ def collect(dist: Path) -> dict[str, Link]:
     for path in sorted((dist / "data").rglob("*.json")):
         file = path.relative_to(dist).as_posix()
         # The search index holds no links, and the files about links would keep addresses that nothing carries any more.
-        if file.startswith("data/search/") or file in OWN_FILES:
+        if file.startswith(("data/search/", *SAID_ELSEWHERE)) or file in OWN_FILES:
             continue
         content = json.loads(path.read_text("utf-8"))
         document = content["document"]["id"] if file.startswith("data/doc/") else None
@@ -100,8 +105,6 @@ def collect(dist: Path) -> dict[str, Link]:
             page = "#document/" + document if document else _PAGES[file] + row if file in _PAGES and row else None
             if file.startswith("data/kommune_local/"):
                 page = "#kommune-lokalt/" + path.stem
-            elif file.startswith("data/service_pages/"):
-                page = "#service-type/service_type:" + path.stem
             link = add(url, file, name or None, row, page)
             if link and file == "data/forms.json" and name == "web_address" and owner:
                 link.forms.append((owner.get("number"), owner.get("title")))

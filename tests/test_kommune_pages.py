@@ -92,7 +92,8 @@ def test_a_section_has_the_service_with_what_it_does_not_cover_and_who_made_the_
     ({"result_nb": ""}, "a word the page needs is missing, or an old service is given a new one"),
     ({"pages": []}, "a page has no title, kommune or address, or stands twice"),
     ({"pages": [page(url="http://a.no")]}, "a page has no title, kommune or address, or stands twice"),
-    ({"legal_basis": [basis(fit="part")]}, "a section has no quote or check, or does not say how it fits"),
+    ({"legal_basis": [basis(fit="part")]}, "a section has no quote, no check by another model, or does not say how it fits"),
+    ({"legal_basis": [basis(checked_by=MADE["generated_by"])]}, "a section has no quote, no check by another model, or does not say how it fits"),
     ({"legal_basis": []}, "it must have a section or say why it has none, and only when no source had one"),
 ])
 def test_a_line_that_says_too_little_is_a_fault(change, fault):
@@ -146,3 +147,10 @@ def test_the_figures_in_the_note_the_page_links_to_are_those_of_the_committed_li
 def test_every_new_service_is_shown_by_two_kommuner_or_more_and_no_address_holds_an_e_mail():
     assert all(len({p["kommune_code"] for p in x["pages"]}) >= 2 for x in committed() if x["reading"] != "in")
     assert not [p for x in committed() for p in x["pages"] if "@" in p["url"] + p["title"] or re.search(r"\d{8}", p["title"])]
+
+
+def test_the_link_check_gets_every_address_though_the_repeated_files_are_not_read(served):
+    """The folder service_pages says again what other files say (outsidelinks.SAID_ELSEWHERE)."""
+    listed = {r["url"] for r in json.loads((served[1] / "data/outside_links.json").read_text("utf-8"))}
+    said = {r["url"] for path in (served[1] / "data/service_pages").glob("*.json") for r in json.loads(path.read_text("utf-8"))}
+    assert said and said <= listed

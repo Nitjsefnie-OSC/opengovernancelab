@@ -87,6 +87,13 @@ def _says(text: str | None, quote: str) -> bool:
     return any(_plain(quote) in _plain(t) for t in (text, _ITEM.sub("", text or "")))
 
 
+def tie_is_short(tie: Mapping[str, Any], line: Mapping[str, Any], roles: Iterable[str]) -> bool:
+    """Whether a tie to a section lacks something the page says of it: its quote, how it fits, and the check by another model than the one that found it."""
+    checked = (tie["checked_by"] or {}).get("model")
+    return (tie["role"] not in roles or tie["fit"] not in FITS or (tie["fit"] == "part") != bool(tie["fit_note"]) or not tie["quote"]
+            or not checked or checked == line["generated_by"]["model"])
+
+
 def line_faults(lines: Iterable[Mapping[str, Any]], known: set[str], roles: Iterable[str]) -> list[tuple[str, str]]:
     """What is wrong with the lines, each with its id. ``known``: the services on the list before these."""
     faults, seen, roles = [], Counter(), tuple(roles)
@@ -106,8 +113,8 @@ def line_faults(lines: Iterable[Mapping[str, Any]], known: set[str], roles: Iter
             faults.append((name, "a word the page needs is missing or unknown"))
         if any(s["source"] not in PLACES or not s["title"] or not str(s["url"]).startswith("https://") for s in x["sources"]):
             faults.append((name, "a source has no title or address"))
-        if any(b["role"] not in roles or b["fit"] not in FITS or (b["fit"] == "part") != bool(b["fit_note"]) or not b["quote"] or not (b["checked_by"] or {}).get("model") for b in x["legal_basis"]):
-            faults.append((name, "a section has no quote or check, or does not say how it fits"))
+        if any(tie_is_short(b, x, roles) for b in x["legal_basis"]):
+            faults.append((name, "a section has no quote, no check by another model, or does not say how it fits"))
         if x["reading"] == "own" and bool(x["legal_basis"]) == bool(x["why_none"]):
             faults.append((name, "it must have a section, or say why it has none"))
     return faults + [(name, "it is there twice") for name, n in seen.items() if n > 1]

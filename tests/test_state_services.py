@@ -132,7 +132,8 @@ def test_the_letter_of_an_item_in_a_list_may_be_missing_from_the_quote():
     ({"reading": "in"}, "it is said to be a service that is not on the list, or brings sections of its own"),
     ({"body": ""}, "a word the page needs is missing or unknown"),
     ({"sources": [{"source": "own_page", "source_id": "x", "title": "x", "url": "http://nav.no"}]}, "a source has no title or address"),
-    ({"legal_basis": [basis(fit="part")]}, "a section has no quote or check, or does not say how it fits"),
+    ({"legal_basis": [basis(fit="part")]}, "a section has no quote, no check by another model, or does not say how it fits"),
+    ({"legal_basis": [basis(checked_by=MADE["generated_by"])]}, "a section has no quote, no check by another model, or does not say how it fits"),
     ({"legal_basis": []}, "it must have a section, or say why it has none"),
 ])
 def test_a_line_that_says_too_little_is_a_fault(change, fault):
@@ -243,7 +244,7 @@ def test_one_of_the_others_that_says_too_little_is_a_fault(change, fault):
 
 
 @pytest.mark.parametrize(("change", "fault"), [
-    ({"service": "state-more-finnes-ikke"}, "not among these"), ({"legal_basis": [basis(fit="part")]}, "does not say how it fits"), ({"legal_basis": []}, "or say why it has none"), ({"why_none": "Fant ingen."}, "or say why it has none"),
+    ({"service": "state-more-finnes-ikke"}, "not among these"), ({"legal_basis": [basis(fit="part")]}, "does not say how it fits"), ({"legal_basis": [basis(checked_by=MADE["generated_by"])]}, "no check by another model"), ({"legal_basis": []}, "or say why it has none"), ({"why_none": "Fant ingen."}, "or say why it has none"),
     ({"legal_basis": [], "why_none": "Fant ingen.", "none_kind": "guess"}, "or say why it has none"), ({"review_status": "reviewed"}, "marked as it must be")])
 def test_a_reading_of_the_law_that_says_too_little_is_a_fault(change, fault):
     services = {"state-more-provekurs", "state-more-provetilskudd"}
@@ -293,3 +294,10 @@ def test_a_ministry_counts_the_others_and_the_plain_pages_have_them(served):
     page = (served[1] / "les/tjenester-stat/arbeids-og-inkluderingsdepartementet.html").read_text("utf-8")
     assert "Prøveråd" in page and "https://www.nav.no/mer" in page and "fant dem for 1 av dem" in page and "Gjelder bare barn under ti år" in page and "samme tjeneste som en vi har fra før" in page
     assert "tjenester-stat/arbeids-og-inkluderingsdepartementet.html" in (served[1] / "les/tjenester.html").read_text("utf-8")
+
+
+def test_the_link_check_gets_every_address_though_the_repeated_files_are_not_read(served):
+    """The folder section_state says again what other files say (outsidelinks.SAID_ELSEWHERE)."""
+    listed = {r["url"] for r in json.loads((served[1] / "data/outside_links.json").read_text("utf-8"))}
+    said = {r["url"] for path in (served[1] / "data/section_state").glob("*.json") for r in (x for rows in json.loads(path.read_text("utf-8")).values() for x in rows)}
+    assert said and said <= listed

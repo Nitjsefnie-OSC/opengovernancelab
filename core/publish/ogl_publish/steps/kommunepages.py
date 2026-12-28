@@ -26,7 +26,7 @@ from ..build import Build
 from ..modeltext import Sources, marking_faults
 from ..tables import Column, Table
 from .modeltext import INPUT as DRAFTS, MARKS_HELD_BY, drafts_of
-from .stateservices import FITS, Found, held_sections, many_gone, source_row
+from .stateservices import FITS, Found, held_sections, many_gone, source_row, tie_is_short
 
 KIND, TABLE_NAME = "kommune_service", "service_type_kommune"
 KOMMUNE = "kommune_page"   # where the service, or a section of it, comes from: the kommuner's own websites, read by this project's model
@@ -74,8 +74,8 @@ def line_faults(lines: Iterable[Mapping[str, Any]], known: Mapping[str, str | No
             faults.append((name, "a word the page needs is missing, or an old service is given a new one"))
         if any(set(p) != PAGE or not all(p.values()) or not str(p["url"]).startswith("https://") or not re.fullmatch(r"\d{4}", p["kommune_code"]) for p in x["pages"]) or len({p["url"] for p in x["pages"]}) < len(x["pages"]) or not (x["pages"] or old):
             faults.append((name, "a page has no title, kommune or address, or stands twice"))
-        if any(b["role"] not in roles or b["fit"] not in FITS or (b["fit"] == "part") != bool(b["fit_note"]) or not b["quote"] or not (b["checked_by"] or {}).get("model") for b in x["legal_basis"]):
-            faults.append((name, "a section has no quote or check, or does not say how it fits"))
+        if any(tie_is_short(b, x, roles) for b in x["legal_basis"]):
+            faults.append((name, "a section has no quote, no check by another model, or does not say how it fits"))
         if (x["legal_basis"] and x["why_none"]) or (x["service_type"] in with_law and (x["legal_basis"] or x["why_none"])) or not (old or x["legal_basis"] or x["why_none"]):
             faults.append((name, "it must have a section or say why it has none, and only when no source had one"))
     return faults

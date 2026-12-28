@@ -26,7 +26,7 @@ from ..tables import Column, Table
 from . import publishedguidance
 from .modeltext import INPUT as DRAFTS, MARKS_HELD_BY, drafts_of
 from .services import ROLES
-from .stateservices import BODIES, BODIES_FILE, FITS, OFFERS as FIRST_OFFERS, PLACES, STATE, held_sections, many_gone
+from .stateservices import BODIES, BODIES_FILE, FITS, OFFERS as FIRST_OFFERS, PLACES, STATE, held_sections, many_gone, tie_is_short
 
 KIND, TABLE_NAME, BASIS = "state_service_more", "state_service_more", "state_service_basis"
 OFFERS, READS = (*FIRST_OFFERS, "grant", "advice"), ("page", "title", "register")
@@ -96,8 +96,8 @@ def basis_faults(lines: Iterable[Mapping[str, Any]], services: set[str], roles: 
             faults.append((name, "it is about a service that is not among these"))
         if not x["field_nb"]:
             faults.append((name, "a word the page needs is missing or unknown"))
-        if any(b["role"] not in roles or b["fit"] not in FITS or (b["fit"] == "part") != bool(b["fit_note"]) or not b["quote"] or not (b["checked_by"] or {}).get("model") for b in x["legal_basis"]):
-            faults.append((name, "a section has no quote or check, or does not say how it fits"))
+        if any(tie_is_short(b, x, roles) for b in x["legal_basis"]):
+            faults.append((name, "a section has no quote, no check by another model, or does not say how it fits"))
         if bool(x["legal_basis"]) == bool(x["why_none"]) or bool(x["why_none"]) != (x["none_kind"] in NONE_KINDS):
             faults.append((name, "it must have a section, or say why it has none"))
     return faults + [(name, "it is there twice") for name, n in seen.items() if n > 1]
