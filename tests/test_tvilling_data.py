@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -298,6 +299,22 @@ def test_the_builds_own_account_of_its_tables_gives_days_and_no_words(tmp_path: 
     source = Source(tmp_path)
     assert tvilling.read_on(source) == {"dfo": "2026-12-28"}
     assert marks.faults(tmp_path / "data", {"ai": marks.of(source), "read": sorted(source.seen)}) == []
+
+
+def test_an_om_json_that_does_not_say_what_was_read_is_a_fault(tmp_path: Path):
+    (found,) = marks.faults(tmp_path / "data", {"ai": marks.of(Source(tmp_path))})
+    assert "which files of data/ were read" in found
+
+
+# Where a file may be opened without ``Source``, and what is read there.
+OPENED = {"common.py": "Source itself", "marks.py": "looks for the marks", "check.py": "reads what is written", "pack.py": "the pack, whose marks are in pack.json", "texts.py": "the pages of the demos, twice"}
+
+
+def test_nothing_reads_data_past_the_note_of_what_was_read():
+    """QA's third mutant: a file read without ``Source`` is not in ``read``, and no mark in it would be seen."""
+    opens = re.compile(r"\bread_text\(|\bread_bytes\(|\bopen\(|\bjson\.load\(")
+    found = {path.name: len(opens.findall(path.read_text("utf-8"))) for path in Path(marks.__file__).parent.glob("*.py")}
+    assert {name for name, count in found.items() if count} <= set(OPENED) and found["texts.py"] == 2
 
 
 # --- nobody named, and no wider door than needed (rule 3)

@@ -98,6 +98,16 @@ def test_money_by_age_has_the_edges_of_ssb():
     assert statistics.money_by_age(web) == {"tax": {"year": 2025, "ages": [[17, 24, 1], [80, None, 2]]}, "pen": {"year": 2025, "ages": [[17, 24, 4], [80, None, 5]]}}
 
 
+def test_the_money_of_the_bydeler_says_which_years_it_is_for():
+    """The page puts no year on it by itself: a year SSB has not published yet would get another year's name."""
+    kinds = ["MedianBtoInnt", "MedianGjeld", "MedianBtoFormue"]
+    web = Answers({"10826/metadata": {"dimension": {"Region": {"category": {"label": {"030101a": "Gamle Oslo"}}}}},
+                   "10826": ssb("10826", Region=["030101a"], Alder=["010", "085"], ContentsCode=["Personer"], Tid=["2016", "2017"]),
+                   "05854": ssb("05854", Region=["030101a"], Alder=["999D"], ContentsCode=kinds, Tid=["2015", "2016"])})
+    _, money = statistics.bydeler(web, {"030101": [[0, 0]]}, 2017)
+    assert money == {"years": ["2015", "2016"], "of": {"030101a": [[0, 1], [2, 3], [4, 5]]}}
+
+
 def test_a_kostra_grouping_without_its_kommuner_is_passed_over():
     """SSB published the groups of 2026 before the table of which kommuner they hold."""
     table = {"name": "KOSTRA - kommunegruppering 2020 - Kommuneinndeling 2026", "_links": {"self": {"href": "https://ssb/correspondencetables/9"}}}

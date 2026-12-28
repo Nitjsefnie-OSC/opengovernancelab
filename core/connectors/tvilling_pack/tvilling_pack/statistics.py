@@ -87,7 +87,7 @@ def bydeler(web: Web, shapes: dict[str, list[list[int]]], year: int) -> tuple[di
     if money_years[0] != str(SINCE - 1):
         raise SourceError("SSB table 05854 does not begin with the year the page counts from")
     return {"rows": rows, "measures": measures, "ages": four, "shapes": {c: s for c, s in shapes.items() if c in {row[0] for row in rows}}}, \
-           {code: [[income[code, "999D", kind, y] for y in money_years] for kind in kinds] for code in codes}
+           {"years": money_years, "of": {code: [[income[code, "999D", kind, y] for y in money_years] for kind in kinds] for code in codes}}
 
 
 def bydel_of_krets(web: Web, year: int) -> dict[str, str]:
