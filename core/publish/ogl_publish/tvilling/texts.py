@@ -11,6 +11,8 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
+from law_graph_agent.private_persons import NAME_LEFT_OUT
+
 from .common import Files, Source, key, tail
 from .supervisors import supervisors_in
 
@@ -18,6 +20,9 @@ TEXT_FILES = 60
 FORMS_IN_A_FILE = 18
 FIELD_KINDS = ("heading", "text", "notice", "short", "long", "date", "time", "address", "file", "person", "organisation", "map", "other", "one", "many", "list", "group", "repeated")
 WORD = re.compile(r"[^\W\d_]+(?:[-’'][^\W\d_]+)*")
+CASE_WORKER = re.compile(r"\b((?i:saksbehandler(?:en)?|saksbehandlar(?:en)?|kontaktperson(?:en)?|behandle[td] av|behandla av)(?: er)?[:,]? )[A-ZÆØÅ][\w.-]*(?: [A-ZÆØÅ][\w.-]*)+")
+REACHED_AT = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?<![\d.])(?:(?:\+|00)47 ?)?(?:\d{8}|\d{2} \d{2} \d{2} \d{2}|\d{3} \d{2} \d{3})(?!\d)")  # an e-mail address or a telephone number
+REACH_LEFT_OUT = "[kontaktopplysning utelatt]"
 PORTAL = "https://forvaltningstvilling.no/"
 
 
@@ -124,17 +129,25 @@ def write_texts(files: Files, documents: Documents) -> dict[str, int]:
     return {k: i for i, texts in enumerate(held) for k in texts}
 
 
+def _nobody_named(text: str | None) -> str | None:
+    """A form's own words can say which case worker to write to. The name is left out, and so is how to reach that person (AGENTS.md rule 3, issue #1160)."""
+    if not text or not CASE_WORKER.search(text):
+        return text
+    return REACHED_AT.sub(REACH_LEFT_OUT, CASE_WORKER.sub(lambda m: m[1] + NAME_LEFT_OUT, text))
+
+
 def _field(field: dict[str, Any]) -> list[Any]:
-    return [FIELD_KINDS.index(field["kind"]), field.get("label"), field.get("help"), (1 if field.get("required") else 0) + (2 if field.get("sometimes") else 0),
-            field.get("options"), [_field(inner) for inner in field["fields"]] if field.get("fields") else None]
+    """Only these parts of a field are copied. A part of the source that is not named here goes no further."""
+    return [FIELD_KINDS.index(field["kind"]), _nobody_named(field.get("label")), _nobody_named(field.get("help")), (1 if field.get("required") else 0) + (2 if field.get("sometimes") else 0),
+            [_nobody_named(option) for option in field["options"]] if field.get("options") else None, [_field(inner) for inner in field["fields"]] if field.get("fields") else None]
 
 
 def write_form_pictures(files: Files, source: Source) -> tuple[list[dict[str, Any]], dict[str, int]]:
     """The forms whose owner has published the definition. Returns them, and the place in the list of the one that belongs to a form or a service."""
     drawn, of = [], {}
     for _, content in source.each("form_preview"):
-        drawn.append({"t": content["title"], "u": content["web_address"], "j": content["definition_address"], "on": content["retrieved_at"][:10], "n": content["field_count"],
-                      "p": [[page["title"], 1 if page.get("sometimes") else 0, [_field(f) for f in page["fields"]]] for page in content["pages"]]})
+        drawn.append({"t": _nobody_named(content["title"]), "u": content["web_address"], "j": content["definition_address"], "on": content["retrieved_at"][:10], "n": content["field_count"],
+                      "p": [[_nobody_named(page["title"]), 1 if page.get("sometimes") else 0, [_field(f) for f in page["fields"]]] for page in content["pages"]]})
         for owner in content["forms"] + content["services"]:
             of.setdefault(owner, len(drawn) - 1)
     for i in range(0, len(drawn), FORMS_IN_A_FILE):

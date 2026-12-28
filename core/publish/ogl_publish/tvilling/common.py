@@ -126,13 +126,12 @@ def models_of(rows: Any) -> list[dict[str, str]]:
 
 
 def last_written(rows: Any) -> str | None:
-    """The newest ``written_on`` anywhere in what is given."""
+    """The newest ``written_on``, ``edited_on`` or ``drafted`` anywhere in what is given."""
     newest: list[str] = []
 
     def look(value: Any) -> None:
         if isinstance(value, Mapping):
-            if isinstance(value.get("written_on"), str):
-                newest.append(value["written_on"])
+            newest.extend(value[key] for key in ("written_on", "edited_on", "drafted") if isinstance(value.get(key), str))
             for inner in value.values():
                 look(inner)
         elif isinstance(value, list):

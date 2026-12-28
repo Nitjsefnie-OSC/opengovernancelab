@@ -7,7 +7,8 @@ new file cannot forget them. A finding stops the publication.
 1. **No field about a person** unless ``NAMED`` says, for that table or file, what the field names. A field is known by
    the words of its name (``first_name``, ``birth_date``, ``email``, ``message``). The contract holds the same list,
    and a test holds the two together. The values are read too: a Norwegian national id is found by its check digits
-   wherever it stands, and an e-mail address stands only in the places ``ADDRESSES`` names.
+   wherever it stands, and an e-mail address stands only in the places ``ADDRESSES`` names. ``OWN_ADDRESS`` is the one
+   address a person has chosen to publish about themselves.
 2. **No small count of readers.** What comes from telemetry or from readers' reports is written with ``cell`` or
    ``cells``: a count below ``SMALLEST_CELL`` is "under 10". The check finds what comes from readers by the words of the
    table's, input's, file's or field's name, and there takes only counts of at least that size, "under 10", and short
@@ -203,7 +204,7 @@ ADDRESSES: dict[str, str] = {
     "table form": _FORM,
     "data/forms.json": _FORM,
     "tvilling/t-*.json": _LAW,
-    "tvilling/six.json": _FORM,
+    "tvilling/six.json skjema": _FORM,
     # The same official texts on the ordinary pages (plainpages.py), which are made from the files above and hold no other.
     "les/dokument/*.html": _LAW,
     "les/tjeneste/*.html": _LAW,
@@ -212,6 +213,12 @@ ADDRESSES: dict[str, str] = {
     "les/mulige-feil*.html": _LAW + " or a circular, and the names of public bodies in it",
     "les/rapportering.html": "the purpose of a reporting duty, as Kommunalt rapporteringsregister writes it",
 }
+# One file and the one address that may stand in it. The project's owner chose to give their own, for the contact window of /tvilling/, on
+# 28 December 2026: "her er også kontakt info med min mail". Rule 3 of AGENTS.md lets a person choose to be named. Any other address in that
+# file, and this one in any other file, still stops the publication. A new row needs the word of the person it belongs to.
+OWN_ADDRESS = {"tvilling/index.html": "DanielsenDigital@gmail.com"}
+
+SIX_PURPOSE = 7  # the place of the purpose in a row of ``skjema`` in tvilling/six.json
 
 _FOLD = str.maketrans({"ø": "o", "æ": "ae", "å": "a"})
 _WORDS = re.compile(r"[a-z]+")
@@ -267,7 +274,7 @@ def _text_faults(place: str, text: str) -> Iterator[str]:
     plain = text
     for _ in range(3 if "%" in text else 0):   # an e-mail address in a link stands as "name%40kommune.no", and once more encoded where a link is inside a link
         plain = urllib.parse.unquote(plain)
-    if place not in ADDRESSES and "@" in plain and _EMAIL.search(plain):
+    if place not in ADDRESSES and "@" in plain and any(found != OWN_ADDRESS.get(place) for found in _EMAIL.findall(plain)):
         yield f"{place}: holds an e-mail address"
 
 
@@ -324,7 +331,7 @@ def table_faults(table: Any, rows: Iterable[Mapping[str, Any]], sources: Iterabl
 
 def place_of(relative: str) -> str:
     """The name one kind of exported file has here: ``data/doc/law-2005-06-17-64.json`` is ``data/doc/*.json``."""
-    for folder, prefix in (("data/doc/", ""), ("data/kommune/", ""), ("data/kommune_local/", ""), ("data/service_pages/", ""), ("data/form_preview/", ""), ("data/section_local/", ""), ("data/section_state/", ""), ("data/service_production/", ""), ("data/kostra_functions/", ""), ("data/kommune_topics/", ""), ("data/farekart/", ""), ("data/outside_text/", ""), ("data/outside_links/", ""), ("data/section_versions/", ""), ("data/earlier_law/", ""), ("data/search/", "w-"), ("data/search/", "s-"), ("data/search/", "o-"), ("data/search/", "t-"), ("data/topics/", "")):
+    for folder, prefix in (("data/doc/", ""), ("data/kommune/", ""), ("data/kommune_local/", ""), ("data/service_pages/", ""), ("data/form_preview/", ""), ("data/section_local/", ""), ("data/section_state/", ""), ("data/service_production/", ""), ("data/kostra_functions/", ""), ("data/kommune_topics/", ""), ("data/farekart/", ""), ("data/outside_text/", ""), ("data/outside_links/", ""), ("data/link_status/", ""), ("data/section_versions/", ""), ("data/earlier_law/", ""), ("data/search/", "w-"), ("data/search/", "s-"), ("data/search/", "o-"), ("data/search/", "t-"), ("data/topics/", "")):
         if relative.startswith(folder + prefix) and relative.endswith(".json"):
             return f"{folder}{prefix}*.json"
     for folder in ("les/dokument/", "les/tjeneste/", "les/skjemaer/"):
@@ -349,7 +356,13 @@ def file_faults(path: Path, relative: str) -> Iterator[str]:
     except UnicodeDecodeError:
         yield f"{place}: is not text, so it cannot be checked"
         return
-    yield from _text_faults(place, text)
+    if relative == "tvilling/six.json":  # one of its lists has the purpose of a form (issue #1153): that column may give an official mailbox, and nothing else in the file
+        whole = json.loads(text)
+        purposes, whole["skjema"] = [row[SIX_PURPOSE] for row in whole["skjema"]], [row[:SIX_PURPOSE] + row[SIX_PURPOSE + 1:] for row in whole["skjema"]]
+        yield from _text_faults("tvilling/six.json skjema", "\n".join(p for p in purposes if p))
+        yield from _text_faults(place, json.dumps(whole, ensure_ascii=False))
+    else:
+        yield from _text_faults(place, text)
     if path.suffix == ".json":
         value = json.loads(text)
         # The word index: its names of fields are the words of the law, each with the numbers of the sections it stands in,

@@ -13,20 +13,12 @@ from pathlib import Path
 from typing import Any
 
 from ..portal import served
-from . import bodies, kommuner, lists, maps, money, rules, texts, topics
-from .common import Files, Source, TvillingError, last_written, models_of
+from . import bodies, kommuner, lists, maps, marks, money, rules, texts, topics
+from .common import Files, Source, TvillingError
 from .pack import Pack
 
 __all__ = ["FOLDER", "TvillingError", "has_page", "write"]
 FOLDER = "tvilling"
-# Files of data/ whose rows AI wrote or tied, the file of /tvilling/ and the part of it they go into. The marks of the rows are said once for each in om.json (AGENTS.md rule 4).
-BY_AI = (("rule_faults.json", "six.json", "feil"), ("lab_cases.json", "six.json", "lab"), ("simulator.json", "six.json", "sim"), ("service_types.json", "data.json", "services"),
-         ("service_appeals.json", "win.json", "tj.app"), ("build_basis.json", "win.json", "sys"), ("service_prototypes.json", "win.json", "demo"), ("budget_ties.json", "budsjett.json", "g"),
-         ("budget_ties.json", "data.json", "pay"), ("topics.json", "km.json", "t"), ("state_budget.json", "data.json", "money.out"))
-# Read out of the words of the sources by a program with word lists that AI wrote.
-BY_PROGRAM = (("win.json", "sup"), ("win.json", "tj.ro"), ("six.json", "ro"), ("org.json", "d"), ("org.json", "s"), ("org.json", "a"))
-
-
 # Without one of these the page has nothing to stand on. A small build made for a test has not got them, and gets no /tvilling/.
 NEEDED = ("budget_ties.json", "build_basis.json", "coming_changes.json", "coming_words.json", "documents.json", "eu_acts.json", "form_links.json", "forms.json", "kommune_spending.json",
           "kostra_functions.json", "lab_cases.json", "law_stack.json", "ministries.json", "pyramid.json", "rule_faults.json", "section_services.json", "service_appeals.json",
@@ -63,17 +55,6 @@ def has_page(site: Path) -> bool:
     """Whether the page's source is there whole. Its parts come into the repository a few at a time, and ``page.html``, which names them all, comes last:
     until then nothing is written and nothing is served at ``/tvilling/``."""
     return (site / "src" / "page.html").is_file()
-
-
-def _marks(source: Source, pack: Pack) -> list[dict[str, Any]]:
-    out = []
-    for origin, file, part in BY_AI:
-        rows = source.read(origin)
-        out.append({"file": file, "part": part, "from": f"data/{origin}", "generated_by": models_of(rows), "written_on": last_written(rows), "review_status": "unreviewed"})
-    briefs = [m["brief"] for _, m in source.each("ministry") if m.get("brief")]
-    out.append({"file": "six.json", "part": "dept.h, dept.k", "from": "data/ministry/", "generated_by": models_of(briefs), "written_on": last_written(briefs), "review_status": "unreviewed"})
-    out += [{"file": file, "part": part, "from": "data/doc/", "generated_by": [{"model": "program", "version": "ogl_publish.tvilling"}], "written_on": None, "review_status": "unreviewed"} for file, part in BY_PROGRAM]
-    return out + pack.ai
 
 
 def write(out: Path, site: Path, portal_site: Path, pack_folder: Path | None = None) -> dict[str, Any]:
@@ -113,7 +94,7 @@ def write(out: Path, site: Path, portal_site: Path, pack_folder: Path | None = N
     if not source.has("farekart.json"):
         missing.append({"file": "../data/farekart/*.json", "what": "Farekartet: flom, skred, kvikkleire og stormflo", "source": "NVE og Kartverket"})
     pack.copy(files, source)
-    files.write("om.json", {"law_read_to": source.last_day.isoformat(), "outside_read_on": pack.read_on, "read_on": read_on(source), "missing": missing, "sources": pack.sources, "ai": _marks(source, pack)})
+    files.write("om.json", {"law_read_to": source.last_day.isoformat(), "outside_read_on": pack.read_on, "read_on": read_on(source), "missing": missing, "sources": pack.sources, "ai": marks.of(source) + pack.ai})
 
     page, later = served(site)
     files.put("index.html", page.encode("utf-8"))
