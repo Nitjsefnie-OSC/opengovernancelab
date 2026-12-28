@@ -12,7 +12,8 @@ A fact with neither has an address of exactly its figures at SSB (``ssb``), or s
   ``scripts/fact_words.py`` reads these before the build and gives them as a file (``--fact-words``);
 - ``answers``: measures of ``kommune_outlook_figure``: the question and what this kommune answered;
 - ``consultation``: an id in ``ministry_consultation``: its title and its deadline, as the ministries' list has them;
-- ``section_id``: a section of this build, with ``words`` as above and ``in_force_state``, the state the law must still have.
+- ``section_id``: a section of this build, with ``words`` as above and ``in_force_state``, the state the law must still have, or ``any`` when the fact is as true
+  the day the law comes into force.
 
 A fragment is a key to search with and is never shown. It must fit one place in the source and no more. When a source does not answer,
 or no longer has the words, the fact is shown without proof and the page says so in words (``REASONS``).
@@ -31,9 +32,11 @@ ATTRIBUTION = "Sitatene er hentet fra kildene som er nevnt ved hver opplysning."
 REFUSED, NOT_READ, NOT_FOUND = "refused", "not_read", "not_found"
 REASONS = (REFUSED, NOT_READ, NOT_FOUND)
 PROOFS = ("words", "ssb", "worked_out")
-SHORTEST_KEY, LONGEST_WORDS = 2, 700
+SHORTEST_KEY, LONGEST_WORDS, ANY_STATE = 2, 700, "any"
 _NOTE = re.compile(r"((?:[a-zæøå)]|\d{4})\.)\d{1,3}(?=\s+[A-ZÆØÅ]|$)")   # the number of a footnote, set after the full stop
-_SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[«\"(–-]?\s?[A-ZÆØÅ])")
+# A sentence ends where the next begins, and at the mark of a point in a list ("•", and "o" for a point under it): a file's text has the whole list in one run.
+_SENTENCE = re.compile(r"(?<!\bSt\.)(?<=[.!?])\s+(?=[«\"(–-]?\s?[A-ZÆØÅ])|\s*[•\uf0b7]\s*|(?<=\S)\s+o\s+(?=\S)")
+_HEADING_NUMBER, _CONTENTS, _END = re.compile(r"^\d+(?:\.\d+)+\.?\s+(?=[A-ZÆØÅ])"), re.compile(r"\.{4}"), " .:;,»[]"
 
 
 def one_line(text: Any) -> str:
@@ -81,13 +84,20 @@ def faults(fact: Mapping[str, Any]) -> list[str]:
 
 def sentence_with(lines: Iterable[str], fragment: str) -> str | None:
     """The one sentence that has the fragment. When the fragment begins with a capital letter the sentence is taken from there on, since the text of a file
-    does not tell a heading from the sentence under it. None when no sentence has it, or two that differ."""
-    found = {}
+    does not tell a heading from the sentence under it. None when no sentence has it, or two that differ. A long report says the same in its summary, in a heading
+    and in the text: the number of a heading and the sign at the end make no other sentence, and the list of contents is not read. A sentence that is
+    the fragment and nothing more comes before the longer ones, as in ``rows_with``."""
+    found: dict[str, str] = {}
     for line in lines:
         for sentence in _SENTENCE.split(_NOTE.sub(r"\1", one_line(line))):
-            if (at := sentence.find(fragment)) >= 0:
-                found[sentence[at:] if fragment[0].isupper() else sentence] = None
-    return next(iter(found)) if len(found) == 1 and len(next(iter(found))) <= LONGEST_WORDS else None
+            if (at := sentence.find(fragment)) >= 0 and not _CONTENTS.search(sentence):
+                said = sentence[at:] if fragment[0].isupper() else _HEADING_NUMBER.sub("", sentence)
+                known = found.get(said.rstrip(_END))
+                if known is None or not known.endswith(".") and said.endswith("."):
+                    found[said.rstrip(_END)] = said
+    if (whole := fragment.rstrip(_END)) in found:
+        return found[whole]
+    return next(iter(found.values())) if len(found) == 1 and len(next(iter(found.values()))) <= LONGEST_WORDS else None
 
 
 def rows_with(lines: Iterable[str], fragment: str, every: bool = False) -> list[str] | None:
@@ -141,7 +151,7 @@ class Words:
         """True when a law the fact rests on is gone or no longer in the state the fact says: then the sentence itself may be wrong."""
         for place in (p for p in fact.get("find", []) if "section_id" in p and self.rows("section")):
             section = next((s for s in self.rows("section") if s["id"] == place["section_id"]), None)
-            if section is None or next(d for d in self.rows("document") if d["id"] == section["document_id"]).get("in_force_state") != place["in_force_state"]:
+            if section is None or place["in_force_state"] != ANY_STATE and next(d for d in self.rows("document") if d["id"] == section["document_id"]).get("in_force_state") != place["in_force_state"]:
                 return True
         return False
 

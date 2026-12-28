@@ -13,7 +13,7 @@ from urllib.parse import quote
 
 import pytest
 
-from ogl_publish import ministry, plainpages
+from ogl_publish import ministry, plainpages, ssbexact
 from ogl_publish.api import Api
 from ogl_publish.build import Build, Input, sha256_of
 from ogl_publish.export import export
@@ -22,6 +22,7 @@ from ogl_publish.ministry import APART, LINES, MINISTRIES, budget_of, budget_row
 from ogl_publish.ministrybrief import MORE, MinistryFigures, grade_faults
 from ogl_publish.steps import ministries, ministrybrief, modeltext
 from ogl_publish.store import load
+from ssb_pxweb import pxweb, state_services
 
 from test_hearings import TODAY, consultation, open_hearing, view
 from test_kommune_brief import a
@@ -163,7 +164,7 @@ def brief(ministry_figures: MinistryFigures | None = None) -> dict:
            "decisions": [{"title": "Hva skal gjøres hjemme?", "when": "2027", "why": a("Ventetiden er lang.", "rapport"),
                           "options": [{"field": "Teknologi", "title": "Følg opp hjemme", **option}, {"field": "Regler", "title": "Enklere henvisning", **option}]}],
            "ideas": [{"title": f"Idé {n}", "what": "KI lager utkast.", "gives": "Mer tid.", "needs": "En som kontrollerer.", "facts": ["rapport"]} for n in ("en", "to")],
-           "unsure": ["Tallene sier ikke noe om helse."], "facts": {"rapport": {"source": "rr", "statement": "Ventetiden er for lang."}},
+           "unsure": ["Tallene sier ikke noe om helse."], "facts": {"rapport": {"source": "rr", "statement": "Ventetiden er for lang.", "passages": ["Ventetida er for lang."]}},
            "sources": {"rr": {"publisher": "Riksrevisjonen", "title": "Prøve", "url": "https://example.no/rapport", "read_on": "2026-12-24"}}, "figures_sha256": "0" * 64}
     if ministry_figures:
         row["figures_sha256"] = next(r for r in check(row, ministry_figures, "ministry", MORE)[1] if r.startswith("figures_changed")).split(": ")[1]
@@ -318,6 +319,51 @@ def test_only_a_figure_a_source_prints_is_shown_as_its_own_and_two_parts_of_one_
     facts = {f["id"]: f for f in get(served[1], "/v1/ministries/" + quote(HOD))["data"]["brief"]["facts"]}
     ahead = facts["line:liggedoegn:percent:2035"]
     assert ahead["worked_out"] and ahead["calculated"] and not facts["rapport"]["worked_out"]
+
+
+def test_a_fact_without_proof_stops_the_build_and_one_that_says_why_does_not(tmp_path: Path):
+    """Issue #1050: the ministries' summaries are held to the same proof as the kommuner's."""
+    fact = {k: v for k, v in brief()["facts"]["rapport"].items() if k != "passages"}
+    without = built(tmp_path / "a", facts={"rapport": fact})
+    assert [c.partition(": ")[2] for c in failed(without)] == ["every fact in the drafts has the source's own words, an exact address at SSB or a reason why not", "every fact that is shown has its proof beside it, or says why there is none"]
+    assert "fact_without_proof: rapport" in str([c for c in without.checks if not c["passed"]])
+    said = built(tmp_path / "b", facts={"rapport": {**fact, "no_proof": "refused"}})
+    assert failed(said) == [] and said.notes["ministry_brief"]["proof"] == {"facts": 2, "words": 0, "ssb": 0, "worked_out": 1, "without": [f"{HOD} rapport: refused"]}
+
+
+def test_what_a_fact_is_looked_up_with_is_not_read_as_the_briefs_own_words():
+    """The fragment is never shown, so a grade in it is not a grade AI has given (issue #709)."""
+    row = brief()
+    row["facts"]["rapport"] = {"source": "rr", "statement": "Ventetiden er for lang.", "find": [{"words": ["Det er ikke tilfredsstillende at ventetiden"]}]}
+    assert grade_faults(row) == []
+    row["facts"]["rapport"]["statement"] = "Det er ikke tilfredsstillende at ventetiden er lang."
+    assert grade_faults(row) != []
+
+
+def test_a_figure_of_ssbs_has_the_address_of_exactly_that_figure():
+    """The address is the connector's own question for the years the sentence names, so that it cannot be of another figure (issue #1050)."""
+    def asked(line: str) -> dict:
+        return {"source_url": pxweb.data_url(state_services.SERIES[line]["table"], state_services._selection(state_services.SERIES[line]))}
+    rows = [{**r, "provenance": asked(r["line"])} if r["type"] == "state_observation" else {**r, "unit_code": "05.01.00", "provenance": {"source_url": pxweb.data_url(state_services.STAFF_TABLE, state_services.STAFF_SELECT)}} if r["type"] == "state_staff" else r for r in ssb_rows()]
+    budget = budget_rows(DFO, DECISIONS)[0]
+    figures = MinistryFigures({name: rows for name, rows in zip(ministry.TABLES, (budget, staff_rows(rows), line_rows(rows, budget), AUDITS))}.get)
+    now = figures.of("line:oppklart:now", "Justis- og beredskapsdepartementet")
+    assert now.given and [(p["value"], p["rows"]) for p in now.exact] == [(60, 1)]
+    assert now.exact[0]["url"] == "https://data.ssb.no/api/pxwebapi/v2/tables/09406/data?lang=no&outputFormat=html&outputFormatParams=IncludeTitle&valueCodes%5BLovbruddKrim%5D=1AAAAA-9ZZZZZ&valueCodes%5BContentsCode%5D=Oppklaringsprosent&valueCodes%5BTid%5D=2025"
+    emissions = figures.of("line:klimagasser:since:2024", "Klima- og miljødepartementet")
+    assert [(p["value"], p["label"]) for p in emissions.exact] == [(50, "Utslipp av klimagasser, 2024 (SSB har tallet i tusen tonn)"), (60, "Utslipp av klimagasser, 2025 (SSB har tallet i tusen tonn)")]
+    assert [(p["value"], p["rows"], p["url"].endswith("Tid%5D=2024K1,2024K2,2024K3,2024K4")) for p in figures.of("line:tog:now", "Samferdselsdepartementet").exact] == [(20, 4, True)]
+    beds = figures.of("line:liggedoegn:now", HOD)   # asked for by age: SSB does not print the sum, and the label says so
+    assert not beds.given and beds.exact[0]["rows"] == 7 and beds.exact[0]["label"].endswith("7 rader som legges sammen")
+    ahead = figures.of("line:alderspensjon:change:2035", AID).exact
+    assert [(p["value"], p["rows"]) for p in ahead] == [(390, 39), (780, 39)] and "/07459/" in ahead[0]["url"] and "/14740/" in ahead[1]["url"] and "MMM" in ahead[1]["url"]
+    staff = figures.of("staff:now", HOD)
+    assert staff.given and [p["value"] for p in staff.exact] == [100] and "StatligEnhet%5D=05.01.00&valueCodes%5BContentsCode%5D=AvtalteArsverk&" in staff.exact[0]["url"]
+    assert figures.of("line:liggedoegn:ahead:2035", HOD).exact == () and figures.of("cost:alderspensjon:2035", AID).exact == ()   # no address gives our own arithmetic
+
+
+def test_a_question_that_leaves_a_choice_open_is_no_exact_address():
+    assert ssbexact.as_asked(pxweb.data_url("12623", state_services.STAFF_SELECT), "Årsverk", ["2025"], 1) is None and ssbexact.as_asked("https://data.ssb.no/api/prove", "Prøve", ["2025"], 1) is None
 
 
 def test_a_finding_without_the_address_it_was_read_at_stops_the_build(tmp_path: Path):

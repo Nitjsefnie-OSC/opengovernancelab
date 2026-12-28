@@ -18,8 +18,8 @@ bodies have published, so what is checked is another thing.
 4. The figures of the build are the ones the model read: the brief carries a fingerprint of them. When SSB's figures change,
    an analysis may no longer follow, so the brief goes out until it is read and written again.
 5. A pattern rests on at least two sources, and a decision has at least two alternatives, from different fields.
-6. In the summary of a kommune and of the country, every outside fact has its proof (``ogl_publish.factwords``): the source's own words, or the
-   address of exactly its figures at SSB, or a plain reason why there is none. A fact with none of them stops the build (issue #669).
+6. In the summary of a kommune, of the country and of a ministry, every outside fact has its proof (``ogl_publish.factwords``): the source's own words, or the
+   address of exactly its figures at SSB, or a plain reason why there is none. A fact with none of them stops the build (issues #669 and #1050).
 
 **What the gate cannot see.** Whether an outside page says what the fact says it does, whether an analysis follows from its
 facts, whether a word ("dobles") fits the figures, and whether a proposal is wise. Text that passes is still unreviewed,
