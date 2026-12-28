@@ -22,8 +22,11 @@ const citizenLetter = (() => {
     told: [["section:1967-02-10-0:kapittel-5-paragraf-5", "I underretningen skal videre gis opplysning om klageadgang, klagefrist, klageinstans og den nærmere fremgangsmåte ved klage", "Brevet du fikk, skal si hvordan du kan klage. Forvaltningsloven § 27 sier: "]],
     weeks3: [["section:1967-02-10-0:kapittel-6-paragraf-2", "Fristen for å klage er 3 uker fra det tidspunkt underretning om vedtaket er kommet frem til vedkommende part.", "Forvaltningsloven § 29 sier: "]],
     weeks4: [["section:1999-07-02-63:kapittel-8-paragraf-6", "Fristen for klage etter § 7-2 er fire uker etter at vedkommende fikk eller burde ha fått tilstrekkelig kunnskap til å fremme en klage.", "Pasient- og brukerrettighetsloven § 7-5 sier: "]],
+    weeks6: [["section:1997-02-28-19:kapittel-7-kapittel-1-paragraf-19", "Fristen for klage og anke er seks uker", "Folketrygdloven § 21-12 sier: "], ["section:2002-03-08-4:kapittel-5-paragraf-2", "Fristen for klage og anke er seks uker.", "Barnetrygdloven § 15 sier: "]],
+    spoken: [["section:1997-02-28-19:kapittel-7-kapittel-1-paragraf-19", "Klage eller anke settes fram skriftlig eller muntlig for den enheten som Arbeids- og velferdsdirektoratet bestemmer.", "Du trenger ikke å klage skriftlig. Folketrygdloven § 21-12 sier: "]],
     moved: [["section:1967-02-10-0:kapittel-6-paragraf-3", "Fristen regnes overensstemmende med reglene i domstollovens §§ 148 og 149", "Forvaltningsloven § 30 sier: "], ["section:1915-08-13-5:kapittel-10-paragraf-5", "Ender en frist paa en lørdag, helgedag eller dag som etter lovgivningen er likestilt med helgedag forlenges fristen til den nærmest følgende virkedag.", "Domstolloven § 149 sier: "]],
     health: [["section:1999-07-02-63:kapittel-8-paragraf-8", "Forvaltningslovens regler om behandling av klager over enkeltvedtak gjelder så langt de passer", "For helse- og omsorgstjenester gjelder de samme reglene. Pasient- og brukerrettighetsloven § 7-7 sier: "]],
+    nav: [["section:1997-02-28-19:kapittel-7-kapittel-1-paragraf-1", "Forvaltningsloven gjelder med de særlige bestemmelser som er gitt i dette kapitlet.", "For ytelser etter folketrygdloven gjelder de samme reglene. Folketrygdloven § 21-1 sier: "], ["section:2002-03-08-4:kapittel-5-paragraf-3", "Ved behandlingen av saker etter loven her gjelder reglene i forvaltningsloven", "Det samme gjelder barnetrygd. Barnetrygdloven § 16 sier: "]],
     late: [["section:1967-02-10-0:kapittel-6-paragraf-4", "Selv om klageren har oversittet klagefristen, kan klagen tas under behandling", "Det finnes unntak når fristen er ute. Forvaltningsloven § 31 sier: "]],
     postpone: [["section:1967-02-10-0:kapittel-8-paragraf-2", "Underinstansen, klageinstans eller annet overordnet organ kan beslutte at vedtak ikke skal iverksettes før klagefristen er ute eller klagen er avgjort.", "Forvaltningsloven § 42 sier: "]],
   };
@@ -36,9 +39,16 @@ const citizenLetter = (() => {
   }
   const WEEKDAYS = ["søndag", "mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag"], dayName = date => WEEKDAYS[new Date(date + "T00:00:00Z").getUTCDay()] + " " + day(date);
   // The time limits the law may give. Where a decision can rest on both, the reader is asked, and until then both are shown.
-  const LIMIT = { health: { kind: "health", weeks: 4, rule: "weeks4", title: "En helse- eller omsorgstjeneste, for eksempel sykehjem eller hjemmesykepleie", about: "en helse- eller omsorgstjeneste" }, other: { kind: "other", weeks: 3, rule: "weeks3", title: "Noe annet, for eksempel Nav, barnevern eller byggesak", about: "noe annet" } };
-  const limitsFor = rights => rights.length ? [rights.some(b => b.document_id === HEALTH) ? LIMIT.health : null, rights.some(b => b.document_id !== HEALTH) ? LIMIT.other : null].filter(Boolean) : [LIMIT.health, LIMIT.other];
+  // `why` is the rule that lets forvaltningsloven's way of counting hold there too. Kontantstøtte has three weeks: its act takes nothing from folketrygdloven § 21-12.
+  const LIMIT = {
+    health: { kind: "health", weeks: 4, rule: "weeks4", why: "health", title: "En helse- eller omsorgstjeneste, for eksempel sykehjem eller hjemmesykepleie", about: "en helse- eller omsorgstjeneste", has: "helse- og omsorgstjenester har fire uker" },
+    nav: { kind: "nav", weeks: 6, rule: "weeks6", why: "nav", title: "En ytelse etter folketrygdloven eller barnetrygdloven, for eksempel dagpenger, sykepenger, arbeidsavklaringspenger (AAP), uføretrygd eller barnetrygd", about: "en ytelse etter folketrygdloven eller barnetrygdloven", has: "ytelser etter folketrygdloven og barnetrygdloven har seks uker" },
+    other: { kind: "other", weeks: 3, rule: "weeks3", title: "Noe annet, for eksempel byggesak, økonomisk sosialhjelp eller kontantstøtte", about: "noe annet" },
+  };
+  const NATIONAL = ["law:1997-02-28-19", "law:2002-03-08-4"], kindOf = b => b.document_id === HEALTH ? "health" : NATIONAL.includes(b.document_id) ? "nav" : "other";
+  const limitsFor = rights => Object.values(LIMIT).filter(l => !rights.length || rights.some(b => kindOf(b) === l.kind));
   const limitsOf = (m, s) => { const own = m.limits.filter(l => l.kind === s.law); return m.limits.length > 1 && own.length ? own : m.limits; };
+  const OTHER_DAY = "Står det en annen frist i brevet, spør den som sendte det, hvilken som gjelder.";
   // The last day to complain, worked out from the day the reader got the decision, and moved to the next working day where it ends on a day off.
   // `state` is what cannot be worked out, or whether the day has passed: "part" when one of two possible days has.
   function lastDay(m, s, today) {
@@ -47,20 +57,22 @@ const citizenLetter = (() => {
     const days = limitsOf(m, s).map(l => { const end = onDay(s.got, l.weeks * 7); let last = end; while (dayOff(last)) last = onDay(last, 1); return { ...l, end, last, past: last < today }; });
     return { state: days.every(d => d.past) ? "past" : days.some(d => d.past) ? "part" : "open", days };
   }
-  const weeksOf = l => l.weeks === 4 ? "fire" : "tre";
+  const weeksOf = l => ({ 3: "tre", 4: "fire", 6: "seks" })[l.weeks], spoken = (m, s) => limitsOf(m, s).every(l => l.kind === "nav");   // a complaint to Nav need not be written
   // The law's words on the time limit, those on a day that is moved, and the calculation itself.
   function limitOf(m, s, today) {
-    const { days } = lastDay(m, s, today), on = days.filter(d => d.last !== d.end), moved = on.length ? [...m.rules.moved, ...(on.some(d => d.kind === "health") ? m.rules.health : [])] : [];
-    const sums = days.filter(d => m.rules[d.rule][0]).map(d => ({ label: LABEL.sum, refs: [m.rules[d.rule][0], ...(d.last !== d.end ? [...m.rules.moved, ...(d.kind === "health" ? m.rules.health : [])] : [])].flatMap(r => r.refs),
+    const { days } = lastDay(m, s, today), on = days.filter(d => d.last !== d.end), moved = on.length ? [...m.rules.moved, ...on.flatMap(d => m.rules[d.why] || [])] : [];
+    const sums = days.filter(d => m.rules[d.rule][0]).map(d => ({ label: LABEL.sum, refs: [m.rules[d.rule], d.last !== d.end ? [m.rules.moved, m.rules[d.why] || []] : []].flat(3).flatMap(r => r.refs),
       text: (days.length > 1 ? "Gjelder vedtaket " + d.about + ", og du fikk det " : "Fikk du vedtaket ") + day(s.got) + ", er siste dag " + day(d.last) + ". Det er " + weeksOf(d) + " uker etter" + (d.last !== d.end ? ", flyttet fra " + dayName(d.end) + " fordi fristen ikke kan ende på en lørdag, søndag eller helligdag." : ".") }));
-    return { rules: limitsOf(m, s).flatMap(l => m.rules[l.rule]), moved, sums };
+    return { rules: limitsOf(m, s).flatMap(l => m.rules[l.rule]), moved, sums, how: spoken(m, s) ? m.rules.spoken : [] };
   }
   // What is said when a day has passed. Three weeks alone never settle it where the matter may have another time limit.
   function pastOf(m, s, d) {
     const ask = " Spør den som traff vedtaket, om klagen likevel kan behandles.", other = m.service ? "" : " Noen lover har en annen frist. Se hva som står i brevet du fikk.";
-    if (d.state === "part") { const left = d.days.find(x => !x.past); return "Fristen på tre uker er gått ut. Gjelder vedtaket " + left.about + ", er fristen " + weeksOf(left) + " uker, og siste dag er " + day(left.last) + "."; }
+    const weeks = days => "Fristen på " + andList(days.map(weeksOf)) + " uker er gått ut.", others = m.limits.filter(l => l.kind !== "other").map(l => l.has);
+    if (d.state === "part") return [weeks(d.days.filter(x => x.past).sort((a, b) => a.weeks - b.weeks)), ...d.days.filter(x => !x.past).map(x => "Gjelder vedtaket " + x.about + ", er fristen " + weeksOf(x) + " uker, og siste dag er " + day(x.last) + ".")].join(" ");
     if (d.state !== "past") return "";
-    return m.limits.length > 1 && s.law === "other" ? "Fristen på tre uker er gått ut. Helse- og omsorgstjenester har fire uker." + other + ask : d.days.length > 1 ? "Både fristen på tre uker og fristen på fire uker for helse- og omsorgstjenester er gått ut." + other + ask : "Fristen vi har regnet ut, er gått ut." + ask;
+    if (d.days.length > 1) return "Alle fristene er gått ut, også den på " + weeksOf(d.days.reduce((a, b) => a.weeks > b.weeks ? a : b)) + " uker." + other + ask;
+    return others.length && d.days[0].kind === "other" ? weeks(d.days) + " Men " + andList(others) + "." + other + ask : "Fristen vi har regnet ut, er gått ut." + ask;
   }
   // One month after the reader asked or applied: from that day the law wants a preliminary answer in a case about a decision. Null while there is no day, or it is ahead.
   function monthOf(m, s, today) {
@@ -77,14 +89,14 @@ const citizenLetter = (() => {
     const today = new Date().toLocaleDateString("sv-SE"), d = lastDay(m, s, today);
     return [s.stand ? null : "Du har ikke valgt hvor saken står.", s.choice ? null : "Du har ikke valgt hva du vil gjøre. Teksten er et spørsmål til du velger noe annet.", m.service || filled(s.what) ? null : need("hva saken gjelder"),
       ...LACKS[s.choice || "ask"].map(([key, what]) => filled(s[key]) ? null : need(what)), d.state === "ahead" ? "Dagen du fikk vedtaket, er fram i tid. Sjekk datoen." : null,
-      s.choice === "complain" && d.days.length > 1 ? "Du har ikke valgt hva slags tjeneste vedtaket gjelder. Teksten har begge fristene." : null, s.choice === "complain" ? pastOf(m, s, d) : null].filter(Boolean);
+      s.choice === "complain" && d.days.length > 1 ? "Du har ikke valgt hva slags tjeneste vedtaket gjelder. Teksten har alle fristene." : null, s.choice === "complain" ? pastOf(m, s, d) : null].filter(Boolean);
   }
   function textOf(m, s, today) {
     const w = workbench.writer({ ...m, name: "Utkast" }), { blocks, head, p, say, mine, made, list } = w, way = s.choice === "own" ? "own" : s.choice || "ask", of = about(m, s), rules = key => { for (const r of m.rules[key] || []) say(r, key); };
     const open = (key, more, what, at) => filled(s[key]) ? mine(more, s[key], at) : p(need(what), at), complain = way === "complain";
     blocks.push({ kind: "kind", text: KIND[way] || KIND.ask }, { kind: "title", text: way === "own" ? s.own.title.trim() : HEAD[way] + of + (way === "when" ? "?" : ""), at: "saken" });
     made(today);
-    p("Til: " + (complain || way === "reasons" ? "den som traff vedtaket." : "kommunen eller fylkeskommunen som har ansvar for tjenesten."), "saken");
+    p("Til: " + (complain && spoken(m, s) ? "den enheten som står i brevet du fikk." : complain || way === "reasons" ? "den som traff vedtaket." : "kommunen eller fylkeskommunen som har ansvar for tjenesten."), "saken");
     head("SAKEN", "saken");
     p({ ask: "Jeg ber om veiledning om " + of + ".", when: "Jeg venter på svar i saken min om " + of + ".", reasons: "Jeg ber om å få begrunnelsen for vedtaket om " + of + ".", access: "Jeg ber om å få se dokumentene i saken min om " + of + ".", complain: "Jeg klager på vedtaket om " + of + ".", own: "Saken gjelder " + of + "." }[way], "saken");
     if (DAY.test(s.got) && ["reasons", "complain", "access", "own"].includes(way)) mine(", når jeg fikk vedtaket", day(s.got), "got"); else if (complain || way === "reasons") p(need("når du fikk vedtaket"), "got");
@@ -106,12 +118,12 @@ const citizenLetter = (() => {
     if ((m.rules[law] || []).length || complain || s.helper) { head("REGLENE JEG VISER TIL", law || "help"); if (law) rules(law); if (way === "when" && monthOf(m, s, today)) say(monthOf(m, s, today), "sent"); if (s.helper) rules("help"); if (complain) { const limit = limitOf(m, s, today); for (const x of [...limit.rules, ...limit.moved, ...limit.sums]) say(x, "got"); } }
     head("FØR DU SENDER (TA BORT DENNE DELEN)");
     p("Skriv navn, adresse og saksnummer først når du sender. Send teksten i skjemaet eller postkassen den som har saken, oppgir.");
-    if (complain) p("Står det en annen frist i brevet du fikk, følg den tidligste av de to. Klagen skal være undertegnet.");
+    if (complain) p(spoken(m, s) ? OTHER_DAY : "Står det en annen frist i brevet du fikk, følg den tidligste. Klagen skal være undertegnet."); if (complain && spoken(m, s)) for (const x of m.rules.spoken) say(x, "got");
     p("Teksten sier ikke at du har rett til tjenesten, eller at noen har gjort en feil. Det er det den som behandler saken, som må vurdere.");
     p("Opplysninger kan mangle eller være endret. Åpne kildene for å kontrollere dem.");
     return list();
   }
-  return { STANDS, WAYS, FIRST, KIND, RULES, SAME_FOR_ALL, limitsFor, limitsOf, lastDay, limitOf, pastOf, monthOf, empty, alternativesOf, missingOf, textOf };
+  return { STANDS, WAYS, FIRST, KIND, RULES, SAME_FOR_ALL, OTHER_DAY, limitsFor, limitsOf, spoken, lastDay, limitOf, pastOf, monthOf, empty, alternativesOf, missingOf, textOf };
 })();
 
 // Services that are themselves a step in a case, or whose complaints follow rules of their own. They are left out of the list, and the page says so.
@@ -175,14 +187,15 @@ async function citizenBench(id) {
   const refs = sections.filter(Boolean).map(x => x.data).map(x => ({ publisher: "Lovdata", title: docName(x.document.title, x.document.short_title) + " " + sectionHead(x.number), url: x.lovdata_url || "https://api.lovdata.no/", date: dated(x.document.id) }));
   const m = { name: service ? service.label : "Et annet vedtak", alone: true, service, code: "", areas: [], figures: null, duties: null, lawSource: {}, dated, limits: L.limitsFor(rights), rules: Object.fromEntries(keys.map((k, i) => [k, quoted[i].filter(Boolean)])), texts: written ? written.data.citizen.filter(kiMarked) : [],
     right: refs.length ? { label: workbench.LABEL.analysis, more: ", ikke validert", text: "Tjenesten bygger på " + sectionReport.joined(refs.map(r => r.title)) + ". Om vilkårene er oppfylt, må vurderes i saken.", refs } : null };
-  const today = new Date().toLocaleDateString("sv-SE"), choice = sectionChoice(L.alternativesOf, "Hva vil du skrive?", ""), wayBox = el("div", {}), dayBox = el("div", {}), ruleBox = el("div", {}), only = {}, nodes = {};
+  const today = new Date().toLocaleDateString("sv-SE"), choice = sectionChoice(L.alternativesOf, "Hva vil du skrive?", ""), wayBox = el("div", {}), dayBox = el("div", {}), ruleBox = el("div", {}), waitBox = el("div", {}), only = {}, nodes = {};
   const facts = (ui, rows) => el("ul", { class: "wb-facts" }, rows.filter(Boolean).map(f => ui.statement(f)));
   function drawDay(ui) {   // the time limit, as soon as there is a decision
     const d = L.lastDay(m, ui.s, today), limit = L.limitOf(m, ui.s, today), past = L.pastOf(m, ui.s, d), got = ["no", "unclear"].includes(ui.s.stand);
     nodes.got.hidden = !got; nodes.law.hidden = !got || m.limits.length < 2; nodes.sent.hidden = ui.s.stand !== "wait";
+    waitBox.replaceChildren(facts(ui, limit.rules));
     const month = ui.s.stand === "wait" ? L.monthOf(m, ui.s, today) : null;
-    dayBox.replaceChildren(...(!got ? month ? [facts(ui, [m.rules.when[1], month])] : [] : [el("h3", {}, "Fristen for å klage"), facts(ui, [...limit.rules, ...limit.moved, ...limit.sums, ...m.rules.told, ...(d.state === "past" && d.days.some(x => x.weeks === 3) ? m.rules.late : [])]),
-      el("p", { class: "note" }, d.state === "none" ? "Fyll inn når du fikk vedtaket, så regner vi ut siste dag." : d.state === "ahead" ? "Dagen du skrev, er fram i tid. Sjekk datoen." : past ? past : "Står det en annen frist i brevet, følg den tidligste.")]));
+    dayBox.replaceChildren(...(!got ? month ? [facts(ui, [m.rules.when[1], month])] : [] : [el("h3", {}, "Fristen for å klage"), facts(ui, [...limit.rules, ...limit.moved, ...limit.sums, ...limit.how, ...m.rules.told, ...(d.state === "past" && d.days.some(x => x.kind !== "health") ? m.rules.late : [])]),
+      el("p", { class: "note" }, d.state === "none" ? "Fyll inn når du fikk vedtaket, så regner vi ut siste dag." : d.state === "ahead" ? "Dagen du skrev, er fram i tid. Sjekk datoen." : past ? past : L.spoken(m, ui.s) ? L.OTHER_DAY : "Står det en annen frist i brevet, følg den tidligste.")]));
   }
   function drawWays(ui) {
     const first = L.FIRST[ui.s.stand] || [], rest = L.WAYS.filter(([k]) => !first.includes(k)); ruleBox.replaceChildren(...(first.length ? [facts(ui, first.flatMap(k => m.rules[k]))] : [el("p", {}, "Velg hvor saken står under «Saken» først.")]));
@@ -203,7 +216,7 @@ async function citizenBench(id) {
       [service ? null : ownPart("hva saken gjelder", field("Hva gjelder saken?", () => ui.s.what, v => { ui.s.what = v; }, "saken")), service ? null : el("p", { class: "soft" }, "Noen tjenester har egne regler for klage: ", Object.entries(CITIZEN_OWN_RULES).map(([own, { name }], i) => [i ? " og " : null, link("arbeidsbenk/innbygger/" + enc(own), name)]), "."), stand, nodes.law, nodes.got, nodes.sent, el("p", { class: "soft" }, "Vi spør ikke om navn, helse eller hvorfor du søker."), dayBox],
       [service ? [el("h3", {}, "Paragrafen tjenesten bygger på"), sections.filter(Boolean).map((x, i) => [i ? null : facts(ui, [m.right]), el("details", {}, el("summary", {}, "Les " + sectionHead(x.data.number) + " i " + docName(x.data.document.title, x.data.document.short_title)), el("p", { style: "white-space:pre-line" }, x.data.text))]), el("p", {}, link("service-type/" + enc(service.id), "Mer om tjenesten"))] : null, el("h3", {}, "Hva loven sier om saken din nå"), ruleBox],
       [el("p", { class: "note" }, m.texts.length ? L.SAME_FOR_ALL : "KI har ikke skrevet hva som taler for og mot. Det må du vurdere selv."), el("p", {}, "Det ene hindrer ikke det andre. Rekkefølgen er ikke en rangering."), wayBox,
-        el("article", { class: "wb-alt" }, el("h3", {}, "Vente og ikke gjøre noe nå"), el("p", {}, "Har du fått et vedtak, løper klagefristen likevel. KI har ikke skrevet noe om dette valget."), facts(ui, m.limits.flatMap(l => m.rules[l.rule]))),
+        el("article", { class: "wb-alt" }, el("h3", {}, "Vente og ikke gjøre noe nå"), el("p", {}, "Har du fått et vedtak, løper klagefristen likevel. KI har ikke skrevet noe om dette valget."), waitBox),
         el("article", { class: "wb-alt" }, el("h3", {}, "Noe annet"), ownPart("noe annet", field("Hva skal teksten handle om?", () => ui.s.own.title, v => { ui.s.own.title = v; }, "alt-own"))), pickedBox, only.asks, only.complain]];
   };
   return workbench.bench({ key: "innbygger." + id, m, areas: [], first: L.empty, parts, textOf: L.textOf, missingOf: L.missingOf, into: "skjemaet eller postkassen den som har saken, oppgir", pick: "", nameOf: s => service ? service.label : s.what.trim() || "Et annet vedtak",
