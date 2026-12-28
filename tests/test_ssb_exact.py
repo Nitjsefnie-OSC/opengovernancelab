@@ -96,6 +96,12 @@ def test_the_check_adds_the_rows_and_takes_no_gap_for_a_nought():
     assert exact_figures.differs({**part, "url": "https://example.test/"}, lambda _: b"") == "the address is not SSB's"
 
 
+def test_the_check_adds_the_quarters_ssb_sets_side_by_side():
+    part = {"url": ssbexact.BASE + "13482/data?valueCodes%5BTid%5D=2025K1,2025K2", "value": 5}
+    assert exact_figures.differs(part, lambda _: b',"Reiser 2025K1","Reiser 2025K2"\r\n,2,3\r\n') is None
+    assert exact_figures.differs(part, lambda _: b',"Reiser 2025K1","Reiser 2025K2"\r\n,2,.\r\n')
+
+
 def test_the_check_finds_the_parts_in_a_folder_and_stops_on_one_that_differs(tmp_path, monkeypatch):
     (tmp_path / "data" / "kommune").mkdir(parents=True)
     (tmp_path / "data" / "decision_sheets.json").write_text(json.dumps({"sheets": [{"region_code": "1508", "facts": [FACT]}]}), "utf-8")
