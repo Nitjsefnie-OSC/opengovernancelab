@@ -171,8 +171,8 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     build.add(STORTING_CASE, cases)
     build.add(CASE_DECISION, unique)
     build.add(STORTING_VOTE, votes)
-    if dated_all := [c["last_event"] for c in cases if c["last_event"]]:
-        build.state(INPUT, as_of=max(dated_all))
+    # The day Stortinget was read, not the date of an event: an event can be a planned entry into force years ahead (issue #971).
+    build.state(INPUT, as_of=read_on(build.input(INPUT).path))
 
     build.check("law cases: at least one session was read, and each has the shape of a session", bool(sessions) and all(_SESSION.match(s) for s in sessions), ", ".join(sessions))
     build.check("law cases: the sessions were read whole", len(cases) >= FEWEST_CASES, f"{len(cases)} cases; at least {FEWEST_CASES}")
