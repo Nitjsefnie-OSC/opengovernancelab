@@ -1520,9 +1520,10 @@ def _outdated_row(pages: _Pages, here: str, row: dict[str, Any]) -> str:
     notes = "".join(escape(f" Lovdata har en fotnote i samme paragraf: «{re.sub(r'^[0-9]+ +', '', note)}»") for note in row["lovdata_footnotes"])
     checks = "".join(f" Kontrollert {day(c['checked_on'])}: {escape(OUTDATED_ANSWER.get(c['answer'], c['answer']))}. " + pages.web(c["source"], "Kilden") + f" sier: «{escape(c['source_says'])}». "
                      + pages.web(c["report"], "Se meldingen") + "." for c in row["checks"])
+    faults = "".join(f" KI har lest den: " + pages.portal(here, "mulige-feil/" + f.removeprefix("rule-fault-"), "se hva KI mener er galt, og forslaget til retting") + " (ikke validert)." for f in row["faults"])
     disagree = " Kontrollene er uenige." if len({c["answer"] for c in row["checks"]}) > 1 else ""
     return (pages.section(here, row["section_id"], f"{doc_name(row['document_title'], row['document_short_title'])} {section_head(row['section_number'])}")
-            + f": Lovdatas lenke går til {escape(_cited(row))}. {DRAFT} Teksten: «{escape(row['words'])}» {reason}{notes}{disagree}{checks} " + pages.portal(here, "outdated-references/" + quote(row["id"], safe=""), "Si hva som er riktig") + ".")
+            + f": Lovdatas lenke går til {escape(_cited(row))}. {DRAFT} Teksten: «{escape(row['words'])}» {reason}{notes}{disagree}{checks}{faults} " + pages.portal(here, "outdated-references/" + quote(row["id"], safe=""), "Si hva som er riktig") + ".")
 
 
 def _outdated(pages: _Pages) -> None:
@@ -1534,12 +1535,13 @@ def _outdated(pages: _Pages) -> None:
     laws, others = ([r for r in rows if (r["document_kind"] == "law") is is_law] for is_law in (True, False))
     parts = [others[n:n + OUTDATED_ROWS] for n in range(0, len(others), OUTDATED_ROWS)]
     names = [f"utdaterte-henvisninger-forskrifter-{n}.html" for n in range(1, len(parts) + 1)]
-    says, files = ["outdated_references"], ["outdated_references.json"]
+    says, files, written = ["outdated_references"], ["outdated_references.json"], sum(bool(r["faults"]) for r in rows)
     pages.write(here, title, [
         p(f"Et program har funnet {number(len(rows))} henvisninger til bestemmelser det ikke finner i gjeldende regler: {number(len(laws))} i lover og {number(len(others))} i sentrale forskrifter. "
           "Noen er utdaterte, andre er riktige som de står. Antallet er ikke et antall feil."),
         p(f"{number(sum(bool(r['checks']) for r in rows))} av {number(len(rows))} er kontrollert mot en kilde. Alle kan hjelpe: åpne paragrafen, finn en kilde som viser hva som er riktig, og meld fra med lenken «Si hva som er riktig». "
           "Meldingen må ha en lenke til kilden og si hva den sier. Skjemaet ligger i portalen og trenger en nettleser."),
+        p(f"For {number(written)} av dem har KI skrevet hva den mener er galt, hvorfor det betyr noe, og et forslag til retting. Det er ikke validert. ", pages.to(here, "mulige-feil.html", "Se listen Feil i lovverket"), ".") if written else "",
         "<h2>I forskrifter</h2>\n" + ul(pages.to(here, name, f"Forskrifter, del {n} av {len(parts)}") + f" ({number(len(part))})" for n, (name, part) in enumerate(zip(names, parts), 1)) if parts else "",
         "<h2>I lover</h2>\n" + ul(_outdated_row(pages, here, r) for r in laws) if laws else ""], says, "outdated-references", files)
     for n, (name, part) in enumerate(zip(names, parts), 1):

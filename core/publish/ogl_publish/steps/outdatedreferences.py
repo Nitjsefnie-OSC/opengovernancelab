@@ -137,6 +137,11 @@ def _text(element: Any) -> str:
     return " ".join(element.text_content().split())
 
 
+def _without_marks(element: Any) -> str:
+    """The words without the numbers of footnotes: "§§ 13-2 og 13-7" with a mark for note 1 is not "13-71"."""
+    return " ".join("".join(element.xpath(".//text()[not(ancestor::sup[contains(@class, 'footnotereference')])]")).split())
+
+
 def _norm(part: str) -> str:
     return re.sub(r"[\s.]+", "", part).lower()
 
@@ -201,7 +206,7 @@ def read_file(item: tuple[str, str]) -> dict[str, Any] | None:
             parent = None
         if parent is not main:
             continue
-        around, cited = _text(block if block is not None else link.getparent()), " ".join(link.text_content().split())
+        around, cited = _without_marks(block if block is not None else link.getparent()), _without_marks(link)
         at = max(0, around.find(cited))
         links.append([href, article.get("id") if article is not None else None, cited, around[max(0, at - 250): at + 250], around[max(0, at - 70): at + len(cited) + 25]])
     return {"document": document, "file": name, "title": field.get("title") or "", "units": units, "links": links}

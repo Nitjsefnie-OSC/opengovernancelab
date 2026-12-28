@@ -603,7 +603,7 @@ async function staticApi(path, params) {
     if (params.kind && !["law", "forskrift"].includes(params.kind)) throw new Error("kind må være law eller forskrift");
     const rows = (await file("outdated_references.json").catch(missing("Dette bygget har ingen liste over mulige utdaterte henvisninger"))).filter(r => !params.kind || r.document_kind === params.kind);
     const [shown, page] = paged(rows, params);
-    return envelope(shown, "outdated_references", { ...page, rows: rows.length, checked: rows.filter(r => r.checks.length).length });
+    return envelope(shown, "outdated_references", { ...page, rows: rows.length, checked: rows.filter(r => r.checks.length).length, with_faults: rows.filter(r => r.faults.length).length });
   }
   // Supervision and sanctions a kommune can meet: one file holds every row, in the API's order.
   const powers = () => file("supervision_powers.json").catch(missing("Dette bygget har ingen tilsynshjemler"));

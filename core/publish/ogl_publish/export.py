@@ -718,8 +718,8 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
     # --- possible outdated references, each with the checks made of it: every row the words do not explain (only when the build has them) ---
     has_outdated = api._has_table(db, "outdated_reference")
     if has_outdated:
-        checks = api.outdated_checks(db)
-        writer.write("data/outdated_references.json", [api.outdated_reference(dict(r), checks) for r in db.execute(api.OUTDATED_ROW + api.OUTDATED_ORDER)])
+        checks, named = api.outdated_checks(db), api.outdated_faults(db)
+        writer.write("data/outdated_references.json", [api.outdated_reference(dict(r), checks, named) for r in db.execute(api.OUTDATED_ROW + api.OUTDATED_ORDER)])
 
     # --- possible faults in the rules, each with its proof and a proposed correction, by a language model (only when the build was given them) ---
     has_rule_faults = api._has_table(db, "rule_fault")
@@ -841,7 +841,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         "duty_services": list(api.DUTY_SERVICE_CAVEATS) if has_duty_services else [],
         "reporting_duties": ([api.REPORTING_IS, api.REPORTING_MEASURED, api.CURRENT_LAW_ONLY] if has_reporting else []),
         "kor_duties": ([api.KOR_IS, api.KOR_FIGURES, api.FORMS_NOT_IN_PACK] if has_kor else []),
-        "outdated_references": ([api.OUTDATED_IS, api.OUTDATED_CHECKS, api.OUTDATED_MISSES, api.CURRENT_LAW_ONLY] if has_outdated else []),
+        "outdated_references": (list(api.outdated_caveats(db)) if has_outdated else []),
         "rule_faults": (list(api.RULE_FAULT_CAVEATS) if has_rule_faults else []),
         "supervision_powers": ([api.SUPERVISION_IS, api.SUPERVISION_MEASURED, api.CURRENT_LAW_ONLY] if has_supervision else []),
         "link_status": ([api.LINKS_ARE] if has_links else []),
@@ -923,7 +923,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                        **({"duty_services": provenance("duty_service", "section")} if has_duty_services else {}),
                        **({"reporting_duties": provenance("reporting_duty", "section")} if has_reporting else {}),
                        **({"kor_duties": provenance("kor_duty", "kor_link")} if has_kor else {}),
-                       **({"outdated_references": provenance(*api.OUTDATED_TABLES, *(("outdated_reference_check",) if api._has_table(db, "outdated_reference_check") else ()))} if has_outdated else {}),
+                       **({"outdated_references": provenance(*api.outdated_tables(db))} if has_outdated else {}),
                        **({"supervision_powers": provenance("supervision_power", "section")} if has_supervision else {}),
                        "screening": provenance("document_indicator", "document"), "document_screening": provenance("section_indicator", "section"), "forms_list": provenance("form"),
                        "forms": provenance("form_link", "form"), "form": provenance("form", "form_link"), "forms_outside": provenance("form_link", "form"), "form_links": provenance("form_link", "form"),

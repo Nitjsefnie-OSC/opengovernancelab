@@ -168,6 +168,13 @@ def rows(tmp_path, repeals_file) -> dict:
     return {(r["section_id"].split(":", 1)[1], r["kind"]): r for r in build.rows("outdated_reference")} | {"notes": build.notes["outdated_references"]}
 
 
+def test_the_number_of_a_footnote_is_not_read_as_part_of_the_provision():
+    mark = '<sup class="footnotereference" data-unique-footnote-counter="1">1</sup>'
+    cites = link(A + "/§13-7", "13-7" + mark)
+    found = step.read_file(("nl/x.xml", document(A, "Lov", section(A, "1", f"Se {link(A + '/§13-2', '§§ 13-2')} og {cites}{mark}, 10 m<sup>2</sup>."))))
+    assert [(cited, words) for _, _, cited, words, _ in found["links"]] == [("§§ 13-2", "Se §§ 13-2 og 13-7, 10 m2."), ("13-7", "Se §§ 13-2 og 13-7, 10 m2.")]
+
+
 def test_a_repealed_section_is_one_row_with_the_note_that_says_so(rows):
     row = rows["2001-01-01-1:paragraf-1", "section_repealed"]
     assert row["links"] == 2 and row["cited_paths"] == [B + "/§2", B + "/§2/ledd/1"] and row["cited_section_id"] == "section:2002-02-02-2:paragraf-2"
