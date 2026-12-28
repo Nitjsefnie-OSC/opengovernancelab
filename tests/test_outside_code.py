@@ -3,8 +3,10 @@ import base64
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -82,6 +84,15 @@ def test_what_it_prints_cannot_pass_for_the_programs_own_words():
     assert "\n" not in said and "\u202e" not in said and "\x1b" not in said and len(said) < 200 and said.startswith("«")
 
 
+@pytest.mark.parametrize("name", ["a.py", "a.tsx", "a.jsx", "a.pyi", "a.ipynb", "a.ps1", "a.bat", "a.rb", "a.php", "a.never-seen", "Procfile", "a.svg"])
+def test_a_file_is_code_unless_it_is_known_to_be_something_else(name):
+    assert oc.kind_of(name, "x") == "code"
+
+
+def test_data_and_prose():
+    assert [oc.kind_of(n, "x") for n in ("a.csv", "a.JSON", "a.md")] == ["data", "data", "prose"] and oc.kind_of("a.csv", "#!/bin/sh") == "code"
+
+
 @pytest.fixture()
 def repo(tmp_path):
     def git(*args):
@@ -142,34 +153,56 @@ def test_exit_codes(tmp_path):
     assert run("--base", "HEAD", "--head", "no-such-commit").returncode == 2
 
 
-def test_run_apart_refuses_a_repository(tmp_path):
-    (tmp_path / ".git").mkdir()
-    done = subprocess.run(["bash", str(APART), str(tmp_path), "true"], capture_output=True, text=True)
+def apart(folder, *command, **env):
+    return subprocess.run(["bash", str(APART), str(folder), *command], capture_output=True, text=True, env={**os.environ, **env})
+
+
+@pytest.fixture()
+def room():
+    folder = Path(tempfile.mkdtemp(prefix="outside-", dir="/tmp"))
+    yield folder
+    shutil.rmtree(folder)
+
+
+def test_run_apart_takes_only_a_copy_made_for_it(tmp_path, room):
+    assert "name the copy" in apart(tmp_path, "true").stderr
+    assert "name the copy" in apart("/tmp", "true").stderr
+    (room / "in").mkdir()
+    assert "name the copy" in apart(room / "in", "true").stderr
+    (room / ".git").mkdir()
+    done = apart(room, "true")
     assert done.returncode == 2 and "without .git" in done.stderr
 
 
-def test_run_apart_keeps_the_code_in(tmp_path):
+def test_run_apart_keeps_the_code_in(room):
     walls = ["unshare", "--net", "--mount", "--pid", "--fork", "--mount-proc", "true"]
     try:
         possible = os.geteuid() == 0 and subprocess.run(walls, capture_output=True).returncode == 0
     except OSError:
         possible = False
-    if not possible or not str(tmp_path).startswith("/tmp/"):
-        pytest.skip("needs root on Linux, and pytest's folder under /tmp")
-    room = tmp_path / "room"
-    room.mkdir()
+    if not possible:
+        pytest.skip("needs root on Linux")
+    passing = ["/tmp", "/var/tmp", "/run", "/dev/shm"]
     (room / "try.py").write_text(
-        "import json, os, socket\n"
-        "said = {'uid': os.getuid(), 'env': sorted(os.environ), 'tmp': os.listdir('/tmp'), 'others': [p for p in os.listdir('/proc') if p.isdigit()]}\n"
+        "import json, os, socket, stat\n"
+        f"passing = {passing!r}\n"
+        "said = {'uid': os.getuid(), 'env': sorted(os.environ), 'found': [os.listdir(p) for p in passing], 'others': [p for p in os.listdir('/proc') if p.isdigit()]}\n"
+        "for p in [*passing, '/srv']: open(p + '/outside-code-was-here', 'w')\n"
         "own = socket.create_server(('127.0.0.1', 0)); socket.create_connection(own.getsockname(), 3); said['own'] = True\n"
         "try: socket.create_connection(('192.0.2.1', 80), 3); said['out'] = True\n"
         "except OSError as e: said['out'] = e.errno\n"
-        f"try: open({str(ROOT / 'README.md')!r}, 'a'); said['write'] = True\n"
-        "except OSError: said['write'] = False\n"
+        "said['written'], said['doors'] = [], []\n"
+        "for top, folders, files in os.walk('/'):\n"
+        "    if top == '/': folders[:] = [f for f in folders if f not in ('proc', 'sys', 'srv')]\n"
+        "    folders[:] = [f for f in folders if os.path.join(top, f) not in passing]\n"
+        "    said['doors'] += [os.path.join(top, f) for f in files if stat.S_ISSOCK(os.lstat(os.path.join(top, f)).st_mode)]\n"
+        "    if os.access(top, os.W_OK): said['written'].append(top)\n"
         "print(json.dumps(said))\n")
-    done = subprocess.run(["bash", str(APART), str(room), "python3", "try.py"], capture_output=True, text=True, env={**os.environ, "SOME_TOKEN": "x"})
+    done = apart(room, "python3", "try.py", SOME_TOKEN="x")
     assert done.returncode == 0, done.stderr
     said = json.loads(done.stdout)
-    assert said["uid"] == 65534 and "SOME_TOKEN" not in said["env"] and said["tmp"] == [] and len(said["others"]) == 1
-    assert said["own"] is True and said["out"] == 101 and said["write"] is False  # 101: the network is unreachable
-    assert subprocess.run(["bash", str(APART), str(room), "sh", "-c", "exit 7"], capture_output=True).returncode == 7
+    assert said["uid"] == 65534 and "SOME_TOKEN" not in said["env"] and said["found"] == [[]] * 4 and len(said["others"]) == 1
+    assert said["own"] is True and said["out"] == 101  # 101: the network is unreachable
+    assert said["written"] == [] and said["doors"] == []  # no folder on the machine to write in, and no socket of another program
+    assert (room / "outside-code-was-here").exists() and not [p for p in passing if (Path(p) / "outside-code-was-here").exists()]
+    assert apart(room, "sh", "-c", "exit 7").returncode == 7

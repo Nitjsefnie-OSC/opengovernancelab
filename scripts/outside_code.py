@@ -40,8 +40,10 @@ BUILD_FILES = {"pyproject.toml", "setup.py", "setup.cfg", "package.json", "packa
                "pytest.ini", ".pytest.ini", "tox.ini", "noxfile.py", "makefile", "dockerfile", ".gitattributes", ".gitmodules", ".pre-commit-config.yaml", ".envrc",
                "sitecustomize.py", "usercustomize.py", "_redirects", "_headers"}
 RUNNABLE = {".pth", ".pyc", ".pyo", ".pyd", ".so", ".dll", ".dylib", ".exe", ".bin", ".wasm", ".jar", ".class", ".whl", ".egg", ".pkl", ".pickle", ".node", ".sqlite", ".db"}
-CODE = {".py", ".js", ".mjs", ".cjs", ".ts", ".html", ".htm", ".sh", ".svg", ".css", ".yml", ".yaml", ".toml"}
+# Every other file is read as code, also one with an ending nobody thought of here.
+DATA = {".csv", ".tsv", ".json", ".jsonl", ".geojson", ".jsonld", ".xml", ".ttl", ".nt", ".rdf"}
 PROSE = {".md", ".txt", ".rst"}
+NOT_TEXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf", ".xlsx", ".docx", ".pptx", ".woff", ".woff2"}
 
 # Control and format characters that stand in honest text here: tab, and the soft hyphen and byte order mark some sources send.
 PLAIN = {"\t"}
@@ -77,9 +79,12 @@ PACKED = re.compile(r"[A-Za-z0-9+/_-]{240,}={0,2}|(?:\\x[0-9a-fA-F]{2}){30,}|(?:
 LONG_LINE = 2000
 
 
-def git(*args: str, repo: Path) -> bytes:
+def git(*args: str, repo: Path, fine: tuple[int, ...] = (0,)) -> bytes:
     # quotepath and the reader's own settings must not change what is seen; no outside diff program is started
-    return subprocess.run(["git", "-c", "core.quotepath=off", "-c", "core.fsmonitor=false", "--literal-pathspecs", *args], cwd=repo, check=True, capture_output=True).stdout
+    done = subprocess.run(["git", "-c", "core.quotepath=off", "-c", "core.fsmonitor=false", "--literal-pathspecs", *args], cwd=repo, capture_output=True)
+    if done.returncode not in fine:
+        done.check_returncode()
+    return done.stdout
 
 
 def shown(text: str, most: int = 140) -> str:
@@ -179,11 +184,9 @@ def read_line(where: str, line: str, kind: str, found: Findings, known: str | No
 
 def kind_of(path: str, first: str) -> str:
     suffix = PurePosixPath(path).suffix.lower()
-    if suffix in CODE or first.startswith("#!"):
+    if first.startswith("#!"):
         return "code"
-    if suffix in PROSE:
-        return "prose"
-    return "data" if suffix else "code"  # a file with no ending may be a script
+    return "prose" if suffix in PROSE else "data" if suffix in DATA else "code"
 
 
 def added_lines(base: str, head: str, path: str, repo: Path):
@@ -202,7 +205,7 @@ def read_change(base: str, head: str, repo: Path = ROOT, words: dict[str, str] |
     found = Findings()
     start = git("merge-base", base, head, repo=repo).decode().strip()
     parts = git("diff", "--raw", "-z", "--no-renames", "--no-abbrev", "--ignore-submodules=none", start, head, repo=repo).split(b"\0")
-    known = hosts(git("grep", "-hIoE", r"(https?:|wss?:)?//[A-Za-z0-9.@:-]+", start, repo=repo).decode("utf-8", "replace"))
+    known = hosts(git("grep", "-hIoE", r"(https?:|wss?:)?//[A-Za-z0-9.@:-]+", start, repo=repo, fine=(0, 1)).decode("utf-8", "replace"))  # 1: main names no address
     files = lines = 0
     for meta, raw_path in zip(parts[0::2], parts[1::2]):
         old_mode, mode, _, blob, status = meta.decode().lstrip(":").split()
@@ -227,7 +230,7 @@ def read_change(base: str, head: str, repo: Path = ROOT, words: dict[str, str] |
         except UnicodeDecodeError:
             readable = False
         if not readable:
-            found.add("STOP" if PurePosixPath(path).suffix.lower() in CODE | PROSE else "READ", "adds a file that is not plain text", f"{shown(path)}: {len(whole)} bytes")
+            found.add("READ" if PurePosixPath(path).suffix.lower() in NOT_TEXT else "STOP", "adds a file that is not plain text", f"{shown(path)}: {len(whole)} bytes")
             continue
         kind = kind_of(path, whole[:200].decode("utf-8", "replace"))
         for number, raw in added_lines(start, head, raw_path.decode("utf-8", "surrogateescape"), repo):

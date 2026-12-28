@@ -6,7 +6,7 @@ status: proposed
 source: "the owner's question in the project chat, 28 Dec 2026, whether there are good routines against harmful code in commits from outside; written by an AI session (Claude Opus 5.6)"
 related:
   issues: [1163]
-  prs: []
+  prs: [1166]
 depends_on: "AGENTS.md, rules 2, 3, 8 and 9 and the section What QA does with a pull request from a fork"
 sources:
   - id: github-target
@@ -62,11 +62,11 @@ STOP (exit code 1) means that nothing is run until each point is settled. A prot
 **4. What must be run by QA, is run apart.** QA's own machine is signed in to GitHub as the owner, so a test in a pull request could use that sign-in.
 
 ```bash
-rm -rf /tmp/outside && mkdir /tmp/outside && git archive COMMIT | tar -x -C /tmp/outside
-bash scripts/run_apart.sh /tmp/outside python -m pytest -q
+mkdir /tmp/outside-N && git archive COMMIT | tar -x -C /tmp/outside-N
+PATH=/opt/ogl-venv/bin:$PATH bash scripts/run_apart.sh /tmp/outside-N python -m pytest -q
 ```
 
-The command has no network, no rights, no keys and an empty environment. Install what it needs from main first, in a place every user can read. Data for a build is fetched first and put in the folder. A page from the pull request is opened in a browser with no one signed in.
+The command has no network, no rights, no keys and an empty environment, and it can write only in its own folder. It can read what every user of the machine can read. What the tests need is installed once, from main and not under `/tmp`, which is hidden inside: `python3 -m venv /opt/ogl-venv && /opt/ogl-venv/bin/pip install ".[dev]"`. Data for a build is fetched first and put in the folder. A page from the pull request is opened in a browser with no one signed in.
 
 **5. Merge the commit that was read, and no other.** With the commit named, GitHub refuses when something was pushed in between.
 
