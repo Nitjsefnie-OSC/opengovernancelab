@@ -99,8 +99,10 @@ const firmPlan = (() => {
 
 const FIRM_RULE = ["section:1997-06-06-35:paragraf-5", "Offentlige organer plikter der det er praktisk mulig å samordne oppgaveplikter når oppgavepliktene egner seg for samordning.", "Lov om Oppgaveregisteret § 5 sier: "];
 async function firmBench() {
+  const movedOn = pageWatch();
   const [body, links, written] = await Promise.all([everyRow("/forms"), everyRow("/form-links").catch(notThere), api("/area-texts").catch(notThere)]), dated = lawDated(body.build), P = firmPlan;
   const at = body.provenance.find(p => String(p.source).includes("oppgaveregisteret")), rule = await quotedRule(FIRM_RULE, dated), main = new Map(body.data.flatMap(f => f.industries).filter(i => /^[A-Z]$/.test(i.code)).map(i => [i.code, i.title]));
+  if (movedOn()) return;
   const m = { name: "Bedriften vår", code: "", areas: [], figures: null, duties: null, lawSource: {}, dated, rule, forms: body.data, links: links ? links.data : [], texts: written ? written.data.firm.filter(kiMarked) : [],
     register: { publisher: "Brønnøysundregistrene", url: "https://data.brreg.no/oppgaveregisteret/oppslag/", date: at && at.as_of ? "Slik registeret sto " + day(at.as_of.slice(0, 10)) : "Vi vet ikke hvilken dag registeret ble lest" },
     kinds: [...new Set(body.data.flatMap(f => f.organisation_forms))].sort((a, b) => a.localeCompare(b, "nb")), industries: [...main].map(([code, title]) => ({ code, title })).sort((a, b) => a.title.localeCompare(b.title, "nb")) };

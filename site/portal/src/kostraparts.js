@@ -82,7 +82,9 @@ function page(body) {
       el("li", {}, link("landet/tjenestene", "Hva tjenestene koster i hele landet")), el("li", {}, link("produksjon/alle", "Drift og utbetaling hver for seg, for hver kommune")), el("li", {}, link("kostra-functions", "Alle tjenestene i regnskapet")))));
 }
 async function openParts(code) {
+  const movedOn = pageWatch();
   const body = await api("/kostra-functions/" + enc(code));
+  if (movedOn()) return;
   visit(named(body.data.function));
   show(trailBar(), page(body));
   foot(body);

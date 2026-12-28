@@ -272,8 +272,10 @@ const placeAllowed = () => navigator.permissions && navigator.permissions.query 
 
 // ---- what the laws behind one service area ask of a kommune: duties, reporting, and what the state can do. One page to prepare from. ----
 async function demandsView(id, part, code) {
+  const movedOn = pageWatch();
   const at = code || (mineKommune() || {}).code;
   const [body, whole, reporting, powers] = await Promise.all([api("/service-areas/" + enc(id)), at ? api("/kommuner/" + enc(at)).catch(notThere) : null, all("/reporting-duties").catch(notThere), all("/supervision-powers").catch(notThere)]);
+  if (movedOn()) return;
   const a = body.data, laws = a.laws || [], short = l => docName(l.title, l.short_title);
   visit("Krav: " + a.label.slice(0, 24));
   const said = r => [...new Set((r.statements || []).map(s => s.sentence).filter(Boolean))].map(s => el("div", { class: "soft" }, "«" + s + "»"));

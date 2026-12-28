@@ -147,8 +147,10 @@ function absent(name, m) {
   return words.length ? el("div", {}, words.map(w => el("p", { class: "note" }, w))) : null;
 }
 async function openMinistry(...args) {
+  const movedOn = pageWatch();
   const place = args.length > 1 && PLACES.includes(args.at(-1)) ? args.pop() : null, name = args.join("/");
   const body = await api("/ministries/" + enc(name)), m = body.data, held = [m.budget, m.staff, m.lines, m.audits].some(Boolean);
+  if (movedOn()) return;
   visit(short(name, 30));
   const issues = held ? ministryIssues.draw(name, m) : null;
   const parts = !held ? [] : [issues ? ["saker", "Saker å se på først"] : null, ["riksrevisjonen", "Riksrevisjonen"], m.own_page ? ["horinger", "Høringer"] : null, m.services ? ["tjenester", "Tjenester"] : null, !m.lines || m.lines.length ? ["brukere", "Brukere og framtid"] : null, ["budsjett", "Budsjett"], ["ansatte", "Ansatte"], ["lover", "Lover og forskrifter"]].filter(Boolean);

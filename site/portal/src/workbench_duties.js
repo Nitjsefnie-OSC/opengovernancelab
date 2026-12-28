@@ -87,7 +87,9 @@ const dutyList = (() => {
 })();
 
 async function dutyHome(says) {
+  const movedOn = pageWatch();
   const at = "arbeidsbenk/jurist/", saved = workbench.drafts("jurist"), [laws, regulations, areas] = await Promise.all([everyRow("/duties", { kind: "law" }).catch(notThere), everyRow("/duties", { kind: "forskrift" }).catch(notThere), api("/service-areas").catch(notThere)]);
+  if (movedOn()) return;
   const named = new Set((areas ? areas.data : []).flatMap(a => a.laws.map(l => l.document_id))), name = r => docName(r.title, r.short_title);
   const item = r => { const d = saved.find(x => x.matter === r.document_id), n = d ? dutyList.marksOf({ marks: d.marks || [] }).size : 0; return el("li", {}, link(at + enc(r.document_id), name(r)), el("div", { class: "soft" }, sectionReport.count(r.candidates, "mulig plikt", "mulige plikter") + (n ? ". Du har vurdert " + number(n) + "." : ""))); };
   const list = rows => el("ul", { class: "list" }, [...rows].sort((a, b) => name(a).localeCompare(name(b), "nb")).map(item)), first = laws ? laws.data.filter(r => named.has(r.document_id)) : [];
@@ -103,15 +105,18 @@ async function dutyHome(says) {
 
 const CONTROL = "kommuneloven § 25-1";   // what a kommune's internal control must have
 async function dutyBench(id) {
+  const movedOn = pageWatch();
   if (!id) return dutyHome();
   const path = "/documents/" + enc(id), [doc, first, more, control, changes] = await Promise.all([api(path).catch(notThere), all(path + "/duties").catch(notThere), all(path + "/more-duties").catch(notThere), api("/cite", { q: CONTROL }).then(r => r.data.sections.length === 1 ? api("/sections/" + enc(r.data.sections[0].id)) : null).catch(notThere),
     kindOfId(id) === "law" ? api(path + "/changed-sections").catch(notThere) : null]);
+  if (movedOn()) return;
   if (!doc) return dutyHome("Vi fant ikke loven i adressen.");
   if (!first) return dutyHome("Vi har ikke data om mulige plikter nå.");
   const D = dutyList, d = doc.data, name = docName(d.title, d.short_title), kind = kindOfId(id), asOf = (doc.build.law_data_as_of || {})[kind === "law" ? "laws" : "regulations"], stands = asOf ? "Slik teksten sto " + day(asOf.slice(0, 10)) : "Vi vet ikke hvilken dag teksten ble hentet";
   const rows = D.rowsOf(first.data, more ? more.data : [], name), whole = { publisher: "Lovdata", title: name, url: d.eli || "https://api.lovdata.no/", date: stands };
   // Some regulations have chapters or points and no sections. The number does not say where at Lovdata those stand, so their addresses are asked for; without one the row leads to the whole regulation.
   const loose = [...rows.program, ...rows.ai].some(r => !r.number.startsWith("§")), sections = loose ? await everyRow(path + "/sections").catch(notThere) : null, own = new Map((sections ? sections.data : []).map(s => [s.id, lovdataAddresses(d, s).own]));
+  if (movedOn()) return;
   const at = r => !r.number.startsWith("§") ? own.get(r.id) || d.eli || "https://api.lovdata.no/" : d.eli ? "https://lovdata.no/" + (kind === "law" ? "lov/" : "forskrift/") + id.split(":")[1] + "/" + r.number.replace(/\s/g, "") : "https://api.lovdata.no/";
   const news = changes ? D.changesOf([...rows.program, ...rows.ai].sort((a, b) => a.order - b.order), changes.data, [whole]) : [], newest = news.find(c => c.ids.length), changeOf = r => news.find(c => c.ids.includes(r.id));
   const m = { changes: changes ? news : null, name, title: "Plikter i " + lowerFirst(name), kind, rows, hasMore: !!more, address: at, code: "", areas: [], figures: null, duties: null, lawSource: {},

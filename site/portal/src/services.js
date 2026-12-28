@@ -114,7 +114,9 @@ function stateMoreBlock(rows, asks) {
       fold.addEventListener("toggle", fill); if (by.length === 1) { fold.setAttribute("open", ""); fill(); } return fold; }));
 }
 async function serviceTypesView(asked, ministry) {
+  const movedOn = pageWatch();
   const body = await api("/service-types"), all = body.data, byName = (x, y) => x.label.localeCompare(y.label, "nb"), known = new Map(all.map(t => [t.id, t]));
+  if (movedOn()) return;
   const at = SERVICE_LEVELS[asked] ? asked : "kommune", of = key => all.filter(SERVICE_LEVELS[key][2]), mine = of(at), stat = at === "stat";
   visit(at === "kommune" ? "Kommunenes tjenester" : at === "stat" ? "Statens tjenester" : "Fylkeskommunenes tjenester");
   // Those no section has been looked for are a file of their own. It is fetched for the state's list, and at the other levels when the reader begins to search.
@@ -122,6 +124,7 @@ async function serviceTypesView(asked, ministry) {
   let more = [], asked_for = null;
   const fetchMore = () => asked_for || (asked_for = others ? api("/state-services").then(b => { more = b.data; }, () => { more = null; }) : Promise.resolve());
   if (stat) await fetchMore();
+  if (movedOn()) return;
   const own = rows => (rows || []).filter(r => !r.service_type_id), sized = key => of(key).length + (key === "stat" ? others : 0);
   const levels = Object.keys(SERVICE_LEVELS).filter(key => of(key).length || key === at), under = t => (t.state || t).ministry || NO_MINISTRY;
   const ministries = stat ? [...new Set([...mine, ...(more || [])].map(under))].sort((x, y) => (x === NO_MINISTRY) - (y === NO_MINISTRY) || x.localeCompare(y, "nb")) : [];
@@ -282,6 +285,7 @@ function groupingBlock(t) {
     el("p", {}, typesByAi([{ generated_by: g.generated_by, drafted: g.written_on }]))) : null;
 }
 async function serviceTypeView(id) {
+  const movedOn = pageWatch();
   const body = await api("/service-types/" + enc(id));
   const t = body.data, ours = madeHere(t);
   // What the service is and the rules for it, in the law's own words: the text of each section the service is read from, and
@@ -305,6 +309,8 @@ async function serviceTypeView(id) {
   const askAgain = () => { const now = [...waiting]; waiting.clear(); return Promise.all(now.map(async ([node, b]) => node.replaceWith(quote(await readOrFailed(b))))); };
   const build = ofState(t) ? null : await buildBasisBlock(t.id);   // null when the build has none; it is for what a kommune or fylkeskommune provides
   const lists = await checklistsOn(t.id);   // null for a service without checklists
+  const solutions = ofState(t) ? null : await solutionsBlock(t), demo = build && build.body && build.body.data.basis ? null : await demoBlock(t.id, "h2");
+  if (movedOn()) return;
   visit(short(t.label, 30));
   const heard = el("div", {});   // open hearings with words for the service (hearings.js)
   show(trailBar(), el("p", {}, el("span", { class: "tag draft merke-utkast" }, "Første utkast"), typesByAi([t], "Navn, mottakere og paragrafer er skrevet"), " ", el("span", { class: "tag" }, "ytes av " + providedBy(t)), sourceWords(t).length > 1 || (t.sources && !ours && sourceWords(t).length) ? el("span", { class: "soft" }, " " + (sourceWords(t).length > 1 ? "Kilder: " : "Kilde: ") + sourceNames(t) + ".") : null),
@@ -316,8 +322,8 @@ async function serviceTypeView(id) {
     t.parts.length ? el("p", {}, "Deler av tjenesten: ", servicesNamed(t.parts), ".") : null,
     reviewIt(),
     el("p", {}, link(ofState(t) ? "service-types/stat" : "service-types", ofState(t) ? "Alle statens tjenester" : "Alle tjenestene"), t.service_area_id ? [" · ", link("service-area/" + enc(t.service_area_id), "Brukere og kostnad for tjenesteområdet")] : null, build ? [" · ", link("build-basis", "Hva vi har for hver tjeneste")] : null),
-    heard, ofState(t) ? null : await solutionsBlock(t),
-    build && build.node, build && build.body && build.body.data.basis ? null : await demoBlock(t.id, "h2"), lists && lists.node,
+    heard, solutions,
+    build && build.node, demo, lists && lists.node,
     el("section", { class: "group" }, el("h2", { class: "small" }, "Paragrafene tjenesten bygger på (" + number(t.legal_basis.length) + ")"),
       t.legal_basis.length ? [el("p", { class: "soft" }, "Det er KI som har valgt paragrafene og vurdert hva de handler om. Det er ikke noe loven eller en myndighet har sagt."),
         el("ul", { class: "list" }, t.legal_basis.map(typeBasisItem))]
@@ -342,12 +348,14 @@ async function serviceTypeView(id) {
   foot(quotedOnly(body), build && build.body, lists && lists.body);
 }
 async function catalogueView() {
+  const movedOn = pageWatch();
   const rows = [];
   let body = null;
   for (let after = null, first = true; first || after; first = false) {
     const part = await api("/catalogue-services", { limit: 200, after });
     body = body || part; rows.push(...part.data); after = part.page.next_after;
   }
+  if (movedOn()) return;
   visit("Felles datakatalog");
   const list = el("ol", { class: "list" }), count = el("p", { class: "soft", role: "status" });
   const bodies = [...new Set(rows.map(r => r.authority_name).filter(Boolean))].sort((x, y) => x.localeCompare(y, "nb"));
@@ -407,7 +415,9 @@ const serviceLink = l => el("li", {}, link("section/" + enc(l.section_id), docNa
   el("div", { class: "soft" }, "Aldersgruppe " + groupWords(l.group_id) + " (" + (BASIS[l.basis] || l.basis) + ")." + (l.age_rule_ref ? " Alderen står i " + l.age_rule_ref + "." : "") + (l.evidence ? " Prosjektets begrunnelse: " + l.evidence : "")
     + (l.no_cost_line_reason ? " Ingen kostnadslinje er regnet mot denne gruppen: " + l.no_cost_line_reason : "")));
 async function serviceAreasView() {
+  const movedOn = pageWatch();
   const body = await api("/service-areas");
+  if (movedOn()) return;
   visit("Brukere og kostnad");
   show(trailBar(), el("p", {}, el("span", { class: "tag draft merke-utkast" }, "Første utkast"), typesByAi(body.data.flatMap(a => a.service_types || []), "Hva paragrafene handler om, er skrevet")),
     el("p", { class: "overline" }, "Brukere og kostnad"), el("h1", { class: "small" }, "Tjenesteområder, brukerne og hva kommunene bruker"),
@@ -450,7 +460,9 @@ function kommuneListHead(id, a, chosen, count) {
     chosen.group_id && planningGroup(a.links, chosen.group_id) ? planningNote(chosen.group_id) : null].filter(part => part);
 }
 async function serviceAreaView(id, line) {
+  const movedOn = pageWatch();
   const body = await api("/service-areas/" + enc(id));
+  if (movedOn()) return;
   const a = body.data;
   visit(short(a.label, 30));
   const table = el("div", {});
@@ -475,6 +487,7 @@ async function serviceAreaView(id, line) {
     table.append(el("p", { class: "soft" }, "Rekkefølgen er din egen; tabellen vurderer ingenting. En strek betyr at SSB ikke oppgir tallet for kommunen. Det er ikke det samme som null."),
       ssbTables("12367", ...(rows.some(r => r.residents) ? ["07459"] : []), ...(chosen.users_label && chosen.users_table ? [chosen.users_table.replace(/^ssb:table:/, "")] : [])));
   }
+  if (movedOn()) return;
   show(trailBar(), el("p", {}, el("span", { class: "tag draft merke-utkast" }, "Første utkast"), notReviewed(), el("span", { class: "tag" }, "ytes av " + (LEVEL[a.level] || a.level))),
     el("p", { class: "overline" }, "Brukere og kostnad"), el("h1", { class: "small" }, a.label),
     el("p", {}, link("service-areas", "Alle tjenesteområdene")),
@@ -567,7 +580,9 @@ function forecastOfLine(l, name, links, told) {
           el("td", {}, kroner(money[i + 1].main)), el("td", {}, kroner(money[i + 1].low) + " – " + kroner(money[i + 1].high)), el("td", {}, signed(by[yr].MMMM.net_change, kroner))))))), ssbTables("12367", "07459", "14746"));
 }
 async function serviceAreaKommuneView(id, code) {
+  const movedOn = pageWatch();
   const [area, body] = await Promise.all([api("/service-areas/" + enc(id)), api("/service-areas/" + enc(id) + "/kommuner/" + enc(code))]);
+  if (movedOn()) return;
   const k = body.data, told = new Set();
   visit(short(k.region_name, 24) + " · " + short(area.data.label, 20));
   show(trailBar(), el("p", {}, el("span", { class: "tag draft merke-utkast" }, "Første utkast"), el("span", { class: "tag" }, "Utregning, ikke budsjettprognose")),
@@ -658,7 +673,9 @@ function regelideItem(t, section) {  // one service; on a section's page the oth
       b.in_build ? null : el("div", { class: "soft" }, "Adressen peker ikke på nøyaktig én paragraf i dataene. Det betyr ikke at paragrafen er opphevet.")))));
 }
 async function regelideView() {
+  const movedOn = pageWatch();
   const body = await api("/regelide-services");
+  if (movedOn()) return;
   visit("Regel-IDEs tjenestekatalog");
   show(trailBar(), regelideMark(body),
     el("p", { class: "overline" }, "Tjenester og lovhjemler"), el("h1", { class: "small" }, "Tjenester for familier med alvorlig sykt barn, fra Regel-IDE"),
