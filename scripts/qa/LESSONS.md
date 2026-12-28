@@ -489,3 +489,9 @@ Batch Y29z (1044, 1038, 968) ran its whole chain, then merged nothing: #968's bu
 #1048 would push `data/outside_links.json` to 16.24 MB, over the 15 MiB limit in export.py:116, so a real build would stop. Only a whole export shows it. Main was at 14.69 MB on 27 Dec.
 - For every data PR that adds URLs, run the PR's export over a copy of a real build with the PR's rows patched in, and print the size of outside_links.json.
 - Flag the builder when the margin is under 1 MB.
+
+## 28 Dec 2026: a quote from the minister's letter, shown as Riksrevisjonen's
+In #1058, two quotes from Dokument 3 PDFs stood only in the minister's reply letter at the back (p.112 of 3:8, p.177 of 3:5), yet the page showed them as Riksrevisjonen's words. The builder had fallen back to the letter because Riksrevisjonen's own wording differs slightly between p.3 and p.30, so the reader found nothing.
+- For every quote from a Dokument 3 PDF, find the page it stands on.
+- Compare that page with the first page of the letter: the first page with "Deres ref" or "Vår ref".
+- A quote that stands only in the letter is the ministry's, not Riksrevisjonen's.
