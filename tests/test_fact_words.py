@@ -101,6 +101,11 @@ def test_a_row_over_several_lines_goes_on_to_the_line_that_ends_it():
     assert key(URL, {"rows": ["12"]}) != key(URL, {"rows": ["12"], "until": "Nei"})
 
 
+def test_a_paragraph_of_a_section_ends_where_the_next_number_begins():
+    said = "(1) Kommunen kan gi forskrift etter § 1-1 .\n(2) Avgiften gjelder for alle. (3) Den er lav."
+    assert sentence_with([said], "Avgiften gjelder") == "Avgiften gjelder for alle." and sentence_with([said], "kan gi forskrift") == "(1) Kommunen kan gi forskrift etter § 1-1 ."
+
+
 def test_half_a_proof_is_none(figures):  # noqa: F811
     row, _ = check(looking(PLACE, {"words": ["står ikke der"]}), figures, words=Words([read([SAID])]))
     assert bygg(row)["passages"] == [] and bygg(row)["no_proof"] == "not_read"

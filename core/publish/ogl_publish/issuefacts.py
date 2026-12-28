@@ -94,6 +94,7 @@ class Facts:
             found = {"passages": [row["quote"]] if row.get("quote") else [], "no_proof": row.get("no_proof"), "also": []}
             if "find" in row:
                 found = self.words.of(row, factwords.asked_at(row), "")
+                found["also"] = [p for p in found["also"] if p["url"] != row["url"]]   # a section is its own source here
             exact = _exact(row)
             proof = "worked_out" if "reckon" in row or "cells" in row else "words" if found["passages"] else "ssb" if exact else None
             self._seen[id_] = {"proof": proof, "exact": exact, "read_on": row.get("read_on") if row.get("quote") else None, **found}

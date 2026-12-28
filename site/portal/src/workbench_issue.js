@@ -3,7 +3,7 @@
 // source's own words or figure. AI has tied the sources to the issue, and the page and the text say so. The figure behind a way shows what the issue rests on, never that
 // the way works. An issue with an audit behind it leads on to that report's own task (workbench_ministry.js). Nothing is chosen beforehand.
 const issueTask = (() => {
-  const { LABEL, slug } = workbench, { filled, joined, count } = sectionReport, { matterOf, paid: paidFor, postName, NO_POST, NOT_DONE: GOES_ON, LAWS, wordsOf, unread } = ministryIssues, AI = " (forslag fra KI)";
+  const { LABEL, slug } = workbench, { filled, joined, count } = sectionReport, { matterOf, paid: paidFor, postName, NO_POST, NOT_DONE: GOES_ON, wordsOf, unread } = ministryIssues, AI = " (forslag fra KI)";
   const fact = (text, refs) => ({ label: LABEL.fact, text, refs }), sum = (text, refs) => ({ label: LABEL.sum, text, refs }), quote = text => "«" + text + "»";
   // The source's own words where the build found them; else what AI read there, marked as AI's, and why the words are missing. None of that is called a fact.
   const lack = said => " " + PROOF.none + ". " + unread(said), stop = text => text + (/[.!?]»?$/.test(text) ? "" : "."), told = (lead, said, refs) => said.passages.length ? fact(lead + wordsOf(said), refs) : { label: LABEL.retold, text: lead.replace(/: $/, ".") + lack(said), refs };
@@ -109,7 +109,7 @@ async function ministryIssueBench(name, matter) {
       [el("h3", {}, "Dette sier kildene"), el("p", { class: "soft" }, "KI har koblet kildene til saken. Ingen har kontrollert koblingen. Ta ut det som ikke passer."), el("ul", { class: "wb-facts" }, m.facts.map((f, i) => f.topic ? null : held(f, i))),
         (row.topics || []).map(t => el("details", {}, el("summary", {}, t.title), el("ul", { class: "wb-facts" }, m.facts.map((f, i) => f.topic === t.title ? held(f, i) : null)), t.lacks ? el("p", {}, kiTag("analyse"), " ", el("strong", {}, "Dette fant vi ikke: "), t.lacks) : null)),
         m.lacks.length ? el("p", { class: "soft" }, "Dette har vi ikke funnet for saken: " + sectionReport.joined(m.lacks) + ".") : null,
-        row.laws.length ? [el("h3", {}, "Lover og regler saken gjelder"), el("p", { class: "soft" }, LAWS + " Listen er ikke komplett."), el("ul", {}, row.laws.map(l => el("li", {}, link("document/" + enc(l.document_id), docName("", l.title)))))] : null],
+        row.laws.length ? [el("h3", {}, "Lover og regler saken gjelder"), el("p", { class: "soft" }, ministryIssues.LAWS + " Listen er ikke komplett."), el("ul", {}, row.laws.map(l => el("li", {}, link("document/" + enc(l.document_id), docName("", l.title)))))] : null],
       [el("p", { class: "note" }, T.NOT_PROOF), el("p", {}, "Rekkefølgen er ikke en rangering. Ingen er valgt på forhånd."),
         el("article", { class: "wb-alt" }, el("h3", {}, "Fortsette som i dag"), el("p", {}, today ? "Det er det samme som «" + today.what + "» nedenfor. Der har KI skrevet hva som taler for og mot." : "KI har ikke skrevet hva som taler for å fortsette som i dag. Det må dere vurdere selv."), ownPart("fortsette som i dag", of("same", "Hva taler for å fortsette som i dag?", "gives"), of("same", "Hva taler mot å fortsette som i dag?", "costs"))), m.ways.map(way),
         el("article", { class: "wb-alt" }, el("h3", {}, "Vårt eget alternativ"), ownPart("eget alternativ", of("own", "Hva vil dere gjøre?", "title", 0), of("own", "Hva taler for?", "gives"), of("own", "Hva taler mot?", "costs")), el("p", { class: "soft" }, "Kommer med i notatet når dere har skrevet hva dere vil gjøre.")),

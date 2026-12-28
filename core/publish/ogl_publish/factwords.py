@@ -35,8 +35,8 @@ REASONS = (REFUSED, NOT_READ, NOT_FOUND)
 PROOFS = ("words", "ssb", "worked_out")
 SHORTEST_KEY, LONGEST_WORDS, ANY_STATE, MOST_LINES = 2, 700, "any", 5
 _NOTE = re.compile(r"((?:[a-zæøå)]|\d{4})\.)\d{1,3}(?=\s+[A-ZÆØÅ]|$)")   # the number of a footnote, set after the full stop
-# A sentence ends where the next begins, and at the mark of a point in a list ("•", and "o" for a point under it): a file's text has the whole list in one run.
-_SENTENCE = re.compile(r"(?<!\bSt\.)(?<=[.!?])\s+(?=[«\"(–-]?\s?[A-ZÆØÅ])|\s*[•\uf0b7]\s*|(?<=\S)\s+o\s+(?=\S)")
+# A sentence ends where the next begins, also at the number of the next paragraph of a section ("(2)"), and at the mark of a point in a list ("•", and "o" for a point under it): a file's text has the whole list in one run.
+_SENTENCE = re.compile(r"(?<!\bSt\.)(?<=[.!?])\s+(?=[«\"(–-]?\s?[A-ZÆØÅ]|\(\d+\)\s)|\s*[•\uf0b7]\s*|(?<=\S)\s+o\s+(?=\S)")
 _HEADING_NUMBER, _CONTENTS, _END = re.compile(r"^\d+(?:\.\d+)+\.?\s+(?=[A-ZÆØÅ])"), re.compile(r"\.{4}"), " .:;,»[]"
 
 

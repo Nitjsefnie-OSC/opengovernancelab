@@ -213,6 +213,9 @@ def test_a_sum_is_worked_out_from_rows_with_a_source_and_says_how():
     facts = Facts(FACTS, words(prove="Det er forbudt å dele. Annet."))
     assert facts.faults(r["id"] for r in FACTS) == []
     each, rest, frame = (facts.shown(i) for i in ("hver", "resten", "ramme"))
+    law = facts.shown("loven")
+    assert law["passages"] == ["Det er forbudt å dele."] and [p["title"] for p in law["also"]] == ["Prøveloven § 4"]
+    assert Facts([{**FACTS[-1], "url": "https://lovdata.no/x"}], words(prove="Det er forbudt å dele.")).shown("loven")["also"] == []   # the address the row has already
     assert (each["figure"], each["how"], each["passages"], each["proof"]) == ("449,1 millioner kroner", "24,3 milliarder kroner delt på 54", [], "worked_out")
     assert (rest["figure"], rest["how"]) == ("20 milliarder kroner", "24,3 milliarder kroner minus 4,3 milliarder kroner") and (frame["figure"], frame["how"]) == ("24,3 milliarder kroner", None)
 
