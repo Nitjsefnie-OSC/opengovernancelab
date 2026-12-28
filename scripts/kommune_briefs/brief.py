@@ -144,6 +144,19 @@ def _kostra(table: str) -> dict[tuple[str, str, str], float | None]:
     return out
 
 
+TWO_NAMES = ("5041", "5043", "5518", "5540", "5610", "5612", "5628", "5636")   # the report has their Sami name first
+
+
+def _find(name: str, statement: str, code: str, kommune: str) -> list[dict[str, Any]]:
+    """Where the words behind a fact for this kommune stand, for the build to look up (``ogl_publish.factwords``, issue #669)."""
+    if name == "tf":
+        return [{"words": ["Lista inneholder kommunenummer"], "rows": [code if code in TWO_NAMES else f"{code} {kommune.split(' (')[0]}"]}]
+    if name == "dsb":
+        return [{"answers": [m for m, said in (("dsb-ku-ros-year", "sårbarhetsanalyse"), ("dsb-ku-exercise", "siste øvelse"), ("dsb-ku-outage-exercise", "Har kommunen øvd")) if said in statement]}]
+    rates = [{"url": "https://www.skatteetaten.no/satser/arbeidsgiveravgift/", "title": "Skatteetaten, satsene for hver sone", "rows": ["Ordinære næringer", "V | 0"]}] if "uten arbeidsgiveravgift" in statement else []
+    return [{"url": "https://datawrapper.dwcdn.net/cpf6k/13/dataset.csv", "title": "Tabellen på Skatteetatens side, som egen fil", "rows": ["Kommunenr.", f"{code} |"], "every": True}, *rates]
+
+
 def national(code: str, everything: Mapping[str, Any]) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]], dict[str, str]]:
     """The facts any summary may name by id alone, their sources, and the numbers behind them for the writer's eyes only."""
     own, facts, behind = everything["kommuner"][code], {}, {}
@@ -162,17 +175,18 @@ def national(code: str, everything: Mapping[str, Any]) -> tuple[dict[str, dict[s
                        "ssb": {"contents": [contents], "regions": [code, "EAK"], "years": list(YEARS)}}
         behind[name] = f"{now} (the country {country}; {YEARS[0]}: {before})"
     for name, statement in own["facts"].items():
-        facts[name] = {"source": {"tf": "tf", "sone": "soner", "dsb": "dsb"}[name], "statement": statement}
+        facts[name] = {"source": {"tf": "tf", "sone": "soner", "dsb": "dsb"}[name], "statement": statement, "find": _find(name, statement, code, own["name"])}
     for name, fact in everything["for_all"].items():
         if (name == "esa" and "sone" not in facts) or (name.startswith("sfo") and not own["least_central"]):
             continue
         facts[name] = dict(fact)
     if (live(code).get("robek") or {}).get("listed"):
         r = live(code)["robek"]
-        facts["robek"] = {"source": "robek", "statement": f"{own['name']} sto i ROBEK, registeret over kommuner i økonomisk ubalanse, {_day(r['as_of'])}."}
+        facts["robek"] = {"source": "robek", "statement": f"{own['name']} sto i ROBEK, registeret over kommuner i økonomisk ubalanse, {_day(r['as_of'])}.",
+                          "find": [{"words": ["kommuner står på ROBEK-lista per"], "rows": [own["name"]]}]}
         sources["robek"] = {"publisher": r["read_from"], "title": "Kommuner i ROBEK, gjengitt etter departementets register", "url": r["read_from_url"], "read_on": r["read_on"]}
     for r in answers(code):
-        facts[r["id"]] = {"source": "dsb", "statement": f"{own['name']} svarte selv i {r['period']} på spørsmålet «{r['asked']}»: {r['text']}."}
+        facts[r["id"]] = {"source": "dsb", "statement": f"{own['name']} svarte selv i {r['period']} på spørsmålet «{r['asked']}»: {r['text']}.", "find": [{"answers": [r["id"]]}]}
     for r in climate(code):
         facts[r["id"]] = {"source": r["id"], "statement": r["statement"]}
         sources[r["id"]] = {"publisher": r["publisher"], "title": f"Klimaprofil for {own['name']}", "url": r["url"], "read_on": date.today().isoformat()}

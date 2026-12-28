@@ -383,6 +383,17 @@ ask_outlook() {
 }
 beside outlook ask_outlook
 
+# The sources' own words for the facts in the AI summaries that say where the words stand (issue #669): about ten pages and files, each asked for
+# once, and again only after six days (OGL_KEPT_DIR). A source that does not answer stops nothing: the page says that its words are missing.
+# Set OGL_FACT_WORDS to a file that is already made to build without asking.
+FACTWORDS="${OGL_FACT_WORDS:-$WORK/fact_words.jsonl}"
+ask_fact_words() {
+  if [ -n "${OGL_FACT_WORDS:-}" ]; then return 0; fi
+  rm -f "$FACTWORDS"
+  "$PYTHON" scripts/fact_words.py --out "$FACTWORDS" || echo "[words] not every source gave its words: those facts say so on the page"
+}
+beside fact_words ask_fact_words
+
 KVDIR="${OGL_KARTVERKET_DIR:-$WORK/kartverket}"
 mkdir -p "$KVDIR"
 ask_kartverket() {  # never stops the build: see the step that waits for it
@@ -649,12 +660,16 @@ wc -l "$WORK/storting_law_cases.jsonl"
 # sources in the repository, and no model is called. Each text is let in by its gate or left out; what is wrong in a decision
 # sheet or a service itself stops the build. A new file of drafts is added to this line.
 # The duty finds (issues #327, #375) and what circulars ask of a kommune (issue #152) go to the build as files of their own, so that each table names the file its rows are from.
-awk 1 core/ontology/ogl_ontology/services/data/service_type_model_drafts.jsonl core/publish/drafts/model_drafts.jsonl core/publish/drafts/service_types.jsonl core/publish/drafts/section_service_ties.jsonl core/publish/drafts/service_count_ties.jsonl > "$WORK/model_drafts.jsonl"
+awk 1 core/ontology/ogl_ontology/services/data/service_type_model_drafts.jsonl core/publish/drafts/model_drafts.jsonl core/publish/drafts/service_types.jsonl core/publish/drafts/section_service_ties.jsonl core/publish/drafts/service_count_ties.jsonl core/publish/drafts/appeal_rules.jsonl > "$WORK/model_drafts.jsonl"
 
 step "build (stops here if a hard check fails)"
 wait_for outlook "What a kommune should see coming"
 if [ -f "$WORK/outlook.log" ]; then grep '^\[outlook\]' "$WORK/outlook.log" || true; fi
 outlook=()
+wait_for fact_words "The sources' own words for the facts in the summaries"
+if [ -f "$WORK/fact_words.log" ]; then grep '^\[words\]' "$WORK/fact_words.log" || true; fi
+fact_words=()
+[ ! -s "$FACTWORDS" ] || fact_words=(--fact-words "$FACTWORDS")
 wait_for form_definitions "The forms' definitions"
 if [ -f "$WORK/form_definitions.log" ]; then grep '^\[previews\]' "$WORK/form_definitions.log" || true; fi
 previews=()
@@ -685,6 +700,7 @@ rm -rf "$WORK/builds" "$WORK/served" dist
   ${publishers[@]+"${publishers[@]}"} \
   ${links[@]+"${links[@]}"} \
   ${outlook[@]+"${outlook[@]}"} \
+  ${fact_words[@]+"${fact_words[@]}"} \
   --graph-accuracy "$WORK/graph_accuracy.json" \
   --out "$WORK/builds" --publish
 build=$("$PYTHON" -c "import json; print(json.load(open('$WORK/builds/current.json'))['build_id'])")

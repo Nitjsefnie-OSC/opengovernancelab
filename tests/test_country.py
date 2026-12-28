@@ -209,7 +209,7 @@ def held(figures: CountryFigures) -> dict:
         "decisions": [{"title": "Hvem holder oversikt?", "when": "2027", "why": a("Ingen gjør det.", "rr"),
                        "options": [{"field": "Styring", "title": "Be om en oversikt", "gives": "Alle ser det samme.", "costs": "Mer arbeid.", "facts": ["rr"]},
                                    {"field": "Teknologi", "title": "Lag et register", "gives": "Det kan oppdateres.", "costs": "Noen må eie det.", "facts": ["rr"]}]}],
-        "unsure": ["Listen er ikke fullstendig."], "facts": {"rr": {"source": "rr", "statement": "Ingen har oversikt."}},
+        "unsure": ["Listen er ikke fullstendig."], "facts": {"rr": {"source": "rr", "statement": "Ingen har oversikt.", "passages": ["Ingen har en samlet oversikt over kravene."]}},
         "sources": {"rr": {"publisher": "Prøve", "title": "Rapport", "url": "https://example.no/rapport", "read_on": "2026-12-24"}}, "figures_sha256": "0" * 64}
     brief["figures_sha256"] = next(r for r in check(brief, figures)[1] if r.startswith("figures_changed")).split(": ")[1]
     return brief
