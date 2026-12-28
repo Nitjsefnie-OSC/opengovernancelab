@@ -8,7 +8,8 @@ each address once, finds the whole sentence or the whole line of a table round e
 (``--fact-words``). So no words are typed into a draft, and what the portal shows is what the source said when it was read.
 
 **How a site is asked.** Through ``scripts/kommune_briefs/asking.py``: robots.txt first, lovdata.no and regjeringen.no never, and a site that
-refuses programs is left alone. One address at a time is asked for per site, with a pause.
+refuses programs is left alone. One address at a time is asked for per site, with a pause
+as long as its robots.txt asks for.
 
 **A source that does not answer stops nothing.** With ``OGL_KEPT_DIR`` (the build's cache) what was read is kept. It is used for
 ``KEPT_DAYS`` days without asking again, and for ``MOST_DAYS`` when the source does not answer, always with the day it was read. After that the fact stands
@@ -81,6 +82,11 @@ def _row(m: re.Match[str]) -> str:
     return f"<p>{html.escape(' | '.join(cells))}</p>"
 
 
+def _blocks(page: str) -> str:
+    """The page with a line break where a block begins, and nowhere else: a line break in the HTML itself is only a space (Stortinget's stand in the middle of a sentence)."""
+    return re.sub(r"(?i)<(?=(?:p|li|ul|ol|h\d|div|section|table|dt|dd)\b)", "\n<", re.sub(r"\s*[\r\n]\s*", " ", page))
+
+
 def text_of(url: str, get: Callable[[str], bytes] = asking.get) -> tuple[list[str], list[str]]:
     """The source as (the lines its sentences are looked for in, the lines its rows are looked for in)."""
     if chapter := FRAMSIKT.match(url):
@@ -93,7 +99,7 @@ def text_of(url: str, get: Callable[[str], bytes] = asking.get) -> tuple[list[st
         return _pdf(body)
     text = body.decode("utf-8-sig", "replace")
     if "<html" in text[:2000].lower():
-        text = framsikt.plain(re.sub(r"(?is)<tr\b.*?</tr>", _row, text))
+        text = framsikt.plain(re.sub(r"(?is)<tr\b.*?</tr>", _row, _blocks(text)))
     lines = text.replace("\t", " | ").splitlines()
     return lines, lines
 
@@ -125,7 +131,7 @@ def run(wanted: Mapping[str, tuple[str, Mapping[str, Any]]], today: date, folder
     def ask(addresses: Mapping[str, list[str]]) -> None:
         for n, (url, keys) in enumerate(addresses.items()):
             if n:
-                time.sleep(pause)
+                time.sleep(max(pause, asking.delay(url)) if get is asking.get else pause)
             try:
                 text, why = text_of(url, get), factwords.NOT_FOUND
             except (OSError, ValueError) as error:   # refused, no answer, or no file this program can read

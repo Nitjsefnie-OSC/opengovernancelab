@@ -22,7 +22,7 @@ const kiExact = f => (f.exact || []).length ? el("span", { class: "ki-exact" }, 
 // The quote shows what the source says, not that KI read it right, and the page says that too. No tick and no per cent.
 const PROOF = { law: "Står i loven", source: "Står i kilden", ours: "Regnet ut av oss", told: "Gjengitt av KI", none: "Ikke vist med kildens ord" };
 // Why a fact in a summary has no proof beside it, in the words of the reader (ogl_publish.factwords, issue #669).
-const NO_PROOF = { refused: "Nettstedet slipper ikke programmer inn, så vi har ikke kunnet hente ordene derfra.", not_read: "Kilden svarte ikke da siden ble laget, så ordene derfra mangler.",
+const NO_PROOF = { refused: "Nettstedet slipper ikke programmet vårt inn, så vi har ikke kunnet hente ordene derfra.", not_read: "Kilden svarte ikke da siden ble laget, så ordene derfra mangler.",
   not_found: "Vi fant ikke igjen ordene i kilden da siden ble laget. Den kan være endret." };
 const FROM_SSB = ["net", "gross", "own_production", "purchased_production", "transfers", "user_fees", "operating_income", "residents", "users", "value"];   // columns that hold SSB's own figure; the others are worked out from it, and so is a sum of several of SSB's rows
 const proofKind = f => (f.sections || []).some(s => s.quote) ? "law" : f.from === "build" ? ((f.exact || []).length > 1 || (f.exact || []).some(p => p.rows > 1) || (f.worked_out === undefined ? !FROM_SSB.includes(f.figure && f.figure.column) : f.worked_out) ? "ours" : "source") : (f.passages || []).length ? "source" : "told";
