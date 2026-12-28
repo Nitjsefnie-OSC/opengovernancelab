@@ -429,6 +429,7 @@ def test_a_short_form_of_when_it_has_effect_is_quoted(said):
     assert effect_of([f"Endret ved forskrift {ACT_LINK.split('>')[1].split('<')[0]} ({said})."], ACT) == ([], [said])
 
 
-@pytest.mark.parametrize("said", ["fra den tid Kongen bestemmer", "i kraft fra den tid Kongen bestemmer", "tidligere § 4"])
+@pytest.mark.parametrize("said", ["fra den tid Kongen bestemmer", "i kraft fra den tid Kongen bestemmer", "tidligere § 4", "fra 1 jan 2020", "fra og med 1 jan 2020", "fom 1 jan 2007",
+                                  "f o m 6 okt 2011"])
 def test_a_day_that_is_not_decided_and_a_bracket_about_something_else_are_no_effect(said):
     assert effect_of([f"Endret ved forskrift {ACT_LINK.split('>')[1].split('<')[0]} ({said})."], ACT) == ([], [])
