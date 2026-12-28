@@ -26,12 +26,18 @@ latest that had come on the day of the pack is shown, else the first to come, an
 applies already, on a day nothing gives, leaves the row without a day: the days of the other parts are all in ``other_days``,
 since one of them alone would say that nothing has changed before it (issue #1040).
 
+**The day of effect** is another thing than the day of entry into force: "i kraft straks med virkning fra 1 jan 2027", or only "med virkning fra
+1 jan 2027". It moves no ``applies_from``, but a note that gives one has given a date, and the page must not say that it has none (issue #1091).
+``effect_from`` has the days where the act's bracket says "virkning fra" and a day and no more; any other wording of an effect ("for regnskapsår som
+begynner etter 31 des 2024") is kept word for word in ``effect_words``, since a day read out of it could be a day wrong.
+
 **The counts are of links, nothing more.** A form that states a changed section as its legal basis may need a look;
 nothing here says that it does. The service types and duty candidates are this project's own unreviewed drafts.
 """
 
 from __future__ import annotations
 
+import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import replace
@@ -39,11 +45,16 @@ from typing import Any
 
 from ..build import Build
 from ..tables import Column, Table
-from .comingchanges import read_note
+from .comingchanges import _DATE, _DAY, _iso, read_note
 from .pastyear import days_of
 
 KINDS = ("law", "forskrift")
 DAY_FROM = ("note", "header")
+
+_SAYS_EFFECT = re.compile(r"virkning|verknad|virking|påbegynt|starter opp|gjelder (?:for|fra)", re.IGNORECASE)
+# The whole bracket says nothing of effect but the day or days it is from. What may follow is what decided it and what the section was called.
+_PLAIN_EFFECT = re.compile(rf"(?:i kraft (?:straks |{_DAY} )?)?(?:med )?(?:virkning|verknad|virking) (?:fra|frå)(?: og med)? (?P<days>{_DAY}(?:(?:,| og) {_DAY})*)"
+                           r"(?: iflg\. [^,]*)?(?:, tidligere [^,]*)?", re.IGNORECASE)
 
 CHANGED_SECTION = Table(
     name="changed_section", sources=("laws_pack", "regulations_pack"),
@@ -57,6 +68,8 @@ CHANGED_SECTION = Table(
         Column("applies_from", description="the day the act's change applies from for this section; null when the note says it is not decided, or no day is given"),
         Column("day_from", description="where applies_from is read: note (Lovdata's note under the section) or header (the note gives the act no day); null without a day"),
         Column("other_days", "json", nullable=False, description="other days for the act and this section, when parts of its change apply from different days"),
+        Column("effect_from", "json", nullable=False, description="the days the note says the act's change has effect from (\"med virkning fra\"), which need not be days it enters into force"),
+        Column("effect_words", "json", nullable=False, description="Lovdata's words in the act's bracket when they say of effect something that is not a day it is from"),
         Column("roles", "json", nullable=False, description="what the note reader takes the act to be in the section's note: amending_act, commencement or another"),
         Column("forms", "integer", description="reporting forms that state the section as legal basis; empty when the build has no forms"),
         Column("service_types", "integer", description="the project's unreviewed service types read from the section; empty when the build has none"),
@@ -70,6 +83,21 @@ def _bare(act: str) -> str:
     """An act's date and number, without what it is called: a note without its links does not say whether the act is filed as a law or a regulation."""
     date, number = act.split(":", 1)[1][:10], act.split(":", 1)[1][11:]
     return f"{date}-{int(number or 0)}"
+
+
+def effect_of(notes: Iterable[str], act: str) -> tuple[list[str], list[str]]:
+    """The days the notes say the act has effect from, and the note's own words where they say of effect anything else."""
+    days: set[str] = set()
+    words: list[str] = []
+    for note in notes:
+        for said in read_note(note):
+            if _bare(said["act"]) != _bare(act) or not _SAYS_EFFECT.search(said["said"]):
+                continue
+            if plain := _PLAIN_EFFECT.fullmatch(said["said"]):
+                days |= {_iso(*found.groups()) for found in _DATE.finditer(plain["days"])}
+            elif said["said"] not in words:
+                words.append(said["said"])
+    return sorted(days), words
 
 
 def day_of(notes: Iterable[str], act: str, header: str | None, as_of: str | None) -> tuple[str | None, str | None, list[str]]:
@@ -132,7 +160,8 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     def day(document: str, act: str, section: str) -> dict[str, Any]:
         header = last[(document, act)]
         own, read_from, others = day_of(notes[(document, act, section)], act, header["from_date"] or (header["in_force"] if acts_in_header[document] == 1 else None), documents[document]["in_force_as_of"])
-        return {"applies_from": own, "day_from": read_from, "other_days": others}
+        effect_from, effect_words = effect_of(notes[(document, act, section)], act)
+        return {"applies_from": own, "day_from": read_from, "other_days": others, "effect_from": effect_from, "effect_words": effect_words}
 
     rows = [{"document_id": document, "kind": documents[document]["kind"], "act_id": act, "section_id": section, "in_force": last[(document, act)]["in_force"],
              **day(document, act, section), "roles": sorted(found),

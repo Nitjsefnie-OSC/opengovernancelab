@@ -10,7 +10,7 @@ from ogl_publish.api import Api
 from ogl_publish.build import Build, Input
 from ogl_publish.export import export
 from ogl_publish.steps import changedsections, changes, euacts, forms, lawgraph
-from ogl_publish.steps.changedsections import day_of
+from ogl_publish.steps.changedsections import day_of, effect_of
 from ogl_publish.store import load
 from test_publish import FORM, LAW, LAW_FILE, R1, REG, document_file, get, legal_article, pack, small_graph
 from test_portal_reader import run_reader
@@ -317,3 +317,38 @@ def test_the_day_of_bokforingsforskriften_5_2_1_is_the_one_still_to_come():
 def test_the_page_marks_a_change_that_has_not_begun(row, said):
     view = "(r => { " + ON_28_DEC_2026 + 'return el("div", {}, el("span", {}, dayTag(r)), " ", dayWords(r)); })'
     assert text(render(view, {"kind": "forskrift", **row})) == said
+
+
+# The day of effect (issue #1091): three notes from Lovdata's packs of 28 Dec 2026, word for word. Yrkessykdomsforskriften § 1 (forskrift 1997-03-11-220),
+# and the wording of the suppleringsskatt notes (forskrift 2024-03-26-541).
+YRKESSYKDOM = "Endret ved lov 21 des 2026 nr. 3144 (med virkning fra 1 jan 2027)."
+STRAKS = "Endret ved forskrift 21 des 2026 nr. 3194 (i kraft straks med virkning fra 1 jan 2027)."
+INCOME_YEAR = ("Endret ved forskrift 21 des 2026 nr. 3194 (i kraft straks med virkning fra og med inntektsåret 2025, "
+               "for regnskapsår som begynner etter 31 des 2024).")
+YRKE_ACT, SKATT_ACT = "law:2026-12-21-3144", "forskrift:2026-12-21-3194"
+
+
+@pytest.mark.parametrize(("note", "act", "effect"), [
+    (YRKESSYKDOM, YRKE_ACT, (["2027-01-01"], [])),
+    (STRAKS, SKATT_ACT, (["2027-01-01"], [])),
+    (INCOME_YEAR, SKATT_ACT, ([], ["i kraft straks med virkning fra og med inntektsåret 2025, for regnskapsår som begynner etter 31 des 2024"])),
+    (f"Tilføyd ved forskrift {ACT_LINK.split('>')[1].split('<')[0]}.", ACT, ([], [])),
+    ("Endret ved forskrift 23 juni 2026 nr. 1239 (i kraft 1 sep 2026 med virkning fra 1 mai 2026 og 1 jan 2027).", "forskrift:2026-06-23-1239", (["2026-05-01", "2027-01-01"], [])),
+])
+def test_the_day_of_effect_is_read_apart_from_the_day_of_entry_into_force(note, act, effect):
+    assert effect_of([note], act) == effect
+    assert day_of([note], act, "2026-12-21", "2026-12-28")[:2] in (("2026-12-21", "header"), ("2026-09-01", "note"))   # the effect moves no day
+
+
+@needs_node
+@pytest.mark.parametrize(("note", "act", "said"), [
+    (YRKESSYKDOM, YRKE_ACT, "Noten sier at endringen har virkning fra 1.1.2027. Datoen 21.12.2026 er fra hodet i forskriften. "),
+    (STRAKS, SKATT_ACT, "Noten sier at endringen har virkning fra 1.1.2027. Datoen 21.12.2026 er fra hodet i forskriften. "),
+    (INCOME_YEAR, SKATT_ACT, "Noten sier om virkningen: «i kraft straks med virkning fra og med inntektsåret 2025, for regnskapsår som begynner etter 31 des 2024». "
+                             "Datoen 21.12.2026 er fra hodet i forskriften. "),
+    ("Endret ved forskrift 21 des 2026 nr. 3144.", YRKE_ACT, "Noten oppgir ingen dato, så datoen er fra hodet i forskriften. "),
+])
+def test_the_page_never_says_no_date_where_the_note_gives_a_day_of_effect(note, act, said):
+    effect_from, effect_words = effect_of([note], act)
+    row = {"kind": "forskrift", "applies_from": "2026-12-21", "day_from": "header", "other_days": [], "effect_from": effect_from, "effect_words": effect_words}
+    assert text(render("(r => el(\"div\", {}, dayWords(r)))", row)) == said
