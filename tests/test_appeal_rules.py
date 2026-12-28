@@ -233,6 +233,21 @@ def test_the_letter_holds_for_the_health_services_the_law_keeps_it_for_and_for_w
     assert "instead" not in paid and paid["also"]["passages"][0]["section"] == "2"
 
 
+def test_a_complaint_on_an_urgent_decision_in_child_welfare_goes_to_nemnda_and_the_rest_to_statsforvalteren():
+    """Barnevernsloven § 12-9 third paragraph sends the cases in § 14-23 to nemnda, and § 5-5 a decision to move the child (issue #1085)."""
+    line = committed()["appeal-lov-2021-06-18-97"]
+    of = lambda service, *numbers: appealrules.rules_for(line, "kommune", f"service_type:{service}", numbers)  # noqa: E731
+    urgent, moved, rest = of("barnevernstiltak", "1-6", "15-2")
+    assert [r["body"]["answer_nb"] for r in (urgent, moved, rest)] == ["Barneverns- og helsenemnda.", "Barneverns- og helsenemnda.", "Statsforvalteren."]
+    assert all(n in urgent["about_nb"] for n in ("4-2 til 4-6", "7-7")) and "4-1" not in urgent["about_nb"] and "§ 4-1" in rest["about_nb"]
+    assert urgent["send_to"]["answer_nb"] == "Rett til nemnda." and moved["send_to"]["answer_nb"].startswith("Til barnevernstjenesten")   # the kommune prepares it (§ 14-8)
+    assert "nevner ingen frist" in urgent["deadline"]["answer_nb"] and urgent["deadline"]["passages"][-1]["document"] == "LOV-1967-02-10"   # the three weeks are not told as this act's own
+    assert "tingretten" in rest["also"]["answer_nb"] and [p["section"] for p in rest["also"]["passages"]] == ["5-1", "14-25", "14-25"]
+    # a service that rests on the sections themselves
+    assert [r["body"]["answer_nb"] for r in of("x", "4-1")] == ["Statsforvalteren."] and "also" not in of("x", "4-1")[0]
+    assert {r["body"]["answer_nb"] for n in ("4-2", "4-3", "4-4", "4-5", "4-6", "7-7", "5-5") for r in of("x", n)} == {"Barneverns- og helsenemnda."}
+
+
 def test_the_ministry_is_not_given_as_the_one_who_decides_under_opplaeringslova():
     bodies = [r["body"] for name in ("appeal-lov-2023-06-09-30", "appeal-for-2024-06-03-900") for r in committed()[name]["rules"] if "har gitt oppgaven videre" in r["body"]["answer_nb"]]
     assert len(bodies) == 2 and all(any(p.get("source", {}).get("publisher") == "Utdanningsdirektoratet" for p in b["passages"]) for b in bodies)
