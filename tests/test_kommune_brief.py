@@ -212,6 +212,11 @@ def test_a_whole_float_is_the_same_figure_and_a_changed_figure_is_not():
     assert fingerprint({"key:net_interest:2025": 7.0}) == hashlib.sha256(b"key:net_interest:2025=7").hexdigest()
 
 
+def test_a_per80_without_a_value_is_named_in_the_error():
+    with pytest.raises(ValueError, match="no value for per80:2026"):
+        fingerprint({"per80:2026": None, "pop:80+:2040": 90})
+
+
 def test_a_brief_is_not_judged_as_a_text_on_law_and_the_other_way_round(tmp_path: Path):
     build = with_briefs(tmp_path, held())
     assert build.notes["model_text"]["drafts"] == 1 + len(REASONS) and build.notes["kommune_brief"]["briefs"] == 1
