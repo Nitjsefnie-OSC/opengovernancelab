@@ -93,7 +93,7 @@ async function accessibilityView() {
         "Vi har ingen test med brukere med funksjonsnedsettelse å vise til.",
         "Målingen åpnet ett eksempel på hver type side. Andre lover, kommuner og skjemaer kan ha innhold som gir feil vi ikke har sett.",
         "Målingen ble gjort med nettleserens innstilling for mindre bevegelse. Båndet med siste endringer i Tvillingen sto da stille.",
-        "Den lille pyramiden på forsiden snur seg uten at du har bedt om det, og har ingen stoppknapp. Den står stille når du peker på den eller har tastaturet på den, og når nettleseren er satt til mindre bevegelse. Det samme gjelder bildet av landet øverst på SIM Norge.",
+        "Den lille pyramiden på forsiden snur seg uten at du har bedt om det. Knappen «Stopp bevegelsen» stopper den. Den står også stille når du peker på den eller har tastaturet på den, og når nettleseren er satt til mindre bevegelse. Bildet av landet øverst på SIM Norge har ingen stoppknapp. Det står stille når du peker på det eller har tastaturet på det, og når nettleseren er satt til mindre bevegelse.",
         "Det som vises først når du trykker på noe, for eksempel vinduer i Tvillingen og svar fra skjemaet, er ikke målt.",
         "Lovtekstene er gjengitt slik Lovdata har dem. Vi har ikke vurdert om språket i dem er lett å forstå.",
         "Nettsider vi lenker til, er ikke med.")),
