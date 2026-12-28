@@ -148,6 +148,15 @@ def test_every_kostra_function_has_one_group():
     assert len(functions) == len(set(functions)) and kommuner.ADMINISTRATION not in functions
 
 
+# --- the day a source was read
+
+def test_a_publisher_has_a_day_only_when_every_input_has_one(tmp_path: Path):
+    row = lambda name, day: {"input": name, "retrieved_at": day, "as_of": "2026-01-01"}  # noqa: E731
+    put(tmp_path / "data", "build.json", {"provenance": {"a": [row("state_budget", "2026-12-28T10:00:00Z"), row("storting_law_cases", "2026-12-28"), row("storting_audits", "2026-12-26")],
+                                                         "b": [row("storting_budget", "2026-12-27"), row("forms", None), row("form_links", "2026-12-28"), row("ssb_state_services", "2026-12-28")]}})
+    assert tvilling.read_on(Source(tmp_path)) == {"dfo": "2026-12-28", "stortinget": "2026-12-26"}
+
+
 # --- the pack
 
 def test_without_a_pack_everything_it_brings_is_named_as_missing():
