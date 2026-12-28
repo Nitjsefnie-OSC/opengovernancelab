@@ -54,6 +54,18 @@ A thread that read laws and agency pages for the service overview handed over a 
 | Not a fault as we read it: "bidragsfogden" (still a legal term), references to a benefit granted under a repealed act, a tax group still in use until the end of 2026, a page that says "as a rule" | 4 |
 | Right today, wrong from 1 January 2027 if left as it is: Kartverket's page on document duty. To be read again after New Year | 1 |
 
+## References in laws that a program found, 27 December 2026
+
+The build finds references to provisions that are gone (issue #554, [how](../lab/2026-12-23-outdated-references.md)), but such a row does not say why it matters or how to correct it. The 192 rows in laws that their own words do not explain were set against this list. One model (Claude Opus 5.6) read the 121 that a first, rougher match had not tied to a finding, and another (Claude Sonnet 5.6) tried to prove its finds wrong.
+
+| Result | |
+| --- | --- |
+| Added | 12 findings |
+| Changed after the second reading, before they were added | 9 of the 12. A new § 30 of oreigningslova is adopted and not in force, and corrects four of them; it still lists the border act of 1950 |
+| Not added | the rest: old law cited on purpose, a wrong link where the law is right, a name that fits today's act, acts whose work is done, or a finding on the list already |
+
+The rows in the central regulations are not read in this round. `notes.rule_fault.outdated_references` in each build counts the rows with and without a finding, so a new one is seen. No lawyer has read any of it.
+
 ## Add a finding
 
 1. `python scripts/rule_faults.py template > finding.json`, and fill it in: the source's own words, the exact place, what it does not fit with, what is wrong, why it matters, and the correction.

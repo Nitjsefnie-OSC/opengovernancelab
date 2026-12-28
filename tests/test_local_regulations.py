@@ -248,3 +248,12 @@ def test_a_row_that_breaks_a_rule_stops_the_build(tmp_path, change, check):
 def test_too_few_regulations_stop_the_build(tmp_path, monkeypatch):
     monkeypatch.setattr(localregulations, "FEWEST_REGULATIONS", 20_000)
     assert "local regulations: the packs of Lovtidend avd. II were read whole" in failed(make(tmp_path))
+
+
+# lf-20230329-0457 from lovtidend-avd2-2001-2025 (27 December 2026), its header without the table of contents.
+AMOT = '<header class="documentHeader" id="hode"><dl class="data-document-key-info"><dt class="legacyID">Datokode</dt><dd class="legacyID">FOR-2023-03-29-457</dd><dt class="dokid">DokumentID</dt><dd class="dokid">LTII/forskrift/2023-03-29-457</dd><dt class="dateInForce">I kraft fra</dt><dd class="dateInForce">2023-03-29 – 2028-03-31</dd><dt class="appliesTo">Gjelder for</dt><dd class="appliesTo">Åmot kommune, Innlandet</dd><dt class="basedOn">Hjemmel</dt><dd class="basedOn"><ul><li>forskrift/2022-01-21-128/§2</li><li>forskrift/2022-01-21-128/§3</li><li>lov/2009-06-19-100</li><li>lov/1981-05-29-38/§9</li><li>forskrift/2017-04-26-519/§1</li><li>forskrift/2017-04-26-519/§3.</li></ul></dd><dt class="dateOfPublication">Kunngjort</dt><dd class="dateOfPublication">2023-03-31 15:30</dd><dt class="journalNumber">Journal­nummer</dt><dd class="journalNumber">2023-0221</dd><dt class="title">Tittel</dt><dd class="title">Forskrift om adgang til jakt og fangst av bever og utvidet jakttid på bever, Åmot kommune, Innlandet</dd><dt class="miscInformation">Annet om dokumentet</dt><dd class="miscInformation"><strong>Hjemmel:</strong> Fastsatt av Åmot kommunestyre 29. mars 2023 med hjemmel i forskrift 21. januar 2022 nr. 128 om jakt- og fangsttider samt sanking av egg og dun for jaktsesongene fra og med 1. april 2022 til og med 31. mars 2028 § 2 og § 3 nr. 3, jf. lov 19. juni 2009 nr. 100 om forvaltning av naturens mangfold (naturmangfoldloven), lov 29. mai 1981 nr. 38 om jakt og fangst av vilt (viltloven) § 9 og forskrift 26. april 2017 nr. 519 om forvaltning av bever § 1 og § 3.</dd><dt class="refid">RefID</dt><dd class="refid">forskrift/2023-03-29-457</dd></dl></header>'
+
+
+def test_a_full_stop_after_the_number_of_a_basis_link_is_not_part_of_the_number():
+    basis = local.read("ltii/2023/lf-20230329-0457.xml", page(AMOT))["legal_basis"][-1]
+    assert basis == {"href": "forskrift/2017-04-26-519/§3.", "read": True, "document": "forskrift:2017-04-26-519", "section_number": "3"}

@@ -17,7 +17,7 @@ from dataclasses import replace
 from typing import Any
 
 from ..build import Build
-from ..rulefaults import BASES, HARMS, KIND, NO_MINISTRY, STATES, TYPES, amendment, counts, order, place_key, shape_faults, stands_in, state_of
+from ..rulefaults import BASES, HARMS, KIND, NO_MINISTRY, STATES, TYPES, amendment, counts, is_about, order, place_key, shape_faults, stands_in, state_of
 from ..tables import Column, Table
 from .modeltext import INPUT, drafts_of, sources_of
 
@@ -53,7 +53,14 @@ RULE_FAULT = Table(
         Column("checked_by", "json", description="the model that went through the find, and its version"),
         Column("review_status", nullable=False, description="unreviewed on every row; a hard check holds it there"),
     ))
-TABLES = (RULE_FAULT,)
+OUTDATED = "outdated_reference"
+OUTDATED_REFERENCE_FAULT = Table(
+    name="outdated_reference_fault", sources=(INPUT, "law_graph"),
+    description="Which finding in rule_fault is about the citation of a row in outdated_reference: a program found the reference, and a language model read it and wrote what is wrong, why it matters and a correction. "
+                "A row without one is not shown to be right.",
+    key=("reference_id", "fault_id"), indexes=(("fault_id",),),
+    columns=(Column("reference_id", nullable=False, description="the row of outdated_reference"), Column("fault_id", nullable=False, description="the row of rule_fault")))
+TABLES = (RULE_FAULT, OUTDATED_REFERENCE_FAULT)
 
 
 class _Text:
@@ -113,6 +120,21 @@ def _row(line: Mapping[str, Any], texts: _Text) -> dict[str, Any]:
     return {**{k: line[k] for k in same}, "harm": line.get("harm"), "document_id": document_id, "place": where["place"], **own, "against": against, "amendment_nb": amendment(line, title), "state": state_of(line, stands)}
 
 
+def _of_references(build: Build, rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Ties each reference the program found (``steps/outdatedreferences.py``) to the findings about it, and says how many nobody has written about."""
+    faults: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for row in rows:
+        if row["type"] == "henvisning" and row["section_id"]:
+            faults[row["section_id"]].append(row)
+    references = build.rows(OUTDATED)
+    ties = [{"reference_id": r["id"], "fault_id": f["id"]} for r in references for f in faults[r["section_id"]] if is_about(f, r["words"], r["citation"])]
+    build.add(replace(OUTDATED_REFERENCE_FAULT, sources=sources_of(build, RULE_FAULT, KIND)), ties)
+    tied = {t["reference_id"] for t in ties}
+    left = [r for r in references if not r["set_aside"]]
+    return {kind: {"on_the_list": sum(r["id"] in tied for r in own), "not_on_the_list": sum(r["id"] not in tied for r in own)}
+            for kind, own in ((k, [r for r in left if r["document_id"].startswith(prefix)]) for k, prefix in (("laws", "law:"), ("regulations", "forskrift:")))}
+
+
 def run(build: Build, options: Mapping[str, Any]) -> None:
     lines = drafts_of(build, KIND)
     if not lines:
@@ -139,4 +161,5 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
         "findings": len(rows), "by_state": counts(rows, "state"), "by_type": counts(rows, "type"), "by_weight": {str(k): n for k, n in counts(rows, "weight").items()}, "by_basis": counts(rows, "basis"),
         "can_give_a_wrong_answer_and_not_sorted": [r["id"] for r in rows if r["weight"] == 1 and not r["harm"]],
         "words_changed_and_not_read_again": [r["id"] for r in rows if r["state"] == "text_changed"],
-        "counterpart_changed": [r["id"] for r in rows if any(not a["stands"] for a in r["against"])], "reviewed": 0}
+        "counterpart_changed": [r["id"] for r in rows if any(not a["stands"] for a in r["against"])], "reviewed": 0,
+        **({"outdated_references": _of_references(build, rows)} if OUTDATED in build.tables else {})}

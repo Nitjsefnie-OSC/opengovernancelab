@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Holds ministry_priorities.jsonl and storting_requests.jsonl in core/publish/sources against the documents they are from.
+"""Holds ministry_priorities.jsonl, storting_requests.jsonl and issue_facts.jsonl in core/publish/sources against the documents they are from.
 
     python scripts/ministry_priorities.py [--decisions stortinget_decisions_2025-2026.jsonl ...]
 
@@ -8,23 +8,30 @@ ministry_priorities.jsonl were picked by a language model from the PDFs the mini
 that a sentence stands on its page, letter for letter, and that a request Stortinget made stands by its number and its session on the page that says it is not done.
 Hyphens and spaces are not compared: the PDF divides words over lines. Whether the words mean what the issue is about, no program can say; that is why every tie is marked as AI's.
 With ``--decisions`` (made by ``python -m stortinget decisions``), Stortinget's words in storting_requests.jsonl are compared too.
+The quotes in issue_facts.jsonl are looked up the same way, in PDFs and on ordinary web pages. Words of the law are not fetched: the build looks them up in Lovdata's pack.
 Nothing is written. Each fault is printed, and the exit code is 1 when there is one.
 """
 
 from __future__ import annotations
 
 import argparse
+import html
+import io
 import json
 import re
 import sys
+import time
+import urllib.request
+import zipfile
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "core" / "connectors" / "kudos"))
+sys.path[:0] = [str(ROOT / "core" / "connectors" / "kudos"), str(ROOT / "scripts")]
 from kudos import pdf  # noqa: E402
-from kudos.__main__ import Fetcher, SourceError  # noqa: E402
+from kudos.__main__ import MOST_BYTES, PAUSE_SECONDS, Fetcher, SourceError  # noqa: E402
+import link_status  # noqa: E402  (beside this file: it asks one address at a time and reads robots.txt)
 
 SOURCES = ROOT / "core" / "publish" / "sources"
 
@@ -45,6 +52,40 @@ def faults_of(rows: list[dict[str, Any]], pages: dict[int, str]) -> list[str]:
     return out
 
 
+def quote_faults(rows: list[dict[str, Any]], pages: dict[int, str]) -> list[str]:
+    """The quotes of one document that do not stand there. A web page has all its words on page 0."""
+    def stands(row: dict[str, Any]) -> bool:
+        here = pages.get(row["page"] or 0, "") + pages.get((row["page"] or 0) + 1, "")
+        return re.search(rf"(?<![\d.]){re.escape(str(row['value']))}(?![\d.])", here) is not None if "table" in row else letters(row["quote"]) in letters(here)
+    return [f"{r['id']}: the {'figure' if 'table' in r else 'quote'} is not {'on page ' + str(r['page']) if r['page'] else 'there'}" for r in rows if not stands(r)]
+
+
+def pages_of(body: bytes) -> dict[int, str]:
+    pages: dict[int, str] = defaultdict(str)
+    if body[:5] == b"%PDF-":
+        for line in pdf.lines(body):
+            pages[line.page] += line.text + "\n"
+    elif body[:2] == b"PK":   # a Word file
+        pages[0] = html.unescape(re.sub(r"<[^>]+>", "", zipfile.ZipFile(io.BytesIO(body)).read("word/document.xml").decode("utf-8")))
+    elif body:
+        pages[0] = html.unescape(re.sub(r"<[^>]+>", " ", re.sub(r"(?s)<(script|style)\b.*?</\1>", " ", body.decode("utf-8", "replace"))))
+    return pages
+
+
+def document_of(url: str, asker: link_status.Asker) -> tuple[dict[int, str], str]:
+    """The pages of a document, or none and why. robots.txt is obeyed, except at regjeringen.no, as the owner decided on 26 Dec 2026 (AGENTS.md rule 2). A refusal is a refusal."""
+    try:
+        rules = link_status.Rules("") if link_status.host_of(url) == "www.regjeringen.no" else asker.rules_of(url)
+        if isinstance(rules, str) or not rules.allows(url):
+            return {}, rules if isinstance(rules, str) else "robots.txt asks programs not to"
+        time.sleep(PAUSE_SECONDS)
+        request = urllib.request.Request(url, headers={"User-Agent": link_status.USER_AGENT})   # the asker reads only the start of a page
+        with urllib.request.urlopen(request, timeout=60) as answer:
+            return pages_of(answer.read(MOST_BYTES)), "it is empty"
+    except (OSError, link_status.NotVerified, link_status.NoAnswer, pdf.NotRead) as error:
+        return {}, str(error)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--decisions", type=Path, nargs="*", default=[])
@@ -59,14 +100,20 @@ def main() -> int:
         address = next((r["pdf_url"] for r in rows if r.get("pdf_url")), None)
         try:
             status, body = client.get(address) if address else (0, b"")
-            pages: dict[int, str] = defaultdict(str)
-            for line in pdf.lines(body) if status == 200 else []:
-                pages[line.page] += line.text + "\n"
+            pages = pages_of(body) if status == 200 else {}
         except (SourceError, pdf.NotRead) as error:
             status, pages = 0, {}
             print(error, file=sys.stderr)
         faults += faults_of(rows, pages) if pages else [f"{url}: the proposal was not read ({status}), so {len(rows)} rows are not checked"]
         print(f"{rows[0]['ministry']}: {len(rows)} rows, {len(pages)} pages", file=sys.stderr)
+    asker, quoted = link_status.Asker(), defaultdict(list)
+    for row in rows_of(SOURCES / "issue_facts.jsonl"):
+        if "reckon" not in row and not row.get("section"):
+            quoted[row.get("data_url") or row.get("pdf_url") or row["url"]].append(row)
+    for url, rows in quoted.items():
+        pages, why = document_of(url, asker)
+        faults += quote_faults(rows, pages) if pages else [f"{url}: was not read ({why}), so {len(rows)} quotes are not checked"]
+        print(f"{rows[0]['publisher']}, {rows[0]['title']}: {len(rows)} quotes", file=sys.stderr)
     decided = {r["id"]: r for path in args.decisions for r in rows_of(path)}
     faults += [f"{r['id']}: Stortinget's words are not the same" for r in rows_of(SOURCES / "storting_requests.jsonl") if r["id"] in decided and letters(decided[r["id"]]["text"]) != letters(r["text"])]
     print("\n".join(faults) if faults else "ok")

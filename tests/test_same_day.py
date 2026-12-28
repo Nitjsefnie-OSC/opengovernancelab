@@ -162,6 +162,7 @@ FAKE = """#!/usr/bin/env bash
 if [ "$1" = "-c" ]; then echo "2025-2026 2026-2027"; exit 0; fi
 if [ "$1" = "scripts/same_day.py" ]; then echo "$2" >> "$CALLS"; [ "$2" = "keep" ] || exit "$HAS"; exit 0; fi
 echo "asked $4" >> "$CALLS"
+if [ "$3" = "law-cases" ]; then : > "$6/stortinget_law_cases_$4.jsonl"; fi
 """
 
 
@@ -306,6 +307,7 @@ if [ -n "${what:-}" ]; then
   mkdir -p "$out"
   cp "$ANSWERS/$what/"*"_$session".* "$out/"
   if [ "$DOWN" = "$what $session" ]; then exit 1; fi  # as when the connector's own checks fail: the file is written
+  if [ "$DOWN" = "killed at $what $session" ]; then kill -9 "$PPID"; fi  # the run is ended: the script gets no chance to tidy up
 fi
 """
 
@@ -364,6 +366,21 @@ def test_the_list_of_one_session_is_never_left_as_if_it_were_both(tmp_path):
     answers(tmp_path / "answers" / "hearings", what=LISTS)
     done = ask_all(tmp_path, f"hearings {SESSIONS[1]}", LOCAL)   # nothing is kept
     assert done.returncode != 0 and files(tmp_path / "lists") == {} and (tmp_path / "failed-source").read_text("utf-8").strip() == "Stortinget"
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+@pytest.mark.parametrize("down", [f"law-cases {SESSIONS[1]}", f"killed at law-cases {SESSIONS[1]}"])
+def test_the_law_cases_of_one_session_are_never_left_as_if_they_were_both(tmp_path, down):
+    """Issue #935: the next build in the same work folder took the first session's file for the whole set."""
+    for name, what in (("hearings", LISTS), ("law-cases", same_day.LAW_CASES)):
+        answers(tmp_path / "answers" / name, what=what)
+    done = ask_all(tmp_path, down, LOCAL)   # nothing is kept
+    assert done.returncode != 0, done.stdout + done.stderr
+    assert list((tmp_path / "cases").glob("stortinget_*")) == []   # what the script and the build look for
+    done = ask_all(tmp_path, "none", LOCAL)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert files(tmp_path / "cases") == files(tmp_path / "answers" / "law-cases")
+    assert [p.name for p in (tmp_path / "cases").iterdir() if p.is_dir()] == []
 
 
 # --- what the portal says --------------------------------------------------------------------------------------------------

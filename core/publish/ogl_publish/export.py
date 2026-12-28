@@ -18,7 +18,7 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/eu_acts.json          every EU act linked, with the documents that link it
     data/coming_changes.json  the laws and regulations that are about to change, by document, act and day, and what a language model has written about some of them
     data/coming_words.json     the new words of each coming change, by the change's id
-    data/changed_sections.json  the sections of laws whose note names the act that changed the law last, with what rests on each
+    data/changed_sections.json  the sections of laws and central regulations whose note names the act that changed the document last, with what rests on each
     data/service_area_forecasts.json  SSB's projection of each line's age group per kommune, with the cost carried forward
     data/section_services.json  for each section the services it is about, by itself or by its chapter or document (unreviewed), with SSB's spending and users
     data/farekart.json         the schools and nursing homes in flood, landslide and storm surge zones, counted for each kommune, when the export is given the hazard map;
@@ -50,6 +50,7 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/topics/<id>.json       one topic, kommune by kommune; data/kommune_topics/<code>.json is one kommune, topic by topic
     data/service_ideas.json      ways to give a service to more people, by a language model (unreviewed)
     data/building_checklists.json  DiBK's checklists for building permits, with the places in the law each point names (read by a language model, unreviewed)
+    data/state_services.json   the state's services that no section of law has been looked for, by body; only when the build has them
     data/form_previews.json    forms in Altinn with a preview, and the service and the register's form each is; data/form_preview/<app>.json is one as pages with fields
     data/service_prototypes.json  demos of services built by a language model; each is a folder under demo/, copied from the site's own files
     data/rule_faults.json      possible faults in laws, regulations, circulars and registers, each with its proof and a proposed correction (unreviewed)
@@ -71,6 +72,7 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/hearings.json         the hearings of Stortinget's committees and the ministries' newest consultations
     data/past_year_changes.json  what changed in the last twelve months, rule by rule, and where each change came from
     data/twin_time.json       the changes and the state budgets since 2014, for the time line of the Twin
+    data/law_stack.json       every law since 2001, when it came and went, and how long its sections were after each change
     data/eu_changes.json       EU acts on their way to Norway, with the Norwegian laws and regulations they touch (unreviewed ties)
     data/pending_bills.json    the bills Stortinget has not finished, and those it has passed that no announced act names yet
     data/law_decisions.json    the law decisions of the sessions read from Stortinget, each with its acts, cases, events and votes
@@ -504,6 +506,9 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
     has_pending = api._has_table(db, "pending_bill")
     if has_pending:
         writer.write("data/pending_bills.json", api.pending_bills_of(db))
+    has_stack = api._has_table(db, "law_sheet")
+    if has_stack:
+        writer.write("data/law_stack.json", api.law_stack_of(db))
     has_past_year = api._has_table(db, "past_year_change")
     if has_past_year:
         writer.write("data/past_year_changes.json", api.past_year_of(db))
@@ -674,6 +679,11 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         if site is not None and (without := [p["path"] for p in prototypes if not (site / p["path"] / "index.html").is_file()]):
             raise ExportError(f"the build names {len(without)} demo(s) the site's folder does not have: " + ", ".join(without))
 
+    # --- the state's services that no section of law has been looked for (only when the build has them) ---
+    has_state_more = api._has_table(db, "state_service_more")
+    if has_state_more:
+        writer.write("data/state_services.json", api.state_services_more_of(db))
+
     # --- forms as their owners define them in Altinn: a list, and one file per form with its pages (only when the build has them) ---
     has_previews = api._has_table(db, "form_preview")
     if has_previews:
@@ -727,8 +737,8 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
     # --- possible outdated references, each with the checks made of it: every row the words do not explain (only when the build has them) ---
     has_outdated = api._has_table(db, "outdated_reference")
     if has_outdated:
-        checks = api.outdated_checks(db)
-        writer.write("data/outdated_references.json", [api.outdated_reference(dict(r), checks) for r in db.execute(api.OUTDATED_ROW + api.OUTDATED_ORDER)])
+        checks, named = api.outdated_checks(db), api.outdated_faults(db)
+        writer.write("data/outdated_references.json", [api.outdated_reference(dict(r), checks, named) for r in db.execute(api.OUTDATED_ROW + api.OUTDATED_ORDER)])
 
     # --- possible faults in the rules, each with its proof and a proposed correction, by a language model (only when the build was given them) ---
     has_rule_faults = api._has_table(db, "rule_fault")
@@ -807,6 +817,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         "law_decisions": [api.LAW_CASES_ARE, api.ORIGIN_IS], "law_decision": [api.LAW_CASES_ARE, api.ORIGIN_IS],
         "hearings": ([api.HEARINGS_ARE, api.HEARINGS_READING] if has_hearings else []),
         **({"past_year_changes": [api.PAST_YEAR_IS, api.PAST_YEAR_FROM], "twin_time": [api.SINCE_2014_IS, api.BUDGET_YEARS_ARE]} if has_past_year else {}),
+        **({"law_stack": [api.LAW_STACK_IS, api.LAW_STACK_LENGTHS]} if has_stack else {}),
         **({"eu_changes": [api.EU_CHANGES_ARE, api.EU_CHANGES_STATE, api.EU_CHANGES_TIE]} if has_eu_changes else {}),
         **({"pending_bills": [api.PENDING_BILLS_ARE, api.PENDING_BILLS_READING]} if has_pending else {}),
         "service_types": [api.SERVICE_TYPES_ARE, api.CURRENT_LAW_ONLY], "service_type": [api.SERVICE_TYPES_ARE], "section_services": list(api.section_services_caveats(db)),
@@ -822,6 +833,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         **({name: [api.CHECKLIST_POINTS_ARE, api.CHECKLIST_READINGS_ARE, api.CHECKLIST_DOUBTS_ARE] for name in ("building_checklists", "section_checklist_points")} if has_checklists else {}),
         **({"service_prototypes": [api.PROTOTYPES_ARE]} if has_prototypes else {}),
         **({"form_previews": [api.FORM_PREVIEWS_ARE]} if has_previews else {}),
+        **({"state_services": [api.STATE_MORE_ARE]} if has_state_more else {}),
         "change_alternatives": ([api.CHANGE_ALTERNATIVES_ARE] if has_alternatives else []),
         "section_alternatives": ([api.SECTION_WAYS_ARE] if has_section_ways else []),
         "background_texts": ([api.BACKGROUND_TEXTS_ARE] if has_background else []),
@@ -849,7 +861,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         "duty_services": list(api.DUTY_SERVICE_CAVEATS) if has_duty_services else [],
         "reporting_duties": ([api.REPORTING_IS, api.REPORTING_MEASURED, api.CURRENT_LAW_ONLY] if has_reporting else []),
         "kor_duties": ([api.KOR_IS, api.KOR_FIGURES, api.FORMS_NOT_IN_PACK] if has_kor else []),
-        "outdated_references": ([api.OUTDATED_IS, api.OUTDATED_CHECKS, api.OUTDATED_MISSES, api.CURRENT_LAW_ONLY] if has_outdated else []),
+        "outdated_references": (list(api.outdated_caveats(db)) if has_outdated else []),
         "rule_faults": (list(api.RULE_FAULT_CAVEATS) if has_rule_faults else []),
         "supervision_powers": ([api.SUPERVISION_IS, api.SUPERVISION_MEASURED, api.CURRENT_LAW_ONLY] if has_supervision else []),
         "link_status": ([api.LINKS_ARE] if has_links else []),
@@ -898,6 +910,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                        **({name: provenance(*api.CHECKLIST_TABLES) for name in ("building_checklists", "section_checklist_points")} if has_checklists else {}),
                        **({"service_prototypes": provenance(*api.PROTOTYPE_TABLES)} if has_prototypes else {}),
                        **({"form_previews": provenance(*api.FORM_PREVIEW_TABLES)} if has_previews else {}),
+                       **({"state_services": provenance(*api.STATE_MORE_TABLES)} if has_state_more else {}),
                        **({"change_alternatives": provenance(*api.CHANGE_ALTERNATIVE_TABLES)} if has_alternatives else {}),
                        **({"section_alternatives": provenance(*api.CHANGE_ALTERNATIVE_TABLES)} if has_section_ways else {}),
                        **({"background_texts": provenance(*api.CHANGE_ALTERNATIVE_TABLES)} if has_background else {}),
@@ -922,6 +935,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                        "country": provenance(*api.country_tables(db)),
                        **({"hearings": provenance(*api.hearing_tables(db))} if has_hearings else {}),
                        **({"past_year_changes": provenance("past_year_change"), "twin_time": provenance(*api.twin_time_tables(db))} if has_past_year else {}),
+                       **({"law_stack": provenance("law_sheet", "law_sheet_section")} if has_stack else {}),
                        **({"eu_changes": provenance("eu_change")} if has_eu_changes else {}),
                        **({"pending_bills": provenance(*api.PENDING_BILL_TABLES)} if has_pending else {}),
                        **{"duties" + mark: provenance("duty_candidate", "document") for _, mark in duty_marks},
@@ -930,7 +944,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                        **({"duty_services": provenance("duty_service", "section")} if has_duty_services else {}),
                        **({"reporting_duties": provenance("reporting_duty", "section")} if has_reporting else {}),
                        **({"kor_duties": provenance("kor_duty", "kor_link")} if has_kor else {}),
-                       **({"outdated_references": provenance(*api.OUTDATED_TABLES, *(("outdated_reference_check",) if api._has_table(db, "outdated_reference_check") else ()))} if has_outdated else {}),
+                       **({"outdated_references": provenance(*api.outdated_tables(db))} if has_outdated else {}),
                        **({"supervision_powers": provenance("supervision_power", "section")} if has_supervision else {}),
                        "screening": provenance("document_indicator", "document"), "document_screening": provenance("section_indicator", "section"), "forms_list": provenance("form"),
                        "forms": provenance("form_link", "form"), "form": provenance("form", "form_link"), "forms_outside": provenance("form_link", "form"), "form_links": provenance("form_link", "form"),
@@ -1091,12 +1105,14 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
             "service_use": api.SERVICE_USE_STATEMENTS,
             "simulator": api.SIMULATOR_STATEMENTS,
             "state_budget": api.STATE_BUDGET_STATEMENTS,
+            "state_services": api.STATE_MORE_STATEMENTS,
             "supervision_powers": api.SUPERVISION_SUGGESTED,
             "topic_kommuner": api.TOPIC_STATEMENTS,
             "topics": api.TOPIC_STATEMENTS,
             **({"pending_bills": api.HEARINGS_STATEMENTS} if has_pending else {}),
             **({"eu_changes": api.EU_CHANGES_STATEMENTS} if has_eu_changes else {}),
             **({"past_year_changes": api.PAST_YEAR_STATEMENTS, "twin_time": api.TWIN_TIME_STATEMENTS} if has_past_year else {}),
+            **({"law_stack": api.LAW_STACK_STATEMENTS} if has_stack else {}),
             **{name + mark: api.DUTIES_BY_KIND[kind][0] for name in ("duties", "document_duties") for kind, mark in duty_marks},
         },
         "notes": manifest["notes"],
