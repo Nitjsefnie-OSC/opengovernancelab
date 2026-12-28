@@ -887,7 +887,7 @@ function simSurface() {
             d = m[3](path[i]) - m[3](base[i]);
           return [
             nf(m[3](path[i]), m[4]) + (k === "fundpp" ? " mill. kr" : " %"),
-            w + " i " + (START + i) + (Math.abs(d) >= 0.05 ? ". " + sg(d, 1) + " mot dagens kurs" : ""),
+            w + " i " + (START + i) + (Math.abs(d) > 1e-9 ? ". " + sg(d, 1) + " mot dagens kurs" : ""),
             path.map(m[3]),
             c,
             i,
