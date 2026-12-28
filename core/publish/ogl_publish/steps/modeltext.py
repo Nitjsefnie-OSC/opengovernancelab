@@ -37,6 +37,7 @@ from .. import (  # one to a line, in alphabetical order (issue #620)
     kommunebrief,
     ministrybrief,
     ministryissue,
+    ministrywork,
     perspectives,
     rolebrief,
     serviceideas,
@@ -85,7 +86,7 @@ from .topics import SPENT
 
 INPUT = "model_drafts"
 # Kinds of line another step takes, each with the table it goes to.
-OTHER_KINDS = {decisionsheet.KIND: decisionsheet.KIND, kommunebrief.KIND: kommunebrief.KIND, countrybrief.KIND: countrybrief.KIND, ministrybrief.KIND: ministrybrief.KIND, ministryissue.KIND: ministryissue.TABLE, rolebrief.KIND: rolebrief.KIND, serviceideas.KIND: serviceideas.KIND, groups.KIND: groups.KIND, perspectives.TIE: perspectives.TIE, perspectives.BRIEF: perspectives.BRIEF,
+OTHER_KINDS = {decisionsheet.KIND: decisionsheet.KIND, kommunebrief.KIND: kommunebrief.KIND, countrybrief.KIND: countrybrief.KIND, ministrybrief.KIND: ministrybrief.KIND, ministryissue.KIND: ministryissue.TABLE, ministrywork.KIND: ministrywork.TABLE, rolebrief.KIND: rolebrief.KIND, serviceideas.KIND: serviceideas.KIND, groups.KIND: groups.KIND, perspectives.TIE: perspectives.TIE, perspectives.BRIEF: perspectives.BRIEF,
                moreduties.KIND: "more_duty", dutyservices.KIND: "duty_service", "service_type": "service_type", "service_build_basis": "service_build_basis", "service_solution": "service_solution",
                "service_type_description": "service_type_description", "service_type_source": "service_type_source", "service_type_field": "service_type", "state_service": "service_type_state", "state_service_more": "state_service_more", "appeal_rule": "service_type_appeal", "service_type_catalogue_service": "service_type_catalogue_service",
                "section_service_tie": "section_service_tie", "service_count_tie": "service_count",
@@ -137,6 +138,8 @@ NOT_THROUGH_THE_GATE: dict[str, str] = {
                         "(ogl_publish.kommunebrief) with the figures of ogl_publish.ministrybrief. steps/ministrybrief.py holds every row unreviewed, with model, version and the AI mark.",
     ministryissue.TABLE: "the issues a ministry should look at first: why each matters and ways to solve it, tied to audits, decisions, budget chapters and counts, and not to sections. ogl_publish.ministryissue "
                          "looks each of them up in the build. steps/ministryissue.py holds every row unreviewed, with model, version and the AI mark.",
+    ministrywork.TABLE: "work in a ministry that automation and AI might ease: it rests on figures of how much work there is and on an assumption, not on sections. ogl_publish.ministrywork works the range out from "
+                        "the two. steps/ministrywork.py holds every row unreviewed, with model, version and the AI mark.",
     rolebrief.KIND: "a brief for one role (issue #159): the same shape and the same gate as a kommune's brief, and every quote from the law is looked up in the build, by "
                     "ogl_publish.rolebrief. steps/rolebrief.py holds every row unreviewed, with model, version and the AI mark.",
     "service_type": "the list of services (issue #495): a name, who gets it and the sections it is read from, not a list of claims. steps/services.py holds "
@@ -208,6 +211,7 @@ MARKS_HELD_BY: dict[str, str] = {
     kommunebrief.KIND: "kommune brief: every row carries generated_by, review_status unreviewed and the AI mark",
     ministrybrief.KIND: "ministry brief: every row carries generated_by, review_status unreviewed and the AI mark",
     ministryissue.TABLE: "ministry issues: every row carries generated_by, review_status unreviewed and the AI mark",
+    ministrywork.TABLE: "ministry work: every row carries generated_by, review_status unreviewed and the AI mark",
     countrybrief.KIND: "country brief: every row carries generated_by, review_status unreviewed and the AI mark",
     rolebrief.KIND: "role brief: every row carries generated_by, review_status unreviewed and the AI mark",
     serviceideas.KIND: "service ideas: every row carries generated_by, review_status unreviewed and the AI mark",

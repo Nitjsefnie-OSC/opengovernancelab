@@ -2,7 +2,7 @@
 // The AI summary stands first, in its box, with the decisions, the alternatives and the ideas. Under it are the figures and the findings it rests on, each with its
 // source (ogl_publish.ministry). Riksrevisjonen's words are quoted from the committee's rendering; which counts speak to a ministry is our choice, and the page says so. The laws come last.
 const ministry = (() => {
-const PLACES = ["saker", "riksrevisjonen", "horinger", "tjenester", "brukere", "budsjett", "ansatte", "lover"], MAIN = "MMM";
+const PLACES = ["saker", "enklere", "riksrevisjonen", "horinger", "tjenester", "brukere", "budsjett", "ansatte", "lover"], MAIN = "MMM";
 const GROUP = { operations: "Drift", investment: "Investeringer", transfers_within_state: "Overføringer til andre deler av staten", transfers_to_kommuner: "Overføringer til kommuner og fylkeskommuner", transfers_to_others: "Overføringer til personer, foretak, organisasjoner og andre" };
 const heading = (id, words) => el("h2", { id: "d-" + id, tabindex: "-1" }, words), kr = amount => kroner(amount / 1000), source = (...parts) => el("p", { class: "soft source" }, "Kilde: ", parts);
 const percent = (now, before) => before ? Math.round((now - before) / before * 1000) / 10 : null;
@@ -152,12 +152,12 @@ async function openMinistry(...args) {
   const body = await api("/ministries/" + enc(name)), m = body.data, held = [m.budget, m.staff, m.lines, m.audits].some(Boolean);
   if (movedOn()) return;
   visit(short(name, 30));
-  const issues = held ? ministryIssues.draw(name, m) : null;
-  const parts = !held ? [] : [issues ? ["saker", "Saker å se på først"] : null, ["riksrevisjonen", "Riksrevisjonen"], m.own_page ? ["horinger", "Høringer"] : null, m.services ? ["tjenester", "Tjenester"] : null, !m.lines || m.lines.length ? ["brukere", "Brukere og framtid"] : null, ["budsjett", "Budsjett"], ["ansatte", "Ansatte"], ["lover", "Lover og forskrifter"]].filter(Boolean);
+  const issues = held ? ministryIssues.draw(name, m) : null, work = held ? ministryWork.draw(name, m) : null;
+  const parts = !held ? [] : [issues ? ["saker", "Saker å se på først"] : null, work ? ["enklere", "Enklere med KI"] : null, ["riksrevisjonen", "Riksrevisjonen"], m.own_page ? ["horinger", "Høringer"] : null, m.services ? ["tjenester", "Tjenester"] : null, !m.lines || m.lines.length ? ["brukere", "Brukere og framtid"] : null, ["budsjett", "Budsjett"], ["ansatte", "Ansatte"], ["lover", "Lover og forskrifter"]].filter(Boolean);
   const heard = m.own_page ? el("div", {}, el("section", {}, heading("horinger", "Høringer med åpen frist"), el("p", { class: "soft" }, "Henter høringene."))) : null;
   show(trailBar(), el("div", { class: "landet" }, el("p", { class: "overline" }, m.own_page ? "Departement" : "Lover og forskrifter"), el("h1", { class: "small" }, name),
     held ? glance(name, m) : null, issues,
-    m.brief ? brief.draw(m.brief, name, null, null, [], { build: "tall fra denne siden eller SSB", figures: "Tall uten lenke til denne siden eller SSB er fortalt med ord her og står hos kilden." }) : null, absent(name, m),
+    m.brief ? brief.draw(m.brief, name, null, null, [], { build: "tall fra denne siden eller SSB", figures: "Tall uten lenke til denne siden eller SSB er fortalt med ord her og står hos kilden." }) : null, absent(name, m), work,
     parts.length ? el("nav", { class: "l-jump", "aria-label": "På denne siden" }, el("ul", {}, parts.map(([id, words]) => el("li", {}, link(at(name, id), words))))) : null,
     held ? auditsPart(name, m.audits) : null, heard, ministryServices(name, m.services), held ? [linesPart(m.lines), budgetPart(m.budget), staffPart(m.staff)] : null,
     el("section", {}, heading("lover", "Lover og forskrifter"), ministryLaws(m, name), m.own_page && m.documents.some(d => d.duty_candidates) ? el("p", { class: "go" }, link("arbeidsbenk/departement/" + enc(name) + "/kommunekrav", "Se hvilke krav til kommunene som kan bli enklere")) : null), held ? unknown(m) : null, caveats(body), el("p", {}, link("departementer", "Se alle departementene")), reviewIt()));

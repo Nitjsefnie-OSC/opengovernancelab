@@ -42,6 +42,7 @@ from urllib.parse import quote, unquote, urldefrag
 
 from .api import section_head, section_own_title
 from .build import NOT_PROTECTED, OPEN_DOCUMENTS, PUBLIC_STATEMENTS, SHORT_QUOTES, licence_stated
+from .issuefacts import told
 from .steps.stategrants import CHANGES as GRANT_CHANGES
 
 FOLDER = "les"
@@ -974,6 +975,14 @@ def _overall(pages: _Pages, o: dict[str, Any] | None) -> list[str]:
             "" if any(o["responsible"] in x["text"] for x in o["passages"]) else p(f"Om ansvaret står det: «{escape(o['responsible'])}»", *([" (", pages.web(o["report"]["url"], f"Riksrevisjonens rapport, side {o['report']['page']} i PDF-en"), ")"] if o["report"] else []))]
 
 
+def _fact_told(pages: _Pages, f: dict[str, Any]) -> str:
+    """One figure or quote behind what AI wrote, with its source or how it was worked out."""
+    figure, note = f"{escape(f['figure'])}. " if f["figure"] else "", f" {escape(f['note'])}" if f["note"] else ""
+    if f["how"]:
+        return f"{escape(f['what'])}: {figure}Vårt regnestykke: {escape(f['how'])}.{note}"
+    return f"{escape(f['what'])}: {figure}" + (f"«{escape(f['quote'])}» " if f["quote"] else "") + "(" + pages.web(f["url"], f"{f['publisher']}, {f['title']}" + (f", side {f['page']}" if f["page"] else "")) + f").{note}"
+
+
 def _ministry_issues(pages: _Pages, name: str, m: dict[str, Any]) -> list[str]:
     """The issues to look at first, as ministry_issues.js lists them: what each rests on in the sources' own words, and what AI wrote with its mark on every line."""
     rows = [r for r in m.get("issues") or [] if r["listed"]]
@@ -1003,20 +1012,13 @@ def _ministry_issues(pages: _Pages, name: str, m: dict[str, Any]) -> list[str]:
             out.append(f"Departementet skriver selv: «{escape(own['quote'])}» (" + pages.web(own["url"], f"{own['title']}, side {own['page']}") + ")")
         return out
 
-    def told(f: dict[str, Any]) -> str:
-        """One figure or quote behind a point, with its source or how it was worked out."""
-        figure, note = f"{escape(f['figure'])}. " if f["figure"] else "", f" {escape(f['note'])}" if f["note"] else ""
-        if f["how"]:
-            return f"{escape(f['what'])}: {figure}Vårt regnestykke: {escape(f['how'])}.{note}"
-        return f"{escape(f['what'])}: {figure}" + (f"«{escape(f['quote'])}» " if f["quote"] else "") + "(" + pages.web(f["url"], f"{f['publisher']}, {f['title']}" + (f", side {f['page']}" if f["page"] else "")) + f").{note}"
-
     def topics(r: dict[str, Any]) -> list[str]:
         out = []
         for t, topic in enumerate(r["topics"]):
             out.append(f"<h4>{escape(topic['title'])}</h4>")
             for n, point in enumerate(topic["points"]):
                 there = f"sak-{slug(r['issue'])}-{t}-{n}"
-                out += [p(f"[{KI_STATEMENTS[point['kind']]}] {escape(point['text'])} (Kilde: {a('#' + there, 'kildene under punktet')})"), f'<p id="{there}">Dette bygger punktet på:</p>', ul(map(told, point["facts"]))]
+                out += [p(f"[{KI_STATEMENTS[point['kind']]}] {escape(point['text'])} (Kilde: {a('#' + there, 'kildene under punktet')})"), f'<p id="{there}">Dette bygger punktet på:</p>', ul(_fact_told(pages, f) for f in point["facts"])]
             if topic["lacks"]:
                 out.append(p(f"[{KI_STATEMENTS['analyse']}] Dette fant vi ikke: {escape(topic['lacks'])} {NO_SOURCE}"))
         return out
@@ -1029,14 +1031,37 @@ def _ministry_issues(pages: _Pages, name: str, m: dict[str, Any]) -> list[str]:
         body += [f"<h3>{r['position']}. {escape(r['title'])}</h3>", p(f"[{KI_STATEMENTS['analyse']}] {escape(r['why'])} {source}"),
                  f'<p id="{here}">{"Utfordring" if r["type"] == "utfordring" else "Mulighet"}. {len(r["signs"])} av 5 tegn: ' + ", ".join(signs[s] for s in r["signs"]) + ". Dette sier kildene:</p>", ul(facts(r)),
                  ul(f"[{KI_STATEMENTS['forslag']}] {escape(w['field'])}: {escape(w['what'])} For: {escape(w['gives'])} Mot: {escape(w['costs'])}" + (f" Dette må stemme: {escape(w['needs'])}" if w["needs"] else "") + f" {source}" for w in r["ways"]),
-                 *([p("Flere kilder bak teksten. De teller ikke som tegn:"), ul(map(told, r["sources"]))] if r["sources"] else []), *topics(r)]
+                 *([p("Flere kilder bak teksten. De teller ikke som tegn:"), ul((_fact_told(pages, f) for f in r["sources"]))] if r["sources"] else []), *topics(r)]
+    return body
+
+
+def _ministry_work(pages: _Pages, m: dict[str, Any]) -> list[str]:
+    """Work that automation and AI might ease, as ministry_work.js shows it: how it is worked out once, and for each piece the source's figure and what the shares of it come to."""
+    rows = m.get("work") or []
+    if not rows:
+        return []
+    ki, assumed = f"[{KI_STATEMENTS['analyse']}]", rows[0]["assumed"]
+    body = ['<h2 id="enklere">Arbeid som kan bli enklere med KI og automatisering</h2>',
+            p(f"{escape(rows[0]['mark'])} KI har foreslått hvor departementet og etatene kan begynne. Hvor mye arbeid det er i dag, kommer fra kildene. Hvor mye som kan bli frigjort, er ikke målt. "
+              "Frigjort tid er ikke det samme som lavere utgifter. Prisen på verktøyene er ikke trukket fra. Rekkefølgen er ikke en rangering. Tallene kan ikke legges sammen, fordi arbeidet i en etat også er med i tallet for hele departementet. [Ikke validert]"),
+            p(f"{ki} Antakelsen er {told(assumed['shares']['mid'])} prosent av tiden, med et spenn fra {told(assumed['shares']['low'])} til {told(assumed['shares']['high'])} prosent. {escape(assumed['basis'])} (Kilde: {a('#arbeid-regnet', 'kildene under')})"), '<p id="arbeid-regnet">Slik har vi regnet:</p>', ul(_fact_told(pages, f) for f in assumed["facts"])]
+    for r in rows:
+        here = f"arbeid-{slug(r['work'])}"
+        source = f"(Kilde: {a('#' + here, 'faktaene under forslaget')})"
+        freed = [f"{ki} {escape(f['what'])}, {escape(f['today'])} i dag. " + " ".join(f"{words}, {told(f['assumed'][k]['share'])} prosent: rundt {escape(f['assumed'][k]['figure'])}, lønnet med rundt {escape(f['assumed'][k]['worth_figure'])} i året."
+                                                                                       for k, words in (("mid", "Antakelsen til KI"), ("low", "Lavt"), ("high", "Høyt"))) + f" {source}" for f in r["frees"]]
+        possible = [f"[Vårt regnestykke] {escape(f['what'])}: rundt {escape(f['calculated']['figure'])}. {told(f['calculated']['share'])} prosent er {escape(f['calculated']['whose'])}. Vi har brukt andelen på alle i denne gruppen. (Kilde: {a('#arbeid-regnet', 'SSB, under «Slik har vi regnet»')})" for f in r["frees"]]
+        body += [f"<h3>{escape(r['title'])} ({escape(r['agency'])})</h3>", p(f"[{KI_STATEMENTS['forslag']}] {escape(r['what'])} {source}"), f'<p id="{here}">Fakta om arbeidet i dag:</p>', ul(_fact_told(pages, f) for f in r["facts"]),
+                 *((p("Dette kan bli frigjort hvis andelen stemmer. Det kan også bli null:"), ul(freed), p("Regnet med SSBs andel, ikke målt. SSB har beregnet andelen, og vi har regnet ut årsverkene. Det sier hva som kan være mulig, ikke hva som skjer. Andelen bygger på en språkmodells vurdering av hvilke oppgaver KI kan hjelpe med:"), ul(possible)) if freed else (p("Ingen har telt hvor mye av arbeidet dette er."),)),
+                 *(p(f"{ki} {words}: {escape(r[k])} {source}") for k, words in (("gives", "For"), ("against", "Mot"), ("human", "Dette må folk fortsatt gjøre"))), p(f"{ki} Dette vet vi ikke: {escape(r['lacks'])} {NO_SOURCE}") if r["lacks"] else ""]
     return body
 
 
 def _ministry(pages: _Pages, here: str, name: str, m: dict[str, Any]) -> list[str]:
-    """One ministry as ministry.js shows it: the issues to look at first, the AI summary, Riksrevisjonen's findings, whom the services are for, the budget and the staff."""
+    """One ministry as ministry.js shows it: the issues to look at first, the AI summary, work that could be eased, Riksrevisjonen's findings, whom the services are for, the budget and the staff."""
     body = _ministry_issues(pages, name, m)
     body += _brief(pages, m["brief"], name, "departementet", "tall fra denne siden") if m["brief"] else [p("KI-oppsummeringen er ikke med denne gangen. Den vises bare når alle tallene den bygger på, er hentet og uendret.")]
+    body += _ministry_work(pages, m)
 
     def missing(id_: str, title: str, what: str, href: str, words: str) -> list[str]:
         """A part the build could not fetch, as ministry.js says it: never as zero or none."""
