@@ -13,6 +13,8 @@ function plain(node) {   // the text of a node; a mark such as "Ikke validert" i
   if (node.matches("del, ins")) return node.closest(".difflegend") ? inner : " [" + inner.replace(/\s+/g, " ").trim().replace(/: ¶$/, ": linjeskift").replace(/ ?¶/g, "") + "] ";   // lines through and under words are lost in a note; the word for them stands first
   return node.matches(".tag") ? " [" + inner.trim() + "] " : node.matches("div, p, br, li") ? "\n" + inner : node.matches("span") ? inner + " " : inner;
 }
+// The rows of a list of facts, as [name, what it says]. A row can stand in a div of its own.
+const factRows = dl => [...dl.querySelectorAll("dt")].filter(dt => dt.closest("dl") === dl && !dt.closest(LEFT_OUT)).map(dt => { const said = []; for (let n = dt.nextElementSibling; n && n.matches("dd"); n = n.nextElementSibling) said.push(n); return [dt, said]; });
 function asText(root) {
   const out = [];
   const tidy = text => text.split("\n").map(l => l.replace(/\s+/g, " ").trim()).filter(Boolean);
@@ -21,8 +23,8 @@ function asText(root) {
     if (node.dataset && node.dataset.note) { out.push(node.dataset.note, ""); return; }
     if (node.matches("tr")) { out.push([...node.children].map(c => tidy(plain(c)).join(" ")).join(" | ")); return; }
     if (node.matches("dl")) {   // a list of facts: one line for each, "name: what it says"
-      const rows = [...node.children], text = cell => tidy(plain(cell)).join("; ");
-      rows.forEach((row, i) => { if (row.matches("dt") && rows[i + 1]) out.push("- " + text(row) + ": " + text(rows[i + 1])); });
+      const text = cell => tidy(plain(cell)).join("; ");
+      for (const [name, said] of factRows(node)) if (said.length) out.push("- " + text(name) + ": " + said.map(text).join("; "));
       return;
     }
     if (node.matches(BLOCK) || ![...node.children].some(c => c.matches(HOLDS_BLOCKS))) {

@@ -146,6 +146,27 @@ def test_a_table_keeps_its_column_names_and_a_cut_is_told(notes):
 
 
 @needs_chrome
+@pytest.mark.parametrize("copy", ["short", "all"])
+def test_a_list_of_facts_gives_one_line_for_each_with_its_name_apart(notes, copy):
+    """Issue #1026: the kommune's status was drawn as «ØkonomienOverskudd på driften»."""
+    facts = [line for line in notes["parts"]["fits"][copy].split("\n") if line.startswith("- ")]
+    assert [re.split(r"[.;]", line)[0] for line in facts] == ["- Økonomien: Overskudd på driften", "- Innbyggerne: 100 innbyggere"]
+    assert "Året før var det mindre." in facts[0]
+
+
+@needs_chrome
+def test_the_mark_of_an_ai_block_is_kept_or_cut_together_with_its_text(notes):
+    """Issue #1026: the mark stands before the block's heading, so it stayed under SSB's figures when the block was cut."""
+    mark = "Forslag fra KI Modell 1, 26.12.2026 [Ikke validert]"
+    fits, cut = notes["parts"]["fits"]["short"], notes["parts"]["cut"]["short"]
+    lines = [line for line in fits.split("\n") if line]
+    at = lines.index("## Muligheter")
+    assert lines[at + 1:at + 3] == [mark, "## Omsorg"] and lines[at + 3].startswith("En vei å gå.") and "Resten står på siden." not in fits
+    assert "Tall fra SSB." in cut and "Resten står på siden." in cut
+    assert "Forslag fra KI" not in cut and "Muligheter" not in cut and "Etter blokken." not in cut
+
+
+@needs_chrome
 def test_the_whole_page_is_still_there_as_the_second_choice(notes):
     assert all(len(notes[page]["all"]) > len(notes[page]["short"]) for page in PAGES)
     assert "Om dataene:" in notes["care"]["all"] and "data-short" not in notes["care"]["allHtml"]

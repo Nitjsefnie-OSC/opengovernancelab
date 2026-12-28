@@ -25,12 +25,20 @@ function shortGroups(root) {
       for (const tr of node.querySelectorAll("tr")) { if (tr.closest("[hidden], [data-in-full]") || (tr.closest("thead") && tr.nextElementSibling)) continue;   // of two rows of heads, the last has the names
         const cells = [...tr.children].slice(0, SHORT_COLUMNS).map(oneLine); if (cells.some(Boolean)) add({ kind: "row", head: Boolean(tr.closest("thead")), item: true, of, cells, text: cells.join(" | ") }); }
       return; }
+    if (node.matches("dl")) { for (const [name, said] of factRows(node)) if (said.length) add({ kind: "li", item: true, text: oneLine(name) + ": " + said.map(oneLine).join(" ") }); return; }
+    if (kiHead(node)) {   // the mark is kept or cut together with the block's own text (issue #1026)
+      groups.push({ ki: true, lines: [] }); for (const child of node.children) walk(child); groups.push({ lines: [] }); return;
+    }
     if (node.matches("li.stat")) { const part = c => { const n = node.querySelector("." + c); return n ? oneLine(n) : ""; };
       add({ kind: "li", item: true, text: part("label") + ": " + part("figure") + (part("sub") ? " (" + part("sub") + ")" : "") }); return; }
     if (node.matches(BLOCK) || ![...node.children].some(c => c.matches(HOLDS_BLOCKS))) {
       const text = oneLine(node);
       if (!text || (node.matches("p, div") && onlyLinks(node))) return;
-      if (node.matches("h2, h3, h4, summary")) { groups.push({ head: text, lines: [] }); return; }
+      if (node.matches("h2, h3, h4, summary")) {
+        const here = groups[groups.length - 1];   // an AI block with only its mark so far takes the headings before its text
+        if (!here.ki || here.lines.filter(l => l.kind !== "head").length > 1) groups.push({ head: text, lines: [] }); else if (here.head) add({ kind: "head", text }); else here.head = text;
+        return;
+      }
       add(node.matches("li") ? { kind: "li", item: true, text } : { kind: "p", item: Boolean(node.closest(".text, .lawquote")), law: Boolean(node.closest(".text, .lawquote")), text, loose: node.parentNode === root && node.matches(".soft") });
       return;
     }
