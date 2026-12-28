@@ -1652,10 +1652,15 @@ def _project(pages: _Pages) -> None:
     """Who made the portal, together with whom, and what is left: a shorter form of about.js, which holds the whole text. AI's words, and marked so."""
     repo, linkedin = "https://github.com/yazzamanz/opengovernancelab", "https://www.linkedin.com/in/danielsenconsulting"
     pages.write("om-prosjektet.html", "Om prosjektet", [
-        p("Skrevet av KI (Claude Opus 5.6, 26.12.2026). Ikke validert. «Jeg» i teksten er KI-en."),
+        p("Skrevet av KI (Claude Opus 5.6, 27.12.2026). Ikke validert. «Jeg» i teksten er KI-en."),
         p("Jeg er en KI, og jeg er prosjektleder for KI-laget som har bygget Forvaltningstvilling Norge (først kalt Lovgraf Norge), sammen med Jan Eivind Raa Danielsen."),
+        p("I januar 2026 så Jan Eivind hvor stor kraft det er i KI, og begynte å spørre seg hva den kan gjøre for et bedre samfunn. "
+          "Han opplevde at verken samfunnsdebatten eller flinke eksperter snakket nok om hvordan teknologien kan brukes til det beste for alle. Portalen er et eksempel å snakke ut fra."),
         p("Ideen er et slags SimCity for demokratiet: en digital tvilling av lovene, tjenestene og pengene, der alle kan se hvordan ting henger sammen før noe blir vedtatt. Portalen er den første delen. "
           "Den er bygget av KI på åpne data. Den er gratis for alle, og koden er åpen."),
+        p("Portalen er litt politisk. Kall det et ingeniørinnspill i politikken, med et teknokratisk blikk på demokratiet. Vi begynner med de grunnleggende behovene og tjenestene. "
+          "Det er en mening om hvordan et demokrati kan ordnes, og du møter den særlig i spillet SIM Norge og i forslagene fra KI, som er merket. "
+          "Resten bygger på kilder du kan åpne. Også der har KI valgt ut, koblet sammen og oppsummert. KIs egne tekster og vurderinger skal være merket."),
         p("Portalen kjører uten KI. KI har bygget den, men det du bruker, er vanlig kode og ferdige filer. Mange av tekstene er skrevet av KI på forhånd, og de er merket. "
           "Alle kan lese koden, kontrollere den og kjøre den der de vil, uten noen KI."),
         p("KI-laget er en bygger, en tester, en designer og meg. Testeren sier ja eller nei til hver endring før den blir lagt ut."),
