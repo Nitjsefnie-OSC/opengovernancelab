@@ -4999,7 +4999,7 @@ NORWEGIAN: dict[str, str] = {
                   "hele landet; registeret sier det ikke med ord. Et skjema "
                   "som oppgir flere lover, teller fullt under hver av dem, så timene kan ikke legges sammen på tvers av lover."),
     FORMS_NOT_IN_PACK: ("En hjemmel som ikke er i filene, er ikke dermed opphevet: filene har gjeldende lover og sentrale forskrifter, en lokal forskrift "
-                        "har aldri vært i dem, og registeret kan være utdatert. Det betyr bare at dokumentet som er oppgitt, ikke er i datagrunnlaget."),
+                        "har aldri vært i dem, og registeret kan være utdatert. Det betyr bare at dokumentet som er oppgitt, ikke er i dataene våre."),
     LINKS_ARE: ("Hver rad er hva én forespørsel til en adresse utenfor portalen ga, den dagen som står i raden. En lenke som ikke virket den dagen, "
                 "kan virke i dag, og omvendt. At en lenke er død, sier ikke at siden, skjemaet eller plikten er trukket tilbake: adressen er den kilden "
                 "selv oppgir. Bare svarene 404 og 410 kalles døde. «refused» betyr at nettstedet ikke slipper et program inn, ikke at lenken er død. lovdata.no blir aldri spurt."),

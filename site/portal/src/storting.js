@@ -93,7 +93,7 @@ function changeItem(r) {
   return el("li", {}, el("span", { class: "tag" }, day(r.in_force)), el("span", { class: "tag" }, KIND[r.kind] || r.kind), link("document/" + enc(r.document_id), docName(r.title, r.short_title)),
     el("div", { class: "soft" }, "Endret ved ", announced(r.act_href, changeWords(r.kind, r.act_href)), ". ",
       r.sections_naming_the_act ? [link("changed-doc/" + enc(r.document_id), number(r.sections_naming_the_act) + (r.sections_naming_the_act === 1 ? " paragraf nevner" : " paragrafer nevner") + " endringen i sin note"), ". "] : "",
-      r.referred_by_others ? number(r.referred_by_others) + " henvisninger og hjemler fra andre dokumenter lander på dokumentet eller paragrafer i det." : "Ingen andre dokumenter viser til det i datagrunnlaget.",
+      r.referred_by_others ? number(r.referred_by_others) + " henvisninger og hjemler fra andre dokumenter lander på dokumentet eller paragrafer i det." : "Ingen andre dokumenter viser til det i dataene våre.",
       r.forms ? [" ", el("strong", {}, number(r.forms) + (r.forms === 1 ? " skjema" : " skjemaer") + " i Oppgaveregisteret oppgir dokumentet eller en paragraf i det som lovhjemmel.")] : null));
 }
 async function changesView() {

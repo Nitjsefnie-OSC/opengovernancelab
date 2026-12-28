@@ -94,8 +94,14 @@ const consequence = (() => {
   // While an answer is on its way the box says what a copy made now is to say in its place (issue #921): share.js and note.js read it.
   const waits = (box, name, on) => on ? box.setAttribute("data-waiting", "Svaret på hvem og hva som bygger på " + name + ", var ikke hentet da teksten ble kopiert.") : box.removeAttribute("data-waiting");
 
+  // The answer stands on many pages, under headings of different levels, so its own follow the one above it and skip none (issue #1046).
+  function levels(box, o) {
+    const above = [...document.querySelectorAll("h1, h2, h3, h4, h5")].filter(h => !box.contains(h) && box.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_PRECEDING).pop();
+    const wanted = Number((o.level || "h3")[1]), next = above ? Number(above.tagName[1]) + 1 : wanted, head = Math.min(wanted, next);
+    return ["h" + head, "h" + (o.bare ? Math.min(wanted + 1, next) : head + 1)];
+  }
   function draw(box, f, options) {
-    const id = "konsekvens-" + ++made, o = options || {}, head = o.level || "h3", below = "h" + (Number(head[1]) + 1), direct = f.services, answers = el("div", { class: "four" }), wide = el("div", {}), body = el("div", {});
+    const id = "konsekvens-" + ++made, o = options || {}, [head, below] = levels(box, o), direct = f.services, answers = el("div", { class: "four" }), wide = el("div", {}), body = el("div", {});
     const pick = el("select", { id: id + "-tjeneste" }, direct.length > 1 ? el("option", { value: "" }, "Alle " + number(direct.length) + " tjenestene samlet") : null, direct.length ? null : el("option", { value: "" }, "Velg en tjeneste"),
       direct.map(s => el("option", { value: s.id }, s.label)), f.further.length ? el("optgroup", { label: "Henger sammen gjennom en annen bestemmelse" }, f.further.map(s => el("option", { value: s.id }, s.label))) : null);
     const percent = el("input", { type: "number", id: id + "-prosent", min: "-100", max: "100", step: "any", inputmode: "decimal" }), kommune = el("select", { id: id + "-kommune" }), sum = el("div", { role: "status", "aria-live": "polite" });

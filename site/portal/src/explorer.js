@@ -338,7 +338,7 @@ async function section(id) {
     // kommune (duty, services, users and cost), then what hangs on it, then the lists, and the figure last.
     pictureNote(d, s),
     el("details", { class: "lawtext", open: s.text && s.text.length < 2500 ? "" : null }, el("summary", {}, "Paragrafens tekst"),
-      sectionText(d, s, "Ingen tekst i datagrunnlaget for denne paragrafen.")),
+      sectionText(d, s, "Ingen tekst i dataene våre for denne paragrafen.")),
     earlierWordings(kept ? kept.data : null, { title: s.title, text: s.text || "", kind: d.kind }),
     earlierLaw(before ? before.data : null),
     // The owner's question (26 Dec 2026): if this provision is changed, which kommuner, how many people, what it costs and which services.
@@ -386,9 +386,9 @@ async function section(id) {
           n.marked ? el("div", { class: "soft" }, el("span", { class: "tag" }, "Ikke i noten"), " Står ikke i noten; endringsloven sier selv at den endrer paragrafen.") : null,
           n.origin ? originLine(n.origin) : withOrigin && beforeOrigin(n.act) ? el("div", { class: "soft" }, "Kunngjort før " + ORIGIN_FROM + ": Stortingets vedtak er ikke i dataene.") : null))),
         noteWords ? el("details", {}, el("summary", {}, "Noten slik Lovdata skriver den"), el("p", { class: "soft" }, noteWords)) : null]
-        : el("p", { class: "soft" }, d.kind === "law" ? ["Paragrafen har ingen note om endringer i datagrunnlaget" + (markedFrom === undefined ? "" : ", og ingen lov sier selv at den endrer den") + ". Det betyr ikke at den aldri er endret. ", historyLimits] : ["Historikken til paragrafer i forskrifter er ikke med. Nevner noten den siste endringen av forskriften, står paragrafen i ", link("changed-doc/" + enc(d.id), "listen over endrede paragrafer"), "."])),
+        : el("p", { class: "soft" }, d.kind === "law" ? ["Paragrafen har ingen note om endringer i dataene våre" + (markedFrom === undefined ? "" : ", og ingen lov sier selv at den endrer den") + ". Det betyr ikke at den aldri er endret. ", historyLimits] : ["Historikken til paragrafer i forskrifter er ikke med. Nevner noten den siste endringen av forskriften, står paragrafen i ", link("changed-doc/" + enc(d.id), "listen over endrede paragrafer"), "."])),
     ut.length ? list("ut", ut, "") : null,
-    notPlaced.length ? el("p", { class: "soft" }, number(notPlaced.length) + " henvisninger fra paragrafen er ikke plassert på et dokument i datagrunnlaget, for eksempel til avtaler og dokumenter utenfor de to datasettene.") : null,
+    notPlaced.length ? el("p", { class: "soft" }, number(notPlaced.length) + " henvisninger fra paragrafen er ikke plassert på et dokument i dataene våre, for eksempel til avtaler og dokumenter utenfor de to datasettene.") : null,
     eu.length ? list("eu", eu, "") : null,
     skjema.length ? formsList("liste-skjema", "Skjemaer som oppgir paragrafen som hjemmel", onSection.data, onSection) : null,
     // The figure of the same links is folded and stands last: it shows nothing the lists do not, and the reader came for the text.
@@ -460,7 +460,7 @@ async function outsideText(id) {
     t.withheld ? el("p", {}, "Teksten kan ha navn eller andre opplysninger om privatpersoner. Derfor viser vi den ikke her. Du kan lese den hos Lovdata.")
       : t.text ? [t.tables ? el("p", { class: "soft" }, "Tabeller er skrevet som tekst, med én linje per rad og en strek mellom kolonnene. Celler som går over flere rader, står bare i den første. Hos Lovdata ser du dem som tabeller.") : null,
         laterTextNote(t), el("div", { class: "text" }, t.text), marksTakenOut(d, t, "teksten")]
-      : [t.only_eu_markers ? null : el("p", { class: "soft" }, "Det står ingen tekst rett under denne overskriften i datagrunnlaget."), marksTakenOut(d, t, "teksten")]);
+      : [t.only_eu_markers ? null : el("p", { class: "soft" }, "Det står ingen tekst rett under denne overskriften i dataene våre."), marksTakenOut(d, t, "teksten")]);
   foot(body);
 }
 
@@ -540,7 +540,7 @@ async function documentView(id) {
       into.cut ? el("p", { class: "soft with-graph" }, "Bildet bygger på de første 1000 henvisningene til dokumentet.") : null] : null,
     el("h3", { id: "liste-paragraf", tabindex: "-1" }, !d.sections && texts.length ? "Teksten i dokumentet (" + texts.length + ")" : "Paragrafer (" + d.sections + ")" + (texts.length ? " og annen tekst (" + texts.length + ")" : "")),
     texts.length && d.sections ? el("p", { class: "soft" }, "Annen tekst er for eksempel vedlegg, EU-rettsakter og merknader. Alt står i samme rekkefølge som i " + itOf(d)[0] + ".") : null,
-    d.sections || texts.length ? sectionHolder : el("p", { class: "soft" }, "Dokumentet har ingen paragrafer i datagrunnlaget."),
+    d.sections || texts.length ? sectionHolder : el("p", { class: "soft" }, "Dokumentet har ingen paragrafer i dataene våre."),
     acts.data.length ? [el("h3", { id: "liste-eu", tabindex: "-1" }, "EU-rettsakter dokumentet lenker til (" + acts.data.length + (acts.page.next_after ? "+" : "") + ")"),
       carried.length ? [el("p", {}, el("span", { class: "tag strong" }, "Dokumentet sier selv at det gjennomfører"), " (EØS-henvisning øverst i dokumentet, eller «gjelder som forskrift/lov»)"), el("ul", {}, carried.map(actItem))] : null,
       named.length ? [el("p", {}, el("span", { class: "tag" }, "Nevnt"), " (også endringsrettsakter)"), el("ul", {}, named.map(actItem))] : null, caveats(acts)] : null,

@@ -1,5 +1,17 @@
 "use strict";
 const view = document.getElementById("view");
+// Two regions with one name cannot be told apart in a screen reader's list of them: two AI boxes about the same, or the same answer under two
+// laws in a list. The second and later get a number (issue #1046). Views fill in as their data comes, so this follows every change.
+function numberRegions() {
+  const seen = new Map();
+  for (const region of view.querySelectorAll("section[aria-label], [role=region][aria-label]")) {
+    const name = region.dataset.name || region.getAttribute("aria-label"), n = (seen.get(name) || 0) + 1, said = n > 1 ? name + ", nr. " + n : name;
+    seen.set(name, n);
+    if (n > 1) region.dataset.name = name;
+    if (region.getAttribute("aria-label") !== said) region.setAttribute("aria-label", said);
+  }
+}
+if (view && typeof MutationObserver === "function") new MutationObserver(numberRegions).observe(view, { childList: true, subtree: true });
 // What a tool that runs no script reads instead of the page (ogl_publish.plainpages): taken away before the first view is drawn.
 { const front = document.getElementById("plain-front"); if (front && front.remove) front.remove(); }
 const TYPE = { HENVISER_TIL: "viser til", HJEMLER: "har hjemmel i", HJEMMEL_IN_TEXT: "nevner som hjemmel i teksten", ENDRER: "endrer", OPPHEVER: "opphever" };
