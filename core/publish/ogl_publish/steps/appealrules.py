@@ -5,7 +5,8 @@ regulation a service rests on. A language model read what the act says about com
 act's own words it rests on. Two lines have the general rule in forvaltningsloven, one for kommuner and one for the state.
 
 **The step puts the lines on the services.** A service gets the rules of every act its sections stand in. A rule can be for some sections of
-the act only, or for a named service; a rule for no section in particular is for the sections no other rule of the act took.
+the act only, or for a named service; a rule for no section in particular is for the sections no other rule of the act took. When a service gets
+two rules of one act with different answers, each must say which decisions it is for (``about_nb``), or the build stops: a reader cannot choose between two blocks with the same heading (issue #1086).
 
 **Three things an answer can be:**
 
@@ -220,6 +221,12 @@ def _merged(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return list(kept.values())
 
 
+def not_told_apart(rows: Iterable[Mapping[str, Any]]) -> list[tuple[str, str, str]]:
+    """The service, the act and ``about`` where two rules of a service are for the same act and nothing says which decisions each is for."""
+    seen = Counter((r["service_type_id"], d, r["about"] or "") for r in rows for d in r["document_ids"])
+    return sorted(key for key, n in seen.items() if n > 1)
+
+
 def run(build: Build, options: Mapping[str, Any]) -> None:
     lines = drafts_of(build, KIND)
     if not lines or "service_type" not in build.tables:
@@ -259,6 +266,7 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
         counted[(level, "unread" if states == {UNREAD} else "partly" if UNREAD in states else "read")] += 1
         counted[(level, "own")] += OWN in states
     build.add(replace(SERVICE_TYPE_APPEAL, sources=sources_of(build, SERVICE_TYPE_APPEAL, KIND)), rows)
+    build.check_none("appeal rules: two rules of one act for a service each say which decisions they are for", not_told_apart(rows))
     build.check_none(MARKS_HELD_BY[TABLE_NAME], [r["service_type_id"] for r in rows if r["review_status"] != "unreviewed" or not r["written_on"] or not all(r["generated_by"].get(k) for k in ("model", "version"))])
     # An act that is changed takes its words away. Many gone at once is not changed acts but a file read wrongly.
     build.check("appeal rules: the words the answers rest on stand in this build's law", len(law.failed) <= max(FEW_GONE, len(lines) // 5), f"{len(law.failed)} places are not there: {sorted(map(str, law.failed))[:5]}")
