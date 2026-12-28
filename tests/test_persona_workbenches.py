@@ -25,6 +25,7 @@ from ogl_publish import api
 from ogl_publish.build import Build, Input, sha256_of
 from ogl_publish.decisionsheet import sections_fingerprint
 from ogl_publish.export import export
+from ogl_publish.plainpages import AUDIT_UNREAD
 from ogl_publish.portal import page as portal_page
 from ogl_publish.portal import served as portal_files
 from ogl_publish.steps import decisionsheet, ministries, ministrybrief, ministryissue
@@ -937,13 +938,20 @@ FINDING = {"id": "storting:audit:dok3-2025-2026-7", "number": 7, "session": "202
            "document_url": "https://www.stortinget.no/d", "case_url": "https://www.stortinget.no/s", "recommendation_url": "https://data.stortinget.no/i"}
 
 
-def assignment(then: str, **more):
+def assignment(then: str, finding: dict = FINDING, **more):
     """What the ministry's workbench makes of one report. ``word(...)`` is the text for the choices ``s``."""
     task = re.search(r"const ministryTask = .+?\n}\)\(\);\n", (ROOT / "site/portal/src/workbench_ministry.js").read_text("utf-8"), re.S).group(0)
     d = {"lines": [], "brief": None, "texts": [], "rule": None, **more}
-    return section_report(f"""(() => {{ const ministry = {{ auditName: a => "Dokument 3:" + a.number, amountOf: (l, n) => String(n) }}; {task}
-      const f = {{ ...ministryTask.findingOf({json.dumps(HOD)}, {json.dumps(FINDING)}, {json.dumps(d)}), code: "", areas: [], lawSource: {{}} }}, a = ministryTask.empty();
+    return section_report(f"""(() => {{ const ministry = {{ auditName: a => "Dokument 3:" + a.number, amountOf: (l, n) => String(n), UNREAD: {json.dumps(AUDIT_UNREAD)} }}; {task}
+      const f = {{ ...ministryTask.findingOf({json.dumps(HOD)}, {json.dumps(finding)}, {json.dumps(d)}), code: "", areas: [], lawSource: {{}} }}, a = ministryTask.empty();
       const words = () => ministryTask.textOf(f, a, "2026-12-25").map(b => (b.label ? b.label + ": " : "") + b.text); return {then}; }})()""")
+
+
+@needs_node
+def test_the_draft_says_that_conclusions_could_not_be_read_and_not_that_there_are_none():   # issue #1020
+    said = assignment("words()", finding={**FINDING, "conclusions": []})
+    assert said[said.index("HVA RIKSREVISJONEN FANT") + 1] == AUDIT_UNREAD + " Åpne rapporten."
+    assert not any(AUDIT_UNREAD in x for x in assignment("words()"))
 
 
 @needs_node
