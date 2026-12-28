@@ -31,9 +31,9 @@ PAGES = {"care": "service-area-kommune/service_area:proving/0301", "kommune": "k
          "duties": "duties-doc/law:2001-01-01-1", "forms": "forms", "changes": "changes", "kinds": "duties", "decisions": "law-decisions", "form": "form/service:brreg:101", "role": "for/utreder"}
 
 
-def run_in_chrome(tmp: Path, script: str, address: str = "") -> dict:
-    """Export the small build, open one of the run pages over it in Chrome and give back what it wrote."""
-    export(load(make_build(tmp).write(tmp / "builds"), tmp / "served"), tmp / "dist", ROOT / "site" / "portal")
+def run_in_chrome(tmp: Path, script: str, address: str = "", build=None) -> dict:
+    """Export the build given, or the small one, open one of the run pages over it in Chrome and give back what it wrote."""
+    export(load((build or make_build(tmp)).write(tmp / "builds"), tmp / "served"), tmp / "dist", ROOT / "site" / "portal")
     shutil.copy(ROOT / "tests" / script, tmp / "dist" / "run.html")
     server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(tmp / "dist")))
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -48,6 +48,11 @@ def run_in_chrome(tmp: Path, script: str, address: str = "") -> dict:
     out = json.loads(html.unescape(found.group(1)))
     assert "error" not in out, out["error"]
     return out
+
+
+def copies(build, tmp: Path, pages: dict[str, str]) -> dict:
+    """What the two buttons copy on each page of the build, by the page's name."""
+    return run_in_chrome(tmp, "portal_short_note_run.html", "#" + quote(json.dumps(pages)), build)
 
 
 @pytest.fixture(scope="module")

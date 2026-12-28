@@ -41,7 +41,8 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/service_use.json      the users of eleven public services by age, what one costs, and the hours worked since 1970; only when the build has them
     data/simulator.json        what SIM Norge starts from: figures with their sources, and every assumption an AI wrote; only when the build has it
     data/catalogue_services.json  the services registered in Felles datakatalog
-    data/kommune_local/<code>.json  one kommune's forms by service, as Regel-IDE found them, and its regulations as Norsk Lovtidend announced them
+    data/kommune_local/<code>.json  one kommune's forms by service, as Regel-IDE found them, its regulations as Norsk Lovtidend announced them, and the pages where a model found a service
+    data/service_pages/<slug>.json  the pages on the kommuner's own websites a model found one service on; only for those that have any
     data/section_local/<year>.json  for each section of the documents of a year: how many local regulations are made under it, and the newest
     data/regelide_services.json   Regel-IDE's open service catalogue, each service with the sections it names (a machine proposal)
     data/decision_sheets.json  decision sheets a language model wrote, whole and unreviewed; only when the build was given drafts (issue #464)
@@ -51,7 +52,8 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/topics/<id>.json       one topic, kommune by kommune; data/kommune_topics/<code>.json is one kommune, topic by topic
     data/service_ideas.json      ways to give a service to more people, by a language model (unreviewed)
     data/building_checklists.json  DiBK's checklists for building permits, with the places in the law each point names (read by a language model, unreviewed)
-    data/state_services.json   the state's services that no section of law has been looked for, by body; only when the build has them
+    data/state_services.json   the state's services beside those in service_types.json, by body, each with the sections found for it; only when the build has them
+    data/section_state/<year>.json  for each section of the documents of a year: which of those services rest on it
     data/form_previews.json    forms in Altinn with a preview, and the service and the register's form each is; data/form_preview/<app>.json is one as pages with fields
     data/service_prototypes.json  demos of services built by a language model; each is a folder under demo/, copied from the site's own files
     data/rule_faults.json      possible faults in laws, regulations, circulars and registers, each with its proof and a proposed correction (unreviewed)
@@ -614,8 +616,12 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
     # --- the kommuner's forms and local regulations: one file per kommune for the two ---
     has_regelide_kommune, has_local = api._has_table(db, "regelide_kommune_service"), api._has_table(db, "local_regulation")
     found_forms, local = api.service_forms_of(db) if has_regelide_kommune else {}, api.local_regulations_of(db) if has_local else {}
-    for code in sorted({*found_forms, *local}):
-        writer.write(f"data/kommune_local/{code}.json", {"service_forms": found_forms.get(code, []), "local_regulations": local.get(code, [])})
+    has_kommune_pages = api._has_table(db, "service_type_kommune")
+    of_service, shown = api.kommune_pages_of(db) if has_kommune_pages else ({}, {})
+    for code in sorted({*found_forms, *local, *shown}):
+        writer.write(f"data/kommune_local/{code}.json", {"service_forms": found_forms.get(code, []), "local_regulations": local.get(code, []), "service_pages": shown.get(code, [])})
+    for service, kommune_pages in of_service.items():
+        writer.write(f"data/service_pages/{service.removeprefix('service_type:')}.json", kommune_pages)
     if has_local:
         by_year: dict[str, dict[str, Any]] = defaultdict(dict)
         for section, own in api.section_local_regulations_of(db).items():
@@ -684,10 +690,15 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         if site is not None and (without := [p["path"] for p in prototypes if not (site / p["path"] / "index.html").is_file()]):
             raise ExportError(f"the build names {len(without)} demo(s) the site's folder does not have: " + ", ".join(without))
 
-    # --- the state's services that no section of law has been looked for (only when the build has them) ---
+    # --- the state's services beside those in service_types.json (only when the build has them) ---
     has_state_more = api._has_table(db, "state_service_more")
     if has_state_more:
         writer.write("data/state_services.json", api.state_services_more_of(db))
+        resting: dict[str, dict[str, Any]] = defaultdict(dict)
+        for section, services in api.section_state_services_of(db).items():
+            resting[section.split(":")[1][:4]][section] = services
+        for year, sections in sorted(resting.items()):
+            writer.write(f"data/section_state/{year}.json", sections)
 
     # --- forms as their owners define them in Altinn: a list, and one file per form with its pages (only when the build has them) ---
     has_previews = api._has_table(db, "form_preview")
@@ -829,7 +840,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         "consequences": list(api.consequence_caveats()), "kommune_spending": [api.KOMMUNE_SPENDING_IS],
         **({"service_appeal": [api.APPEALS_ARE, api.NOT_LEGAL_ADVICE]} if has_appeals else {}),
         "build_basis": [api.BUILD_BASIS_IS, api.SOLUTIONS_ARE, api.SERVICE_TYPES_ARE], "service_build_basis": [api.BUILD_BASIS_IS, api.SOLUTIONS_ARE, api.NOT_LEGAL_ADVICE], "catalogue_services": [api.CATALOGUE_IS],
-        "kommune_service_forms": [api.FORMS_FOUND_ARE, api.REGELIDE_KOMMUNE_IS], "local_regulations": [api.LOCAL_REGULATIONS_ARE],
+        "kommune_service_forms": [api.FORMS_FOUND_ARE, api.REGELIDE_KOMMUNE_IS], "local_regulations": [api.LOCAL_REGULATIONS_ARE], "kommune_pages": [api.KOMMUNE_PAGES_ARE],
         "regelide_services": [api.REGELIDE_IS, api.CURRENT_LAW_ONLY], "regelide_section": [api.REGELIDE_IS],
         "decision_sheets": ([api.DECISION_SHEETS_ARE] if has_sheets else []),
         "document_who_can_change": ([api.WHO_CAN_CHANGE_IS] if has_power else []),
@@ -907,6 +918,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                        **({name: provenance(*buildbasis.tables(db)) for name in ("build_basis", "service_build_basis")} if has_build_basis else {}),
                        **({"kommune_service_forms": provenance(*api.REGELIDE_KOMMUNE_TABLES, *(("service_type_source",) if has_services else ()))} if has_regelide_kommune else {}),
                        **({"local_regulations": provenance(*api.LOCAL_REGULATION_TABLES)} if has_local else {}),
+                       **({"kommune_pages": provenance(*api.KOMMUNE_PAGES_TABLES)} if has_kommune_pages else {}),
                        **({"regelide_services": provenance(*api.REGELIDE_TABLES), "regelide_section": provenance(*api.REGELIDE_TABLES)} if has_regelide else {}),
                        **({"decision_sheets": provenance(*api.DECISION_SHEET_TABLES)} if has_sheets else {}),
                        **({"document_who_can_change": provenance(*api.WHO_CAN_CHANGE_TABLES)} if has_power else {}),
@@ -1062,6 +1074,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
             "hazard_texts": api.HAZARD_TEXTS_SAY,
             "hearings": api.HEARINGS_STATEMENTS,
             "kommune": api.KOMMUNE_STATEMENTS,
+            "kommune_pages": api.KOMMUNE_PAGES_STATEMENTS,
             "kommune_service_forms": api.REGELIDE_STATEMENTS,
             "kommune_spending": api.ASSERTED,
             "kommune_topics": api.TOPIC_STATEMENTS,

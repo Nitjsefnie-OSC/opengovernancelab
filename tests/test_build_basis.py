@@ -347,7 +347,7 @@ def test_a_file_that_breaks_a_rule_is_refused(change, words):
 
 @pytest.mark.parametrize("change, words", [
     ({"licence": None}, "open source with a licence"), ({"url": "http://example.no"}, "https"), ({"service_types": ["service_type:finnes-ikke"]}, "known service types"),
-    ({"generated_by": None}, "which model"), ({"review_status": "reviewed"}, "unreviewed")])
+    ({"generated_by": None}, "which model"), ({"generated_by": {"model": "test-model", "version": "2026-12-22"}}, "which model"), ({"written_on": None}, "and when"), ({"review_status": "reviewed"}, "unreviewed")])
 def test_a_solution_that_breaks_a_rule_is_refused(change, words):
     found = copy.deepcopy(BUILD_SOLUTIONS)
     found["solutions"][0].update(change)
@@ -368,9 +368,10 @@ def test_a_basis_put_in_lines_comes_back_the_same_and_every_line_is_marked():
 @pytest.mark.parametrize("change, words", [
     (lambda lines: lines.pop(), "a line is missing"), (lambda lines: lines.pop(0), "a line is missing"),
     (lambda lines: lines.append(lines[-1]), "there twice"), (lambda lines: lines[3].update(generated_by=None), "which model"),
+    (lambda lines: lines[3].update(generated_by={"model": "test-model", "version": "2026-12-22"}), "which model"), (lambda lines: lines[3].update(written_on=None), "and when"),
     (lambda lines: lines[3].update(review_status="reviewed"), "unreviewed"), (lambda lines: lines[3].update(part="ukjent"), "does not count"),
     (lambda lines: lines[3].update(written_on="2026-12-23"), "another model or day"),
-    (lambda lines: lines[3].update(generated_by={"model": "another", "version": "2026-12-22"}), "another model or day")])
+    (lambda lines: lines[3].update(generated_by={"model": "another", "version": "1"}), "another model or day")])
 def test_a_line_that_is_lost_or_marked_otherwise_stops_the_build(change, words):
     lines = copy.deepcopy(bases.basis_lines(BUILD_BASIS))
     change(lines)
@@ -440,7 +441,7 @@ def test_a_build_without_service_types_has_no_build_basis(tmp_path: Path):
 
 def test_every_system_and_catalogue_says_which_model_wrote_it_and_when(tmp_path: Path):
     build = rebuilt(tmp_path, BUILD_BASIS)
-    assert all(r["generated_by"] == BUILD_BASIS["generated_by"] and r["review_status"] == "unreviewed" for r in build.rows("service_solution"))
+    assert all(r["generated_by"] == BUILD_BASIS["generated_by"] and r["written_on"] == BUILD_BASIS["written_on"] and r["review_status"] == "unreviewed" for r in build.rows("service_solution"))
     named = {c["check"]: c["passed"] for c in build.checks}
     assert named["build basis: every solution is unreviewed and says which model wrote it and when"]
 
@@ -456,7 +457,7 @@ def folder(tmp_path_factory) -> Path:
 
 def test_the_exported_brief_holds_the_whole_basis_and_says_it_is_a_draft(folder: Path):
     text = (folder / "build_basis" / "proving.md").read_text("utf-8")
-    assert "Utkast fra KI, ikke validert" in text and "test-model" in text
+    assert "Utkast fra KI, ikke validert" in text and "Skrevet av test-model 1, 22.12.2026." in text and "Listen er skrevet av test-model 1, 22.12.2026 og" in text
     for words in ("## Oppdraget", "R01", "Loven skal sikre prøving.", "T01", "Pris for voksne.", "Prøvingssystemet", "Uklar alder", "syntetiske personer", "Regn alder ved årets slutt.", "Hvilket barn", "SYNTETISK-1", "Hva som er bestemt.", "Prøvingsrådet", "Fikk barnet prøving?", "Rådet skal møtes hvert år.", "«Rådet møtes årlig.»", "## Samsvarsloggen", "Til kommunen har bestemt: Ingen pris."):
         assert words in text, words
     assert json.loads((folder / "build_basis" / "proving.json").read_text("utf-8"))["brief"].strip() == text.strip()

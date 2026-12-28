@@ -22,7 +22,7 @@ const kiExact = f => (f.exact || []).length ? el("span", { class: "ki-exact" }, 
 // The quote shows what the source says, not that KI read it right, and the page says that too. No tick and no per cent.
 const PROOF = { law: "Står i loven", source: "Står i kilden", ours: "Regnet ut av oss", told: "Gjengitt av KI", none: "Ikke vist med kildens ord" };
 // Why a fact in a summary has no proof beside it, in the words of the reader (ogl_publish.factwords, issue #669).
-const NO_PROOF = { refused: "Nettstedet slipper ikke programmer inn, så vi har ikke kunnet hente ordene derfra.", not_read: "Kilden svarte ikke da siden ble laget, så ordene derfra mangler.",
+const NO_PROOF = { refused: "Nettstedet slipper ikke programmet vårt inn, så vi har ikke kunnet hente ordene derfra.", not_read: "Kilden svarte ikke da siden ble laget, så ordene derfra mangler.",
   not_found: "Vi fant ikke igjen ordene i kilden da siden ble laget. Den kan være endret." };
 const FROM_SSB = ["net", "gross", "own_production", "purchased_production", "transfers", "user_fees", "operating_income", "residents", "users", "value"];   // columns that hold SSB's own figure; the others are worked out from it, and so is a sum of several of SSB's rows
 const proofKind = f => (f.sections || []).some(s => s.quote) ? "law" : f.from === "build" ? ((f.exact || []).length > 1 || (f.exact || []).some(p => p.rows > 1) || (f.worked_out === undefined ? !FROM_SSB.includes(f.figure && f.figure.column) : f.worked_out) ? "ours" : "source") : (f.passages || []).length ? "source" : "told";
@@ -53,9 +53,10 @@ function kiProofs(rows, open) {
 // A jump on the page, the form for feedback and the way to a workbench, a comparison or a kommune are no sources, so a box with only those is not drawn.
 const SOURCE_LINK = /^(https?:\/\/[^/\s?#]+\.[^/\s?#]+\/[^\s]|#(section|document|landet|departementer|law-decisions|duties|changed-sections|horinger)(\/|$))/;
 const kiLinked = box => [...box.querySelectorAll("a")].some(a => SOURCE_LINK.test(a.getAttribute("href") || ""));
+const DAY_ONLY = /^\d{4}-\d\d-\d\d$/;   // a day in the place of the model's version is no version (issue #976)
 function kiMarked(row) {
   const made = row && row.generated_by, filled = v => typeof v === "string" && v.trim() !== "";
-  return Boolean(made && filled(made.model) && filled(made.version) && /^\d{4}-\d\d-\d\d$/.test(row.written_on || "") && row.review_status === "unreviewed");
+  return Boolean(made && filled(made.model) && filled(made.version) && !DAY_ONLY.test(made.version) && DAY_ONLY.test(row.written_on || "") && row.review_status === "unreviewed");
 }
 // The tables of SSB's that a part of a page rests on, named and linked under it (issue #472): a figure without its table cannot be checked.
 const SSB_TABLES = { "07459": "innbyggere i dag", 14746: "framskriving", 12367: "regnskap", 12143: "nøkkeltall" };
@@ -64,6 +65,9 @@ const ssbTables = (...numbers) => el("p", { class: "soft source" }, "Kilde: SSB,
 const kiGrounds = (whole, ids) => kiProofs(ids.map(id => whole.facts.find(f => f.id === id)).filter(Boolean).map(f => [f, (f.sections || []).length ? "#section/" + enc(f.sections[0].section_id) : null]), false);
 // Who wrote it and when; a text AI changed after that says when too (issue #709). The head of the box and a copied text both use this.
 const kiMade = row => row.generated_by.model + " " + row.generated_by.version + ", " + day(row.written_on) + (row.edited_on ? ", endret av KI " + day(row.edited_on) : "");
+// The same for several rows, each maker and day once, and the mark for a text that stands outside the box (issue #976): model, day and "Ikke validert" together.
+const kiMakers = rows => [...new Set(rows.map(kiMade))].join("; ");
+const kiBeside = (...rows) => [el("span", { class: "soft" }, " " + kiMakers(rows) + " "), notReviewed()];
 function kiBlock(kind, row, options, ...body) {
   if (!KI_KINDS[kind] || !kiMarked(row)) return null;
   const o = options || {}, made = kiMade(row);

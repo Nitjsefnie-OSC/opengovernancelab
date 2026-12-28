@@ -2,7 +2,7 @@
 // The AI summary stands first, in its box, with the decisions, the alternatives and the ideas. Under it are the figures and the findings it rests on, each with its
 // source (ogl_publish.ministry). Riksrevisjonen's words are quoted from the committee's rendering; which counts speak to a ministry is our choice, and the page says so. The laws come last.
 const ministry = (() => {
-const PLACES = ["saker", "riksrevisjonen", "horinger", "tjenester", "brukere", "budsjett", "ansatte", "lover"], MAIN = "MMM";
+const PLACES = ["saker", "enklere", "riksrevisjonen", "horinger", "tjenester", "brukere", "budsjett", "ansatte", "lover"], MAIN = "MMM";
 const GROUP = { operations: "Drift", investment: "Investeringer", transfers_within_state: "Overføringer til andre deler av staten", transfers_to_kommuner: "Overføringer til kommuner og fylkeskommuner", transfers_to_others: "Overføringer til personer, foretak, organisasjoner og andre" };
 const heading = (id, words) => el("h2", { id: "d-" + id, tabindex: "-1" }, words), kr = amount => kroner(amount / 1000), source = (...parts) => el("p", { class: "soft source" }, "Kilde: ", parts);
 const percent = (now, before) => before ? Math.round((now - before) / before * 1000) / 10 : null;
@@ -101,13 +101,13 @@ function staffPart(s) {
 // The services on the one list that the bodies under the ministry have (issue #866). Null when the build has none.
 function ministryServices(name, bodies) {
   if (!bodies) return null;
-  const all = bodies.flatMap(b => b.services), more = bodies.reduce((n, b) => n + (b.more || 0), 0), n = all.length + more, own = bodies.filter(b => b.services.length), rest = bodies.filter(b => !b.services.length);
+  const all = bodies.flatMap(b => b.services), more = bodies.reduce((n, b) => n + (b.more || 0), 0), moreLaw = bodies.reduce((n, b) => n + (b.more_with_law || 0), 0), n = all.length + more, own = bodies.filter(b => b.services.length), rest = bodies.filter(b => !b.services.length);
   const beside = b => b.more ? link("service-types/stat/" + enc(name), number(b.more) + (b.more === 1 ? " tjeneste" : " tjenester") + (b.services.length ? " til" : "")) : null;
   return el("section", {}, heading("tjenester", "Tjenestene til folk og bedrifter"),
-    n ? [el("p", {}, number(n) + (n === 1 ? " tjeneste" : " tjenester") + " fra " + (bodies.length === 1 ? "én virksomhet" : number(bodies.length) + " virksomheter") + " under departementet står i tjenesteoversikten. KI har funnet dem på virksomhetenes nettsider" + (more ? " og i offentlige registre" : "") + ". " + (all.length ? number(all.length) + " av dem har den (" + aiWrote(all) + ") valgt ut fra vanlige livshendelser, og lett etter paragrafer for. " : "Den (" + aiWrote(bodies.map(b => b.more_by)) + ") har skrevet navn og omtale. Vi har ikke lett etter paragrafer for dem ennå. ") + "Virksomhetene kan ha flere. ", notReviewed()),
+    n ? [el("p", {}, number(n) + (n === 1 ? " tjeneste" : " tjenester") + " fra " + (bodies.length === 1 ? "én virksomhet" : number(bodies.length) + " virksomheter") + " under departementet står i tjenesteoversikten. KI har funnet dem på virksomhetenes nettsider" + (more ? " og i offentlige registre" : "") + ". " + (all.length ? number(all.length) + " av dem har den (" + aiWrote(all) + ") valgt ut fra vanlige livshendelser. " : "Den (" + aiWrote(bodies.map(b => b.more_by)) + ") har skrevet navn og omtale. ") + (moreLaw ? "For " + number(moreLaw) + (all.length ? " av de andre" : " av dem") + " fant den paragrafer. " : "") + "Virksomhetene kan ha flere. ", notReviewed()),
       own.map(b => el("details", { class: "more" }, el("summary", {}, b.body + " (" + number(b.services.length + (b.more || 0)) + ")"), el("ul", { class: "list" }, b.services.map(s => el("li", {}, link("service-type/" + enc(s.id), s.label))), b.more ? el("li", {}, beside(b)) : null))),
       rest.length ? el("details", { class: "more" }, el("summary", {}, (own.length ? "Andre virksomheter" : "Virksomhetene") + " (" + number(rest.length) + ")"), el("ul", { class: "list" }, rest.map(b => el("li", {}, b.body, ": ", beside(b))))) : null,
-      el("p", { class: "go" }, link("service-types/stat/" + enc(name), all.length ? "Søk i tjenestene, og se hvilke paragrafer de bygger på" : "Søk i tjenestene")),
+      el("p", { class: "go" }, link("service-types/stat/" + enc(name), all.length || moreLaw ? "Søk i tjenestene, og se hvilke paragrafer de bygger på" : "Søk i tjenestene")),
       source("Virksomhetenes egne nettsider" + (more ? " og offentlige registre" : "") + ", lest av KI. Hvilket departement en virksomhet ligger under, er fra Enhetsregisteret: ", bodies.map((b, i) => [i ? ", " : "", outside(b.ministry_source.url, b.ministry_source.unit)]), ".")]
       : el("p", {}, "Vi har ikke lagt inn noen tjenester fra virksomhetene under dette departementet ennå. Det betyr ikke at de ikke har noen. ", link("service-types/stat", "Se statens tjenester vi har"), "."));
 }
@@ -152,12 +152,12 @@ async function openMinistry(...args) {
   const body = await api("/ministries/" + enc(name)), m = body.data, held = [m.budget, m.staff, m.lines, m.audits].some(Boolean);
   if (movedOn()) return;
   visit(short(name, 30));
-  const issues = held ? ministryIssues.draw(name, m) : null;
-  const parts = !held ? [] : [issues ? ["saker", "Saker å se på først"] : null, ["riksrevisjonen", "Riksrevisjonen"], m.own_page ? ["horinger", "Høringer"] : null, m.services ? ["tjenester", "Tjenester"] : null, !m.lines || m.lines.length ? ["brukere", "Brukere og framtid"] : null, ["budsjett", "Budsjett"], ["ansatte", "Ansatte"], ["lover", "Lover og forskrifter"]].filter(Boolean);
+  const issues = held ? ministryIssues.draw(name, m) : null, work = held ? ministryWork.draw(name, m) : null;
+  const parts = !held ? [] : [issues ? ["saker", "Saker å se på først"] : null, work ? ["enklere", "Enklere med KI"] : null, ["riksrevisjonen", "Riksrevisjonen"], m.own_page ? ["horinger", "Høringer"] : null, m.services ? ["tjenester", "Tjenester"] : null, !m.lines || m.lines.length ? ["brukere", "Brukere og framtid"] : null, ["budsjett", "Budsjett"], ["ansatte", "Ansatte"], ["lover", "Lover og forskrifter"]].filter(Boolean);
   const heard = m.own_page ? el("div", {}, el("section", {}, heading("horinger", "Høringer med åpen frist"), el("p", { class: "soft" }, "Henter høringene."))) : null;
   show(trailBar(), el("div", { class: "landet" }, el("p", { class: "overline" }, m.own_page ? "Departement" : "Lover og forskrifter"), el("h1", { class: "small" }, name),
     held ? glance(name, m) : null, issues,
-    m.brief ? brief.draw(m.brief, name, null, null, [], { build: "tall fra denne siden eller SSB", figures: "Tall uten lenke til denne siden eller SSB er fortalt med ord her og står hos kilden." }) : null, absent(name, m),
+    m.brief ? brief.draw(m.brief, name, null, null, [], { build: "tall fra denne siden eller SSB", figures: "Tall uten lenke til denne siden eller SSB er fortalt med ord her og står hos kilden." }) : null, absent(name, m), work,
     parts.length ? el("nav", { class: "l-jump", "aria-label": "På denne siden" }, el("ul", {}, parts.map(([id, words]) => el("li", {}, link(at(name, id), words))))) : null,
     held ? auditsPart(name, m.audits) : null, heard, ministryServices(name, m.services), held ? [linesPart(m.lines), budgetPart(m.budget), staffPart(m.staff)] : null,
     el("section", {}, heading("lover", "Lover og forskrifter"), ministryLaws(m, name), m.own_page && m.documents.some(d => d.duty_candidates) ? el("p", { class: "go" }, link("arbeidsbenk/departement/" + enc(name) + "/kommunekrav", "Se hvilke krav til kommunene som kan bli enklere")) : null), held ? unknown(m) : null, caveats(body), el("p", {}, link("departementer", "Se alle departementene")), reviewIt()));

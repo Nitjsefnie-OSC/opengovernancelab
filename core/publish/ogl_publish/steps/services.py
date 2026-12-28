@@ -63,7 +63,7 @@ from ..build import Build, BuildFailed
 from ..modeltext import REVIEW_STATUS, Sources, marking_faults
 from ..quoting import may_be_quoted
 from ..tables import Column, Table
-from . import servicesources, stateservices
+from . import kommunepages, servicesources, stateservices
 from .modeltext import INPUT as DRAFTS, MARKS_HELD_BY, drafts_of
 from .servicesources import NAMED, OWN
 
@@ -417,9 +417,15 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     own_types, own_bases = list(type_rows), list(basis_rows)
     sources = Sources.of(build.rows("document"), build.rows("section"))
     state = stateservices.read(build, {r["id"] for r in type_rows}, ROLES, sources)
-    servicesources.merge(build, type_rows, basis_rows, state.sources)
-    type_rows += state.types
-    basis_rows += state.bases
+    came_from = servicesources.merge(build, type_rows, basis_rows)
+    kommune = kommunepages.read(build, type_rows, ROLES, sources, servicesources.given(build))
+    of_type = {r["id"]: r for r in type_rows}
+    for b in kommune.bases:   # a service that had no section may get one here
+        if row := of_type.get(b["service_type_id"]):
+            row.update(legal_bases=row["legal_bases"] + 1, legal_bases_in_build=row["legal_bases_in_build"] + b["in_build"])
+    servicesources.add(build, [*came_from, *state.sources, *kommune.sources])
+    type_rows += [*kommune.types, *state.types]
+    basis_rows += [*kommune.bases, *state.bases]
     more = (servicesources.REGELIDE,) if servicesources.given(build) else ()
     build.add(replace(SERVICE_TYPE, sources=SERVICE_TYPE.sources + more), type_rows)
     build.add(replace(SERVICE_TYPE_BASIS, sources=SERVICE_TYPE_BASIS.sources + more), basis_rows)

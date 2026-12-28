@@ -32,7 +32,7 @@ def test_the_box_says_before_and_after_the_text_that_ki_wrote_it_with_model_day_
 
 @needs_node
 @pytest.mark.parametrize("change", [
-    {"generated_by": None}, {"generated_by": {}}, {"generated_by": "Prøvemodell 1.0"}, {"generated_by": {"model": "Prøvemodell"}}, {"generated_by": {"model": " ", "version": "1.0"}},
+    {"generated_by": None}, {"generated_by": {}}, {"generated_by": "Prøvemodell 1.0"}, {"generated_by": {"model": "Prøvemodell"}}, {"generated_by": {"model": " ", "version": "1.0"}}, {"generated_by": {"model": "Prøvemodell", "version": "2026-12-22"}},
     {"written_on": None}, {"written_on": "i dag"}, {"review_status": None}, {"review_status": "reviewed"}, {"review_status": ""}])
 def test_a_text_that_does_not_say_how_it_was_made_is_not_drawn(change):
     drawn = block({**ROW, **change})

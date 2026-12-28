@@ -5,6 +5,7 @@ Every rule is tried on one small brief changed a thing at a time. No network and
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections.abc import Callable
@@ -199,6 +200,23 @@ def test_a_brief_whose_figures_changed_goes_out_and_the_build_is_still_published
     assert build.notes["kommune_brief"]["refused"] == [{"region_code": "0301", "reasons": [f"figures_changed: {fingerprint(READ)}"]}]
 
 
+def test_a_whole_float_is_the_same_figure_and_a_changed_figure_is_not():
+    """Issue #1039: figures read back from the database are floats, and the build's are integers."""
+    ints = {"key:net_interest:2025": 7, "key:free_reserve:2025": 0, "key:net_loan_debt:2025": 97, "pop:80+:2040": 90}
+    assert fingerprint({name: float(value) for name, value in ints.items()}) == fingerprint(ints)
+    for other in (8, 8.0, 7.1):
+        assert fingerprint({**ints, "key:net_interest:2025": other}) != fingerprint(ints)
+    # The build holds a quotient to one decimal as 12.0, and the checksums in the drafts were made of that.
+    assert fingerprint({"per80:2026": 12}) == fingerprint({"per80:2026": 12.0}) == hashlib.sha256(b"per80:2026=12.0").hexdigest()
+    assert fingerprint({"per80:2026": 12.0}) != fingerprint({"per80:2026": 12.1})
+    assert fingerprint({"key:net_interest:2025": 7.0}) == hashlib.sha256(b"key:net_interest:2025=7").hexdigest()
+
+
+def test_a_per80_without_a_value_is_named_in_the_error():
+    with pytest.raises(ValueError, match="no value for per80:2026"):
+        fingerprint({"per80:2026": None, "pop:80+:2040": 90})
+
+
 def test_a_brief_is_not_judged_as_a_text_on_law_and_the_other_way_round(tmp_path: Path):
     build = with_briefs(tmp_path, held())
     assert build.notes["model_text"]["drafts"] == 1 + len(REASONS) and build.notes["kommune_brief"]["briefs"] == 1
@@ -216,7 +234,9 @@ def test_a_build_without_the_kommunes_figures_shows_no_brief_and_says_so(tmp_pat
 @pytest.mark.parametrize("field, value", [("review_status", "reviewed"), ("generated_by", {"model": "Prøvemodell"}), ("written_on", "i går")])
 def test_a_brief_that_is_not_marked_as_ai_stops_the_build(tmp_path: Path, field: str, value):
     build = with_briefs(tmp_path, {**held(), field: value})
-    assert [c["check"] for c in build.checks if not c["passed"]] == ["kommune brief: every brief names its model and version, its day and review_status unreviewed"]
+    said, *guard = [c["check"] for c in build.checks if not c["passed"]]
+    assert said == "kommune brief: every brief names its model and version, its day and review_status unreviewed"
+    assert guard == ([] if field == "review_status" else ["model text: every line and every row made by a model has the model's version, and the day in a field of its own"])
 
 
 def test_the_briefs_in_the_repository_keep_to_the_rules_that_need_no_figures():

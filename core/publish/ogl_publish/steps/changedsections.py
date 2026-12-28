@@ -14,7 +14,8 @@ It says what Lovdata's notes say about the act the header names. So:
 - A note names an act for several reasons: the act changed the section, added it, or set when a change applies. The
   reader's word for it is kept (``roles``); what the change said is not here.
 - A note can stand under a chapter, an annex or a whole document. It does not say which sections the act touched, so
-  no section gets a row for it. The documents where only such a note names the last change are counted.
+  no section gets a row for it. The documents where only such a note names the last change are counted. A chapter with
+  no numbered sections is itself the section (issue #1036), and a note under it gives that section its row.
 
 **The day** (``applies_from``) is the section's own: parts of one act often take effect on other days than the rest. It is
 read from what the note says right after the act, "(i kraft 1 jan 2027)", by the reader of coming changes. When the note
