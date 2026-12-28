@@ -316,6 +316,12 @@ async function lawsView() {
 }
 
 // ---- about the data (issue #297): the counts, the sources and what is on its way, on an address of their own ----
+// The whole link check is in parts (issue #1056), and each is a link. When the file that names them cannot be read, the link says that it opens that list.
+function wholeCheck(index) {
+  const parts = (index && index.parts) || [];
+  if (!parts.length) return [el("a", { href: "data/link_status.json" }, "Se listen over filene med hele kontrollen (rådata)")];
+  return ["Se hele kontrollen (rådata): ", ...parts.flatMap((p, i) => [i ? ", " : "", el("a", { href: p.file }, "del " + (i + 1) + " av " + parts.length)])];
+}
 async function aboutView() {
   const movedOn = pageWatch();
   const stats = el("ul", { class: "stats", "aria-label": "Nøkkeltall fra datagrunnlaget" });
@@ -360,8 +366,10 @@ async function aboutView() {
       rows.form ? stat("Skjemaer", rows.form, number(rows.form_link) + " oppgitte lovhjemler") : null].filter(Boolean));
   }
   const links = body && (body.data.notes || {}).link_status;
+  const linkCheck = links ? await file("link_status.json").catch(() => null) : null;
+  if (movedOn()) return;
   if (links) about.append(el("li", {}, "Lenkene ut av portalen ble sist kontrollert " + (links.oldest_checked_on === links.checked_on ? "" : "mellom " + day(links.oldest_checked_on) + " og ") + day(links.checked_on) + ". " + number(links.not_offered_as_links) + " av " + number(links.addresses - links.verdicts.skipped) +
-    " adresser svarte 404 eller 410 (ikke funnet), og vises som tekst med dato. " + number(links.links_with_a_note) + " ga ikke noe klart svar, og er fortsatt lenker, med et notat om hva vi så. Lenkene til Lovdata er ikke prøvd av et program. ", el("a", { href: "data/link_status.json" }, "Se hele kontrollen (rådata)"), "."));
+    " adresser svarte 404 eller 410 (ikke funnet), og vises som tekst med dato. " + number(links.links_with_a_note) + " ga ikke noe klart svar, og er fortsatt lenker, med et notat om hva vi så. Lenkene til Lovdata er ikke prøvd av et program. ", ...wholeCheck(linkCheck), "."));
   // The page shows a figure from the register, so its footer names the register and its licence too.
   let register = null;
   if (body && body.data.tables.some(t => t.table === "form")) { try { register = await api("/forms", { limit: 1 }); } catch (error) { register = null; } }

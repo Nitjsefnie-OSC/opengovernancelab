@@ -82,7 +82,7 @@ async function sameBuild(value, name) {
 // What every outside link answered is in parts, which link_status.json names (issue #1056). Rows that do not add up are from two builds.
 async function linkStatusRows() {
   const index = await file("link_status.json");
-  const rows = (await Promise.all(index.parts.map(p => file(p.file.replace(/^data\//, ""))))).flat();
+  const rows = (await Promise.all((index.parts || []).map(p => file(p.file.replace(/^data\//, ""))))).flat();
   if (rows.length !== index.links) throw new Error("Filene med svarene fra lenkene er fra to ulike bygg. Last siden på nytt.");
   return rows;
 }

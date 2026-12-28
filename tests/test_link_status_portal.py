@@ -155,9 +155,10 @@ def test_the_pages_reader_gives_the_same_from_all_the_parts(many):
     index = dist / outsidelinks.STATUS_FILE
     whole = index.read_text("utf-8")
     try:
-        index.write_text(json.dumps({**json.loads(whole), "links": 7}), "utf-8")   # the index of one build and the parts of another
-        (answer,), _ = run_reader(dist, wanted[:1])
-        assert not answer["ok"] and "to ulike bygg" in answer["error"]
+        for other in ({**json.loads(whole), "links": 7}, records[:2]):   # the index of one build and the parts of another; the list itself, as it was before the parts
+            index.write_text(json.dumps(other), "utf-8")
+            (answer,), _ = run_reader(dist, wanted[:1])
+            assert not answer["ok"] and "to ulike bygg" in answer["error"]
     finally:
         index.write_text(whole, "utf-8")
 
@@ -240,6 +241,21 @@ def test_no_part_of_the_page_makes_a_link_to_an_address_in_the_data_by_itself():
     assert past == ["share.js: body.url"]   # all else goes through the one function; this is the reader's own report on GitHub
     route = (SRC / "share.js").read_text("utf-8")
     assert re.search(r"readLinkStatus\(\)\.then\(\(\) => \{[^\n]*route\(\); \}\);", route) and not re.search(r"^route\(\);", route, re.MULTILINE)
+
+
+@needs_node
+def test_the_page_about_the_data_links_to_the_files_that_hold_the_answers(many):
+    """What is called the whole check must open the answers, and not the file that only names the parts (issue #1056)."""
+    dist, _, _, records = many
+    said = json.loads((dist / outsidelinks.STATUS_FILE).read_text("utf-8"))
+    page = render("((x) => el('p', {}, ...wholeCheck(x)))", said)
+    count = len(said["parts"])
+    assert text(page) == "Se hele kontrollen (rådata): " + ", ".join(f"del {n} av {count}" for n in range(1, count + 1))
+    assert sum(len(json.loads((dist / a["attrs"]["href"]).read_text("utf-8"))) for a in find(page, "a")) == len(records)
+    page = render("((x) => el('p', {}, ...wholeCheck(null)))", {})                                  # the index could not be read
+    assert text(page) == "Se listen over filene med hele kontrollen (rådata)" and [a["attrs"]["href"] for a in find(page, "a")] == [outsidelinks.STATUS_FILE]
+    front = (SRC / "front.js").read_text("utf-8")
+    assert '...wholeCheck(linkCheck)' in front and front.count("data/link_status.json") == 1
 
 
 # --- the hard check -----------------------------------------------------------------------------------------------------
