@@ -521,10 +521,10 @@ async function legalSourcesOf(doc, section, name, none) {
 // What the reader says of a path it has no answer for. scripts/check_export.py looks for these words, so a block that
 // answers more than one path must say it too, and not give the answer for a shorter one.
 const noRoute = path => new Error("Denne siden kan ikke svare på " + path);
+// The list of every law and regulation is fetched only by the answers that look in it (issue #1072): it is one of the largest files, and the front page needs none of it.
 async function staticApi(path, params) {
   params = params || {};
   const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
-  const docs = await documents();
   if (parts[0] === "build") {  // what the front page counts: the rows of each table, and the dates of the law data
     const build = await file("build.json");
     return envelope({ build_id: build.build.id, tables: build.tables, notes: build.notes, feeds: build.feeds || [] }, "section");
@@ -558,6 +558,7 @@ async function staticApi(path, params) {
   // Sections the first list lacks, found by further word rules or by a language model: one file, in the order of each document.
   const moreDuties = () => file("more_duties.json").catch(missing("Dette bygget har ingen flere pliktkandidater"));
   if (parts[0] === "more-duties") {
+    const docs = await documents();
     const kind = params.kind || "law";
     if (!["law", "forskrift"].includes(kind)) throw new Error("kind må være law eller forskrift");
     const rows = (await moreDuties()).filter(r => r.document_id.startsWith(kind + ":")), byDocument = new Map();
@@ -631,6 +632,7 @@ async function staticApi(path, params) {
     return envelope(shown, "document_duties" + dutyMark(kind), { ...page, candidates: rows.length });
   }
   if (parts[0] === "duties") {
+    const docs = await documents();
     const kind = params.kind || "law";
     if (!["law", "forskrift"].includes(kind)) throw new Error("kind må være law eller forskrift");
     const rows = (await duties()).filter(r => r.document_id.startsWith(kind + ":")), laws = new Map();
@@ -657,13 +659,13 @@ async function staticApi(path, params) {
     if (parts.length === 1) return envelope(all.rows, "ministries", all.page);
     const row = all.rows.find(r => r.ministry === parts[1]);
     if (!row) throw new Error("Ingen lov eller forskrift i dette bygget har departementet " + parts[1]);
-    const on = all.duty_candidates;
-    const documents = docs.rows.filter(r => (r[12] || []).includes(row.ministry)).map(r => ({ id: r[0], kind: r[1], title: r[3], short_title: r[4], in_force_state: r[9] ?? null,
+    const on = all.duty_candidates, docs = await documents();
+    const theirs = docs.rows.filter(r => (r[12] || []).includes(row.ministry)).map(r => ({ id: r[0], kind: r[1], title: r[3], short_title: r[4], in_force_state: r[9] ?? null,
       in_force_next: r[10] ?? null, in_force_decree: r[11] ?? null, ministries: r[12], duty_candidates: on ? on[r[0]] || 0 : null }));
-    documents.sort((x, y) => (x.kind !== "law") - (y.kind !== "law") || (y.duty_candidates || 0) - (x.duty_candidates || 0) || (x.id < y.id ? -1 : 1));
+    theirs.sort((x, y) => (x.kind !== "law") - (y.kind !== "law") || (y.duty_candidates || 0) - (x.duty_candidates || 0) || (x.id < y.id ? -1 : 1));
     const own = ((all.files || []).find(f => f.ministry === row.ministry) || {}).file;   // budget, staff, services, audits and the AI summary; a build from before them has none
     const page = own ? await file(own) : { budget: null, staff: null, lines: null, audits: null, brief: null, issues: null, work: null, services: null };
-    return withDecrees(await envelope({ ...row, ...page, documents }, "ministries"), documents.some(d => d.in_force_decree));
+    return withDecrees(await envelope({ ...row, ...page, documents: theirs }, "ministries"), theirs.some(d => d.in_force_decree));
   }
   const byOf = () => { const by = params.by || "regulations_under"; if (!BY.includes(by)) throw new Error("by må være en av " + BY.join(", ")); return by; };
   if (parts[0] === "screening") {
@@ -678,6 +680,10 @@ async function staticApi(path, params) {
     const graph = await sameBuild(await file("explore.json").catch(missing("Dette bygget har ingen tjenestetyper")), "explore.json");
     const { build, ...data } = graph;
     return withDecrees(await envelope(data, "explore"), data.nodes.some(n => n.in_force_decree));
+  }
+  if (parts[0] === "pyramid-picture") {  // the part of it that the small pyramid on the front page draws
+    const { build, ...data } = await sameBuild(await file("pyramid_picture.json"), "pyramid_picture.json");
+    return envelope(data, "pyramid");
   }
   if (parts[0] === "pyramid") {  // every law and regulation with what stands under it, by layer and ministry
     const { build, ...data } = await sameBuild(await file("pyramid.json"), "pyramid.json");
@@ -948,6 +954,7 @@ async function staticApi(path, params) {
     return withDecrees(await envelope({ ...row, text: words.texts[row.id] ?? null, document: doc.document }, "outside_text"), documentHasDecrees(doc.document));
   }
   if (parts[0] === "documents" && parts[1]) {
+    const docs = await documents();
     if (!parts[2] && params.brief) {  // title and counts alone, from the list of documents, without fetching the document's own file
       const row = docs.rows[docs.byId.get(parts[1])];
       if (!row) throw new Error("Ingen lov eller forskrift har id " + parts[1] + " i dette bygget");
@@ -1011,6 +1018,7 @@ async function staticApi(path, params) {
     }
   }
   if (parts[0] === "eu-acts" && parts[1]) {
+    const docs = await documents();
     if (parts[2]) throw noRoute(path);
     const acts = await file("eu_acts.json"), act = parts[1];
     if (!acts[act]) throw new Error("Ingen lov eller forskrift i dette bygget lenker til EU-rettsakten " + act);

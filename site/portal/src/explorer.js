@@ -310,7 +310,7 @@ async function section(id) {
   const noUsers = tied.length && !areaLines.length && !figures.users.length && !figures.counts.length;
   const notRead = rulings && (remarks || bills) ? "" : rulings ? "Forarbeider" : remarks || bills ? "Rettsavgjørelser" : "Rettsavgjørelser og forarbeider";   // what this build has not read at all
   const impact = el("section", { class: "impact", "aria-labelledby": "impact-title" },
-    el("h3", { id: "impact-title" }, "Hva henger sammen med ", el("span", { style: "white-space: nowrap" }, name)),
+    el("h3", { id: "impact-title" }, "Hva henger sammen med ", el("span", { class: "impact-name" }, name)),
     el("p", { class: "soft" }, "Oversikten sier hva som er knyttet til bestemmelsen, ikke hva en endring vil bety."),
     around.some(a => a.n) ? el("ul", { class: "layers around" }, around.filter(a => a.n).map(a => { const words = a.n === 1 ? a.one : a.label;
       return el("li", { class: a.figure && a.figure.length > 4 ? "wide" : null }, el("span", { class: "figure" }, a.figure || number(a.n)), el("span", {}, a.hash ? link(a.hash, words) : jumpTo(a.target, words), a.mark ? [" ", a.mark()] : null)); })) : null,

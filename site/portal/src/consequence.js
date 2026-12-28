@@ -21,9 +21,14 @@ const consequence = (() => {
     const body = await api("/consequences", paramsOf(target));
     return { target, ...body.data, body };
   }
-  // The figures of the services the reader has chosen. A KOSTRA function that several of them share is counted once.
+  // What SSB has on the KOSTRA functions of some services. A function that several of them share is counted once.
+  function spendingOf(services) {
+    const spending = once(services.flatMap(s => s.spending), r => r.level + r.code);
+    return { own: spending.filter(r => r.level === "kommune"), county: spending.filter(r => r.level === "fylkeskommune") };
+  }
+  // The figures of the services the reader has chosen.
   async function figuresOf(services) {
-    const spending = once(services.flatMap(s => s.spending), r => r.level + r.code), own = spending.filter(r => r.level === "kommune"), county = spending.filter(r => r.level === "fylkeskommune");
+    const { own, county } = spendingOf(services);
     const body = own.length ? await api("/kommune-spending", { functions: own.map(r => r.code).join(",") }).catch(notThere) : null;
     return { own, county, kommuner: body ? body.data : null, year: body ? body.page.year : null, residentsYear: body ? body.page.residents_year : null, body,
       people: once([...services.flatMap(s => (s.counts || []).map(c => ({ id: c.id, n: c.count, words: c.words, year: c.year, table: c.ssb_table, label: c.contents_label, by: { generated_by: c.generated_by, written_on: c.drafted } }))),
@@ -64,6 +69,12 @@ const consequence = (() => {
     if (f.services.length) add("services", count(f.services.length, "tjeneste", "tjenester") + " må sjekkes", few(f.services.map(s => quotes(s.label)), SHOWN) + ". Om " + (f.services.length === 1 ? "den" : "de") + " må oppdateres, avhenger av hva endringen går ut på." + further + check, [], readings(f));
     else add("services", f.further.length ? "Ingen direkte, men " + count(f.further.length, "tjeneste", "tjenester") + " kan være berørt" : "Vi har ikke koblet noen tjeneste hit", f.further.length ? "De henger sammen med " + it + " gjennom en annen bestemmelse: " + few(f.further.map(s => quotes(s.label)), SHOWN) + "." + check : "Listen over tjenester er ikke fullstendig, så det kan likevel finnes tjenester som må oppdateres." + check, [], f.further);
     return out;
+  }
+
+  // The answer on cost alone, as the four have it, for a page that shows it without the rest. Null where no service has a figure.
+  function costOf(f) {
+    const g = { ...spendingOf(f.services), kommuner: null, people: [] };
+    return g.own.length || g.county.length ? { ...statements(f, g).find(s => s.id === "cost"), functions: g.own.length + g.county.length, own: g.own.length > 0, amount: kroner(net(g.own.length ? g.own : g.county)) } : null;
   }
 
   // One answer as a line of plain text, with its sources, for a text the reader copies. A figure of SSB's is tied to the provision by AI
@@ -186,5 +197,5 @@ const consequence = (() => {
     if (movedOn()) return;
     foot(body, ...(held ? [held.body] : []));
   }
-  return { QUESTIONS, facts, figuresOf, statements, block, fold, way, ofChange, view };
+  return { QUESTIONS, facts, figuresOf, statements, costOf, block, fold, way, ofChange, view };
 })();
