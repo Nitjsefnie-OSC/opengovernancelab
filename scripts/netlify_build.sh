@@ -82,6 +82,7 @@ step() {
 }
 stopped() {
   local code=$?
+  trap '' TERM HUP  # a signal that comes now must not cut the last lines short (issue #1130)
   [ "$code" -eq 0 ] && return 0
   local job source="" words=""
   if [ -s "$WORK/failed-source" ]; then  # read before the jobs are ended below: they did not fail
@@ -108,8 +109,16 @@ stopped() {
   return "$code"
 }
 trap stopped EXIT
-trap 'exit 143' TERM  # ended from outside: the last line is written then too
-trap 'exit 129' HUP
+# Ended from outside: the last line is written then too. The signal goes to every process in the group, so a command can be ended by it and make the script
+# begin to stop before the script's own signal comes (issue #1130). "exit" would then leave at once without a word, so the last lines are written from here.
+ended() {
+  trap '' TERM HUP
+  trap - EXIT
+  (exit "$1") || stopped || true
+  exit "$1"
+}
+trap 'ended 143' TERM
+trap 'ended 129' HUP
 
 step "install"
 # The conformance extra (rdflib, pyshacl) reads Regel-IDE's JSON-LD catalogue and checks it against CPSV-AP-NO (issue #209).

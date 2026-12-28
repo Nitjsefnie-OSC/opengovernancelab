@@ -52,7 +52,7 @@ What the rule on shape gives up: an entry that describes its acts before naming 
 python -m ogl_publish export served/<build id>.sqlite --out dist --site site/portal
 ```
 
-`dist/` is then the whole site: the page, `_headers`, and `data/` with the build as plain files. The page reads `data/` when it is there and the API under `/v1` when it is not. Upload the folder; nothing is built on the host.
+`dist/` is then the whole site: the page, `parts/` with the large parts it fetches when they are opened, `_headers`, and `data/` with the build as plain files. The page reads `data/` when it is there and the API under `/v1` when it is not. Upload the folder; nothing is built on the host.
 
 | Host | Upload |
 | --- | --- |

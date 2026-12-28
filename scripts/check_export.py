@@ -6,13 +6,14 @@
 Runs ``site/portal/reader.js`` in Node over the exported folder and compares with the API on the same database
 file: a document, its sections, the references to a much-referred section, the documents of an EU act, the list of last changes, the forms
 when the build has them, what the outside links answered (issue #424: no dead one may be offered as a link), and
-word and title searches with and without a star. It also asks the reader for every route of the API but those
+word and title searches with and without a star. The list of outside links is held against the parts it names (issue #1109). It also asks the reader for every route of the API but those
 in ``LOCAL_ONLY``, and stops when the reader has none. Exits 1 with the differences if any is found. The hard
 checks in the build look at the tables; this looks at what a reader of the published site would get.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -26,6 +27,7 @@ from urllib.parse import urlencode
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "core" / "publish"))
 
+from ogl_publish import outsidelinks  # noqa: E402
 from ogl_publish.api import ROUTES, Api, all_section_ways  # noqa: E402
 
 # The lists that come in one piece in the export and in pages from the API. One to a line, in alphabetical order (issue #620).
@@ -84,8 +86,50 @@ def dead_links_offered(dist: Path, db: sqlite3.Connection) -> list[str]:
     wrong += [f"links_noted.json calls a link dead that the check did not: {url}" for url in sorted(listed - dead)[:20]]
     page = dist / "index.html"
     if page.is_file():
-        past = re.findall(r'el\("a", \{ href: ([a-z]\w*\.(?:\w*url|web_address|eli|catalogue_page))\b', page.read_text("utf-8"))
+        code = "\n".join(p.read_text("utf-8") for p in (page, *sorted(dist.glob("parts/*.js"))))  # with the parts it fetches when they are opened (issue #1072)
+        past = re.findall(r'el\("a", \{ href: ([a-z]\w*\.(?:\w*url|web_address|eli|catalogue_page))\b', code)
         wrong += [f"the page links to {name} without looking at the check" for name in sorted(set(past) - {"body.url"})]  # body.url: the reader's own report on GitHub
+    return wrong
+
+
+def parts_not_as_named(dist: Path) -> list[str]:
+    """Where the parts of the list of outside links are not what ``data/outside_links.json`` says of them (issue #1109).
+
+    Every part is looked at, so one run names all that is wrong. The weekly link check reads the same files from the site and
+    stops at the first fault, which would be after the publish."""
+    index, folder = outsidelinks.FILE, outsidelinks.PARTS
+    try:
+        said = json.loads((dist / index).read_text("utf-8"))
+        named = [(part["file"], part["links"], part["bytes"], part["sha256"]) for part in said["parts"]]
+        total = said["links"]
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        return [f"{index} could not be read as a list of parts: {type(error).__name__}: {error}"]
+    wrong, urls = [], []
+    names = [name for name, *_ in named]
+    there = sorted(path.relative_to(dist).as_posix() for path in (dist / folder).rglob("*") if path.is_file())
+    wrong += [f"{index} names {name} more than once" for name in sorted({name for name in names if names.count(name) > 1})]
+    wrong += [f"{name} is in the folder, and {index} does not name it" for name in there if name not in names]
+    for name, links, size, checksum in named:
+        if name not in there:
+            wrong.append(f"{index} names {name}, which is not in the folder")
+            continue
+        data = (dist / name).read_bytes()
+        if len(data) != size or hashlib.sha256(data).hexdigest() != checksum:
+            wrong.append(f"{name} is not the part {index} names: the size or the checksum differs")
+        try:
+            held = [row["url"] for row in json.loads(data)]
+        except (ValueError, KeyError, TypeError) as error:
+            wrong.append(f"{name} could not be read as a list of links: {type(error).__name__}")
+            continue
+        urls += held
+        if len(held) != links:
+            wrong.append(f"{name} holds {len(held)} links, and {index} says {links}")
+        if len(data) > outsidelinks.PART_BYTES and len(held) != 1:   # a single larger row has a part alone
+            wrong.append(f"{name} is {len(data)} bytes; the limit for a part is {outsidelinks.PART_BYTES}")
+    if len(urls) != total:
+        wrong.append(f"the parts hold {len(urls)} links, and {index} says {total}")
+    if len(set(urls)) != len(urls):
+        wrong.append(f"{len(urls) - len(set(urls))} links stand more than once in the parts of {index}")
     return wrong
 
 
@@ -290,6 +334,7 @@ def main(argv: list[str]) -> int:
     lines = [json.loads(line) for line in done.stdout.splitlines()]
     answers, outside = lines[:-1], lines[-1]["fetched_outside_the_folder"]
     wrong: list[str] = dead_links_offered(dist, db) if with_links else []
+    wrong += parts_not_as_named(dist)
     wrong += routes_without_answer(probes, answers[len(requests):])
     if outside:
         wrong.append(f"the reader asked outside the folder: {outside}")

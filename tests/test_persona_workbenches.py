@@ -25,6 +25,8 @@ from ogl_publish import api
 from ogl_publish.build import Build, Input, sha256_of
 from ogl_publish.decisionsheet import sections_fingerprint
 from ogl_publish.export import export
+from ogl_publish.portal import page as portal_page
+from ogl_publish.portal import served as portal_files
 from ogl_publish.steps import decisionsheet, ministries, ministrybrief, ministryissue
 from ogl_publish.store import load
 
@@ -43,6 +45,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "workbench_tasks.mjs"
 CODE = SCRIPT.read_text("utf-8")
 PAGE = (ROOT / "site" / "portal" / "src" / "workbench.js").read_text("utf-8")
+WAYS = re.search(r"const workbenchWays = .+?\n}\)\(\);\n", (ROOT / "site/portal/src" / "workbench_ways.js").read_text("utf-8"), re.S).group(0)
 LIST = json.loads((ROOT / "core" / "ontology" / "lab" / "persona_workbenches" / "workbenches.json").read_text("utf-8"))
 PERSONAS = LIST["personas"]
 STEPS = {"issue", "analysis", "alternatives", "text"}
@@ -75,7 +78,7 @@ def test_a_workbench_is_called_built_only_when_every_case_of_it_is_walked_and_to
 
 
 def test_the_battery_knows_the_labels_the_page_writes():
-    on_page = re.search(r"const LABEL = \{(.+?)\};", PAGE).group(1)
+    on_page = re.search(r"const LABEL = \{(.+?)\};", WAYS).group(1)
     assert set(re.findall(r'"([^"]+)"', on_page)) == set(re.findall(r'"([^"]+)"', re.search(r"LABELS = \[(.+?)\]", CODE).group(1)))
 
 
@@ -114,6 +117,7 @@ def test_a_copied_text_is_judged_by_its_labels_sources_and_words(old: str, new: 
 
 
 # One fault each, put into a copy of the page: what is changed, and the case and the check that must find it.
+OWN_PARTS = "a folder with parts of its own"
 FAULTS = {
     "an idea in the text that the reader has not taken in": ('ideasFor(m, s).filter(i => s.ideas.includes(i.id))', 'ideasFor(m, s)', "WB-K6", "W-04 none is in the text"),
     "an idea for one service in a case about another": ('all.filter(i => i.areas.some(a => near.includes(a)))', 'all.filter(i => !i.areas.includes("all"))', "WB-K6", "a case with no area chosen"),
@@ -274,7 +278,7 @@ def runs(tmp_path_factory) -> dict:
         build = with_a_ministry(tmp, held(), a_sheet(), *on_small_build(), *alternatives(), *for_one_section(), idea(id="service-idea-first"), idea(id="service-idea-second", title="Prøv hjelp på skjerm", way="digital", areas=["service_area:proving"]))
     decisionsheet.run(build, {})
     export(load(build.write(tmp / "builds"), tmp / "served"), tmp / "dist", ROOT / "site" / "portal")
-    page = (tmp / "dist" / "index.html").read_text("utf-8")
+    page = portal_page(ROOT / "site" / "portal")   # whole, with the workbenches in it, so that a fault can be put anywhere (issue #1072)
     server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(tmp / "dist")))
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
@@ -282,17 +286,28 @@ def runs(tmp_path_factory) -> dict:
         folder = tmp / re.sub(r"\W+", "-", name)
         folder.mkdir()
         shutil.copy(tmp / "dist" / "reader.js", folder)
-        old, new, only, _ = FAULTS.get(name, ("", "", None, None))
+        old, new, only, _ = FAULTS.get(name, ("", "", "WB-K1" if name == OWN_PARTS else None, None))
         assert not old or page.count(old) == 1, name
         (folder / "index.html").write_text(page.replace(old, new) if old else page, "utf-8")
+        if name == OWN_PARTS:   # as `export` writes it, from a source where a workbench has changed: the address has no part of that name
+            site = shutil.copytree(ROOT / "site" / "portal", folder / "site")
+            with (site / "src" / "workbench_duties.js").open("a", encoding="utf-8") as source:
+                source.write("// changed\n")
+            split, parts = portal_files(site)
+            assert [p for p in parts if not (tmp / "dist" / p).exists()] == [p for p in parts if p.startswith("parts/workbench-")] != []
+            (folder / "index.html").write_text(split, "utf-8")
+            (folder / "parts").mkdir()
+            for path, text_ in parts.items():
+                (folder / path).write_text(text_, "utf-8")
         done = subprocess.run([NODE, str(SCRIPT), f"http://127.0.0.1:{server.server_port}", "--page", str(folder), "--kommune", "0301", "--without", "1820", "--section", "Prøveloven § 2", "--changed", "Prøveloven § 1", "--json", str(folder / "out.json"),
                                *(["--only", only] if only else [])], capture_output=True, text=True, timeout=240, env=os.environ)
         assert (folder / "out.json").exists(), done.stdout[-1500:] + done.stderr[-1500:]
         return done.returncode, done.stdout, json.loads((folder / "out.json").read_text("utf-8"))
 
+    names = ["as it is", OWN_PARTS, *FAULTS]
     try:
         with ThreadPoolExecutor(2) as pool:
-            return dict(zip(["as it is", *FAULTS], pool.map(run, ["as it is", *FAULTS])))
+            return dict(zip(names, pool.map(run, names)))
     finally:
         server.shutdown()
         server.server_close()
@@ -303,6 +318,19 @@ def test_the_cases_of_those_that_are_built_pass_on_the_page_as_it_is(runs: dict)
     code, said, out = runs["as it is"]
     assert code == 0, said
     assert {r["id"]: r["verdict"] for r in out["results"] if r["id"][3] in "KUHJNSFVDBI"} == {case: "ok" for case in ("WB-B1", "WB-B2", "WB-I1", "WB-I2", "WB-K1", "WB-K2", "WB-K3", "WB-K4", "WB-K5", "WB-K6", "WB-U1", "WB-U2", "WB-H1", "WB-H2", "WB-J1", "WB-J2", "WB-N1", "WB-N2", "WB-S1", "WB-S2", "WB-F1", "WB-F2", "WB-V1", "WB-V2", "WB-V3", "WB-V4", "WB-D1", "WB-D2", "WB-D3")}
+
+
+@needs_browser
+def test_a_page_whose_parts_are_not_at_the_address_is_read_from_its_folder(runs: dict):
+    code, said, out = runs[OWN_PARTS]
+    assert code == 0 and [(r["id"], r["verdict"]) for r in out["results"]] == [("WB-K1", "ok")], said
+
+
+@pytest.mark.parametrize("name", ["workbench_tasks", "persona_tasks", "accessibility_check", "source_links"])
+def test_every_check_that_takes_a_page_takes_its_parts_too(name: str):
+    """One place says what --page gives (scripts/page_over.mjs), so that no check is left behind."""
+    text_ = (ROOT / "scripts" / f"{name}.mjs").read_text("utf-8")
+    assert "if (options.page) await pageOver(" in text_ and "options.page," not in text_ and "index.html, reader.js and parts/" in text_
 
 
 @needs_browser
@@ -321,6 +349,7 @@ def test_a_workbench_that_is_not_built_is_never_a_pass(runs: dict, tmp_path: Pat
     beside.parent.mkdir(parents=True)
     (tmp_path / "scripts").mkdir()
     script = shutil.copy(SCRIPT, tmp_path / "scripts")
+    shutil.copy(SCRIPT.with_name("page_over.mjs"), tmp_path / "scripts")
     beside.write_text(json.dumps({**LIST, "personas": [{**p, "state": "not built", "ground": [{"step": "alternatives", "route": None, "needs": None, "says": "prøve", "state": "missing"}]} for p in PERSONAS if p["id"] == "departementsleder"]}), "utf-8")
     done = subprocess.run([NODE, str(script), "http://127.0.0.1:9"], capture_output=True, text=True, timeout=60, env=os.environ)
     assert done.returncode == 0 and "0 of 3 cases pass, 0 fail, 0 not judged, 3 not built." in done.stdout and "alternatives: missing (prøve; missing)" in done.stdout, done.stdout + done.stderr
@@ -346,7 +375,7 @@ def test_the_day_an_oral_hearing_is_held_is_never_called_a_deadline(change: dict
            "committee": "Prøvekomiteen", "url": "https://example.no", "cases": [{"title": "Prøvesak"}], "laws": [], **change}
     lines = (ROOT / "site/portal/src/workbench_hearing.js").read_text("utf-8"), (ROOT / "site/portal/src/hearings.js").read_text("utf-8")
     script = """const day = w => { const [y, m, d] = w.slice(0, 10).split("-").map(Number); return d + "." + m + "." + y; };
-      const workbench = {};""" + lines[1] + lines[0] + f"\nconst m = hearingAnswer.matterOf({json.dumps(row)}, Date.parse('2026-12-22T12:00:00+01:00')); console.log(JSON.stringify([m.whenIs, m.end.text, m.facts.map(f => f.text)]));"
+      const workbench = {}, lowerFirst = t => t.charAt(0).toLowerCase() + t.slice(1);""" + lines[1] + lines[0] + f"\nconst m = hearingAnswer.matterOf({json.dumps(row)}, Date.parse('2026-12-22T12:00:00+01:00')); console.log(JSON.stringify([m.whenIs, m.end.text, m.facts.map(f => f.text)]));"
     done = subprocess.run([NODE, "-e", script], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr[-800:]
     assert json.loads(done.stdout)[:2] == [heading, says]
@@ -358,7 +387,7 @@ def form_source() -> str:
     cited += re.search(r"function statedAct\(.+?\n}\n", (ROOT / "site/portal/src/lists.js").read_text("utf-8"), re.S).group(0)
     cited += "".join(re.findall(r"^const (?:hoursWords|largeNumber|minutesWords) = .+\n", (ROOT / "site/portal/src/lists.js").read_text("utf-8"), re.M))
     cited += re.search(r"^const notBegun = .+\n", (ROOT / "site/portal/src/storting.js").read_text("utf-8"), re.M).group(0)
-    shared = re.search(r"const workbench = .+?\n}\)\(\);\n", (ROOT / "site/portal/src/workbench.js").read_text("utf-8"), re.S).group(0)
+    shared = WAYS + re.search(r"const workbench = .+?\n}\)\(\);\n", (ROOT / "site/portal/src/workbench.js").read_text("utf-8"), re.S).group(0)
     return cited + shared + re.search(r"const formMessage = .+?\n}\)\(\);\n", (ROOT / "site/portal/src/workbench_form.js").read_text("utf-8"), re.S).group(0)
 
 
@@ -498,7 +527,7 @@ def section_report(then: str, **more):
     """What the utreder's workbench makes of one section, from rows made here. A layer that is not given is one the build does not have."""
     helpers = """const day = w => { const [y, m, d] = w.slice(0, 10).split("-").map(Number); return d + "." + m + "." + y; }, number = String, enc = encodeURIComponent, sectionHead = n => "§ " + n, sectionLabel = (n, t) => "§ " + n + " " + t, sectionOwnTitle = (n, t) => t === "§ " + n ? null : t, docName = (t, s) => s || t,
       lowerFirst = t => t.charAt(0).toLowerCase() + t.slice(1), citedAct = p => { const [, y, m, d, n] = p.match(/lov\\/(\\d+)-(\\d+)-(\\d+)-(\\d+)/); return "lov " + Number(d) + ". " + { "06": "juni" }[m] + " " + y + " nr. " + n; }, issuedUnder = r => r.type === "HJEMLER", basisInText = r => r.type === "HJEMMEL_IN_TEXT", lineName = l => l.label, kroner = n => n + " tusen kr", groupWords = g => g;"""
-    source = "".join(re.search(rf"const {name} = .+?\n}}\)\(\);\n", (ROOT / "site/portal/src" / file).read_text("utf-8"), re.S).group(0) for name, file in (("workbench", "workbench.js"), ("sectionReport", "workbench_section.js")))
+    source = WAYS + "".join(re.search(rf"const {name} = .+?\n}}\)\(\);\n", (ROOT / "site/portal/src" / file).read_text("utf-8"), re.S).group(0) for name, file in (("workbench", "workbench.js"), ("sectionReport", "workbench_section.js")))
     d = {"section": {"id": "s1", "number": "2", "title": "Prøving", "text": "Kommunen skal prøve.", "lovdata_url": "https://lovdata.no/lov/x/§2", "document": {"id": "law:x", "title": "Prøveloven", "short_title": None}}, "asOf": {"laws": "2026-12-22T00:00:00Z", "regulations": "2026-12-21T00:00:00Z"}, "incoming": [], **more}
     done = subprocess.run([NODE, "-e", f"{helpers}\n{source}\nconst m = sectionReport.matterOf({json.dumps(d)}), s = sectionReport.empty(), said = () => sectionReport.textOf(m, s, '2026-12-24').map(b => (b.label ? b.label + ': ' : '') + b.text), layer = id => m.layers.find(l => l.id === id);\nconsole.log(JSON.stringify({then}))"], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr[-800:]
@@ -548,7 +577,7 @@ def test_without_ais_text_each_alternative_asks_the_reader_for_the_reasons_until
 
 def test_two_laws_with_one_name_are_told_apart_by_their_date_and_whether_they_are_in_force():
     """QA on PR #566: «forvaltningsloven § 28» gave two rows a reader could not tell apart."""
-    code = (ROOT / "site" / "portal" / "src" / "workbench_section.js").read_text("utf-8")
+    code = (ROOT / "site" / "portal" / "src" / "workbench_ways.js").read_text("utf-8")
     row = code[code.index("Flere paragrafer passer"):]
     assert "madeOn(s), inForceTag(s.document_in_force_state" in row[:row.index("Vi fant ikke paragrafen")]
 
