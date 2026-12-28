@@ -438,7 +438,7 @@ function citationBlock(cite) {
       chapterTitle(c) ? el("span", { class: "soft" }, " " + chapterTitle(c)) : null, inForce(c),
       el("div", { class: "soft" }, c.first_section_id ? "Lenken åpner " + (c.sections > 1 ? "den første av " + number(c.sections) + " paragrafer" : "den ene paragrafen") + " i kapitlet, " + sectionHead(c.first_section_number) + "."
         : "Kapitlet har ingen paragrafer i dataene våre. Lenken åpner dokumentet.")))),
-    lacks ? el("p", {}, "Datagrunnlaget har " + lacks + " der.") : null,
+    lacks ? el("p", {}, "Dataene våre har " + lacks + " der.") : null,
     // Two laws of one name where one is not in force (the forvaltningslov of 1967 and of 2025): say which is in force (issue #255).
     cite.documents.some(waits) && !cite.documents.every(waits)
       ? el("p", {}, "Av dokumentene med dette navnet er ", cite.documents.filter(waits).map((d, i) => [i ? ", " : "", citeId(d.id)]),

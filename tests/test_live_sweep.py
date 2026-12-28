@@ -18,13 +18,13 @@ WRAPPED = "https://eur02.safelinks.protection.outlook.com/?url=https%3A%2F%2Fwww
 def test_a_safe_links_address_is_shown_as_the_address_it_wraps():
     assert plain_address(WRAPPED) == ALTINN
     assert plain_address(WRAPPED + "&data=05%7C02%7Cnoen%40example.org&reserved=0") == ALTINN   # who the e-mail was for is not carried on
-    for kept in (ALTINN, "Altinn.no", None, "https://example.org/?url=https%3A%2F%2Fwww.altinn.no%2F", "https://x.safelinks.protection.outlook.com/?url=javascript%3Aalert(1)"):
+    for kept in (ALTINN, "Altinn.no", None, "https://[www.altinn.no/x", "https://example.org/?url=https%3A%2F%2Fwww.altinn.no%2F", "https://x.safelinks.protection.outlook.com/?url=javascript%3Aalert(1)"):
         assert plain_address(kept) == kept
 
 
 def test_the_pages_do_not_say_datagrunnlaget_about_what_they_hold():
     for path in sorted(SRC.glob("*.js")):
-        assert not re.search(r"(i|fra|utenfor|men) datagrunnlaget", path.read_text("utf-8")), path.name
+        assert not re.search(r"(i|fra|utenfor|men) datagrunnlaget|Datagrunnlaget", path.read_text("utf-8")), path.name
 
 
 def test_a_plain_pages_headings_wrap_and_an_empty_corner_is_no_heading():

@@ -133,7 +133,10 @@ def plain_address(address: str | None) -> str | None:
     Such an address goes by Microsoft's link check and can carry the recipient of the e-mail in its parameters. The register's
     fault stands on the list of errors in sources; the link shown is the address it wraps.
     """
-    parts = urlsplit(address or "")
+    try:
+        parts = urlsplit(address or "")
+    except ValueError:   # an address the register has wrong, such as a bracket in the host, is shown as it stands
+        return address
     if not (parts.hostname or "").endswith(".safelinks.protection.outlook.com"):
         return address
     wrapped = parse_qs(parts.query).get("url", [""])[0]
