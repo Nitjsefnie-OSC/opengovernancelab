@@ -115,8 +115,10 @@ const topicPages = (() => {
 
   // Both: one topic in one kommune.
   async function both(whole, kommuner, t, code) {
+    const movedOn = pageWatch();
     const [own, hearings, others, bodies] = [await api("/kommuner/" + enc(code) + "/topics"), await api("/hearings").catch(notThere), await api("/service-ideas").catch(notThere), []], k = own.data, mine = k.figures, name = k.region_name;
     const ready = t.id === kommuneStatus.READY_TOPIC, page = ready ? await api("/kommuner/" + enc(code)).catch(notThere) : null, danger = ready ? await kommuneStatus.dangers(code, name, page) : [];
+    if (movedOn()) return;
     if (page) bodies.push(page);
     const out = standing(t, mine, OUT), lean = standing(t, mine, LEAN), asked = out.length ? out : lean, have = t.figures.filter(f => mine[f.id] && mine[f.id].value !== null), odd = have.filter(f => mine[f.id].doubtful);
     const one = f => el("li", {}, f.label + ": ", el("strong", {}, say(mine[f.id].value, f))), names = side => out.filter(f => mine[f.id].place === side).map(one);
@@ -148,7 +150,9 @@ const topicPages = (() => {
 
   // A kommune alone: its status, what to look into and what it can do (status.js), then every topic with what stands out in each.
   async function kommuneAlone(whole, kommuner, code) {
+    const movedOn = pageWatch();
     const [own, page, sheets, others] = [await api("/kommuner/" + enc(code) + "/topics"), await api("/kommuner/" + enc(code)).catch(notThere), await api("/decision-sheets").catch(notThere), await api("/service-ideas").catch(notThere)], k = own.data, mine = k.figures, name = k.region_name;
+    if (movedOn()) return;
     const rows = whole.topics.map(t => ({ t, out: standing(t, mine, OUT) })), cases = sheets ? sheets.data.filter(s => s.region_code === code && kiMarked(s)) : [];
     const spent = whole.topics.map(t => ({ t, f: t.figures.find(f => f.id === "brukt-" + t.id) })).filter(r => r.f && mine[r.f.id] && mine[r.f.id].value !== null), about = page && page.data;
     const look = kommuneStatus.watch(whole, k, about, code, comparedWith(whole, k)), can = kommuneStatus.chances(whole, look.picked, others, code).filter(Boolean);
@@ -168,7 +172,9 @@ const topicPages = (() => {
 
   // A topic alone: the whole country, by size of kommune, and every kommune in alphabetical order.
   async function topicAlone(whole, kommuner, t) {
+    const movedOn = pageWatch();
     const [all, hearings, others] = [await api("/topics/" + enc(t.id) + "/kommuner"), await api("/hearings").catch(notThere), await api("/service-ideas").catch(notThere)];
+    if (movedOn()) return;
     const pairs = t.figures.map(f => { const year = String(Number(f.year) - 1), was = (f.country_years || {})[year]; return { f, was, year }; }).filter(r => r.f.country !== null && r.was !== undefined);
     const moved = pairs.map(r => ({ ...r, by: (r.f.country - r.was) / Math.abs(r.was || 1) })).filter(r => Math.abs(r.by) >= .05);
     const wide = t.figures.map(f => ({ f, s: f.sizes[0] || {}, b: f.sizes[f.sizes.length - 1] || {} })).filter(r => r.s.median > 0 && r.b.median > 0 && (r.s.median / r.b.median >= 1.5 || r.b.median / r.s.median >= 1.5));
@@ -193,7 +199,9 @@ const topicPages = (() => {
   }
 
   async function open(code, topic) {
+    const movedOn = pageWatch();
     const [body, all] = await load();
+    if (movedOn()) return;
     if (!body || !all) { show(el("h1", { class: "small" }, "Tallene for temaene er ikke med akkurat nå"), el("p", {}, link("kommune", "Se kommunens side i stedet"))); foot(...[body, all].filter(Boolean)); return; }
     const whole = { ...body.data, body }, kommuner = all.data, t = topic ? whole.topics.find(x => x.id === topic) : null, k = code && code !== COUNTRY ? kommuner.find(x => x.region_code === code) : null;
     if ((topic && !t) || (code && code !== COUNTRY && !k)) {   // a mistyped or outdated address is said, and no figures stand under it

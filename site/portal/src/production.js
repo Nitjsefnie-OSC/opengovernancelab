@@ -72,10 +72,12 @@ function productionTry(services, own) {
     el("p", { class: "limits" }, "Prosenten er din egen. Dataene sier ikke hvor mye som kan automatiseres. Vi har ikke trukket fra hva det koster å lage og drifte systemet. Fri tid er ikke en innsparing: kommunen velger hva den skal brukes til."));
 }
 async function productionView(asked) {
+  const movedOn = pageWatch();
   const code = asked === "alle" ? null : asked || (mineKommune() || {}).code || null;
   const [body, areas] = await Promise.all([api("/service-production"), api("/service-areas").catch(notThere)]);
   const kommuner = await kommuneNames(areas ? areas.data.filter(a => a.cost_lines.length) : []);
   const one = code && /^\d{4}$/.test(code) ? await api("/service-production/" + enc(code)).catch(notThere) : null;
+  if (movedOn()) return;
   if (one && !asked) history.replaceState(null, "", "#produksjon/" + enc(code));
   const services = body.data, own = one ? new Map(one.data.lines.map(l => [l.production_id, l])) : null, name = one ? one.data.region_name : null, size = one ? one.data.size : null, year = services[0].year;
   visit(one ? "Drift: " + short(name, 20) : "Hva det koster å drive tjenestene");

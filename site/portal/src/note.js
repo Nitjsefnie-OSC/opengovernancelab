@@ -19,7 +19,7 @@ function shortGroups(root) {
   for (const box of root.querySelectorAll(":scope > .note")) for (const text of boxWords(box)) if (!always.includes(text)) always.push(text);
   if (told.length) { for (const n of told) for (const text of n.getAttribute("data-short").split("\n")) text.startsWith("## ") ? groups.push({ head: text.slice(3), lines: [] }) : add({ kind: "li", text }); return { always, groups: groups.filter(g => g.lines.length), whole: true }; }
   const walk = node => {
-    if (node.nodeType !== 1 || node.matches(LEFT_OUT) || node.matches(SHORT_OUT)) return;
+    if (node.nodeType !== 1 || node.matches(LEFT_OUT) || node.matches(SHORT_OUT) || node.matches("[data-waiting]")) return;   // what has not come is said at the end, where it is never cut
     if (node.matches(".note")) { if (node.parentNode !== root) for (const text of boxWords(node)) add({ kind: "p", text }); return; }
     if (node.matches("table")) { const of = { name: oneLine(node.querySelector("thead tr:last-child th") || node.querySelector("th") || node).slice(0, 60), rows: Number((node.querySelector("tbody[data-rows]") || node).getAttribute("data-rows")) || 0 };
       for (const tr of node.querySelectorAll("tr")) { if (tr.closest("[hidden], [data-in-full]") || (tr.closest("thead") && tr.nextElementSibling)) continue;   // of two rows of heads, the last has the names
@@ -56,7 +56,7 @@ function shortLines() {
   const h1 = view.querySelector("h1"), marks = [...view.querySelectorAll(".tag")].filter(t => (h1.contains(t) || (h1.compareDocumentPosition(t) & 2) || headOf(h1).contains(t)) && !t.closest(LEFT_OUT)).map(t => "[" + t.textContent.trim() + "]");
   const { always, groups, whole } = shortGroups(view), size = lines => lines.reduce((n, l) => n + l.text.length + 4, 0);
   const head = [{ kind: "h1", text: headingText(h1) }, ...(marks.length ? [{ kind: "p", text: marks.join(" ") }] : [])];
-  const ends = [...[...view.querySelectorAll("[data-short-end]")].map(n => n.getAttribute("data-short-end")), ...(always.length ? ["Les dette først: " + always.join(" ")] : []), shortSource()].map(text => ({ kind: "p", text }));
+  const ends = [...[...view.querySelectorAll("[data-short-end]")].map(n => n.getAttribute("data-short-end")), ...notCome(), ...(always.length ? ["Les dette først: " + always.join(" ")] : []), shortSource()].map(text => ({ kind: "p", text }));
   const kept = [];
   let left = whole ? Infinity : SHORT_AIM - size(head) - 60, cut = false;
   for (const [i, g] of groups.entries()) {

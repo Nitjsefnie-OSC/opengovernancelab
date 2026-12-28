@@ -31,14 +31,14 @@ PAGES = {"care": "service-area-kommune/service_area:proving/0301", "kommune": "k
          "duties": "duties-doc/law:2001-01-01-1", "forms": "forms", "changes": "changes", "kinds": "duties", "decisions": "law-decisions", "form": "form/service:brreg:101", "role": "for/utreder"}
 
 
-def copied(dist: Path, pages: dict[str, str], tmp: Path) -> dict:
-    """What the two copy buttons give on each page of an export, read in Chrome."""
-    shutil.copy(ROOT / "tests" / "portal_short_note_run.html", dist / "run.html")
+def run_over(dist: Path, tmp: Path, script: str, address: str = "") -> dict:
+    """Open one of the run pages over an export in Chrome and give back what it wrote."""
+    shutil.copy(ROOT / "tests" / script, dist / "run.html")
     server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(dist)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         done = subprocess.run([CHROME, "--headless", "--no-sandbox", "--disable-gpu", "--no-proxy-server", f"--user-data-dir={tmp / 'profile'}", "--virtual-time-budget=90000",
-                               "--dump-dom", f"http://127.0.0.1:{server.server_port}/run.html#{quote(json.dumps(pages))}"], capture_output=True, text=True, timeout=120)
+                               "--dump-dom", f"http://127.0.0.1:{server.server_port}/run.html{address}"], capture_output=True, text=True, timeout=120)
     finally:
         server.shutdown()
         server.server_close()
@@ -49,11 +49,42 @@ def copied(dist: Path, pages: dict[str, str], tmp: Path) -> dict:
     return out
 
 
+def run_in_chrome(tmp: Path, script: str, address: str = "") -> dict:
+    """The same over an export of the small build."""
+    export(load(make_build(tmp).write(tmp / "builds"), tmp / "served"), tmp / "dist", ROOT / "site" / "portal")
+    return run_over(tmp / "dist", tmp, script, address)
+
+
+def copied(dist: Path, pages: dict[str, str], tmp: Path) -> dict:
+    """What the two copy buttons give on each page of an export."""
+    return run_over(dist, tmp, "portal_short_note_run.html", "#" + quote(json.dumps(pages)))
+
+
 @pytest.fixture(scope="module")
 def notes(tmp_path_factory) -> dict:
-    tmp = tmp_path_factory.mktemp("notes")
-    export(load(make_build(tmp).write(tmp / "builds"), tmp / "served"), tmp / "dist", ROOT / "site" / "portal")
-    return copied(tmp / "dist", PAGES, tmp)
+    return run_in_chrome(tmp_path_factory.mktemp("notes"), "portal_short_note_run.html", "#" + quote(json.dumps(PAGES)))
+
+
+@pytest.fixture(scope="module")
+def early(tmp_path_factory) -> dict:
+    return run_in_chrome(tmp_path_factory.mktemp("early"), "portal_copy_early_run.html")
+
+
+@needs_chrome
+@pytest.mark.parametrize("held", ["/consequences", "/kommune-spending"])
+@pytest.mark.parametrize("page", ["lab", "section"])
+def test_a_copy_made_before_the_answer_has_come_says_so(early, page, held):
+    """Issue #921: the note held «Henter hvem og hva …», or nothing at all while the figures were on their way."""
+    before, after = early[f"{page} {held}"]["early"], early[f"{page} {held}"]["late"]
+    missing = re.compile(r"Svaret på hvem og hva som bygger på § \S+, var ikke hentet da teksten ble kopiert\.")
+    for way in ("short", "all", "brief"):
+        note = before[way]
+        assert len(missing.findall(note["text"])) == 1 and "Henter hvem" not in note["text"], way
+        assert "var ikke hentet ennå og er ikke med. Vent litt og kopier på nytt" in note["said"], way
+        assert not missing.search(after[way]["text"]) and "var ikke hentet ennå" not in after[way]["said"], way
+        assert "Hvilke kommuner kan bli påvirket?" in after[way]["text"] and "Hvilke kommuner kan bli påvirket?" not in note["text"], way
+    for way in ("short", "all"):
+        assert missing.search(before[way]["html"]) and "Henter hvem" not in before[way]["html"], way
 
 
 @needs_chrome
@@ -175,7 +206,7 @@ shortGroups = () => ({ always: [], groups: [{ lines: [...Array(50).keys()].map(i
 shortSource = () => "Kilde."; headingText = () => "Tittel"; headOf = () => h1;
 const lines = shortLines().map(l => l.text), kept = lines.filter(t => t.startsWith("Slag ")).length;
 console.log(JSON.stringify([kept, lines.slice(-5)]));"""
-    stand_ins = """let BLOCK = "p", HOLDS_BLOCKS = "p", LEFT_OUT = "x", hereIs, plain, headingText, headOf; const number = n => String(n), h1 = { contains: () => false, compareDocumentPosition: () => 0 };
+    stand_ins = """let BLOCK = "p", HOLDS_BLOCKS = "p", LEFT_OUT = "x", hereIs, plain, headingText, headOf; const notCome = () => [], number = n => String(n), h1 = { contains: () => false, compareDocumentPosition: () => 0 };
 const view = { querySelector: s => s === "h1" ? h1 : null, querySelectorAll: () => [] };\n"""
     done = subprocess.run(["node", "-e", stand_ins + note.replace("const headOf", "headOf") + script], capture_output=True, text=True, check=True)
     kept, last = json.loads(done.stdout)
