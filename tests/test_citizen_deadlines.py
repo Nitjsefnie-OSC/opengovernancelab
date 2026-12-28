@@ -25,12 +25,12 @@ const enc = encodeURIComponent; var lowerFirst = t => t, tag = t => t, short = t
 """
 
 
-def run(then: str, rights: list[str] = (), service: bool = True):
+def run(then: str, rights: list[str | tuple[str, str]] = (), service: bool | str = True):
     """What `then` gives, with `L` the page's letter, `m` a matter resting on `rights`, and `s(got, law)` what the reader has filled in."""
     shared = WAYS + re.search(r"const workbench = .+?\n}\)\(\);\n", (SRC / "workbench.js").read_text("utf-8"), re.S).group(0)
     script = STUBS + shared + PAGE + f"""
       const L = citizenLetter, rules = Object.fromEntries(Object.entries(L.RULES).map(([k, all]) => [k, all.map(([id, words, lead]) => ({{ label: "Fakta", text: lead + "«" + words + "»", refs: [{{ publisher: "Lovdata", title: id, url: "https://lovdata.no/" + id, date: "24.12.2026" }}] }}))]));
-      const m = {{ service: {json.dumps({"label": "Prøvetjeneste"} if service else None)}, limits: L.limitsFor({json.dumps([{"document_id": r} for r in rights])}), rules, texts: [], right: null }};
+      const m = {{ service: {json.dumps({"label": "Prøvetjeneste", "id": f"service_type:{service}"} if service else None)}, limits: L.limitsFor({json.dumps([dict(zip(("document_id", "section_number"), (r, "2-1") if isinstance(r, str) else r)) for r in rights])}), rules, texts: [], right: null }};
       const s = (got, law = "") => ({{ ...L.empty(), stand: "no", choice: "complain", what: "Prøvesak", got, law }});
       console.log(JSON.stringify({then}));"""
     done = subprocess.run([NODE, "-e", script], capture_output=True, text=True)
@@ -130,6 +130,53 @@ def test_the_letter_has_the_moved_day_with_its_sections_and_only_the_time_limit_
     assert "er siste dag 4.1.2027" in health and "§ 149 sier" in health and "§ 7-5 sier" in health and "§ 29 sier" not in health
     assert "er siste dag 4.1.2027" in both and "er siste dag 28.12.2026" in both
     assert "Du har ikke valgt hva slags tjeneste vedtaket gjelder. Teksten har alle fristene." in run("L.missingOf(m, s('2026-12-04'))", service=False)
+
+
+def quoted(way: str, service: bool | str, rights: list, law: str = "") -> tuple[str, str]:
+    """The letter's text for one way, before and after the part the reader deletes."""
+    text = run(f"L.textOf(m, {{ ...s('2026-12-04', '{law}'), choice: '{way}' }}, '2026-12-27').map(b => b.text).join('\\n')", rights, service)
+    return tuple(text.split("FØR DU SENDER"))
+
+
+def test_a_health_service_is_not_given_the_rules_on_reasons_and_access_that_its_act_sets_aside():
+    """Pasient- og brukerrettighetsloven § 2-7 (issue #1034)."""
+    for service in ("fastlege", "fysioterapi-og-ergoterapi", "habilitering-og-rehabilitering"):
+        (reasons, after), (access, _), (complaint, _) = (quoted(way, service, [HEALTH]) for way in ("reasons", "access", "complain"))
+        assert "Forvaltningsloven § 2" not in reasons and "§ 18 sier" not in access and "§ 5-1 sier" in access and after.count("§ 2-7 sier") == 2, service
+        assert "Forvaltningsloven § 33 sier" in complaint and run("L.rulesOf(m, s('2026-12-04'), 'told')", [HEALTH], service) == []   # the chapter on complaints holds through § 7-7
+    reasons, after = quoted("reasons", "plass-i-sykehjem", [HEALTH])
+    assert "Forvaltningsloven § 24 sier" in reasons and after.count("§ 2-7 sier") == 1 and "lenger enn to uker" in after
+    assert "§ 2-7" not in "".join(quoted("reasons", "oekonomisk-stoenad", [SOCIAL]))
+
+
+@pytest.mark.parametrize(("service", "right"), [("klage-paa-kommunal-tjeneste", "7-2"), ("lindrende-behandling", "2-1"), ("tjenester-til-personer-med-rusmiddelproblemer", "2-1"), ("helsetjeneste-for-flyktninger", "2-1"), ("en-ny-helsetjeneste", "2-1")])
+def test_where_the_act_does_not_settle_it_the_rules_stand_with_the_exception_beside_them(service: str, right: str):
+    """These can be home care or a nursing home, for which § 2-7 keeps the rules, or rest on another chapter than the one § 2-7 speaks of (QA on PR 1119)."""
+    reasons, after = quoted("reasons", service, [(HEALTH, right)])
+    assert "Forvaltningsloven § 24 sier" in reasons and after.count("§ 2-7 sier") == 2 and run("L.rulesOf(m, s('2026-12-04'), 'told').length", [(HEALTH, right)], service) == 1
+
+
+def test_an_individual_plan_and_any_other_decision_follow_what_the_reader_chose():
+    plan = [(HEALTH, "2-5"), (SOCIAL, "28"), (CHILD, "15-9")]
+    of = lambda law, service="individuell-plan-og-koordinator", rights=plan: run(f"L.general(m, s('2026-12-04', '{law}'))", rights, service)  # noqa: E731
+    assert [of(law) for law in ("", "health", "other")] == ["some", "none", "all"]
+    assert [of(law, False, []) for law in ("", "health", "nav", "other")] == ["some", "some", "all", "all"]   # "health" can be a nursing home, where the rules hold
+    reasons, after = quoted("reasons", False, [], "health")
+    assert "Forvaltningsloven § 24 sier" in reasons and after.count("§ 2-7 sier") == 2
+
+
+def test_the_services_the_rules_are_kept_for_are_those_of_the_block_on_complaints():
+    lines = map(json.loads, (ROOT / "core/publish/drafts/appeal_rules.jsonl").read_text("utf-8").splitlines())
+    (health,) = (x for x in lines if x["document"] == "LOV-1999-07-02-63")
+    assert sorted(run("L.KEPT")) == sorted(service for r in health["rules"] if "also" in r for service in r["services"])
+
+
+def test_the_time_limit_for_helsestasjon_is_shown_as_unsettled_with_the_shorter_day():
+    rights, name = [(HEALTH, "6-1")], "helsestasjon-og-skolehelsetjeneste"
+    said = run("[m.limits.map(l => l.weeks), L.limitOf(m, s('2026-12-03'), '2026-12-27'), L.pastOf(m, s('2026-12-03'), L.lastDay(m, s('2026-12-03'), '2026-12-27'))]", rights, name)
+    assert said[0] == [3] and "siste dag 24.12.2026" in said[1]["sums"][0]["text"] and [("§ 29 sier" in said[1]["rules"][0]["text"]), ("§ 7-5 sier" in said[1]["rules"][1]["text"])] == [True, True]
+    assert said[2].startswith("Fristen på tre uker er gått ut. Er fristen fire uker, er siste dag senere.")
+    assert "Det er uklart om klagefristen for denne tjenesten er tre eller fire uker." in quoted("complain", name, rights)[1] and "uklart" not in quoted("complain", "fastlege", [HEALTH])[1]
 
 
 def test_no_rule_quoted_for_a_service_with_its_own_rules_is_forvaltningslovens():
