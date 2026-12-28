@@ -855,10 +855,16 @@ def test_the_money_and_the_counts_behind_an_issue_are_the_builds_and_what_we_wor
             "budget": {"year": 2027, "chapters": [{"chapter": c, "chapter_title": t, "now": n, "url": "https://statsbudsjettet.dfo.no/" + c} for c, t, n in (("0732", "Sykehus", 1000), ("0733", "Annet", 500), ("0734", "Ikke med", 9))]}}
     said = assignment(f"""(() => {{ const kroner = n => n * 1000 + " kroner", pct = n => n + " %", signed = (n, w) => "+" + w(n); {listed} {bench}
       const i = issueTask.issueOf({json.dumps(HOD)}, {json.dumps(row)}, {{ ...{json.dumps(data)}, dated: () => "I dag" }}); return {{ facts: i.facts.flatMap(f => f.says.map(x => x.label + ": " + x.text)), lacks: i.lacks, law: i.rules[0].url, bench: "laws" in i }}; }})()""")
-    assert said["facts"][:3] == ["Fakta: Kapittel 732 Sykehus er på 1000 kroner i 2027.", "Fakta: Kapittel 733 Annet er på 500 kroner i 2027.", "Regnestykke fra Forvaltningstvilling Norge: Kapitlene er til sammen 61.5 % av departementets utgifter. De betaler også for annet enn denne saken."]
+    assert said["facts"][:3] == ["Fakta: Kapittel 732 Sykehus er på 1000 kroner i 2027.", "Fakta: Kapittel 733 Annet er på 500 kroner i 2027.", "Regnestykke fra Forvaltningstvilling Norge: Det er til sammen 61.5 % av departementets utgifter. Kapitlene betaler også for annet enn denne saken."]
     assert said["facts"][3:] == ["Fakta: Opphold: 200 opphold, 2025.", "Regnestykke fra Forvaltningstvilling Norge: Opphold: endringen fra 2015 til 2025 er +12 %."]
     assert said["lacks"] == ["et funn fra Riksrevisjonen", "et åpent vedtak fra Stortinget", "et mål i departementets budsjettforslag"] and said["law"] == "https://lovdata.no/lov/2001-01-01-1"
     assert said["bench"] is False   # the bench looks for possible duties of the kommune in a matter's own `laws`; a ministry's issue has none for it to look in
+    source = {"id": "a", "what": "Antallet", "figure": None, "how": None, "quote": "Det gjelder køen.", "note": None, "publisher": "Kilden", "title": "Rapport", "url": "https://example.org/r", "page": 3}
+    row |= {"posts": {"0732": [{"chapter": "0732", "post": 70, "title": "Tilskudd", "amount": 400}], "0733": []}, "lines": [], "sources": [source], "share": 9}
+    said = assignment(f"""(() => {{ const kroner = n => n * 1000 + " kroner", pct = n => n + " %"; {listed} {bench}
+      return issueTask.issueOf({json.dumps(HOD)}, {json.dumps(row)}, {{ ...{json.dumps(data)}, dated: () => "I dag" }}).facts.flatMap(f => f.says.map(x => [x.label + ": " + x.text, x.refs.length])); }})()""")
+    assert said == [["Fakta: Kapittel 732 Sykehus, post 70 Tilskudd, er på 400 kroner i 2027.", 1], ["Regnestykke fra Forvaltningstvilling Norge: Det er 9 % av departementets utgifter.", 1], ["Fakta: Kapittel 733 Annet er på 500 kroner i 2027.", 1],
+                    ["Analyse fra KI: Kapittelet betaler mest for annet. KI fant ingen egen post for saken, så beløpet teller ikke her.", 1], ["Fakta: Antallet: «Det gjelder køen.»", 1]]
 
 
 @needs_node
@@ -867,7 +873,7 @@ def test_a_point_on_the_bench_is_ais_and_its_figures_are_the_sources_or_our_sum(
     facts = [{"id": "a", "what": "Rammen", "figure": "24,3 milliarder kroner", "how": None, "quote": "Vogner 24 253", "note": "I millioner.", "publisher": "Kilden", "title": "Rapport", "url": "https://example.org/r", "page": 3},
              {"id": "b", "what": "Hver", "figure": "449,1 millioner kroner", "how": "24,3 milliarder kroner delt på 54", "quote": None, "note": None, "publisher": None, "title": None, "url": None, "page": None}]
     row = {**issue("koe"), "issue": "koe", "signs": [], "findings": {}, "topics": [{"title": "Kostnad", "points": [{"text": "Vognene er bestilt.", "kind": "analyse", "facts": facts}, {"text": "Kjøp færre.", "kind": "forslag", "facts": facts[:1]}], "lacks": None}]}
-    said = assignment(f"""(() => {{ const ministryIssues = {{ matterOf: r => "sak-" + r.issue, SIGNS: [] }}; {bench}
+    said = assignment(f"""(() => {{ const ministryIssues = {{ matterOf: r => "sak-" + r.issue, paid: () => ({{ counted: [], others: [], whole: 0 }}), lacksOf: () => [] }}; {bench}
       const i = issueTask.issueOf({json.dumps(HOD)}, {json.dumps(row)}, {{ audits: [], lines: [], budget: null, dated: () => "I dag" }}); return {{ proposed: i.facts[1].says[0].label, says: i.facts[0].says.map(x => [x.label, x.text, x.refs.map(r => r.title).join()]), refs: i.refs.length }}; }})()""")
     assert said["says"] == [["Analyse fra KI", "Vognene er bestilt.", "Rapport, side 3 i PDF-en"], ["Fakta", "Rammen: 24,3 milliarder kroner. «Vogner 24 253». I millioner.", "Rapport, side 3 i PDF-en"],
                             ["Regnestykke fra Forvaltningstvilling Norge", "Hver: 449,1 millioner kroner. Det er 24,3 milliarder kroner delt på 54.", "Rapport, side 3 i PDF-en"]]

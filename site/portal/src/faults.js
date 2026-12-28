@@ -86,8 +86,9 @@ function faultLine(r, open) {
   if (open) fill(); else node.addEventListener("toggle", fill);
   return node;
 }
+// A finding that is not open says so before its analysis, so that a closed one is never pasted as a fault that stands.
 const faultsText = (rows, name) => ["Feil i lovverket" + (name ? ", " + name : ""), FAULTS_ARE_POSSIBLE + " Funnet av KI. Ikke validert, og ikke kontrollert av jurist. Kilde: Forvaltningstvilling Norge.", "",
-  ...rows.map((r, i) => [(i + 1) + ". " + (r.source_kind === "other" ? r.title + ", " + r.place : r.title + " " + r.place), "Det står: «" + r.quote + "»", faultMark(r) + " " + r.wrong_nb, faultMark(r, "forslag") + " " + (r.amendment_nb || r.fix_nb), faultWrote(r) + " Ikke validert.", "Kilde: " + r.url, ""].join("\n"))].join("\n");
+  ...rows.map((r, i) => [(i + 1) + ". " + (r.source_kind === "other" ? r.title + ", " + r.place : r.title + " " + r.place), ...(r.state === "open" ? [] : ["Status: " + FAULT_STATES[r.state] + (r.closed ? ". " + r.closed.why_nb + " (" + day(r.closed.on) + ", " + r.closed.source + ")" : ". Vi har ikke lest den nye teksten ennå.")]), "Det står: «" + r.quote + "»", faultMark(r) + " " + r.wrong_nb, faultMark(r, "forslag") + " " + (r.amendment_nb || r.fix_nb), faultWrote(r) + " Ikke validert.", "Kilde: " + r.url, ""].join("\n"))].join("\n");
 // The same rows for a spreadsheet. A cell that begins as a formula would is kept as words.
 function faultsCsv(rows) {
   const cell = v => { const text = String(v === null || v === undefined ? "" : v).replace(/\s+/g, " "); return '"' + (/^[=+\-@]/.test(text) ? "'" : "") + text.replace(/"/g, '""') + '"'; };
