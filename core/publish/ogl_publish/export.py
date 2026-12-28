@@ -69,7 +69,8 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/accuracy.json          how often the graph is right, counted on a drawn sample, with every row the figures are counted from
     data/kostra_functions.json  SSB's whole-country spending per KOSTRA function, each with the draft service types that name it; SSB's groups apart
     data/kostra_functions/<code>.json  what the spending on one of them is made of, what SSB counts inside it, and what it contains in the words of the ministry's guide
-    data/link_status.json      what each outside link answered when it was last asked, with the day and where the portal carries it
+    data/link_status/<n>.json  what each outside link answered when it was last asked, with the day and where the portal carries it
+    data/link_status.json      the parts of that list, each with its number of links, size and checksum (issue #1056)
     data/links_noted.json      those of them the portal says something of, dead or without a clear answer; the page reads this one
     data/section_kostra_indicators.json  figures from SSB's KOSTRA beside the section each bears on (unreviewed ties), whole and per kommune
     data/kommune_spending.json  what each kommune spent on each KOSTRA function a service names (SSB), and its residents
@@ -486,7 +487,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
             "last_change": last_change,
             **({"section_comments": comments} if has_comments else {}),  # section id -> the directorates' comments to it; only sections that have one
             **({"who_can_change": _law_power_once(api.who_can_change_of(db, dict(document)), law_power)} if has_power else {}),  # the body that can change it, with the law's sentence (issue #593)
-            **({"affected": rests.of(key)} if rests else {}),  # section id -> the services, duties, regulations and forms that rest on it (ogl_publish.consequence)
+            **({"affected": rests.of(key)} if rests else {}),  # section id -> the services, duties, regulations and forms that rest on it, and the document's id -> those that name it as a whole (ogl_publish.consequence)
             **({"legal_sources": sorted(legal)} if legal_sources else {}),  # what data/legal_sources has for this document
             **({"origins": {act: origins[act] for act in sorted(a for a in named_here if a in origins)}} if has_origin else {}),  # act id -> where it came from
         })
@@ -723,7 +724,10 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
     # --- what the outside links answered when they were last asked (only when the build has the check) ----------------------
     has_links = api._has_table(db, "link_status")
     if has_links:
-        writer.write("data/link_status.json", api.link_status_of(db))
+        parts, texts = outsidelinks.in_parts(api.link_status_of(db), outsidelinks.STATUS_PARTS)
+        for name, text in texts.items():
+            writer.write_text(name, text)
+        writer.write(outsidelinks.STATUS_FILE, parts)
         writer.write("data/links_noted.json", api.link_status_of(db, "noted"))
 
     # --- how often the graph is right, counted on a drawn sample (only when the build has it) ----------------------------
