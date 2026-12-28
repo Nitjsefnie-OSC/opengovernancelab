@@ -185,6 +185,7 @@ FAULTS = {
     "a lost list told as no demands": ('everyRow("/reporting-duties").catch(notThere), everyRow("/supervision-powers").catch(notThere), everyRow("/more-duties", { kind: "law" })', 'everyRow("/reporting-duties").catch(() => null), everyRow("/supervision-powers").catch(notThere), everyRow("/more-duties", { kind: "law" })', "WB-D2", "a list that did not get through"),
     "a form for another industry told as one of theirs": ('if (f.industries.length && !own.length) return null;', '', "WB-B1", "the forms that name this kind of business"),
     "a form where the register does not say, told as a hit": ('f.organisation_forms.length || f.industries.length ? "named" : "unsaid"', '"named"', "WB-B1", "the forms that name this kind of business"),
+    "a search that is silent on a form that is not shown": ('words.trim() ? all.others.filter(r => meets(r, words)) : []', '[]', "WB-B1", "a search that meets a form that is not shown"),
     "a plan that says it is a duty": ('p("Tillatelser, kommunens krav og plikter uten skjema er ikke med.', 'p("Dere må sende inn skjemaene."); p("Tillatelser, kommunens krav og plikter uten skjema er ikke med.', "WB-B2", "the plan never says"),
     "a form without anyone to do it, told as done": ('(who.get(f.id) || "").trim() || "ikke fylt ut"', '(who.get(f.id) || "").trim() || "Daglig leder"', "WB-B2", "a form nobody has taken on"),
     "a last day that is a week off": ('onDay(s.got, l.weeks * 7)', 'onDay(s.got, l.weeks * 7 + 7)', "WB-I1", "the last day is worked out"),
