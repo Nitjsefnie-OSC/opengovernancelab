@@ -139,7 +139,7 @@ def _nobody_named(text: str | None) -> str | None:
 def _field(field: dict[str, Any]) -> list[Any]:
     """Only these parts of a field are copied. A part of the source that is not named here goes no further."""
     return [FIELD_KINDS.index(field["kind"]), _nobody_named(field.get("label")), _nobody_named(field.get("help")), (1 if field.get("required") else 0) + (2 if field.get("sometimes") else 0),
-            [_nobody_named(option) for option in field["options"]] if field.get("options") else None, [_field(inner) for inner in field["fields"]] if field.get("fields") else None]
+            [_nobody_named(option) for option in field["options"]] if field.get("options") is not None else None, [_field(inner) for inner in field["fields"]] if field.get("fields") else None]
 
 
 def write_form_pictures(files: Files, source: Source) -> tuple[list[dict[str, Any]], dict[str, int]]:

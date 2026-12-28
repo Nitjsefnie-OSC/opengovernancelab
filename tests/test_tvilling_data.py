@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from ogl_publish import privacy, tvilling
+from ogl_publish import outsidelinks, privacy, tvilling
 from ogl_publish.tvilling import bodies, check, kommuner, maps, marks, money, rules, texts
 from ogl_publish.tvilling.common import Files, Source, TvillingError, day, key, last_written, models_of, tail
 from ogl_publish.tvilling.pack import FILES, PARTS, Pack
@@ -303,6 +303,10 @@ def test_words_that_name_nobody_stand_as_they_are(text: str | None):
     assert texts._field({"kind": "notice", "help": text})[2] == text
 
 
+def test_a_field_with_no_options_listed_is_not_a_field_without_options():
+    assert texts._field({"kind": "one", "options": []})[4] == [] and texts._field({"kind": "short"})[4] is None
+
+
 def test_only_the_purpose_of_a_form_may_give_a_mailbox(tmp_path: Path):
     row = ["Skjema", "Eier", 1, 1, 1, 1, "Papir", "Send til post@etat.no", "https://x", 0, None, None]
     path = tmp_path / "six.json"
@@ -312,3 +316,26 @@ def test_only_the_purpose_of_a_form_may_give_a_mailbox(tmp_path: Path):
         return list(privacy.file_faults(path, "tvilling/six.json"))
     assert faults() == []
     assert faults(dept=[{"h": "kari@etat.no"}]) == faults(feil=[["kari@etat.no"]]) == faults(skjema=[["kari@etat.no", *row[1:]]]) == ["tvilling/six.json: holds an e-mail address"]
+
+
+def test_an_address_that_stands_only_in_tvilling_is_on_the_list_the_link_check_reads(tmp_path: Path):
+    for name, content in {"data/a.json": {"web_address": "https://known.example/"}, "tvilling/oil.json": {"f": [["Troll", "https://new.example/field", "https://known.example/", "https://lovdata.no/lov/1"]]}}.items():
+        path = tmp_path / name
+        path.parent.mkdir()
+        path.write_text(json.dumps(content), "utf-8")
+    links = outsidelinks.collect(tmp_path)
+    assert {url: link.places for url, link in links.items()} == {"https://known.example/": 1, "https://new.example/field": 1}
+    assert links["https://new.example/field"].carried_by == [{"file": "tvilling/oil.json", "field": "f", "id": None, "page": None}]
+
+
+def test_the_answers_of_the_links_are_read_from_all_their_parts(tmp_path: Path):
+    """The export writes them in parts (issue #1056)."""
+    rows = [{"url": "https://a.example/skjema", "verdict": "dead", "final_url": None}, {"url": "https://b.example/skjema", "verdict": "moved_home", "final_url": "https://b.example/"}, {"url": "https://c.example/skjema", "verdict": "ok", "final_url": "https://c.example/skjema"}]
+    parts, written = outsidelinks.in_parts(rows, outsidelinks.STATUS_PARTS)
+    put(tmp_path, outsidelinks.STATUS_FILE, parts)
+    for name, content in written.items():
+        put(tmp_path, name, json.loads(content))
+    forms = [{"web_address": row["url"]} for row in rows]
+    assert bodies._form_links(Source(tmp_path), forms) == {"https://a.example/skjema": "d", "https://b.example/skjema": "h"}
+    (tmp_path / outsidelinks.STATUS_FILE).unlink()
+    assert bodies._form_links(Source(tmp_path), forms) == {}
