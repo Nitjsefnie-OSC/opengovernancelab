@@ -1143,7 +1143,7 @@ CHANGED_STATEMENTS = {"link_class": "asserted", "review_status": None,
                                  "this build, and those of service types and duty candidates count the project's unreviewed drafts"}
 CHANGED_ON = {"forms": "forms", "service-types": "service_types", "duties": "duty_candidates"}
 CHANGED_KINDS = {"law": "laws", "forskrift": "regulations"}
-CHANGED_ROW = ('SELECT x.document_id, x.kind, x.act_id, x.section_id, x.in_force, x.applies_from, x.day_from, x.other_days, x.announced, x.at_once, x.roles, x.forms, x.service_types, x.duty_candidates, s.number, '
+CHANGED_ROW = ('SELECT x.document_id, x.kind, x.act_id, x.section_id, x.in_force, x.applies_from, x.day_from, x.other_days, x.announced, x.at_once, x.at_once_names_effect, x.roles, x.forms, x.service_types, x.duty_candidates, s.number, '
                's.title AS section_title, d.title, d.short_title, (SELECT c.act_href FROM "document_change" AS c WHERE c.document_id = x.document_id '
                'AND c.act_id = x.act_id ORDER BY c.ordinal LIMIT 1) AS act_href FROM "changed_section" AS x JOIN "section" AS s ON s.id = x.section_id '
                'JOIN "document" AS d ON d.id = x.document_id')
@@ -1160,7 +1160,7 @@ def changed_sections_of(db: sqlite3.Connection, where: str = "", args: tuple[Any
         for section, *form in db.execute('SELECT DISTINCT l.to_id, f.id, f.title, f.owner_name FROM "form_link" AS l JOIN "form" AS f ON f.id = l.form_id '
                                          'WHERE l.to_id IN (SELECT section_id FROM "changed_section") ORDER BY f.title, f.id'):
             on.setdefault(section, []).append(dict(zip(("form_id", "title", "owner_name"), form, strict=True)))
-    return [dict(r, roles=json.loads(r["roles"]), other_days=json.loads(r["other_days"]), resting_forms=on.get(r["section_id"], []) if with_forms else None)
+    return [dict(r, roles=json.loads(r["roles"]), other_days=json.loads(r["other_days"]), at_once_names_effect=None if r["at_once_names_effect"] is None else bool(r["at_once_names_effect"]), resting_forms=on.get(r["section_id"], []) if with_forms else None)
             for r in map(dict, db.execute(f"{CHANGED_ROW} {where} ORDER BY x.applies_from IS NULL, x.applies_from DESC, x.document_id, x.act_id, s.ordinal", args))]
 
 
