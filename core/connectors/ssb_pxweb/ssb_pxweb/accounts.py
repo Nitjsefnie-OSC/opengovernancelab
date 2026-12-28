@@ -158,3 +158,8 @@ def function_spending(dataset: dict[str, Any], kommuner: Sequence[Mapping[str, s
     return [{"type": SPENDING_TYPE, "id": f"{table}:functions:{year}:{code}", "table": table, "table_updated": dataset.get("updated"), "region_klass": 131, "region_code": code,
              "region_name": names[code]["name"], "region_valid_from": names[code]["valid_from"], "year": year, "unit": "1000 kr", "functions": functions, "provenance": provenance}
             for (code, year), functions in sorted(found.items()) if code in names]
+
+
+def questions() -> list[tuple[str, dict[str, Any]]]:
+    from . import users
+    return [*users.questions(TABLES), (TOTALS_TABLE, SPENDING_SELECT), (TOTALS_TABLE, TOTALS_SELECT), (FYLKE_TOTALS_TABLE, FYLKE_TOTALS_SELECT)]

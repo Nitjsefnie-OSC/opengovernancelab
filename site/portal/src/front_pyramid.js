@@ -98,10 +98,12 @@ const frontPyramid = (() => {
     // Held still while someone points at it or has the keyboard on it. A finger that has opened the Twin leaves the focus here, and does not hold it.
     const on = { pointer: false, keys: false }, hold = (what, held) => e => { on[what] = held && (what !== "keys" || e.target.matches(":focus-visible")); moving = !still() && !on.pointer && !on.keys; go(); };
     box.addEventListener("pointerenter", hold("pointer", true)); box.addEventListener("pointerleave", hold("pointer", false)); box.addEventListener("focusin", hold("keys", true)); box.addEventListener("focusout", hold("keys", false));
+    // Less motion chosen while the page is open holds the picture at once, and draws it whole.
+    const calm = matchMedia("(prefers-reduced-motion: reduce)"), settle = () => { moving = !calm.matches && !on.pointer && !on.keys; draw(); go(); };
     const recolour = () => { colours(); draw(); }, night = matchMedia("(prefers-color-scheme: dark)"), sight = new IntersectionObserver(rows => { seen = rows.at(-1).isIntersecting; go(); }), size = new ResizeObserver(() => { W = canvas.clientWidth; H = canvas.clientHeight; draw(); });
     const theme = new MutationObserver(recolour), cover = new MutationObserver(go);   // `inert` is set on the page while Utforsk lies over it
-    function left() { sight.disconnect(); size.disconnect(); theme.disconnect(); cover.disconnect(); night.removeEventListener("change", recolour); document.removeEventListener("visibilitychange", go); }
-    sight.observe(canvas); size.observe(canvas); night.addEventListener("change", recolour); document.addEventListener("visibilitychange", go);
+    function left() { sight.disconnect(); size.disconnect(); theme.disconnect(); cover.disconnect(); night.removeEventListener("change", recolour); calm.removeEventListener("change", settle); document.removeEventListener("visibilitychange", go); }
+    sight.observe(canvas); size.observe(canvas); night.addEventListener("change", recolour); calm.addEventListener("change", settle); document.addEventListener("visibilitychange", go);
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] }); for (const part of document.body.children) cover.observe(part, { attributes: true, attributeFilter: ["inert"] });
     colours(); W = canvas.clientWidth; H = canvas.clientHeight; pick(); draw(); box.classList.add("on"); go();
     const from = openableSources(m.sources.filter(p => /^lovdata|oppgaveregisteret/.test(p.source || "")));

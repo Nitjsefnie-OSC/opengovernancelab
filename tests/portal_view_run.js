@@ -65,6 +65,7 @@ const code = [
   "pyramid_money.js",
   "budget_river.js",
   "twin_time.js",
+  "law_stack.js",
   "consequence.js",
   "decision.js",
   "country.js",
