@@ -38,7 +38,7 @@ from law_graph_agent.private_persons import ELEVEN_DIGITS, is_national_id
 from .people import without_people
 
 SMALLEST_CELL = 10
-FORMS_WORDS = ("table form_preview", "data/form_previews.json", "data/form_preview/*.json")  # the words of a form, which can say who to ask: read for names too
+FORMS_WORDS = ("table form_preview", "data/form_previews.json", "data/form_preview/*.json", "tvilling/skj-*.json")  # the words of a form, which can say who to ask: read for names too
 MANY_FILES = 1000  # a folder with fewer is read by one process
 SMALL = f"under {SMALLEST_CELL}"
 
@@ -348,6 +348,8 @@ def place_of(relative: str) -> str:
         return "les/utdaterte-henvisninger*.html"
     if re.fullmatch(r"tvilling/t-\d+\.json", relative):
         return "tvilling/t-*.json"
+    if re.fullmatch(r"tvilling/skj-\d+\.json", relative):
+        return "tvilling/skj-*.json"
     if relative.startswith("demo/") and relative.endswith("/tests.json"):
         return "demo/*/tests.json"
     if relative.startswith("data/build_basis/"):

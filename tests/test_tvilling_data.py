@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 from typing import Any
 
@@ -199,7 +198,7 @@ def test_a_small_build_gets_no_page_and_the_report_says_why(tmp_path: Path):
 
 def folder(tmp_path: Path, page: str, missing: list[dict[str, Any]]) -> Path:
     at = tmp_path / "tvilling"
-    put(at, "om.json", {"missing": missing, "ai": []})
+    put(at, "om.json", {"missing": missing, "ai": marks.of(Source(tmp_path)), "read": []})
     put(at, "win.json", {"shard": {"l1": 0}, "per": 18, "forms": [{"pv": 20}], "tj": [], "demo": {}})
     put(at, "data.json", {"kom": {"rows": [["0301", "Oslo"]]}})
     (at / "index.html").write_text(page, "utf-8")
@@ -257,7 +256,7 @@ def test_the_claims_beside_a_figure_keep_their_mark(tmp_path: Path):
     said = marks.of(Source(topics(tmp_path)))
     (row,) = [r for r in said if r["file"] == "km.json"]
     assert row == {"file": "km.json", "part": "f.h", "from": "data/topics.json/topics[]/figures[]/ask/high", "generated_by": [{"model": "A", "version": "1"}], "written_on": "2026-12-20", "review_status": "unreviewed"}
-    assert marks.faults(tmp_path / "data", {"ai": said}) == []
+    assert marks.faults(tmp_path / "data", {"ai": said, "read": []}) == []
 
 
 def test_a_row_only_a_program_read_says_so(tmp_path: Path):
@@ -266,41 +265,49 @@ def test_a_row_only_a_program_read_says_so(tmp_path: Path):
 
 
 def test_a_new_kind_of_marked_row_stops_the_check(tmp_path: Path):
-    (found,) = marks.faults(topics(tmp_path, advice=MARK) / "data", {"ai": marks.of(Source(tmp_path))})
+    (found,) = marks.faults(topics(tmp_path, advice=MARK) / "data", {"ai": marks.of(Source(tmp_path)), "read": []})
     assert "data/topics.json/topics[]/figures[]/advice" in found
 
 
 def test_a_part_om_json_forgets_stops_the_check(tmp_path: Path):
-    (found,) = marks.faults(topics(tmp_path) / "data", {"ai": []})
-    assert "does not say who wrote km.json f.h" in found
+    said = marks.of(Source(topics(tmp_path)))
+    for row in said:
+        (found,) = marks.faults(tmp_path / "data", {"ai": [r for r in said if r is not row], "read": []})
+        assert f"does not say who wrote {row['file']} {row['part']}" in found  # what the step itself reads out of the sources, too
 
 
-def test_every_file_with_marks_that_is_read_is_known():
-    """The program's own text names each file of data/ it reads. A file read and in neither list would be read past the check."""
-    package = Path(marks.__file__).parent
-    source = "".join(p.read_text("utf-8") for p in sorted(package.glob("*.py")) if p.name not in ("marks.py", "pack.py", "check.py"))
-    folders = {m + "/" for m in re.findall(r'(?:each|read|has)\(f?"([a-z_]+)["/]', source)}
-    assert folders == {name for name, _ in marks.PLACES if name.endswith("/")} | set(marks.OTHER_FOLDERS) | set(marks.WITHOUT_MARKS)
+@pytest.mark.parametrize("name", ["role_briefs.json", "forms.json", "new_folder/a.json"])
+def test_marks_in_a_file_nobody_thought_of_are_found_once_it_is_read(tmp_path: Path, name: str):
+    """QA's two mutants of 28 December 2026: a file AI wrote that the step begins to read, and a row that gets a mark in a file it reads already."""
+    put(topics(tmp_path) / "data", name, {"rows": [MARK]})
+    source = Source(tmp_path)
+    said = {"ai": marks.of(source), "read": sorted(source.seen)}
+    assert marks.faults(tmp_path / "data", said) == []  # it is not read, so none of its words are in /tvilling/
+    list(source.each("new_folder")) if "/" in name else source.read(name)
+    (found,) = marks.faults(tmp_path / "data", {**said, "read": sorted(source.seen)})
+    assert name.split("/")[0] in found and "/rows[] is marked" in found
+
+
+def test_a_note_by_the_ai_that_checked_a_row_is_named(tmp_path: Path):
+    put(tmp_path / "data", "service_types.json", [{"legal_basis": [{"fit_note": "x", "checked_by": {"model": "B", "version": "2"}}]}])
+    assert [r["generated_by"] for r in marks.of(Source(tmp_path)) if (r["file"], r["part"]) == ("win.json", "tj.law")] == [[{"model": "B", "version": "2"}]]
 
 
 # --- nobody named, and no wider door than needed (rule 3)
 
-@pytest.mark.parametrize("said", ["Ta kontakt med vår saksbehandler: Kari Nordmann på {}", "Saksbehandler Kari Nordmann, {}", "Kontaktperson: Kari Nordmann ({})", "Behandlet av Kari Nordmann, {}"])
-@pytest.mark.parametrize("reach", ["22 00 00 00", "22000000", "+47 220 00 000", "kari@example.no"])
-def test_a_case_worker_named_in_a_form_is_left_out_everywhere(tmp_path: Path, said: str, reach: str):
-    """Issue #1160. The words are made up."""
-    text = said.format(reach)
+def test_a_case_worker_named_in_a_form_is_left_out_everywhere(tmp_path: Path):
+    """The rule itself is ``people.without_people`` (issue #1160). The words are made up."""
+    text = "Ta kontakt med vår saksbehandler: Kari Nordmann på 22 00 00 00"
     field = {"kind": "one", "label": text, "help": text, "options": [text], "saksbehandler": text, "fields": [{"kind": "notice", "help": text, "kontaktperson": text}]}
     form = {"title": text, "web_address": None, "definition_address": None, "retrieved_at": "2026-12-20", "field_count": 1, "pages": [{"title": text, "fields": [field]}], "forms": [], "services": [], "behandlet_av": text}
     put(tmp_path / "data" / "form_preview", "a.json", form)
     texts.write_form_pictures(Files(tmp_path / "t"), Source(tmp_path))
-    out = (tmp_path / "t" / "skj-0.json").read_text("utf-8")
-    assert "Nordmann" not in out and reach not in out and out.count("[navn utelatt]") == 6
-
-
-@pytest.mark.parametrize("text", ["Saksbehandler: Fyll ut feltet.", "Telefon: 22 00 00 00", "Navn på kontaktperson", None])
-def test_words_that_name_nobody_stand_as_they_are(text: str | None):
-    assert texts._field({"kind": "notice", "help": text})[2] == text
+    path = tmp_path / "t" / "skj-0.json"
+    out = path.read_text("utf-8")
+    assert "Nordmann" not in out and "22 00" not in out and out.count("[navn utelatt]") == 6
+    assert list(privacy.file_faults(path, "tvilling/skj-0.json")) == []
+    path.write_text(json.dumps([{"p": [["Side", 0, [[0, text, None, 0, None, None]]]]}]), "utf-8")
+    assert "names a person" in next(privacy.file_faults(path, "tvilling/skj-0.json"))  # and the check before a folder is published looks here too
 
 
 def test_a_field_with_no_options_listed_is_not_a_field_without_options():
@@ -319,7 +326,7 @@ def test_only_the_purpose_of_a_form_may_give_a_mailbox(tmp_path: Path):
 
 
 def test_an_address_that_stands_only_in_tvilling_is_on_the_list_the_link_check_reads(tmp_path: Path):
-    for name, content in {"data/a.json": {"web_address": "https://known.example/"}, "tvilling/oil.json": {"f": [["Troll", "https://new.example/field", "https://known.example/", "https://lovdata.no/lov/1"]]}}.items():
+    for name, content in {"data/a.json": {"web_address": "https://known.example/"}, "tvilling/oil.json": {"f": [["Troll", "https://new.example/field", "https://known.example/", "https://lovdata.no/lov/1", "https://forvaltningstvilling.no/demo/a/"]]}}.items():
         path = tmp_path / name
         path.parent.mkdir()
         path.write_text(json.dumps(content), "utf-8")

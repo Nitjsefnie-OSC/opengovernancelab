@@ -1,20 +1,20 @@
 """Who wrote what AI wrote (AGENTS.md rule 4). The rows of ``data/`` carry their marks themselves; the short rows of /tvilling/ do not, so ``om.json`` says it for each part.
 
-``PLACES`` has every place in ``data/`` where a row this package reads carries ``generated_by`` or ``review_status``, and where its words go in /tvilling/. ``check_export`` looks for
-such places in the real files, and stops when it finds one that is not here: a new kind of marked row cannot lose its mark unseen.
+``PLACES`` has every place in ``data/`` where a row this package reads carries one of ``MARKS``, and where its words go in /tvilling/. ``Source`` notes every file that is read, ``om.json``
+names them, and ``check_export`` looks for marks in all of them: it stops at a place that is not here, in a file that is here or in one that is not.
 """
 
 from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
 from .common import Source, last_written, models_of
 
-MARKS = ("generated_by", "review_status")
+MARKS = ("generated_by", "review_status", "checked_by")
 NOT_COPIED: tuple[str, ...] = ()
 # (file or folder of data/, place in it): the parts of /tvilling/ its words go into. ``[]`` is a list, ``*`` a map by an id.
 PLACES: dict[tuple[str, str], tuple[str, ...]] = {
@@ -25,6 +25,7 @@ PLACES: dict[tuple[str, str], tuple[str, ...]] = {
     ("build_basis.json", "/shared_parts[]"): NOT_COPIED,
     ("coming_changes.json", "/patterns[]"): NOT_COPIED,
     ("coming_changes.json", "/rows[]/text"): NOT_COPIED,
+    ("doc/", "/section_comments/*[]"): NOT_COPIED,
     ("eu_changes.json", "/acts[]"): ("data.json eu",),
     ("kommune/", "/brief"): NOT_COPIED,
     ("kommune/", "/outlook[]/ties[]"): ("km.json o",),
@@ -65,6 +66,7 @@ PLACES: dict[tuple[str, str], tuple[str, ...]] = {
     ("service_types.json", "[]/description/below"): NOT_COPIED,
     ("service_types.json", "[]/grouping"): ("data.json services",),
     ("service_types.json", "[]/kommune_sites"): NOT_COPIED,
+    ("service_types.json", "[]/legal_basis[]"): ("win.json tj.law",),
     ("service_types.json", "[]/reasoning"): NOT_COPIED,
     ("service_types.json", "[]/sources[]"): ("win.json tj.src",),
     ("service_types.json", "[]/state"): ("win.json tj.st", "win.json tj.ro.u"),
@@ -85,8 +87,6 @@ PLACES: dict[tuple[str, str], tuple[str, ...]] = {
 # What this package itself reads out of the words of the sources, with word lists that AI wrote.
 READ_HERE = ("win.json sup", "win.json tj.ro.t", "win.json tj.ro.kn", "six.json ro", "org.json d", "org.json s", "org.json a", "data.json geo.named")
 PROGRAM = {"model": "program", "version": "ogl_publish"}
-OTHER_FOLDERS = ("doc/",)  # the law's own page: its marks are on comments beside the law, and /tvilling/ takes the law's own words only
-WITHOUT_MARKS = ("form_preview/", "kommune_topics/", "outside_text/")  # nothing in them is written by AI
 _NAME = re.compile(r"[a-z][a-z_]*")
 
 
@@ -103,24 +103,26 @@ def marked(value: Any, place: str = "") -> Iterator[tuple[str, Mapping[str, Any]
             yield from marked(inner, f"{place}[]")
 
 
-def _files(data: Path) -> Iterator[tuple[str, str]]:
-    """The files that ``PLACES`` names and are there: the name in ``PLACES``, and the file."""
-    for name in dict.fromkeys(name for name, _ in PLACES):
+def _files(data: Path, names: Iterable[str] = ()) -> Iterator[tuple[str, str]]:
+    """The files that ``PLACES`` or ``names`` names and are there: the name of the file or its folder, and the file."""
+    for name in dict.fromkeys([*(name for name, _ in PLACES), *names]):
         paths = sorted((data / name).glob("*.json")) if name.endswith("/") else [data / name]
         yield from ((name, path.relative_to(data).as_posix()) for path in paths if path.is_file())
 
 
 def _from(name: str, place: str) -> str:
-    return f"data/{name.rstrip('/')}{place}"
+    return f"data/{name}*.json{place}" if name.endswith("/") else f"data/{name}{place}"
 
 
 def of(source: Source) -> list[dict[str, Any]]:
     """``ai`` in ``om.json``: for each part of /tvilling/ and each place its words come from, who wrote them, and when last."""
     rows: dict[tuple[str, str], list[Mapping[str, Any]]] = {}
     for name, file in _files(source.data):
-        for place, row in marked(source.read(file)):
+        if not any(parts for (named, _), parts in PLACES.items() if named == name):
+            continue
+        for place, row in marked(json.loads((source.data / file).read_text("utf-8"))):  # not through ``source.read``: this is no reading of what the page shows
             if PLACES.get((name, place)):
-                own = {key: value for key, value in row.items() if key in ("generated_by", "written_on", "drafted", "edited_on")}
+                own = {key: value for key, value in row.items() if key in ("generated_by", "checked_by", "written_on", "drafted", "edited_on")}
                 rows.setdefault((name, place), []).append(own)
     out = []
     for (name, place), found in rows.items():
@@ -136,8 +138,8 @@ def of(source: Source) -> list[dict[str, Any]]:
 def faults(data: Path, read: Mapping[str, Any]) -> list[str]:
     """Marked rows whose place nobody has thought of, and parts ``om.json`` does not name. ``read`` is ``om.json``."""
     said = {(row["from"], row["file"], row["part"]) for row in read["ai"] if row["generated_by"] and row["review_status"] == "unreviewed"}
-    out: dict[str, None] = {}
-    for name, file in _files(data):
+    out: dict[str, None] = {f"tvilling/om.json does not say who wrote {part}, which tvilling reads out of the sources": None for part in READ_HERE if ("data/", *part.split(" ", 1)) not in said}
+    for name, file in _files(data, read["read"]):
         for place, _ in marked(json.loads((data / file).read_text("utf-8"))):
             if (name, place) not in PLACES:
                 out[f"{_from(name, place)} is marked as written by AI or not reviewed, and tvilling/marks.py does not say where it goes"] = None
