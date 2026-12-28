@@ -200,6 +200,7 @@ function focusGraph(centre, groups) {
 }
 
 async function section(id) {
+  const movedOn = pageWatch();
   if (id.startsWith("outside_text:")) return outsideText(id);   // a text outside the sections (issue #515) has the same kind of address
   const [body, incoming, outgoing, acts, history] = await Promise.all([api("/sections/" + enc(id)), all("/sections/" + enc(id) + "/referred-by"), all("/sections/" + enc(id) + "/refers-to"),
                                                               api("/sections/" + enc(id) + "/eu-acts"), api("/sections/" + enc(id) + "/changes")]);
@@ -223,6 +224,7 @@ async function section(id) {
   const s = body.data, d = s.document;
   // Many forms state a whole law or regulation as their legal basis and no section: they are counted for the document, and said to be so.
   const onDocument = await formsOn("/documents/" + enc(d.id) + "/forms");
+  if (movedOn()) return;
   const wholeForms = onDocument ? new Set(onDocument.data.filter(l => l.to_kind !== "section").map(l => l.form_id)).size : 0;
   const name = sectionNameWithTitle(s.number, s.title), law = docName(d.title, d.short_title);
   const title = sectionLabel(s.number, s.title, "Artikkel ");
@@ -438,7 +440,9 @@ function inOrder(sections, waiting, last) {
   return items;
 }
 async function outsideText(id) {
+  const movedOn = pageWatch();
   const body = await api("/outside-texts/" + enc(id)), t = body.data, d = t.document;
+  if (movedOn()) return;
   visit(short(outsideName(t), 40) + " " + short(docName(d.title, d.short_title), 26));
   show(trailBar(),
     el("p", { class: "crumbs" }, link("document/" + enc(d.id), d.title), t.headings_above.map(h => [" › ", h])),
@@ -455,6 +459,7 @@ async function outsideText(id) {
 }
 
 async function documentView(id) {
+  const movedOn = pageWatch();
   const [body, sections, incoming, acts, forms] = await Promise.all([api("/documents/" + enc(id)), api("/documents/" + enc(id) + "/sections", { limit: 200 }),
     api("/documents/" + enc(id) + "/referred-by", { limit: 1 }), api("/documents/" + enc(id) + "/eu-acts", { limit: 200 }),
     api("/documents/" + enc(id) + "/forms", { limit: 1 }).catch(notThere)]);   // a build without forms says nothing about them
@@ -472,6 +477,7 @@ async function documentView(id) {
   const commented = comments && comments.data.length ? comments : null;
   const korHere = await api("/documents/" + enc(id) + "/kor-duties", { limit: 200 }).catch(notThere);   // null when the build does not have the register
   const meets = d.kind === "law" ? await dutyServicesOf(id) : null;
+  if (movedOn()) return;
   visit(short(docName(d.title, d.short_title), 30));
   const sectionList = el("ul", { class: "list" });
   const texts = (await all("/documents/" + enc(id) + "/outside-texts", {}, 10000).catch(error => notThere(error) || { data: [] })).data, waiting = [...texts];
@@ -497,6 +503,7 @@ async function documentView(id) {
     .map(x => ({ label: sectionName(x.number), sub: number(x.referred_by) + " viser hit", hash: "section/" + enc(x.id) }));
   const euNodes = [...carried, ...named].map(a => ({ label: a.act.toUpperCase(), sub: a.carries_out ? "sier selv: gjennomfører" : "nevnt", hash: "eu-act/" + enc(a.act) }));
   const onDocument = await formsOn("/documents/" + enc(id) + "/forms");
+  if (movedOn()) return;
   const seenForms = new Set();
   const skjema = onDocument ? onDocument.data.map(formNode).filter(n => !seenForms.has(n.hash) && seenForms.add(n.hash)) : [];
   const picture = focusGraph({ label: docName(d.title, d.short_title), sub: KIND[d.kind] || d.kind }, [
@@ -541,6 +548,7 @@ async function documentView(id) {
 }
 
 async function euAct(act) {
+  const movedOn = pageWatch();
   const holder = el("ul", { class: "list" });
   const wrap = el("div", {}, holder);
   const load = async (after, button) => {
@@ -553,10 +561,12 @@ async function euAct(act) {
     return body;
   };
   const body = await load(null, null);
+  if (movedOn()) return;
   const other = body.page.other_form;
   const celex = /^3\d{4}[a-z]{1,2}\d{4}$/.test(act) ? "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:" + act.toUpperCase() : null;   // the number as the EU's own register writes it
   visit("EU " + act.toUpperCase());
   const linking = await all("/eu-acts/" + enc(act));
+  if (movedOn()) return;
   const node = r => ({ label: short(docName(r.title, r.short_title), 24), sub: number(r.mentions) + (r.mentions === 1 ? " lenke" : " lenker"), hash: "document/" + enc(r.document_id), n: r.mentions });
   const picture = focusGraph({ label: act.toUpperCase(), sub: "EU-rettsakt" }, [
     { key: "gjennomforer", nodes: linking.data.filter(r => r.carries_out).map(node).sort((x, y) => y.n - x.n), max: 5 },

@@ -105,8 +105,10 @@ const clientNotice = (() => {
 
 // The changed sections that forms rest on, by when the change applies as the note under each section says it.
 async function noticeHome(says) {
+  const movedOn = pageWatch();
   const at = "arbeidsbenk/naering/", today = new Date().toLocaleDateString("sv-SE"), saved = workbench.drafts("naering"), [body, links] = await Promise.all([everyRow("/changed-sections", { on: "forms", kind: "law" }).catch(notThere), everyRow("/form-links").catch(notThere)]);
   const rows = body ? body.data : [], notes = await Promise.all(rows.map(r => api("/sections/" + enc(r.section_id) + "/changes").then(b => b.data, notThere)));
+  if (movedOn()) return;
   const items = rows.map((r, i) => { const c = notes[i] && clientNotice.changesFor(notes[i], {}, r, today)[0], st = c ? c.st : clientNotice.standingOf("", r.act_href), forms = links ? [...new Map(links.data.filter(l => l.to_id === r.section_id).map(l => [l.form_id, l])).values()] : []; return { r, st, forms, words: c ? c.words : actWords(r.act_href), lawDay: c ? c.lawDay : r.in_force, group: c ? c.group : "now", on: st.date || (c ? c.lawDay || c.date : r.in_force) || "" }; });
   const item = ({ r, st, forms, words, lawDay }) => el("li", {}, st.date ? el("span", { class: "tag" }, day(st.date)) : null, link(at + enc(r.section_id), docName(r.title, r.short_title) + " " + sectionLabel(r.number, r.section_title)),
     el("div", { class: "soft" }, "Endring ved " + words + "." + (st.several ? " Deler av endringen har ulik dato." : st.date || st.open ? "" : " Lovdata oppgir ingen egen dato for paragrafen." + (lawDay ? " Lovens siste endring gjelder fra " + day(lawDay) + "." : ""))),
@@ -123,10 +125,13 @@ async function noticeHome(says) {
 }
 
 async function noticeBench(id) {
+  const movedOn = pageWatch();
   if (!id) return noticeHome();
   const path = "/sections/" + enc(id), body = await api(path).catch(notThere);
+  if (movedOn()) return;
   if (!body) return noticeHome("Vi fant ikke paragrafen i adressen. Den kan ha fått et nytt nummer, eller adressen er feil.");
   const d = body.data.document, [links, forms, history, changed, written] = await Promise.all([formsOn(path + "/forms"), everyRow("/forms").catch(notThere), api(path + "/changes").catch(notThere), everyRow("/changed-sections", { on: "forms", kind: "law" }).catch(notThere), api("/notice-texts").catch(notThere)]);
+  if (movedOn()) return;
   const at = links && links.provenance.find(p => String(p.source).includes("oppgaveregisteret")), from = history && history.page ? history.page.every_act_marked_from : undefined, named = links ? new Set(links.data.map(l => l.form_id)) : null, texts = written ? written.data : null;
   const base = sectionReport.matterOf({ section: body.data, asOf: body.build.law_data_as_of, registerAsOf: at && at.as_of, forms: links ? links.data : null });
   const m = { ...clientNotice.matterOf(base, { changes: history && d.kind === "law" ? history.data : null, isLaw: d.kind === "law", today: new Date().toLocaleDateString("sv-SE"), head: changed ? changed.data.find(r => r.section_id === id) : null, limits: from === undefined ? notComplete : checkedAgainstActs(from),

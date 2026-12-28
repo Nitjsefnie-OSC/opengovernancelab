@@ -348,6 +348,12 @@ function dataTable(caption, columns, rows, options) {
   draw();
   return node;
 }
+// A view waits for its data, and the reader can move on meanwhile (issue #1045). The router turns the page before it opens a view.
+// A view that waits takes `const movedOn = pageWatch()` first and asks `if (movedOn()) return;` after its last wait, before it draws,
+// names the page (visit) or writes the address. So a late answer never draws over the page the reader has moved to.
+let pagesTurned = 0;
+function turnPage() { pagesTurned++; }
+function pageWatch() { const mine = pagesTurned; return () => mine !== pagesTurned; }
 function show(...nodes) { view.replaceChildren(...nodes.flat(4).filter(n => n !== null && n !== undefined && n !== false)); }
 // A view that could not be made is a view too: it has a heading, so the tab and a screen reader say that it failed.
 // A part of a view that a build may lack is asked for with .catch(notThere): null when it is not there. A request that did

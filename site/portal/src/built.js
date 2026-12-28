@@ -12,7 +12,9 @@ const STORE_TEST = [
   ["Finne paragrafene flest viser til", "0,3 s", "0,5 s"],
 ];
 async function builtView() {
+  const movedOn = pageWatch();
   const body = await api("/build").catch(() => null);
+  if (movedOn()) return;
   const part = (title, ...nodes) => el("section", { class: "group", style: "margin-top:28px" }, el("h2", { class: "small" }, title), nodes);
   const items = lines => el("ul", {}, lines.map(l => el("li", {}, l)));
   const out = (href, words) => el("a", { href, rel: "noopener", target: "_blank" }, words);

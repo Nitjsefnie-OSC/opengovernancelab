@@ -108,7 +108,9 @@ const formMessage = (() => {
 const agencyKey = "arbeidsbenk-etat";
 // The forms of one agency that state a basis we did not find in the data, by name. It says how many forms the agency has in all, and never that one is without a basis.
 async function formOwnerList(orgnr) {
+  const movedOn = pageWatch();
   const [body, links] = await Promise.all([everyRow("/forms"), everyRow("/form-links")]), rows = formRows(body.data, links.data);
+  if (movedOn()) return;
   const agencies = [...new Map(rows.map(r => [r.owner_organisation_number, r.owner_name])).entries()].filter(([n]) => n).sort((a, b) => a[1].localeCompare(b[1], "nb"));
   const chosen = agencies.find(([n]) => n === (orgnr || keep.get(agencyKey))) || null, pick = el("select", { id: "wb-etat" }, el("option", { value: "" }, "Velg etat"), agencies.map(([n, name]) => el("option", { value: n, selected: chosen && chosen[0] === n ? "" : null }, name)));
   pick.addEventListener("change", () => { keep.set(agencyKey, pick.value); location.hash = "#arbeidsbenk/skjema" + (pick.value ? "/etat-" + pick.value : ""); });
@@ -127,9 +129,11 @@ async function formOwnerList(orgnr) {
 }
 
 async function formBench(id) {
+  const movedOn = pageWatch();
   if (!id) return formOwnerList("");
   if (id.startsWith("etat-")) return formOwnerList(id.slice(5));
   const [body, links, changes] = await Promise.all([everyRow("/forms"), everyRow("/form-links"), everyRow("/changed-sections", { on: "forms" }).catch(notThere)]), form = body.data.find(f => f.id === id);
+  if (movedOn()) return;
   if (!form) { visit("Arbeidsbenk"); show(el("h1", { class: "small" }, "Fant ikke skjemaet"), el("p", {}, "Skjemaet er ikke lenger i registeret slik vi leste det, eller adressen er feil. ", link("arbeidsbenk/skjema", "Velg et skjema"))); foot(body); return; }
   const at = body.provenance.find(p => String(p.source).includes("oppgaveregisteret")), law = body.build.law_data_as_of || {}, cut = d => d ? d.slice(0, 10) : null;
   const m = { ...formMessage.matterOf(form, links.data, changes ? changes.data : [], { register: cut(at && at.as_of), laws: cut(law.laws), regulations: cut(law.regulations) }), code: "", areas: [], figures: null, duties: null, lawSource: {} };

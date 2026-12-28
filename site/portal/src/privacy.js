@@ -43,7 +43,9 @@ function forgetButton() {   // asked twice, since a draft in a workbench is gone
   return el("div", {}, el("p", {}, first), ask, says);
 }
 async function privacyView() {
+  const movedOn = pageWatch();
   const body = await api("/build").catch(() => null);
+  if (movedOn()) return;
   const items = lines => el("ul", {}, lines.map(l => el("li", {}, l)));
   const part = (title, ...nodes) => el("section", { class: "group", style: "margin-top:28px" }, el("h2", { class: "small" }, title), nodes);
   const out = (href, words) => el("a", { href, rel: "noopener" }, words);
