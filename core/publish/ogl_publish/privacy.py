@@ -13,7 +13,8 @@ new file cannot forget them. A finding stops the publication.
    table's, input's, file's or field's name, and there takes only counts of at least that size, "under 10", and short
    codes, so that a reader's own words are never published either.
 3. **No protected trait** (nationality, ethnicity, health, religion and the others in ``TRAITS``) is a field, or is
-   listed under ``features`` as something a model reads. There is no list of exceptions.
+   listed under ``features`` as something a model reads. ``INVENTED_TRAITS`` names the only exceptions: four
+   fields in the demos' invented test cases, which the owner said yes to on 28 December 2026. What a model reads has none.
 
 What the checks cannot see: a person's name in a field whose name says something else, and a list without field names
 (``data/documents.json``), whose values come from tables that are checked by name. A new source is still read by a person.
@@ -149,6 +150,9 @@ NAMED: dict[tuple[str, str], str] = {
     ("feed/changes-with-forms.xml", "author"): _PROJECT,
     ("feed/changes-with-forms.xml", "name"): _PROJECT,
 }
+# (file, field) that may bear the name of a protected trait: the demos' test cases, which are invented and about nobody. The owner's decision of
+# 28 December 2026. The contract has the same rows; a new one needs a new decision.
+INVENTED_TRAITS = {("demo/*/tests.json", field): _INVENTED for field in ("health", "healthDoc", "healthEnd", "healthOpen")}
 # (file, field) whose value is a map from a value of the data to a count, so that its keys are not names of fields: a
 # rundskriv's slug may say "helse". The map's own name is still judged, and so is what stands under each key.
 KEYED_BY_DATA = {("data/build.json", field) for field in ("by_basis", "by_chain_level", "by_change", "by_issuer_level", "by_kind_of_duty", "by_level", "by_origin", "by_place_read", "by_reading", "by_relation", "by_role", "by_rundskriv", "by_status", "by_timing")}
@@ -241,7 +245,7 @@ def from_readers(name: str) -> bool:
 
 def _name_faults(place: str, field: str, holds_text: bool = True) -> Iterator[str]:
     spaced = _spaced(field)
-    if _TRAIT.search(spaced):
+    if _TRAIT.search(spaced) and (place, field) not in INVENTED_TRAITS:
         yield f"{place}: the field {field!r} is a protected trait"
     if (_PERSON.search(spaced) or holds_text and _WORD.search(spaced)) and (place, field) not in NAMED:
         yield f"{place}: the field {field!r} can be about a person and the contract does not name it"

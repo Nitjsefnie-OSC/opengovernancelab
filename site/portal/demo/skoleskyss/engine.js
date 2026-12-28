@@ -30,10 +30,10 @@
     return out;
   };
   const healthMissing = (f) => {
-    if (!f.need || f.need === "ingen") return [];
+    if (!f.health || f.health === "ingen") return [];
     const out = [];
-    if (!f.needShown) out.push("Send en uttalelse fra lege eller annet helsepersonell. Den skal si hva helsen betyr på skoleveien. Vi trenger ikke hele sykehistorien.");
-    if (f.need === "midlertidig" && (!f.needEnds || f.needEnds < PROTO.TODAY)) out.push("Hvor lenge trenger barnet skyss? Vi trenger en dato fram i tid.");
+    if (!f.healthDoc) out.push("Send en uttalelse fra lege eller annet helsepersonell. Den skal si hva helsen betyr på skoleveien. Vi trenger ikke hele sykehistorien.");
+    if (f.health === "midlertidig" && (!f.healthEnd || f.healthEnd < PROTO.TODAY)) out.push("Hvor lenge trenger barnet skyss? Vi trenger en dato fram i tid.");
     return out;
   };
   const roadMissing = (f) => (f.childTraffic === "som" || f.childTraffic === "mer" ? [] : ["Hvordan klarer barnet seg i trafikken? Du kan svare selv, eller be læreren gjøre det."]);
@@ -94,7 +94,7 @@
     if (f.view === "ga") add(con, "Eleven vil helst gå selv.", "HEARD", "BEST");
     add(pro, "Eleven trenger ikke være helt ute av stand til å gå. Det er nok at veien er tyngre enn vanlig på grunn av helsen.", "NEED");
     add(con, "En skade eller diagnose er ikke nok alene. Den må gjøre at eleven trenger skyss.", "NEED");
-    if (f.need === "midlertidig") add(con, "Behovet er midlertidig og er meldt til og med " + PROTO.day(f.needEnds) + ". Det kan bli mindre før den tid.", "NEED");
+    if (f.health === "midlertidig") add(con, "Behovet er midlertidig og er meldt til og med " + PROTO.day(f.healthEnd) + ". Det kan bli mindre før den tid.", "NEED");
     return {
       text: "Gjør skaden, sykdommen eller funksjonsevnen at eleven trenger skyss? Les uttalelsen fra helsepersonell først. Systemet vet ikke hva som står i den. Se på hva helsen betyr på skoleveien, ikke på navnet på diagnosen.",
       for: pro, against: con,
@@ -109,24 +109,24 @@
 
   // ---------- who decides, and for how long ----------
   const bodyOf = (c) => {
-    if (yes(c, "distance") || yes(c, "need")) return "Fylkeskommunen";
+    if (yes(c, "distance") || yes(c, "health")) return "Fylkeskommunen";
     if (yes(c, "road")) return "Kommunen";
-    if (c.r.road === "no") return c.r.need === "no" || !c.f.road ? "Fylkeskommunen og kommunen" : "Kommunen";
+    if (c.r.road === "no") return c.r.health === "no" || !c.f.road ? "Fylkeskommunen og kommunen" : "Kommunen";
     return "Fylkeskommunen";
   };
-  const temporary = (c) => c.f.need === "midlertidig";
-  const lastingHealth = (c) => yes(c, "need") && !temporary(c);
+  const temporary = (c) => c.f.health === "midlertidig";
+  const lastingHealth = (c) => yes(c, "health") && !temporary(c);
   const loseInSecond = (c) => yes(c, "distance") && c.f.grade === 1 && c.f.metres <= OTHER_LIMIT && !lastingHealth(c);
   const periodOf = (c) => {
     if (lastingHealth(c)) return "så lenge barnet trenger det på grunn av helsen";
     if (loseInSecond(c)) return "ut dette skoleåret";
     if (yes(c, "distance")) return "ut 10. trinn, så lenge adressen og skolen er de samme";
-    if (yes(c, "need")) return "til og med " + PROTO.day(c.f.needEnds);
+    if (yes(c, "health")) return "til og med " + PROTO.day(c.f.healthEnd);
     if (yes(c, "road")) return c.v.winter ? "fra 1. november til 31. mars, så lenge skoleveien er som i dag" : "hele skoleåret, så lenge skoleveien er som i dag";
     return "ut dette skoleåret";
   };
   // Transport for a passing injury answers only part of it when the road may be dangerous too.
-  const roadLater = (c) => !yes(c, "distance") && yes(c, "need") && temporary(c) && roadSigns(c.f);
+  const roadLater = (c) => !yes(c, "distance") && yes(c, "health") && temporary(c) && roadSigns(c.f);
 
   // ---------- parts of the letters ----------
   const complain = (c) => {
@@ -139,7 +139,7 @@
   const overruled = (run) => run.steps.filter((s) => s.overridden).map((s) => ({ head: "En saksbehandler endret ett av svarene", rules: s.rules,
     text: "Systemet svarte først " + (s.overridden.from === "yes" ? "ja" : "nei") + " på spørsmålet «" + s.title + "» En saksbehandler endret svaret til " + (s.result === "yes" ? "ja" : "nei") + ". Grunnen er: " + s.overridden.reason + "." }));
   // Only say that the child's best interest was weighed when a person has made a judgement in the case.
-  const weighed = (c) => ["yes", "no"].includes(c.r.road) || ["yes", "no"].includes(c.r.need);
+  const weighed = (c) => ["yes", "no"].includes(c.r.road) || ["yes", "no"].includes(c.r.health);
   const viewRules = (c) => (weighed(c) ? ["HEARD", "BEST"] : ["HEARD"]);
   const weighedText = (f) => (f.view === "ingen" ? "Hva som er best for barnet, hører med i vurderingen likevel." : "Det hører med i vurderingen, sammen med hva som er best for barnet.");
   const judged = (run, id) => { const a = stepOf(run, id).answer; return a && a.reason ? " Dette veide tyngst: " + a.reason + "." : ""; };
@@ -151,33 +151,33 @@
   const roadText = (c, run) => "En saksbehandler har vurdert både veien og barnet. Om veien: " + list(roadFacts(c.f)) + ". " + childFacts(c.f) + " Saksbehandleren mener at " +
     (yes(c, "road") ? (c.v.winter ? "veien er særlig farlig eller vanskelig for barnet om vinteren, men ikke resten av året." : "veien er særlig farlig eller vanskelig for barnet.")
       : c.v.escort ? "veien ikke er særlig farlig når barnet går sammen med en voksen. Kommunen ordner følget." : "faren ikke er så mye større enn vanlig at den gir rett til skyss.") + judged(run, "road");
-  const healthText = (c, run) => "En saksbehandler har lest uttalelsen fra helsepersonell og vurdert hva helsen betyr på skoleveien. Saksbehandleren mener at " + (yes(c, "need") ? "barnet trenger skyss." : "helsen ikke gjør at barnet trenger skyss.") + judged(run, "need");
+  const healthText = (c, run) => "En saksbehandler har lest uttalelsen fra helsepersonell og vurdert hva helsen betyr på skoleveien. Saksbehandleren mener at " + (yes(c, "health") ? "barnet trenger skyss." : "helsen ikke gjør at barnet trenger skyss.") + judged(run, "health");
   const HOW = { head: "Slik har vi behandlet saken", rules: ["GDPR", "REASON"], text: "Et datasystem har sammenlignet målingen med grensen i loven og sjekket reglene. Et menneske har sett på saken før brevet ble sendt. Alt som krever skjønn, er avgjort av et menneske." };
 
   const childYes = (c) => "Du får skyss til og fra skolen" + (c.v.winter && yes(c, "road") ? " om vinteren" : "") + ". " +
-    (yes(c, "distance") ? "Det er fordi du har lang skolevei." : yes(c, "need") ? "Det er fordi du trenger det på grunn av helsen din." : yes(c, "road") ? (c.v.winter ? "Da er veien for farlig å gå. Resten av året kan du gå." : "Det er fordi en del av veien er for farlig.") : "En voksen som jobber med skoleskyss, har bestemt det.") +
+    (yes(c, "distance") ? "Det er fordi du har lang skolevei." : yes(c, "health") ? "Det er fordi du trenger det på grunn av helsen din." : yes(c, "road") ? (c.v.winter ? "Da er veien for farlig å gå. Resten av året kan du gå." : "Det er fordi en del av veien er for farlig.") : "En voksen som jobber med skoleskyss, har bestemt det.") +
     " Er det noe du lurer på, eller blir noe på turen skummelt? Si det til en voksen du stoler på.";
   const childNo = (c) => (c.v.escort ? "Du får ikke skyss, men en voksen skal gå sammen med deg på skoleveien. " : "Du får ikke skyss til skolen. ") +
-    (yes(c, "distance") || yes(c, "need") || yes(c, "road") ? "En voksen som jobber med skoleskyss, har bestemt det. " : "Veien din er ikke lang nok til at du får skyss på trinnet ditt. ") +
-    (c.r.need === "no" ? "En voksen har også lest om helsen din, og mener at du ikke trenger skyss på grunn av den. " : "") +
+    (yes(c, "distance") || yes(c, "health") || yes(c, "road") ? "En voksen som jobber med skoleskyss, har bestemt det. " : "Veien din er ikke lang nok til at du får skyss på trinnet ditt. ") +
+    (c.r.health === "no" ? "En voksen har også lest om helsen din, og mener at du ikke trenger skyss på grunn av den. " : "") +
     (c.r.road === "no" && !c.v.escort ? "En voksen har også sett på om veien er for farlig, og mener at du kan gå den. " : "") +
     (c.f.view === "ingen" ? "Du ville ikke si noe da vi spurte, og det er lov. " : "Vi har lest det du sa. ") + "Er noe på veien skummelt? Si det til en voksen du stoler på. Da kan vi se på det igjen.";
 
   const grantedLetter = (c, run) => {
     const f = c.f, parts = [], add = (head, text, ...rules) => parts.push({ head, text, rules });
-    const none = !yes(c, "distance") && !yes(c, "need") && !yes(c, "road");   // a person said yes although no single ground was met
-    const main = yes(c, "distance") ? "DIST" : yes(c, "need") ? "HEALTH" : yes(c, "road") ? "ROAD" : "REASON", WHY = "Derfor får barnet skyss";
+    const none = !yes(c, "distance") && !yes(c, "health") && !yes(c, "road");   // a person said yes although no single ground was met
+    const main = yes(c, "distance") ? "DIST" : yes(c, "health") ? "HEALTH" : yes(c, "road") ? "ROAD" : "REASON", WHY = "Derfor får barnet skyss";
     parts.push({ text: "Barnet ditt får gratis skyss til og fra skolen. Det gjelder " + periodOf(c) + "." + (yes(c, "road") && c.v.winter ? " Resten av året får barnet ikke skyss." : "") + " Regelen står i opplæringslova § 4-1.", rules: [main, "TIME"] });
     if (none) add(WHY, (weighed(c) ? "Først så det ut til at ingen av grunnene i loven var oppfylt." : "Systemet fant ingen av grunnene i loven.") + " En saksbehandler har sett på saken og mener at barnet likevel har rett til skyss. Grunnen står lenger ned i brevet.", "DIST", "ROAD", "HEALTH", "REASON");
     if (yes(c, "distance")) add(WHY, distanceText(c, run), "DIST", "MEASURE", "REASON");
-    if (c.r.need === "yes" || c.r.need === "no") add(yes(c, "need") && !yes(c, "distance") ? WHY : "Om helsen", healthText(c, run), "HEALTH", "NEED", "REASON");
+    if (c.r.health === "yes" || c.r.health === "no") add(yes(c, "health") && !yes(c, "distance") ? WHY : "Om helsen", healthText(c, run), "HEALTH", "NEED", "REASON");
     if (c.r.road === "yes" || c.r.road === "no") add(yes(c, "road") ? WHY : "Om veien", roadText(c, run), "ROAD", "ROADTEST", "OMBUD", "SEASON");
-    if (c.v.needOpen) add("Vil du at vi også vurderer helsen?", "Avstanden gir skyss uansett, så skyssen trenger ikke vente. " + (f.sfo ? "Skyss til og fra SFO er ikke avgjort ennå. " : "") + "Men helsen kan gi rett til skyss helt hjemmefra, og til og fra SFO. Da trenger vi dette: " + healthMissing(f).join(" ") + " Svar gjerne innen " + dueDay() + ". Trenger du mer tid, si fra.", "HEALTH", "MISSING", "TIME");
-    if (c.r.sfo === "yes") add("Skyss til og fra SFO", "Skyssen gjelder også til og fra SFO, men ikke i skoleferiene." + (yes(c, "need") && temporary(c) ? " Skyssen til og fra SFO varer til og med " + PROTO.day(f.needEnds) + "." : ""), "HEALTH");
+    if (c.v.healthOpen) add("Vil du at vi også vurderer helsen?", "Avstanden gir skyss uansett, så skyssen trenger ikke vente. " + (f.sfo ? "Skyss til og fra SFO er ikke avgjort ennå. " : "") + "Men helsen kan gi rett til skyss helt hjemmefra, og til og fra SFO. Da trenger vi dette: " + healthMissing(f).join(" ") + " Svar gjerne innen " + dueDay() + ". Trenger du mer tid, si fra.", "HEALTH", "MISSING", "TIME");
+    if (c.r.sfo === "yes") add("Skyss til og fra SFO", "Skyssen gjelder også til og fra SFO, men ikke i skoleferiene." + (yes(c, "health") && temporary(c) ? " Skyssen til og fra SFO varer til og med " + PROTO.day(f.healthEnd) + "." : ""), "HEALTH");
     if (c.r.sfo === "no") add("Nei til skyss til og fra SFO", stepOf(run, "sfo").overridden ? "Skyssen gjelder ikke til og fra SFO. Det har en saksbehandler bestemt. Grunnen står lenger ned i brevet." : "Skyssen gjelder ikke til og fra SFO. Loven gir bare rett til det når barnet trenger skyss på grunn av skade, sykdom eller nedsatt funksjonsevne. De dagene barnet ikke er på SFO, gjelder skyssen som vanlig.", "HEALTH");
-    if (roadLater(c)) add("Om veien etterpå", "Veien kan være farlig også når barnet er friskt igjen. Det skal kommunen vurdere før skyssen stopper " + PROTO.day(f.needEnds) + ". Du får et eget svar om veien.", "ROAD", "BODY");
+    if (roadLater(c)) add("Om veien etterpå", "Veien kan være farlig også når barnet er friskt igjen. Det skal kommunen vurdere før skyssen stopper " + PROTO.day(f.healthEnd) + ". Du får et eget svar om veien.", "ROAD", "BODY");
     add("Det barnet ditt har sagt", "Barnet ditt " + VIEW[f.view] + ". " + (f.view === "ga" ? "Barnet kan gå når dere vil. Retten til skyss er der likevel." : weighed(c) ? weighedText(f) : "Det er skrevet inn i saken."), ...viewRules(c));
-    add("Hva skjer nå", "Du får et eget brev om når og hvor barnet blir hentet. " + (yes(c, "need") ? "Når helsen er grunnen, starter skyssen vanligvis hjemme." : "Barnet må kanskje gå et stykke til holdeplassen. Det stykket skal være trygt for barnet, og et menneske skal sjekke det.") + " Si fra hvis reisen blir for lang eller utrygg.", "STOP", "SAFE");
+    add("Hva skjer nå", "Du får et eget brev om når og hvor barnet blir hentet. " + (yes(c, "health") ? "Når helsen er grunnen, starter skyssen vanligvis hjemme." : "Barnet må kanskje gå et stykke til holdeplassen. Det stykket skal være trygt for barnet, og et menneske skal sjekke det.") + " Si fra hvis reisen blir for lang eller utrygg.", "STOP", "SAFE");
     if (loseInSecond(c)) add("Dette bør du vite om neste skoleår", "Når barnet begynner på 2. trinn, blir grensen fire kilometer. Da gir ikke avstanden rett til skyss lenger. Mener du at en del av veien er særlig farlig eller vanskelig, kan du søke kommunen allerede nå.", "DIST", "ROAD", "BODY");
     parts.push(...overruled(run));
     add("Til deg som går på skolen", childYes(c), "HEARD", main);
@@ -189,14 +189,14 @@
     const f = c.f, parts = [], add = (head, text, ...rules) => parts.push({ head, text, rules });
     parts.push({ rules: ["DIST", "ROAD", "HEALTH"], text: c.v.escort ? "Barnet ditt får ikke skyss, men får gå sammen med en voksen til og fra skolen. Regelen om skyss står i opplæringslova § 4-1. Her kan du lese hvorfor, og hva du kan gjøre hvis du er uenig." : "Barnet ditt får ikke gratis skoleskyss. Vi vet at det kan bety mye for hverdagen deres. Regelen står i opplæringslova § 4-1. Her kan du lese hvorfor, og hva du kan gjøre." });
     add("Avstanden", distanceText(c, run) + (f.grade === 2 && f.metres > FIRST_LIMIT ? " På 1. trinn er grensen to kilometer. Derfor kan et barn ha hatt skyss i fjor og ikke ha rett til det nå, selv om veien er den samme." : ""), "DIST", "MEASURE", "REASON");
-    if (c.r.need === "no" || c.r.need === "yes") add("Helsen", healthText(c, run), "HEALTH", "NEED", "REASON");
+    if (c.r.health === "no" || c.r.health === "yes") add("Helsen", healthText(c, run), "HEALTH", "NEED", "REASON");
     if (c.r.road === "no" || c.r.road === "yes") add("Veien", roadText(c, run), "ROAD", "ROADTEST", "OMBUD", "SEASON", "REASON");
     // The road is safe enough only while the escort is there, so the letter must say what happens when it is not.
     if (c.v.escort) add("Hva skjer nå", "Kommunen gir deg beskjed om hvem som går sammen med barnet, og når det starter. Svaret bygger på at følget er på plass begge veier hver skoledag. Er det ikke det, si fra til kommunen med en gang. Da må kommunen se på retten til skyss på nytt.", "ROAD", "SEASON");
     add("Det barnet ditt har sagt", "Barnet ditt " + VIEW[f.view] + ". " + (f.view === "skyss" || f.view === "utrygg" ? (weighed(c) ? weighedText(f) : "Det forstår vi godt.") + " Men loven gir bare rett til skyss når minst én av grunnene i loven er oppfylt." : weighed(c) ? weighedText(f) : "Det er skrevet inn i saken."), ...viewRules(c));
     parts.push(...overruled(run));
     if (f.sfo) add("Skyss til og fra SFO", "Barnet får heller ikke skyss til og fra SFO. Loven gir bare rett til det når barnet trenger skyss på grunn av skade, sykdom eller nedsatt funksjonsevne.", "HEALTH");
-    if (c.r.road === "skip" && !yes(c, "distance") && !yes(c, "need")) add("Vet du noe om veien som vi ikke vet?", "Barnet kan ha rett til skyss når en del av veien er særlig farlig eller vanskelig, også når veien er kort. Ingen har meldt om det i denne saken. Dette vet vi: " + list(roadFacts(f)) + ". Stemmer det ikke, eller er noe annet farlig, skriv til kommunen. Da vurderer et menneske veien.", "ROAD", "ROADTEST", "BODY", "CHECK");
+    if (c.r.road === "skip" && !yes(c, "distance") && !yes(c, "health")) add("Vet du noe om veien som vi ikke vet?", "Barnet kan ha rett til skyss når en del av veien er særlig farlig eller vanskelig, også når veien er kort. Ingen har meldt om det i denne saken. Dette vet vi: " + list(roadFacts(f)) + ". Stemmer det ikke, eller er noe annet farlig, skriv til kommunen. Da vurderer et menneske veien.", "ROAD", "ROADTEST", "BODY", "CHECK");
     add("Dette kan endre svaret", "Søk på nytt hvis dere flytter, hvis veien blir farligere, eller hvis barnet trenger skyss på grunn av skade eller sykdom. Du trenger ikke vente til neste skoleår.", "DIST", "ROAD", "HEALTH");
     add("Til deg som går på skolen", childNo(c), "HEARD", "DIST");
     parts.push(HOW, complain(c), seeCase(c));
@@ -205,7 +205,7 @@
 
   // Asks for everything at once, so that the family does not get one letter for each thing.
   const missingLetter = (c) => {
-    const f = c.f, sick = !!f.need && f.need !== "ingen", parts = [];
+    const f = c.f, sick = !!f.health && f.health !== "ingen", parts = [];
     const roadCounts = basicsMissing(f).length ? !!f.road : roadSigns(f) && !(f.metres > limitOf(f));   // the same test as the road step
     const need = [].concat(
       basicsMissing(f).map((text) => ({ text, rules: ["DIST", "MISSING"] })),
@@ -223,7 +223,7 @@
   const SERVICE = PROTO.add({
     slug: "skoleskyss",
     /* what a letter to the citizen calls the thing a person must judge; a step not named here is never told */
-    asks: {"need": "hva helsen betyr for barnet på skoleveien", "road": "skoleveien til barnet"}, moreNote: { text: "Trenger barnet skyss mens dere venter, si fra til skolen i dag.", rules: [] },
+    asks: {"health": "hva helsen betyr for barnet på skoleveien", "road": "skoleveien til barnet"}, moreNote: { text: "Trenger barnet skyss mens dere venter, si fra til skolen i dag.", rules: [] },
     title: "Skoleskyss", level: "Fylkeskommune og kommune", body: "fylkeskommunen eller kommunen",
     lead: "Foreldre søker om gratis skyss for en elev i grunnskolen. Systemet sjekker avstanden, og et menneske vurderer om veien er særlig farlig for akkurat dette barnet.",
     auto: { allowed: false, rules: ["GDPR", "HJEMMEL", "SFOAUTO", "NYFVL"],
@@ -266,9 +266,9 @@
       { id: "sidewalk", label: "Fortau eller gangvei hele veien", type: "janei", from: "Den som eier veien" },
       { id: "light", label: "Lys langs hele veien", type: "janei", from: "Den som eier veien" },
       { id: "childTraffic", label: "Hvordan eleven klarer seg i trafikken", type: "valg", from: "Foreldrene eller læreren", options: [["som", "Som andre på samme alder"], ["mer", "Trenger mer hjelp enn andre"], ["ukjent", "Ikke beskrevet"]] },
-      { id: "need", label: "Skade, sykdom eller nedsatt funksjonsevne", type: "valg", from: "Søknaden", options: [["ingen", "Ikke nevnt i søknaden"], ["midlertidig", "Ja, for en periode"], ["varig", "Ja, varig"]] },
-      { id: "needShown", label: "Uttalelse om hva helsen betyr på skoleveien", type: "janei", from: "Lege eller annet helsepersonell" },
-      { id: "needEnds", label: "Siste dag eleven trenger skyss på grunn av helsen", type: "dato", from: "Lege eller annet helsepersonell" },
+      { id: "health", label: "Skade, sykdom eller nedsatt funksjonsevne", type: "valg", from: "Søknaden", options: [["ingen", "Ikke nevnt i søknaden"], ["midlertidig", "Ja, for en periode"], ["varig", "Ja, varig"]] },
+      { id: "healthDoc", label: "Uttalelse om hva helsen betyr på skoleveien", type: "janei", from: "Lege eller annet helsepersonell" },
+      { id: "healthEnd", label: "Siste dag eleven trenger skyss på grunn av helsen", type: "dato", from: "Lege eller annet helsepersonell" },
       { id: "view", label: "Hva eleven selv sier", type: "valg", from: "Eleven, spurt av foreldrene eller læreren", options: [["utrygg", "Veien er skummel eller vanskelig"], ["skyss", "Vil gjerne ha skyss"], ["ga", "Vil helst gå selv"], ["ingen", "Ble spurt, men ville ikke svare"], ["ikke", "Er ikke spurt ennå"]] },
     ],
     steps: [
@@ -281,14 +281,14 @@
           return { result: far ? "yes" : "no", set: { limit, far },
             text: "Skoleveien er " + metres(f.metres) + ". Grensen for " + f.grade + ". trinn er " + metres(limit) + ". " + (far ? "Avstanden gir rett til skyss." : "Avstanden gir ikke rett til skyss. Vi ser etter andre grunner.") + (!far && gap <= 100 ? " Det er lite om å gjøre. Sjekk på kartet at målingen går til riktig dør." : ""),
             calc: [metres(f.metres) + (far ? " er mer enn " : " er ikke mer enn ") + metres(limit), "1. trinn: mer enn " + metres(FIRST_LIMIT) + ". 2. til 10. trinn: mer enn " + metres(OTHER_LIMIT) + "."] }; } },
-      { id: "need", title: "Trenger eleven skyss på grunn av helsen?", rules: ["HEALTH", "NEED"], goOn: true,
-        when: (c) => !!c.f.need && c.f.need !== "ingen", skipText: "Søknaden nevner ikke skade, sykdom eller nedsatt funksjonsevne.",
+      { id: "health", title: "Trenger eleven skyss på grunn av helsen?", rules: ["HEALTH", "NEED"], goOn: true,
+        when: (c) => !!c.f.health && c.f.health !== "ingen", skipText: "Søknaden nevner ikke skade, sykdom eller nedsatt funksjonsevne.",
         run: (c) => { const m = healthMissing(c.f);
-          if (m.length && yes(c, "distance")) return { result: "info", text: "Papirer om helsen mangler. Avstanden gir skyss uansett, så skyssen trenger ikke vente. Et menneske vurderer helsen når papirene kommer.", set: { needOpen: true }, rules: ["HEALTH", "MISSING"] };
+          if (m.length && yes(c, "distance")) return { result: "info", text: "Papirer om helsen mangler. Avstanden gir skyss uansett, så skyssen trenger ikke vente. Et menneske vurderer helsen når papirene kommer.", set: { healthOpen: true }, rules: ["HEALTH", "MISSING"] };
           if (m.length) return { result: "missing", text: "Noe mangler. " + m.join(" "), rules: ["HEALTH", "NEED", "MISSING", "CHECK"] };
           return { result: "ask", text: "Et menneske må vurdere hva helsen betyr på skoleveien.", question: healthQuestion(c.f) }; } },
       { id: "road", title: "Er veien særlig farlig eller vanskelig for denne eleven?", rules: ["ROAD", "ROADTEST", "OMBUD", "SEASON", "CHECK"], goOn: true,
-        when: (c) => !yes(c, "distance") && !yes(c, "need") && roadSigns(c.f), skipText: "Ikke vurdert. Enten har eleven alt rett til skyss, eller så er veien ikke meldt som farlig og har ingen av tegnene systemet ser etter.",
+        when: (c) => !yes(c, "distance") && !yes(c, "health") && roadSigns(c.f), skipText: "Ikke vurdert. Enten har eleven alt rett til skyss, eller så er veien ikke meldt som farlig og har ingen av tegnene systemet ser etter.",
         run: (c) => { const m = roadMissing(c.f);
           if (m.length) return { result: "missing", text: "Noe mangler. " + m[0], rules: ["ROADTEST", "MISSING"] };
           return { result: "ask", text: (c.f.road ? "Foreldrene mener at veien er farlig." : "Foreldrene har ikke meldt at veien er farlig, men systemet ser noe som bør vurderes.") + " Et menneske må se på både veien og eleven.", calc: roadFacts(c.f).map(cap), question: roadQuestion(c.f) }; } },
@@ -296,11 +296,11 @@
         run: (c) => { const b = bodyOf(c); return { result: "info", set: { decider: b }, text: b === "Kommunen" ? "Kommunen, fordi det er veien som er spørsmålet." : b === "Fylkeskommunen" ? "Fylkeskommunen, fordi det gjelder avstand eller helse." : "Fylkeskommunen svarer for avstand og helse. Kommunen svarer for veien." }; } },
       // "info", not "yes": this only sums up the steps above, so a person overrules the step that is wrong, not the sum.
       { id: "ground", title: "Er det minst én grunn som gir rett til skyss?", rules: ["DIST", "ROAD", "HEALTH"], fixed: true,
-        run: (c) => { const g = [["distance", "lang skolevei"], ["need", "helsen"], ["road", "særlig farlig eller vanskelig vei"]].filter((x) => yes(c, x[0])).map((x) => x[1]);
+        run: (c) => { const g = [["distance", "lang skolevei"], ["health", "helsen"], ["road", "særlig farlig eller vanskelig vei"]].filter((x) => yes(c, x[0])).map((x) => x[1]);
           return g.length ? { result: "info", text: "Ja: " + list(g) + "." } : { result: "no", text: "Nei, ikke etter det vi vet. Et menneske må lese saken før et avslag blir sendt." }; } },
       { id: "sfo", title: "Gjelder skyssen også til og fra SFO?", rules: ["HEALTH"], fixed: true, goOn: true, when: (c) => !!c.f.sfo, skipText: "Det er ikke søkt om skyss til og fra SFO.",
-        run: (c) => (yes(c, "need") ? { result: "yes", text: "Ja. Eleven får skyss på grunn av helsen, og da er SFO med. Det gjelder ikke i skoleferiene." }
-          : c.v.needOpen ? { result: "info", text: "Det blir avgjort når papirene om helsen kommer." } : { result: "no", text: "Nei. Bare elever som får skyss på grunn av helsen, har rett til skyss til og fra SFO." }) },
+        run: (c) => (yes(c, "health") ? { result: "yes", text: "Ja. Eleven får skyss på grunn av helsen, og da er SFO med. Det gjelder ikke i skoleferiene." }
+          : c.v.healthOpen ? { result: "info", text: "Det blir avgjort når papirene om helsen kommer." } : { result: "no", text: "Nei. Bare elever som får skyss på grunn av helsen, har rett til skyss til og fra SFO." }) },
       { id: "ride", title: "Er selve reisen trygg?", rules: ["SAFE", "STOP"],
         run: (c) => ({ result: "info", text: "Det kan ingen svare på før ruten er lagt. Da må et menneske se på reisetiden og veien til holdeplassen for en elev på " + c.f.age + " år." }) },
       { id: "period", title: "Hvor lenge gjelder svaret?", rules: ["TIME", "DIST"],
@@ -319,18 +319,18 @@
       if (run.status === "refused") return { title: c.v.escort ? "Eleven får følge, ikke skyss" : "Eleven får ikke skoleskyss", lines };
       lines.push({ label: "Gjelder", value: periodOf(c), rules: ["TIME"] });
       if (f.sfo) lines.push({ label: "Til og fra SFO", value: c.r.sfo === "yes" ? "Ja" : c.r.sfo === "no" ? "Nei" : "Avgjøres senere", rules: ["HEALTH"] });
-      return { title: "Eleven får gratis skoleskyss", lines, partial: c.r.sfo === "no" || !!c.v.needOpen || (yes(c, "road") && !!c.v.winter) || roadLater(c) };
+      return { title: "Eleven får gratis skoleskyss", lines, partial: c.r.sfo === "no" || !!c.v.healthOpen || (yes(c, "road") && !!c.v.winter) || roadLater(c) };
     },
     letter: (c, run) => (run.status === "granted" ? grantedLetter : run.status === "refused" ? refusedLetter : missingLetter)(c, run),
     cases: [
       { id: "a", title: "Lang vei på 1. trinn", story: "En seksåring har 2 640 meter til skolen. Det er over grensen for 1. trinn, og ingen må bruke skjønn.",
-        facts: { grade: 1, age: 6, metres: 2640, sfo: false, road: false, speed: 40, traffic: 700, sidewalk: true, light: true, childTraffic: "som", need: "ingen", needShown: false, needEnds: null, view: "skyss" } },
+        facts: { grade: 1, age: 6, metres: 2640, sfo: false, road: false, speed: 40, traffic: 700, sidewalk: true, light: true, childTraffic: "som", health: "ingen", healthDoc: false, healthEnd: null, view: "skyss" } },
       { id: "b", title: "Er veien for farlig?", story: "En åtteåring har 2 900 meter til skolen, og det er for kort til å gi skyss. Men en del av veien mangler fortau og lys, og fartsgrensen er 70.",
-        facts: { grade: 3, age: 8, metres: 2900, sfo: false, road: true, speed: 70, traffic: 1100, sidewalk: false, light: false, childTraffic: "som", need: "ingen", needShown: false, needEnds: null, view: "utrygg" } },
+        facts: { grade: 3, age: 8, metres: 2900, sfo: false, road: true, speed: 70, traffic: 1100, sidewalk: false, light: false, childTraffic: "som", health: "ingen", healthDoc: false, healthEnd: null, view: "utrygg" } },
       { id: "c", title: "Brukket bein, men papirene mangler", story: "En tiåring har brukket beinet og har 1 700 meter til skolen. Uttalelsen fra legen mangler, og ingen har spurt eleven.",
-        facts: { grade: 5, age: 10, metres: 1700, sfo: false, road: false, speed: 40, traffic: 900, sidewalk: true, light: true, childTraffic: "som", need: "midlertidig", needShown: false, needEnds: "2027-02-12", view: "ikke" } },
+        facts: { grade: 5, age: 10, metres: 1700, sfo: false, road: false, speed: 40, traffic: 900, sidewalk: true, light: true, childTraffic: "som", health: "midlertidig", healthDoc: false, healthEnd: "2027-02-12", view: "ikke" } },
       { id: "d", title: "Hadde skyss i fjor, ikke i år", story: "En sjuåring har 3 100 meter til skolen. På 1. trinn ga det skyss, men på 2. trinn er grensen fire kilometer.",
-        facts: { grade: 2, age: 7, metres: 3100, sfo: false, road: false, speed: 40, traffic: 600, sidewalk: true, light: true, childTraffic: "som", need: "ingen", needShown: false, needEnds: null, view: "skyss" } },
+        facts: { grade: 2, age: 7, metres: 3100, sfo: false, road: false, speed: 40, traffic: 600, sidewalk: true, light: true, childTraffic: "som", health: "ingen", healthDoc: false, healthEnd: null, view: "skyss" } },
     ],
     about: {
       figures: [

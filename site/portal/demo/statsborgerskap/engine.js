@@ -161,7 +161,7 @@ No field holds nationality, country, ethnicity or language background. The appli
    }
    const p = testsPassed[f.tests] || testsPassed.none, refugeeOk = f.tests === "a2" && f.route === "flyktning" && f.age >= 55;
    const needs = !(f.age >= 67) && ((p[0] !== "B1" && p[0] !== "skole" && !refugeeOk) || !p[1]);
-   if (needs && f.exemption === "nodoc") l.push({ who: "you", text: "erklæring fra lege om hvorfor søkeren ikke kan bestå prøvene", letter: "en erklæring fra lege eller annet helsepersonell. Den må si hvorfor du ikke kan bestå prøvene, også når de blir lagt til rette for deg", rules: ["langEx", "testEx"] });
+   if (needs && f.health === "nodoc") l.push({ who: "you", text: "erklæring fra lege om hvorfor søkeren ikke kan bestå prøvene", letter: "en erklæring fra lege eller annet helsepersonell. Den må si hvorfor du ikke kan bestå prøvene, også når de blir lagt til rette for deg", rules: ["langEx", "testEx"] });
    return l;
   };
 
@@ -246,7 +246,7 @@ No field holds nationality, country, ethnicity or language background. The appli
      if (level === "skole") return found("yes", ["langEx"], "Søkeren har karakter 2 eller høyere i norsk fra norsk skole. Da trengs ikke norskprøve.");
      if (level === "A2" && oldRefugee(c)) return found("yes", ["langEx"], "Søkeren kom som flyktning og er " + f.age + " år. Da er A2 i norsk muntlig nok, og det har søkeren.");
      const said = level ? "Søkeren har nivå " + level + " i norsk muntlig." : "Søkeren har ikke bestått prøve i norsk muntlig.";
-     if (f.exemption !== "doc") return found("no", ["lang", "langEx"], said + " Kravet er " + (oldRefugee(c) ? "A2" : "B1") + ", og søkeren har ikke bedt om unntak på grunn av helse.");
+     if (f.health !== "doc") return found("no", ["lang", "langEx"], said + " Kravet er " + (oldRefugee(c) ? "A2" : "B1") + ", og søkeren har ikke bedt om unntak på grunn av helse.");
      const a2 = level === "A2";
      const pro = [pt("En lege har skrevet at helsen hindrer søkeren i å bestå prøven.", ["langEx"])];
      if (a2) pro.push(pt("Søkeren har bestått nivå A2. Det er kravet når noen får unntak fra B1 på grunn av helse.", ["langEx"]));
@@ -265,7 +265,7 @@ No field holds nationality, country, ethnicity or language background. The appli
      if (exemptByAge(c)) return found("yes", ["lang", "choice"], "Søkeren er " + f.age + " år. Kravet gjelder ikke.");
      if (f.tests === "school") return found("yes", ["testEx"], "Søkeren har karakter 2 eller høyere i samfunnsfag fra norsk skole. Da trengs ikke statsborgerprøve.");
      if (passed) return found("yes", ["lang"], "Statsborgerprøven er bestått.");
-     if (f.exemption !== "doc") return found("no", ["lang", "testEx"], "Statsborgerprøven er ikke bestått, og søkeren har ikke bedt om unntak på grunn av helse.");
+     if (f.health !== "doc") return found("no", ["lang", "testEx"], "Statsborgerprøven er ikke bestått, og søkeren har ikke bedt om unntak på grunn av helse.");
      return { result: "ask", rules: ["lang", "testEx"], text: "Statsborgerprøven er ikke bestått. Søkeren ber om unntak på grunn av helse.",
       question: { text: "Gjør helsen at søkeren ikke har mulighet til å bestå statsborgerprøven?",
        for: [pt("En lege har skrevet at helsen hindrer søkeren i å bestå prøven.", ["testEx"])],
@@ -364,8 +364,8 @@ No field holds nationality, country, ethnicity or language background. The appli
      if (id === "settled") out.push(pt("Du må bo i Norge og bli boende her. Du er registrert som flyttet, og vi mener at oppholdet i utlandet ikke er midlertidig.", ["main", "settled"]));
      if (id === "permit") out.push({ text: f.permit === "none" ? "Du må fylle kravene til permanent oppholdstillatelse. Vi finner ingen gyldig oppholdstillatelse på deg." : "Du må fylle kravene til permanent oppholdstillatelse. Vi har gått gjennom kravene, og du fyller dem ikke i dag.", rules: ["main", "permit"] });
      if (id === "time") out.push({ text: "Du må ha bodd i Norge i " + span(c.v.needMonths) + " av de siste " + best(c).window / 12 + " årene. Vi har kommet til at du har " + span(c.v.stayMonths) + " som teller." + (num(f.deduct) ? " Da har vi trukket fra " + span(f.deduct) + " med lange reiser eller tid uten tillatelse." : "") + (c.v.timeFrom ? " Du når kravet " + day(c.v.timeFrom) + " hvis ingenting endrer seg." : "") + " Er du gift eller samboer med en norsk borger, kan kravet være kortere. Gjelder det deg, må du si fra til oss.", rules: s.rules.concat("y12") });
-     if (id === "language") out.push({ text: "Du må ha minst nivå " + (oldRefugee(c) ? "A2" : "B1") + " i norsk muntlig. " + (f.tests === "a2" ? "Du har nivå A2." : f.tests === "low" ? "Resultatet ditt er lavere enn A2." : "Vi finner ingen bestått prøve.") + (f.exemption === "doc" ? " Vi har lest erklæringen fra legen, men mener at den ikke gir grunnlag for unntak." : EXCUSE), rules: ["lang", "langEx"] });
-     if (id === "test") out.push({ text: "Du må ha bestått statsborgerprøven. Vi finner ikke at du har bestått den." + (f.exemption === "doc" ? " Vi har lest erklæringen fra legen, men mener at den ikke gir grunnlag for unntak." : EXCUSE), rules: ["lang", "testEx"] });
+     if (id === "language") out.push({ text: "Du må ha minst nivå " + (oldRefugee(c) ? "A2" : "B1") + " i norsk muntlig. " + (f.tests === "a2" ? "Du har nivå A2." : f.tests === "low" ? "Resultatet ditt er lavere enn A2." : "Vi finner ingen bestått prøve.") + (f.health === "doc" ? " Vi har lest erklæringen fra legen, men mener at den ikke gir grunnlag for unntak." : EXCUSE), rules: ["lang", "langEx"] });
+     if (id === "test") out.push({ text: "Du må ha bestått statsborgerprøven. Vi finner ikke at du har bestått den." + (f.health === "doc" ? " Vi har lest erklæringen fra legen, men mener at den ikke gir grunnlag for unntak." : EXCUSE), rules: ["lang", "testEx"] });
      if (id === "penalty") {
       const fine = f.penaltyDays > 0 ? "Du fikk en straff " + day(f.penaltyDate) + ". I dommen eller på boten står det " + days(f.penaltyDays) + " i fengsel. For en bot er det dagene du må sone hvis du ikke betaler. " + (c.v.priorMonths && c.v.waitTo ? "Du har også en eldre straff på " + days(f.priorDays) + ". Den legger " + span(c.v.priorMonths) + " til ventetiden. " : "") : "";
       out.push({ text: "Den som har fått en straff, må vente en tid før søknaden kan innvilges. " + fine + (c.v.waitTo ? "Ventetiden er " + span(c.v.waitMonths) + " og går ut " + day(c.v.waitTo) + ". Tiden er fast og står i forskriften." : "") + (c.v.serving ? (c.v.waitTo ? " Du må også" : "Du må") + " være ferdig med straffen og prøvetiden, og det er du ikke ennå." : ""), rules: s.rules });
@@ -454,7 +454,7 @@ No field holds nationality, country, ethnicity or language background. The appli
   };
 
   const field = (id, label, type, from, more) => Object.assign({ id, label, type, from }, more);
-  const base = { age: 38, route: "ingen", id: "pass", idMatch: true, permit: "perm", stayFrom: "2019-08-15", deduct: 3, income: 612000, tests: "b1", exemption: "no", penaltyDays: 0, penaltyDate: null, priorDays: 0, open: "none" };
+  const base = { age: 38, route: "ingen", id: "pass", idMatch: true, permit: "perm", stayFrom: "2019-08-15", deduct: 3, income: 612000, tests: "b1", health: "no", penaltyDays: 0, penaltyDate: null, priorDays: 0, open: "none" };
   const facts = (o) => Object.assign({}, base, o);
 
   const SERVICE = PROTO.add({
@@ -476,7 +476,7 @@ No field holds nationality, country, ethnicity or language background. The appli
      field("deduct", "Tid som skal trekkes fra i botiden", "tall", "Søkerens opplysninger om reiser, og UDIs saker om perioder uten tillatelse", { unit: "måneder", min: 0, max: 132 }),
      field("income", "Sum inntekter i skatteoppgjøret for 2025", "tall", "Skatteetaten", { unit: "kr", min: 0, max: 10000000 }),
      field("tests", "Prøver og karakterer", "valg", "Direktoratet for høyere utdanning og kompetanse, eller vitnemål", { options: [["b1", "B1 eller høyere muntlig, og bestått statsborgerprøve"], ["b1no", "B1 eller høyere muntlig, men ikke statsborgerprøve"], ["a2", "A2 muntlig, og bestått statsborgerprøve"], ["low", "Lavere enn A2 muntlig, og bestått statsborgerprøve"], ["none", "Ingen bestått prøve"], ["school", "Karakter 2 eller høyere i norsk og samfunnsfag fra norsk skole"]] }),
-     field("exemption", "Ber om unntak fra prøvene på grunn av helse", "valg", "Søknaden og erklæring fra lege", { options: [["no", "Nei"], ["doc", "Ja, med erklæring fra lege"], ["nodoc", "Ja, men uten erklæring"]] }),
+     field("health", "Ber om unntak fra prøvene på grunn av helse", "valg", "Søknaden og erklæring fra lege", { options: [["no", "Nei"], ["doc", "Ja, med erklæring fra lege"], ["nodoc", "Ja, men uten erklæring"]] }),
      field("penaltyDays", "Siste straff: dager i fengsel, eller dagene som står på boten (ikke forenklet forelegg)", "tall", "Politiattesten", { unit: "dager", min: 0, max: 7665 }),
      field("penaltyDate", "Dato for endelig dom, eller da boten ble vedtatt", "dato", "Politiattesten"),
      field("priorDays", "En eldre straff: dager", "tall", "Politiattesten", { unit: "dager", min: 0, max: 7665 }),
