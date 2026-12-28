@@ -72,6 +72,12 @@ def test_a_regulation_that_ends_is_left_out_and_one_that_starts_or_is_repealed_s
     assert of(whole("repeal", "law:2026-12-18-90")) == ["Oppheves denne dagen ved lov 18.12.2026 nr. 90"]
 
 
+def test_what_is_adopted_with_no_day_is_counted_and_said_and_is_no_change():
+    """Issue #1090: the reader is told how many are left out, and where they stand."""
+    assert run("[twinTime.undated, twinTime.events.some(e => e.day === 0)]") == [1, False]
+    assert "ikke med, for det er ikke bestemt når de begynner å gjelde. " in JS and 'link("lovendringer", "Se dem under Lovendringer")' in JS
+
+
 def test_the_page_says_what_older_years_lack_and_what_the_figures_are_not():
     for words in ("Derfor ser eldre år roligere ut enn de var", "ikke justert for prisstigning", "At loven er endret, betyr ikke at tjenesten er det", "skiller ikke budsjettet ut skatt fra selskaper", "går ikke helt opp"):
         assert words in JS, words

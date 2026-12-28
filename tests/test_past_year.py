@@ -60,6 +60,19 @@ def test_the_longer_list_has_the_same_changes_and_those_since_2014_with_no_day_o
     assert [r[1] for r in year] == [NEW]   # the list of the last twelve months never uses the day of adoption
 
 
+def test_an_act_whose_day_is_not_decided_has_changed_nothing_yet():
+    """Issue #1090: "i kraft fra den tid Kongen bestemmer" was shown as a change on the day the act was adopted."""
+    note = "Endres ved lov 19 juni 2026 nr. 34 (i kraft fra den tid Kongen bestemmer), 20 juni 2025 nr. 40 (i kraft frå den tid Kongen fastset), 3 mars 2016 nr. 7, 5 mai 2017 nr. 2 (tidligere § 4)."
+    acts = ("law:2026-06-19-34", "law:2025-06-20-40", "law:2016-03-03-7", "law:2017-05-05-2")
+    assert [pastyear.waits(a, [note]) for a in acts] == [True, True, False, False]
+    coming = [{"document_id": LAW_ID, "act_id": acts[0], "timing": "not_decided"}]
+    build, year = made(document=[document(LAW_ID)], section_change=[{"document_id": LAW_ID, "act_id": a, "note": note, "role": "amending_act"} for a in acts], coming_change=coming)
+    assert [(r["date"], r["act_id"], r["read_from"]) for r in build.added["law_change_since_2014"]] == [("2016-03-03", acts[2], "adopted"), ("2017-05-05", acts[3], "adopted")] and year == [] and build.failed == []
+    # one that the list of coming changes says is not decided, and that this reader takes for done, stops the build
+    wrong, _ = made(document=[document(LAW_ID)], section_change=[{"document_id": LAW_ID, "act_id": acts[2], "note": note, "role": "amending_act"}], coming_change=[{**coming[0], "act_id": acts[2]}])
+    assert len(wrong.failed) == 1 and "not decided" in wrong.failed[0]
+
+
 def test_a_day_is_taken_only_from_the_acts_own_bracket():
     note = "Endret ved lover 19 juni 2026 nr. 48 (i kraft 1 juli 2026 iflg. res. 19 juni 2026 nr. 900), 20 juni 2025 nr. 5 (i kraft 1 jan 2026), 3 mars 2026 nr. 7."
     assert pastyear.days_of("law:2026-06-19-48", [note]) == {"2026-07-01"} and pastyear.days_of("law:2025-06-20-5", [note]) == {"2026-01-01"}
