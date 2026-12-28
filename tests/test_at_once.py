@@ -57,8 +57,50 @@ def test_where_the_words_leave_a_doubt_nothing_is_read(blocks):
     assert atonce.said_in(blocks) == []
 
 
+@pytest.mark.parametrize("other", [
+    "Endringen av § 4 gjelder likevel fra 1. januar 2010.",   # lov 11. desember 2009 nr. 116
+    "Endringen av § 8-8 gjelder likevel fra 1. januar 2011.",   # lov 11. desember 2009 nr. 129
+    # forskrift 24. oktober 2003 nr. 1259
+    "For arrangører som allerede har stilt garanti for 2003, gjelder endringene i beregningsgrunnlaget som innebærer en høyere garanti etter § 5 eller større innbetaling til fondet etter § 6, først fra 1. januar 2004.",
+    "For reaksjonsfarlig stoff gjelder denne forskriften fra 1. oktober 2009.",   # forskrift 1. september 2009 nr. 1142
+    "Plikten etter § 3 første punktum gjelder først for informasjon for første halvår 2004.",   # forskrift 19. desember 2003 nr. 1664
+    "Denne forskriften gjelder fra vedtaksdato til 1. februar 2021.", "Kapittel 3 gjelder bare fra søknaden er mottatt.", "Endringa i § 4 gjeld berre frå vedtaket er gjort.",
+    "Kapittel 3 skal gjelde fra 1. januar 2010.", "Kapittel 3 anvendes fra 1. januar 2010.", "Kapittel 3 får virkning fra den tid departementet bestemmer.", "Kapittel 3 får verknad frå same tid som lova.",
+    "Kapittel 3 iverksettes fra 1. januar 2010.", "Kapittel 3 er gjeldende fra kunngjøringen.", "Kapittel 3 gis tidligst virkning når loven er kunngjort, og gjelder tidligst etter ett år.",
+    "Kapittel 3 får verknad frå tida etter jul.", "Kapittel 3 får virkning fra den tiden loven virker.", "Kapittel 3 får virkning fra samme dato som forskriften.",
+    "Kapittel 3 kan gjelde likevel fra søknaden er mottatt.", "Kapittel 3 gjeld fyrst neste år.", "Kapittel 3 skal gjelde først neste år.", "Kapittel 3 får virkning tidligst neste år.", "Kapittel 3 får verknad tidlegast neste år.",
+    "Når loven trer i kraft, fastsetter Kongen når § 4 skal gjelde.", "Når lova tek til å gjelde, avgjer Kongen resten.", "Når loven trer i kraft, venter § 4 til senere.", "Når lova tek til å gjelde, ventar § 4 til seinare.",
+    "Kapittel 3 blir sett i verk seinare.", "Kapittel 3 tek til å gjelde seinare.", "Ikrafttredelsen av kapittel 3 bestemmes av Kongen.",
+    "Når departementet bestemmer det, trer kapittel 3 i kraft.", "Når loven trer i kraft, bestemmer Kongen når § 4 skal gjelde.",
+    "Kapittel 3 er unntatt.", "Med unntak av kapittel 3.", "Kapittel 3 er unnateke.",
+])
+def test_an_act_that_says_another_day_too_is_not_read_as_a_whole(other):
+    """QA on PR 1144: the first two and the third were read as acts that take effect at once as a whole."""
+    assert atonce.said_in([f"Endringsloven trer i kraft straks. {other}"]) == []
+
+
+@pytest.mark.parametrize("tail", ["unntatt eldre saker", "med unntak av eldre saker", "med unnatak av eldre saker", "unnateke eldre saker", "bortsett fra eldre saker", "utanom eldre saker", "men ikke eldre saker", "men eldre saker venter",
+                                  "mens eldre saker venter", "ikke eldre saker", "ikkje eldre saker", "§ 3", "kapittel 3", "kap. 3", "del II", "til resten trer i kraft", "til resten blir satt i verk", "til Kongen bestemmer noe annet", "til den dagen Kongen fastsetter"])
+def test_each_word_that_takes_something_out_of_straks_leaves_the_sentence_unread(tail):
+    assert atonce.said_in([f"Forskriften trer i kraft straks og gjelder {tail}."]) == []
+    assert atonce.said_in([f"Endringene i § 7 trer i kraft straks og gjelder {tail}."]) == []
+
+
+def test_words_that_are_not_about_a_day_do_not_stand_in_the_way():
+    # Forskrift 29. august 2025 nr. 1755: "i kraft av" in the text, and "ikke" in the same sentence.
+    text = "når vederlaget fastsettes, kan det tas hensyn til opplysninger som innehas av støttegiveren i kraft av at denne er del av samme konsern, og som markedet ikke har tilgang til, og"
+    assert len(atonce.said_in([text, "Forskriften trer i kraft straks."])) == 1
+    # Forskrift 23. januar 2015 nr. 56: its title names the section too.
+    assert atonce.said_in(["Ikraftsetting av lovendring i yrkestransportloven § 7", "Endringen i § 7 trer i kraft straks."])[0]["sections"] == ["7"]
+
+
+def test_a_section_with_a_letter_is_the_same_however_it_is_written():
+    assert atonce.said_in(["Endringene i § 5 a og § 6 trer i kraft straks.", "Endringen i § 5a annet ledd trer i kraft 1. juli 2016."])[0]["sections"] == ["6"]
+
+
 def test_what_hangs_on_the_day_of_the_act_is_no_other_day():
-    assert [s["words"] for s in atonce.said_in(["Loven trer i kraft straks.", "Når loven trer i kraft, oppheves lov 1. juni 1990 nr. 2.", "Samtidig med at loven trer i kraft, endres navnet."])] == ["Loven trer i kraft straks."]
+    assert [s["words"] for s in atonce.said_in(["Loven trer i kraft straks.", "Når loven trer i kraft, oppheves lov 1. juni 1990 nr. 2.", "Samtidig med at loven trer i kraft, endres navnet.", "Fra samme tid som loven trer i kraft, endres navnet.", "Frå same tid som lova tek til å gjelde, blir namnet endra.",
+                                                         "Når forskriften trer i kraft, endres navnet.", "Når endringene trer i kraft, endres navnet.", "Når vedtaket trer i kraft, endres navnet.", "Når lova tek til å gjelde, blir namnet endra.", "Når lova tar til å gjelde, blir namnet endra."])] == ["Loven trer i kraft straks."]
 
 
 def test_a_section_with_another_day_too_is_left_out_and_the_others_are_kept():
