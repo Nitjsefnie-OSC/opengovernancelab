@@ -74,7 +74,7 @@ ANOTHER_DAY = [
     "Når departementet bestemmer det, trer kapittel 3 i kraft.", "Når loven trer i kraft, bestemmer Kongen når § 4 skal gjelde.",
     # Lov 2. desember 2016 nr. 85 and forskrift 9. desember 2016 nr. 1563 (QA on PR 1144, third round)
     "§ 4-13 nr. 2 skal likevel bare ha virkning for regnskapsår som begynner 1. januar 2017 eller senere.", "§ 6 skal likevel bare ha virkning for regnskapsår som begynner 1. januar 2017 eller senere.",
-    "§ 4-13 skal likevel ha virkning for nye saker.", "Samtidig tek § 5 ikkje til å gjelde.", "§ 5 gjelder ikke før 1. januar 2027.", "Når loven trer i kraft, gjelder § 5 fra 1. januar 2027.", "Samtidig trer § 5 ikke i kraft.", "Fra samme tid trer § 5 i kraft, unntatt tredje ledd.", "§ 5 settes i kraft av Kongen.",
+    "Når anlegget er ferdig, trer kapittel 3 i kraft.", "§ 4-13 skal likevel ha virkning for nye saker.", "Samtidig tek § 5 ikkje til å gjelde.", "§ 5 gjelder ikke før 1. januar 2027.", "Når loven trer i kraft, gjelder § 5 fra 1. januar 2027.", "Samtidig trer § 5 ikke i kraft.", "Fra samme tid trer § 5 i kraft, unntatt tredje ledd.", "§ 5 settes i kraft av Kongen.",
     "Ikrafttredelse av § 5 skjer senere.",   # a sentence it does not know, beside the one it reads
 ]
 # Not about a day by their words alone, so they count only beside the sentence on the whole act.
