@@ -221,7 +221,7 @@ def staff_rows(ssb: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
         name = r["unit_name"].strip().removesuffix(" med underliggende enheter")
         if name in MINISTRIES:
             rows.append({"ministry": name, "fte": {y: v for y, v in r["fte"].items() if v}, "employees": {y: v for y, v in r["employees"].items() if v}, "table": r["table"], "url": STATBANK + r["table"],
-                         "data_url": r["provenance"]["source_url"]})
+                         "data_url": r["provenance"]["source_url"].replace("valueCodes%5BStatligEnhet%5D=%2A", f"valueCodes%5BStatligEnhet%5D={r.get('unit_code')}")})   # SSB is asked for every unit at once
     return rows
 
 
