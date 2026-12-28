@@ -99,9 +99,14 @@ def test_the_period_says_which_rows_the_table_keeps_and_why():
     service = [3, "2020-03-03", "Prøveforskriften er endret"]
     assert run("twinTime.rows()") is None   # time is off: every row stays
     assert of("2016-01-01_2021-01-01_2020-12-31")[0][:2] == [law, reg] and of("2016-01-01_2021-01-01_2020-12-31", "lover")[0] == [law, reg]
-    assert of("2016-01-01_2021-01-01_2018-01-01")[0][:1] == [law]   # only up to the day that is shown
+    assert of("2016-01-01_2021-01-01_2018-01-01")[0][0] == law and [r[0] for r in of("2016-01-01_2021-01-01_2018-01-01")[0]] == [0, 3]   # only up to the day that is shown
     assert [r[0] for r in of("2016-01-01_2021-01-01_2020-12-31", "tjenester")[0]] == [service[0]]
     assert of("2016-01-01_2021-01-01_2020-12-31", "lover")[1] == "2 lover og forskrifter er endret fra 1. januar 2016 til 31. desember 2020."
+    assert of("2016-01-01_2028-01-01_2027-12-31", "lover")[1].startswith("3 lover og forskrifter endres fra ")   # a period that ends ahead
+    assert of("2016-01-01_2028-01-01_2027-12-31", "tjenester")[1].startswith("1 tjeneste bygger på en lov eller forskrift som endres fra ")
+    # what is adopted with no day is counted up to the day that is shown, as the rows are
+    told = lambda day: text(render(f"((a, c, m) => {{ twinTime.read(a, c, m); twinTime.set(...['2025-12-28', '2026-12-28', '{day}'].map(twinTime.toDay), 'alt'); return el('div', {{}}, twinTime.missing()); }})", {"__args": [ANSWER, COMING, MODEL]}))  # noqa: E731
+    assert "1 vedtatt endring fra perioden er ikke med" in told("2026-12-27") and "ikke med, for det er ikke bestemt" not in told("2026-03-01")
     assert of("2016-01-01_2021-01-01_2020-12-31")[1].endswith(", og 1 tjeneste bygger på dem.")
 
 
@@ -122,7 +127,11 @@ frame.addEventListener("load", async () => {
   frame.style.width = "1300px"; await wait(200); out.wide = seen();
   const table = () => ({ rows: [...d.querySelectorAll("#xp-table tbody [data-head='Type']")].length, names: [...d.querySelectorAll("#xp-table tbody th [data-go]")].map(b => b.textContent), told: at("tperiod").hidden ? null : at("tspan").textContent, whole: at("twhole").textContent, sort: at("tsort").selectedOptions[0].textContent, column: d.querySelector("#xp-table thead th:nth-child(2)").getClientRects().length > 0 });
   out.all = table(); frame.contentWindow.location.hash = "utforsk/valg/tid=2016-01-01_2021-01-01_2020-12-31_lover"; await wait(400); out.some = table();
-  at("twhole").click(); await wait(100); out.asked = table(); at("twhole").click(); at("pq").value = "Prøveloven"; at("pq").dispatchEvent(new Event("input", { bubbles: true })); await wait(400); out.both = table();
+  const w = frame.contentWindow, take = [...d.querySelectorAll("#xp-table .take .btn")][0]; Object.defineProperty(w.navigator, "clipboard", { value: { writeText: async words => { out.copied = words.split("\\n").map(l => l.split("\\t").slice(-2)); } }, configurable: true }); take.click(); await wait(100);
+  const spoken = () => d.querySelector("#xp-table .count").getAttribute("aria-live"); w.requestAnimationFrame = f => w.setTimeout(() => f(w.performance.now()), 16);   // a browser with no window draws no frames
+  at("tplay").click(); for (let i = 0; i < 20 && spoken() !== "off"; i++) await wait(100); out.spoken = [spoken()]; at("tplay").click(); await wait(100); out.spoken.push(spoken());
+  w.location.hash = "utforsk/valg/tid=2016-01-01_2021-01-01_2020-12-31_lover"; await wait(400);
+  at("twhole").click(); await wait(100); out.asked = table(); at("twhole").click(); await wait(100); out.period_again = table(); at("pq").value = "Annen"; at("pq").dispatchEvent(new Event("input", { bubbles: true })); await wait(400); out.none = [d.querySelector("#xp-table tbody").textContent, at("tname").textContent]; at("pq").value = "Prøveloven"; at("pq").dispatchEvent(new Event("input", { bubbles: true })); await wait(400); out.both = table();
   at("reset").click(); await wait(200); at("toff").click(); await wait(200); out.back = table();
   document.getElementById("out").textContent = JSON.stringify(out);
 });
@@ -156,3 +165,7 @@ def test_where_the_picture_is_narrow_the_line_of_time_is_one_row_until_it_is_ask
     assert out["some"]["told"].startswith("Tidslinjen avgrenser tabellen. 2 lover og forskrifter er endret fra 1. januar 2016") and out["some"]["whole"] == "Vis alle rader"
     assert out["asked"]["rows"] == 4 and out["asked"]["told"].startswith("Tabellen viser alle rader. ") and out["asked"]["whole"] == "Vis bare perioden"
     assert out["both"]["names"] == ["Prøveloven"]   # the search narrows what the period left
+    assert out["period_again"] == out["some"]   # and the same button goes back to the period
+    assert out["none"] == ["Ingen rader passer i denne perioden.", "Tabellen: det du har søkt etter og avgrenset til, endret i perioden"]
+    assert out["copied"] == [["Endret i perioden", "Hva skjedde i perioden"], ["3.3.2020", "Ny. EU"], ["1.7.2016", "Endret ved lov 17.6.2016 nr. 5. Stortinget"]]
+    assert out["spoken"] == ["off", "polite"]   # a screen reader is not told of every step while it plays
