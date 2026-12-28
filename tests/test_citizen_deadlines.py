@@ -17,6 +17,7 @@ from test_portal_reader import NODE, ROOT
 pytestmark = pytest.mark.skipif(NODE is None, reason="node is needed to run the page's code")
 SRC = ROOT / "site/portal/src"
 PAGE = (SRC / "workbench_citizen.js").read_text("utf-8")
+WAYS = re.search(r"const workbenchWays = .+?\n}\)\(\);\n", (SRC / "workbench_ways.js").read_text("utf-8"), re.S).group(0)
 HEALTH, SOCIAL, CHILD = "law:1999-07-02-63", "law:2009-12-18-131", "law:2021-06-18-97"
 NATIONAL, CHILD_BENEFIT = "law:1997-02-28-19", "law:2002-03-08-4"
 STUBS = """const day = w => { const [y, m, d] = w.split("-").map(Number); return d + "." + m + "." + y; }, number = String, docName = (t, s) => s || t, sectionHead = n => "§ " + n, andList = w => w.length < 2 ? w.join("") : w.slice(0, -1).join(", ") + " og " + w[w.length - 1], sectionReport = { filled: t => !!String(t || "").trim() };
@@ -26,7 +27,7 @@ const enc = encodeURIComponent; var lowerFirst = t => t, tag = t => t, short = t
 
 def run(then: str, rights: list[str] = (), service: bool = True):
     """What `then` gives, with `L` the page's letter, `m` a matter resting on `rights`, and `s(got, law)` what the reader has filled in."""
-    shared = re.search(r"const workbench = .+?\n}\)\(\);\n", (SRC / "workbench.js").read_text("utf-8"), re.S).group(0)
+    shared = WAYS + re.search(r"const workbench = .+?\n}\)\(\);\n", (SRC / "workbench.js").read_text("utf-8"), re.S).group(0)
     script = STUBS + shared + PAGE + f"""
       const L = citizenLetter, rules = Object.fromEntries(Object.entries(L.RULES).map(([k, all]) => [k, all.map(([id, words, lead]) => ({{ label: "Fakta", text: lead + "«" + words + "»", refs: [{{ publisher: "Lovdata", title: id, url: "https://lovdata.no/" + id, date: "24.12.2026" }}] }}))]));
       const m = {{ service: {json.dumps({"label": "Prøvetjeneste"} if service else None)}, limits: L.limitsFor({json.dumps([{"document_id": r} for r in rights])}), rules, texts: [], right: null }};
@@ -160,7 +161,7 @@ HOME = """(async () => {
 
 def test_the_finder_finds_the_services_the_main_search_finds_and_leads_a_barnehage_to_its_own_rules():
     services = [["plass-i-sykehjem", "Plass i sykehjem"], ["hjemmet", "Helsetjenester i hjemmet og praktisk bistand"], ["barnehageplass", "Plass i barnehage"], ["stoettekontakt", "Støttekontakt"]]
-    script = STUBS + (SRC / "find.js").read_text("utf-8") + re.search(r"const workbench = .+?\n}\)\(\);\n", (SRC / "workbench.js").read_text("utf-8"), re.S).group(0) + PAGE + HOME % (json.dumps(services), json.dumps(["sykehjemsplass", "hjemmehjelp", "barnehageplass", "tøtte", "finnesikke"]))
+    script = STUBS + (SRC / "find.js").read_text("utf-8") + WAYS + re.search(r"const workbench = .+?\n}\)\(\);\n", (SRC / "workbench.js").read_text("utf-8"), re.S).group(0) + PAGE + HOME % (json.dumps(services), json.dumps(["sykehjemsplass", "hjemmehjelp", "barnehageplass", "tøtte", "finnesikke"]))
     done = subprocess.run([NODE, "-e", script], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr[-1500:]
     at = "arbeidsbenk/innbygger/service_type%3A"
@@ -172,7 +173,7 @@ def test_a_service_that_does_not_say_whom_it_is_for_stands_on_the_list():
     home = HOME.replace('recipients: "alle"', "recipients: null").replace("seen[q] = links(list);", "seen[q] = [links(list), words(list)];")
     assert home.count("recipients: null") == 1 and "words(list)" in home
     lower = "lowerFirst = t => t.charAt(0).toLowerCase() + t.slice(1);\n"
-    script = STUBS + lower + (SRC / "find.js").read_text("utf-8") + re.search(r"const workbench = .+?\n}\)\(\);\n", (SRC / "workbench.js").read_text("utf-8"), re.S).group(0) + PAGE + home % (json.dumps([["badeplass", "Kommunal badeplass"]]), json.dumps(["", "badeplass", "null"]))
+    script = STUBS + lower + (SRC / "find.js").read_text("utf-8") + WAYS + re.search(r"const workbench = .+?\n}\)\(\);\n", (SRC / "workbench.js").read_text("utf-8"), re.S).group(0) + PAGE + home % (json.dumps([["badeplass", "Kommunal badeplass"]]), json.dumps(["", "badeplass", "null"]))
     done = subprocess.run([NODE, "-e", script], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr[-1500:]
     seen = json.loads(done.stdout.split("FOUND")[1])
