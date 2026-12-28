@@ -198,3 +198,23 @@ def test_the_page_says_where_the_day_is_from_and_names_the_forms():
     assert "5 skjemaer oppgir paragrafen som lovhjemmel" in said and "Skjema 4 (SKATTEETATEN)" in said and "Vis 2 skjemaer til" in said
     assert text(render('(r => el("div", {}, dayWords(r)))', {**row, "day_from": "note", "other_days": []})) == ""
     assert "ingen dato for når endringen gjelder fra" in text(render('(r => el("div", {}, dayWords(r)))', {**row, "day_from": None, "applies_from": None, "other_days": []}))
+
+
+# Barnevernsloven § 5-1 (issue #1040): the note Lovdata's pack of 28 Dec 2026 holds under it, word for word. The header names two
+# acts and does not say which its day is for, so no header day reaches the section.
+BVL_5_1 = "Endret ved lov 19 juni 2026 nr. 35. Endres ved lov 19 juni 2026 nr. 35 (i kraft 1 jan 2027 iflg. res. 21 des 2026 nr. 3079)."
+BVL_ACT = "law:2026-06-19-35"
+
+
+def test_a_part_that_applies_on_an_unknown_day_leaves_barnevernsloven_5_1_without_a_day():
+    assert day_of([BVL_5_1], BVL_ACT, None, "2026-12-28") == (None, None, ["2027-01-01"])
+    # A header day that has not come is not the day of the part that applies already.
+    assert day_of([BVL_5_1], BVL_ACT, "2027-01-01", "2026-12-28") == (None, None, ["2027-01-01"])
+
+
+@needs_node
+def test_the_page_says_that_part_of_barnevernsloven_5_1_applies_on_an_unknown_day():
+    row = {"kind": "law", "applies_from": None, "day_from": None, "other_days": ["2027-01-01"]}
+    said = text(render('(r => el("div", {}, el("span", {}, dayTag(r)), " ", dayWords(r)))', row))
+    assert said.startswith("En del i kraft, dag ikke kjent En del av endringen er i kraft")
+    assert "en annen dato: 1.1.2027" in said and "Noten oppgir ingen dato for når endringen gjelder fra" not in said

@@ -129,9 +129,14 @@ function restsOn(r) {
   return [parts.map((x, i) => [i ? " · " : "", x]), forms.length ? el("ul", {}, forms.slice(0, FORMS_SHOWN).map(item)) : null,
     forms.length > FORMS_SHOWN ? el("details", {}, el("summary", {}, "Vis " + number(forms.length - FORMS_SHOWN) + (forms.length === FORMS_SHOWN + 1 ? " skjema til" : " skjemaer til")), el("ul", {}, forms.slice(FORMS_SHOWN).map(item))) : null];
 }
+// A row with other days and no day of its own: a part of the change applies already, and nothing gives the day it began (issue #1040).
+const dayUnknown = r => !r.applies_from && r.other_days.length > 0;
+const DAY_UNKNOWN = "en del i kraft, dag ikke kjent";
+const dayTag = r => r.applies_from ? day(r.applies_from) : dayUnknown(r) ? "En del i kraft, dag ikke kjent" : null;
 // Where the day of a changed section is read, when it is not the note under the section, and the other days when parts of the change have their own.
 function dayWords(r) {
   const head = r.kind === "law" ? "hodet i loven" : "hodet i forskriften", others = r.other_days.map(day);
+  if (dayUnknown(r)) return "En del av endringen er i kraft, men noten oppgir ingen dato for den. Andre deler av endringen har " + (others.length === 1 ? "en annen dato: " : "andre datoer: ") + others.join(", ") + ". ";
   return (r.day_from === "header" ? "Noten oppgir ingen dato, så datoen er fra " + head + ". " : r.day_from ? "" : "Noten oppgir ingen dato for når endringen gjelder fra. ")
     + (others.length ? "Deler av endringen har " + (others.length === 1 ? "en annen dato: " : "andre datoer: ") + others.join(", ") + ". " : "");
 }
@@ -144,7 +149,7 @@ async function changedSectionsView(on, kind) {
   const list = el("ul", { class: "list" }), wrap = el("div", {}, list);
   const load = async (after, button) => {
     const body = await api("/changed-sections", { limit: 100, after, ...(on ? { on } : {}), ...(kind ? { kind: CHANGED_KIND[kind][0] } : {}) });
-    list.append(...body.data.map(r => el("li", {}, r.applies_from ? el("span", { class: "tag" }, day(r.applies_from)) : null, el("span", { class: "tag" }, KIND[r.kind] || r.kind), link("section/" + enc(r.section_id), sectionWords(r)),
+    list.append(...body.data.map(r => el("li", {}, dayTag(r) ? el("span", { class: "tag" }, dayTag(r)) : null, el("span", { class: "tag" }, KIND[r.kind] || r.kind), link("section/" + enc(r.section_id), sectionWords(r)),
       " i ", link("document/" + enc(r.document_id), docName(r.title, r.short_title)),
       el("div", { class: "soft" }, "Noten nevner " + changeWords(r.kind, r.act_href) + roleWords(r.roles) + ". " + dayWords(r)), restsOn(r) ? el("div", { class: "soft" }, restsOn(r)) : null, consequence.way(r.section_id))));
     if (button) button.remove();
@@ -185,7 +190,7 @@ async function changedDocumentView(id) {
     first ? el("p", { class: "lead" }, "Lovdatas noter nevner ", [...new Set(body.data.map(r => r.act_href))].map((href, i) => [i ? ", " : "", announced(href, changeWords(d.kind, href))]), " under " + number(body.data.length)
         + (body.data.length === 1 ? " paragraf" : " paragrafer") + (days.length === 1 && days[0] ? ". Endringen gjelder fra " + day(days[0]) + "." : days.length > 1 ? ". Datoen er ikke den samme for alle, og står ved hver paragraf." : "."))
       : el("p", { class: "lead" }, "Ingen note under en paragraf nevner den siste endringen av " + it + ". Det sier ikke at ingenting ble endret. En paragraf som er opphevet helt, kan være borte fra filene, og en note under et kapittel eller et vedlegg sier ikke hvilke paragrafer den gjelder."),
-    el("ul", { class: "list" }, body.data.map(r => el("li", {}, days.length > 1 && r.applies_from ? el("span", { class: "tag" }, day(r.applies_from)) : null, link("section/" + enc(r.section_id), sectionWords(r)), roleWords(r.roles) ? el("span", { class: "soft" }, " (nevnt" + roleWords(r.roles) + ")") : null, dayWords(r) ? el("div", { class: "soft" }, dayWords(r)) : null, restsOn(r) ? el("div", { class: "soft" }, restsOn(r)) : null, consequence.way(r.section_id)))),
+    el("ul", { class: "list" }, body.data.map(r => el("li", {}, dayUnknown(r) || (days.length > 1 && r.applies_from) ? el("span", { class: "tag" }, dayTag(r)) : null, link("section/" + enc(r.section_id), sectionWords(r)), roleWords(r.roles) ? el("span", { class: "soft" }, " (nevnt" + roleWords(r.roles) + ")") : null, dayWords(r) ? el("div", { class: "soft" }, dayWords(r)) : null, restsOn(r) ? el("div", { class: "soft" }, restsOn(r)) : null, consequence.way(r.section_id)))),
     body.data.length ? consequence.ofChange(body.data.map(r => r.section_id)) : null,
     caveats(body));
   foot(body);

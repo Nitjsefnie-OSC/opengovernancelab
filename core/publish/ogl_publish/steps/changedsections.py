@@ -21,7 +21,9 @@ read from what the note says right after the act, "(i kraft 1 jan 2027)", by the
 gives the act no day there, the day in the document's header stands, and ``day_from`` says so. A header can name several
 acts with one day; it is then the act's only when the header writes it after that act. When the note says that the
 day is not decided, or only that the section will be changed, there is no day. A note can give the act several days: the
-latest that had come on the day of the pack is shown, else the first to come, and ``other_days`` has the rest.
+latest that had come on the day of the pack is shown, else the first to come, and ``other_days`` has the rest. A part that
+applies already, on a day nothing gives, leaves the row without a day: the days of the other parts are all in ``other_days``,
+since one of them alone would say that nothing has changed before it (issue #1040).
 
 **The counts are of links, nothing more.** A form that states a changed section as its legal basis may need a look;
 nothing here says that it does. The service types and duty candidates are this project's own unreviewed drafts.
@@ -76,7 +78,12 @@ def day_of(notes: Iterable[str], act: str, header: str | None, as_of: str | None
     if not named:  # a note whose verb is not known to the reader, as "Endrt ved": the act's own bracket is read all the same
         in_note = days_of(act, notes)
     # The header's day is for a change the note gives no day of its own: not for one still to be decided, or one that is only said to come.
-    without = not named and not in_note or any(not said["coming"] and not any(timing in ("in_force", "not_decided") for timing, _day, _who in said["times"]) for said in named)
+    applied = any(not said["coming"] and not any(timing in ("in_force", "not_decided") for timing, _day, _who in said["times"]) for said in named)
+    without = not named and not in_note or applied
+    if applied and header and as_of and header > as_of:  # a day that has not come is not the day of a part that applies already
+        header = None
+    if applied and not header:
+        return None, None, sorted(in_note)
     days = in_note | ({header} if without and header else set())
     if not days:
         return None, None, []
