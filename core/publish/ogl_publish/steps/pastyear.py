@@ -13,7 +13,7 @@ changes in Grunnloven, which Lovdata numbers as regulations. A regulation is mad
 and ``ministry`` stands for all of them. ``eu`` is said only of a new regulation whose header names the EU acts it
 carries out: of a change in an older regulation the build does not know.
 
-**What is not here.** Of a regulation only the last change is known, since the notes under regulations are not read. An
+**What is not here.** Of a regulation only the last change is known, since the notes under regulations are read for that change alone. An
 act whose bracket gives no day is counted in the notes and left out, never placed by a guess.
 """
 

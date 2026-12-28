@@ -120,7 +120,7 @@ const simModel = (() => {
     // One path from START to END: `plan` has one set of choices per term, `world` what Norway does not decide.
     function run(plan, world, seed) {
       const W = { ...WORLD, ...world }, Q = luck(seed), out = [], learnt = [], first = {};
-      let p = people.start.slice(), fund = V.fund, each = 1, more = 1, S = V.power_made, U = V.power_used, farm = 1, farmed = 1, gases = V.gases_rest, save = 1, built = 0, industry = 0, shift = 0;
+      let p = people.start.slice(), fund = V.fund, each = 1, more = 1, S = V.power_made, U = V.power_used, farm = 1, farmed = 1, gases = V.gases_rest, save = 1, built = 0, atSea = 0, industry = 0, shift = 0;
       let extra = 0, newcomers = 0, wall = 0, hands = 0, done = 0, moved = 0, saveCare = 1, saveHospital = 1, own = 0;
       let cutting = 0, it = A.it_bill, triedCare = 1, triedHospital = 1, machines = 0;   // what cuts beyond today's pace cost a year, the bill for IT, the work left if every tool did as chosen, and the machines for Norwegian AI
       const sought = [];
@@ -174,7 +174,7 @@ const simModel = (() => {
         const tools = set ? (A.tool_care * 100 * (2 - triedCare - triedHospital) + A.tool_office * offices + A.tool_office_start * L.office ** 2 + A.tool_school * L.school ** 2) * (1 - A.own_tools * own) : 0, bill = it + tools;
         const openCut = A.open_cut * moved * Q.open * bill, openPay = set ? A.open_move * L.open / 100 * it : 0, freedPay = A.office_leaves * A.office_work * offices * pop * pay;
         const costs = set ? A.tonne_public * cutting + tools - openCut + openPay - freedPay
-          + A.robot_cost * L.robot ** 2 + (L.own - today.own) + L.auto + V.aid * (L.aid - 1) * grow + A.farm_cost * Math.max(0, farm - 1) + extra * A.newcomer_cost + L.protect + damage - V.damage + drugs + A.event_robot_cost * got.robots + A.event_school_cost * got.school + A.event_power_public * cheaper * S : 0;
+          + A.robot_cost * L.robot ** 2 + (L.own - today.own) + L.auto + V.aid * (L.aid - 1) * grow + A.farm_cost * Math.max(0, farm - 1) + extra * A.newcomer_cost + L.protect + damage - V.damage + drugs + A.event_robot_cost * got.robots + A.event_school_cost * got.school + A.event_power_public * cheaper * S + A.sea_power * atSea : 0;
         const duty = (V.bought_food * tF * bought(tF) + V.bought_goods * tG * bought(tG) + V.bought_input * tI * bought(tI)) * grow, sale = A.power_sale * (S - V.power_made);
         const deficit = t ? spend + costs - (first.tax + tax / 100) * gdp - duty - sale : B.fund[0] / V.prices_2026;
         // oil and gas
@@ -213,7 +213,7 @@ const simModel = (() => {
         if (set) {
           sought.push(Math.max(0, L.oil - 1));
           more *= Math.exp((sought[sought.length - 1 - wait] || 0) * up - Math.max(0, 1 - L.oil) * down);   // a new field takes years, and letting one go takes none
-          S += L.power + rain; built += L.power; wall += L.protect; industry += L.industry;
+          S += L.power + rain; built += L.power; atSea += Math.max(0, L.power - A.power_land); wall += L.protect; industry += L.industry;   // what does not fit on land is built at sea
           // Only cuts beyond today's pace cost anything here: the rest is decided already. A cut costs every year after it is made.
           cutting += Math.max(0, L.climate - today.climate) * gases / 100 * Math.min(A.tonne_most, A.tonne_price * (1 - Math.min(1, A.event_tonne / 100 * got.energy)) * (1 + Math.max(0, L.climate - today.climate) / A.tonne_faster) * (V.gases_rest / gases) ** A.tonne_dearer);
           const kept = machines * (1 - 1 / A.own_life) + L.own - today.own;   // machines wear out, so the power they use levels off
@@ -229,7 +229,7 @@ const simModel = (() => {
           S += L.power + rain; built += L.power; U += L.industry; industry += L.industry; gases *= 1 - L.climate / 100; farm *= 1 + L.farm / 100; farmed *= 1 + L.fish / 100;
           saveCare *= 1 - L.tech * Q.tech * ai / 100; saveHospital *= 1 - L.health * Q.health * ai / 100;
         }
-        save = (saveCare + saveHospital) / 2;
+        save = 1 - A.hospital_part * (1 - saveHospital) - A.care_part * (1 - saveCare);   // hospitals and the kommuner's care are two parts of the work; no tool is put to use in the rest
         const M = set ? L.migration : 1, lives = people.lives[t], moves = people.moves[t], next = new Array(OLDEST + 1);
         const lived = a => 1 - (1 - lives[a]) * (1 - Math.min(1, A.event_deaths / 100 * got.medicine));
         let parents = 0;

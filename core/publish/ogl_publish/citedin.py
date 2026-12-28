@@ -19,7 +19,7 @@ is no longer in the data. So a page is not tied to a section when, after the pag
   (``section_moved_since``). In barnehageloven 29 did on 1 January 2021. § 10 got other content that day, and its note says
   only that it was changed.
 
-Notes under regulations are not read by the build, so for a regulation only the first is known. A section that was
+Of the notes under regulations the build reads only the last change, and it is not used here, so for a regulation only the first is known. A section that was
 changed later but kept its number is tied, and the row carries the date of the latest change (``section_changed_since``).
 
 **Two more places are not tied.** "Økonomiforskriften til barnehageloven § 7" is § 7 of the regulation, not of the act, and

@@ -58,11 +58,19 @@ FIGURES: dict[str, dict[str, Any]] = {
 }
 
 
+def _selection(line: Mapping[str, Any]) -> dict[str, Any]:
+    return {**line["select"], "ContentsCode": [line["contents"]], "Tid": LAST_TEN}
+
+
+def questions() -> list[tuple[str, dict[str, Any]]]:
+    return [(line["table"], _selection(line)) for line in FIGURES.values()]
+
+
 def read(retrieved_at: str, get=pxweb.ask, lines: Mapping[str, Mapping[str, Any]] = FIGURES) -> list[dict[str, Any]]:
     """One record for each line. A year SSB leaves without a figure is ``None``, and so is a sum that lacks a part; never zero."""
     records = []
     for name, line in lines.items():
-        url, dataset = _asked(get, line["table"], {**line["select"], "ContentsCode": [line["contents"]], "Tid": LAST_TEN})
+        url, dataset = _asked(get, line["table"], _selection(line))
         split = [v for v, size in zip(dataset["id"], dataset["size"]) if v != "Tid" and size > 1]
         if split != ([line["adds"]] if line.get("adds") else []):
             raise SourceError(f"SSB table {line['table']}: {name} came back split by {', '.join(split) or 'nothing'}")
