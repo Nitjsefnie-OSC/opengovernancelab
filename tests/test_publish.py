@@ -704,7 +704,7 @@ def test_a_build_from_the_readers_store_is_the_same_build(tmp_path: Path, monkey
     second = make_build(tmp_path / "c").write(tmp_path / "second")
     assert len(noted.read_text("utf-8").splitlines()) == 2  # neither file was read again
     assert without.name == first.name == second.name and files(without) == files(first) == files(second)
-    assert sorted(p.name for p in (tmp_path / "store").iterdir()) == ["coming-changes-laws-pack.sqlite", "coming-changes-regulations-pack.sqlite", "eu-acts-laws-pack.sqlite", "eu-acts-regulations-pack.sqlite", "section-notes.sqlite"]
+    assert sorted(p.name for p in (tmp_path / "store").iterdir()) == ["coming-changes-laws-pack.sqlite", "coming-changes-regulations-pack.sqlite", "eu-acts-laws-pack.sqlite", "eu-acts-regulations-pack.sqlite", "regulation-change-notes.sqlite", "section-notes.sqlite"]
 
 
 def test_a_build_that_fails_a_check_is_written_and_not_published(tmp_path: Path):
@@ -2189,7 +2189,7 @@ def test_a_header_whose_document_id_is_not_read_fails_the_build(tmp_path: Path):
 # --- which sections the last change touched, and what rests on them (issue #120) ----------------------------
 
 def test_a_changed_section_is_one_whose_note_names_the_act_of_the_header_with_what_rests_on_it(api: Api):
-    from ogl_publish.api import CHANGED_SECTIONS_ARE, CHANGED_SECTIONS_REST
+    from ogl_publish.api import CHANGED_SECTIONS_ARE, CHANGED_SECTIONS_DAY, CHANGED_SECTIONS_REST
     body = get(api, "/v1/changed-sections")
     (row,) = body["data"]
     change = get(api, "/v1/changes")["data"][0]
@@ -2199,17 +2199,20 @@ def test_a_changed_section_is_one_whose_note_names_the_act_of_the_header_with_wh
     types_on = len(get(api, f"/v1/sections/{row['section_id']}/service-types")["data"])
     duties_on = len(get(api, f"/v1/sections/{row['section_id']}/duties")["data"])
     assert (row["forms"], row["service_types"], row["duty_candidates"]) == (forms_on, types_on, duties_on)
-    assert body["page"] == {"limit": 50, "next_after": None, "sections": 1, "laws": 1, "with_forms": int(forms_on > 0), "with_service_types": int(types_on > 0),
-                            "with_duty_candidates": int(duties_on > 0)}
-    assert body["caveats"][:2] == [CHANGED_SECTIONS_ARE, CHANGED_SECTIONS_REST]
-    assert "to dager er ikke sammenlignet" in body["caveats_nb"][0] and "ingen person" in body["caveats_nb"][1]
+    counts = {"sections": 1, "documents": 1, "with_forms": int(forms_on > 0), "with_service_types": int(types_on > 0), "with_duty_candidates": int(duties_on > 0)}
+    none = dict.fromkeys(counts, 0) | dict.fromkeys(("with_forms", "with_service_types", "with_duty_candidates"))
+    seen = {"documents_with_no_section_listed": 0, "of_them_with_a_note_on_a_larger_part": 0}
+    assert body["page"] == {"limit": 50, "next_after": None, **counts, "laws": {**counts, "forms": forms_on, **seen}, "regulations": {**none, "forms": 0, **seen}}
+    assert (row["applies_from"], row["day_from"], row["other_days"]) == ("2021-01-01", "note", []) and len(row["resting_forms"]) == forms_on
+    assert body["caveats"][:3] == [CHANGED_SECTIONS_ARE, CHANGED_SECTIONS_DAY, CHANGED_SECTIONS_REST]
+    assert "to dager er ikke sammenlignet" in body["caveats_nb"][0] and "ingen person" in body["caveats_nb"][2]
     assert body["statements"]["link_class"] == "asserted" and "unreviewed drafts" in body["statements"]["meaning"]
     assert any(e["licence_verified"] is False for e in body["provenance"])   # the register's forms are counted, so the register is named
     for on, n in (("forms", forms_on), ("service-types", types_on), ("duties", duties_on)):
         assert len(get(api, "/v1/changed-sections", f"on={on}")["data"]) == int(n > 0), on
     assert api.answer("GET", "/v1/changed-sections", "on=people")[0] == 400 and api.answer("GET", "/v1/changed-sections", "after=x")[0] == 400
     assert get(api, f"/v1/documents/{LAW}/changed-sections")["data"] == [row]
-    # a regulation has none: its notes are not read. The answer is empty and does not say that nothing changed.
+    # this regulation's header names no change. The answer is empty and does not say that nothing changed.
     assert get(api, f"/v1/documents/{REG}/changed-sections")["data"] == [] and api.answer("GET", "/v1/documents/law:1900-01-01-1/changed-sections", "")[0] == 404
 
 
@@ -2217,8 +2220,8 @@ def test_the_changed_sections_are_counted_the_way_the_changes_step_counted_them(
     build = make_build(tmp_path)
     rows = build.rows("changed_section")
     assert sum(r["sections_naming_the_act"] for r in build.rows("document_change")) == len(rows) == 1
-    assert build.notes["changed_sections"]["laws_whose_last_change_names_no_section"] == 0
-    assert all(c["passed"] for c in build.checks if c["check"].startswith("changed sections:")) and sum(1 for c in build.checks if c["check"].startswith("changed sections:")) == 4
+    assert build.notes["changed_sections"]["law"]["documents_whose_last_change_names_no_section"] == 0
+    assert all(c["passed"] for c in build.checks if c["check"].startswith("changed sections:")) and sum(1 for c in build.checks if c["check"].startswith("changed sections:")) == 5
     assert {"forms", "form_links", "service_types", "kommune_duties"} <= set(build.tables["changed_section"].sources)
 
 
@@ -2232,7 +2235,7 @@ def test_a_build_without_forms_and_drafts_has_changed_sections_with_the_counts_e
     for step in (lawgraph.run, euacts.run, changes.run, changedsections.run, screening.run):
         step(build, {})
     (row,) = build.rows("changed_section")
-    assert (row["forms"], row["service_types"], row["duty_candidates"]) == (None, None, None) and build.tables["changed_section"].sources == ("laws_pack",)
+    assert (row["forms"], row["service_types"], row["duty_candidates"]) == (None, None, None) and build.tables["changed_section"].sources == ("laws_pack", "regulations_pack")
     folder = build.write(tmp_path / "builds")
     body = get(Api(load(folder, tmp_path / "served")), "/v1/changed-sections")
     assert body["page"]["with_forms"] is None and all(e["licence_verified"] for e in body["provenance"])

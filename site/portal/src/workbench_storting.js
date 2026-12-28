@@ -47,7 +47,7 @@ const backgroundReport = (() => {
       rules.n ? { id: "rules", says: rules.short, text: "Vi har ikke vurdert hva forskriftene legger til." } : null,
       guidance.n === 0 ? { id: "guidance", says: [], text: "Vi fant ingen rundskriv eller veiledning om paragrafen. Vi har ikke alle." } : null].filter(Boolean);
     const texts = d.texts || { ways: [], questions: [] };
-    return { ...base, facts: [...base.facts, ...(d.isLaw ? [] : [fact("Paragrafen står i en forskrift, ikke i en lov.", [base.here])])], lacking: d.isLaw ? "Vi har ikke data om endringene nå." : "Endringer av paragrafer i forskrifter er ikke med i dataene.", title: "Bakgrunn om " + lowerFirst(base.name), changes, limits: d.limits, cases, sessions, layers: [votings, ...base.layers], ministry, texts: texts.ways,
+    return { ...base, facts: [...base.facts, ...(d.isLaw ? [] : [fact("Paragrafen står i en forskrift, ikke i en lov.", [base.here])])], lacking: d.isLaw ? "Vi har ikke data om endringene nå." : "Endringer av paragrafer i forskrifter er ikke med her.", title: "Bakgrunn om " + lowerFirst(base.name), changes, limits: d.limits, cases, sessions, layers: [votings, ...base.layers], ministry, texts: texts.ways,
       questions: gaps.map(g => ({ ...g, asks: texts.questions.find(q => q.id === g.id) || null })), ground: { ask: ministry, assess: base.ground.same, propose: base.ground.change, keep: last } };
   }
   const NO_GROUND = { ask: "Dataene sier ikke hvilket departement paragrafen hører til.", assess: "Vi har ikke tall for hva kommunene bruker på dette i dag.", propose: "Vi fant ingen forskrifter, henvisninger eller skjemaer som bygger på paragrafen.", keep: "Vi har ingen endringer av paragrafen i dataene." };
@@ -101,11 +101,11 @@ const backgroundReport = (() => {
 })();
 
 async function backgroundHome(says) {
-  const at = "arbeidsbenk/stortinget/", recent = await api("/changed-sections", { limit: 10 }).catch(notThere), saved = workbench.drafts("stortinget");
+  const at = "arbeidsbenk/stortinget/", recent = await api("/changed-sections", { limit: 10, kind: "law" }).catch(notThere), saved = workbench.drafts("stortinget");
   visit("Arbeidsbenk: Stortinget");
   show(el("p", { class: "overline" }, "Arbeidsbenk · Stortingspolitikk"), el("h1", { class: "small" }, "Hvilken paragraf trenger du bakgrunn om?"), says ? el("p", { class: "note" }, says) : null,
     el("p", { class: "lead" }, "Velg en paragraf. Du får lovene som har endret den, hva som bygger på den, forslag til spørsmål til statsråden, og et kort notat du kan lime inn i ditt eget system."), sectionFinder("Hvilken paragraf gjelder det?", at), draftList(saved, at),
-    recent && recent.data.length ? el("section", { class: "group" }, el("h2", { class: "small" }, "Paragrafer med de nyeste endringene i dataene"),
+    recent && recent.data.length ? el("section", { class: "group" }, el("h2", { class: "small" }, "Paragrafer med de nyeste endringene i lover"), el("p", { class: "soft" }, "Forskrifter er ikke med her. ", link("changed-sections/alle/forskrift", "Se de endrede paragrafene i forskrifter"), "."),
       el("ul", { class: "list" }, recent.data.map(r => el("li", {}, link(at + enc(r.section_id), docName(r.title, r.short_title) + " " + sectionLabel(r.number, r.section_title)), el("div", { class: "soft" }, "Endret ved " + actWords(r.act_href), r.in_force ? ". Lovens siste endring gjelder fra " + day(r.in_force) : ""))))) : null,
     el("p", {}, link("law-decisions", "Se lovvedtakene i Stortinget, nyeste først"), " · ", link("landet", "Se kravene til kommunene og økonomien deres for hele landet")));
   foot(recent);

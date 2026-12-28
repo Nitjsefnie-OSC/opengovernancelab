@@ -665,7 +665,7 @@ def section_eu_acts(request: Request) -> Answer:
 
 
 CHANGES_ARE = ("A change is what Lovdata's pack says of one: the note under a part of a law that names the acts that have changed it, and the "
-               "header's word on which act changed a document last. The notes of regulations are not read. What a change said is not here: "
+               "header's word on which act changed a document last. Of the notes under regulations only what they say of the last change is read, and it is no history. What a change said is not here: "
                "the packs hold the law as it stands, not as it stood. Nothing after the date of the packs is here.")
 NOTE_NOT_COMPLETE = ("A section's history is the acts the note under it names. It is not complete from any year. Acts announced from 2024 on "
                      "mark the sections they change, and set against those markings the notes leave some of those changes out "
@@ -673,7 +673,7 @@ NOTE_NOT_COMPLETE = ("A section's history is the acts the note under it names. I
                      "changes, and none before 2022, so older years cannot be checked this way. A section with no note is not thereby unchanged.")
 CHANGES_REACH = ("What hangs on a changed document is counted from the links in the data: its sections that name the act, and what refers to "
                  "the document from other documents. It says what is connected to it, not what the change meant for any of that. "
-                 "For a regulation no section is counted as naming the act: the notes under regulations are not read.")
+                 "A note under a chapter or an annex names no section, so a document with no section counted is not said to have none that changed.")
 
 
 ORIGIN_IS = ("Where an act came from is the line Lovdata writes in the act's header in Norsk Lovtidend: the proposal, the committee's recommendation "
@@ -1085,11 +1085,14 @@ def document_changes(request: Request) -> Answer:
     return Answer(rows, ("document_change",) + (_origin_tables(request) if has else ()), statements=ASSERTED, caveats=(CHANGES_ARE,) + ((ORIGIN_IS,) if has else ()))
 
 
-CHANGED_SECTIONS_ARE = ("A changed section is a section of a law whose note names the act that the law's header says changed the law last. Both "
-                        "are Lovdata's own words in the pack of one day; two days are not held against each other. A section the act repealed "
-                        "whole can be gone from the pack and is then not listed, so a law with no section listed is not said to be unchanged. A note "
-                        "names an act because it changed the section, added it, or set when a change applies. What the change said is not here. "
-                        "Only laws: the notes under regulations are not read.")
+CHANGED_SECTIONS_ARE = ("A changed section is a section of a law or a central regulation whose note names the act that the document's header says changed it last. "
+                        "Both are Lovdata's own words in the pack of one day; two days are not held against each other. A section the act repealed "
+                        "whole can be gone from the pack and is then not listed. A note under a chapter, an annex or a whole document does not say which sections "
+                        "the act touched, so none is listed for it. A document with no section listed is therefore not said to be unchanged. A note "
+                        "names an act because it changed the section, added it, or set when a change applies. What the change said is not here, "
+                        "nor any change before the last, nor local regulations.")
+CHANGED_SECTIONS_DAY = ("The day is the one Lovdata's note under the section gives for the act, since parts of one act often apply from different days. Where the note gives "
+                        "no day, it is the day in the document's header, and the row says so. Where the note says the day is not decided, or the header names several acts and does not say which its day is for, there is none.")
 CHANGED_SECTIONS_REST = ("What rests on a changed section is counted from links in the build: the reporting forms that state the section as legal "
                          "basis, and, where the build has them, this project's own draft service types and candidates for duties on kommuner, which "
                          "no person has validated. A count says that something is tied to the section. It does not say that the change matters "
@@ -1098,7 +1101,8 @@ CHANGED_STATEMENTS = {"link_class": "asserted", "review_status": None,
                       "meaning": "the section and the act are named together by Lovdata's own note and header; the counts beside them are of links in "
                                  "this build, and those of service types and duty candidates count the project's unreviewed drafts"}
 CHANGED_ON = {"forms": "forms", "service-types": "service_types", "duties": "duty_candidates"}
-CHANGED_ROW = ('SELECT x.document_id, x.act_id, x.section_id, x.in_force, x.roles, x.forms, x.service_types, x.duty_candidates, s.number, '
+CHANGED_KINDS = {"law": "laws", "forskrift": "regulations"}
+CHANGED_ROW = ('SELECT x.document_id, x.kind, x.act_id, x.section_id, x.in_force, x.applies_from, x.day_from, x.other_days, x.roles, x.forms, x.service_types, x.duty_candidates, s.number, '
                's.title AS section_title, d.title, d.short_title, (SELECT c.act_href FROM "document_change" AS c WHERE c.document_id = x.document_id '
                'AND c.act_id = x.act_id ORDER BY c.ordinal LIMIT 1) AS act_href FROM "changed_section" AS x JOIN "section" AS s ON s.id = x.section_id '
                'JOIN "document" AS d ON d.id = x.document_id')
@@ -1106,29 +1110,55 @@ CHANGED_TABLES = ("changed_section", "section", "document")
 
 
 def changed_sections_of(db: sqlite3.Connection, where: str = "", args: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
-    """The changed sections, newest change first, then law by law in the law's own order. A change with no day comes last."""
-    return [dict(r, roles=json.loads(r["roles"]))
-            for r in map(dict, db.execute(f"{CHANGED_ROW} {where} ORDER BY x.in_force IS NULL, x.in_force DESC, x.document_id, x.act_id, s.ordinal", args))]
+    """The changed sections, newest day first, then document by document in the document's own order. A change with no day comes last.
+
+    ``resting_forms`` has the forms that state the section as legal basis, by title; null when the build has no forms."""
+    on: dict[str, list[dict[str, Any]]] = {}
+    with_forms = _has_table(db, "form_link")
+    if with_forms:
+        for section, *form in db.execute('SELECT DISTINCT l.to_id, f.id, f.title, f.owner_name FROM "form_link" AS l JOIN "form" AS f ON f.id = l.form_id '
+                                         'WHERE l.to_id IN (SELECT section_id FROM "changed_section") ORDER BY f.title, f.id'):
+            on.setdefault(section, []).append(dict(zip(("form_id", "title", "owner_name"), form, strict=True)))
+    return [dict(r, roles=json.loads(r["roles"]), other_days=json.loads(r["other_days"]), resting_forms=on.get(r["section_id"], []) if with_forms else None)
+            for r in map(dict, db.execute(f"{CHANGED_ROW} {where} ORDER BY x.applies_from IS NULL, x.applies_from DESC, x.document_id, x.act_id, s.ordinal", args))]
 
 
 def changed_totals(db: sqlite3.Connection) -> dict[str, Any]:
-    row = db.execute('SELECT COUNT(*), COUNT(DISTINCT document_id), SUM(forms > 0), SUM(service_types > 0), SUM(duty_candidates > 0) FROM "changed_section"').fetchone()
-    return {"sections": row[0], "laws": row[1], "with_forms": row[2], "with_service_types": row[3], "with_duty_candidates": row[4]}
+    """The counts of the whole list, for laws and regulations together and apart, with the documents whose last change is in no row."""
+    def counts(where: str = "", *args: str) -> dict[str, Any]:
+        row = db.execute('SELECT COUNT(*), COUNT(DISTINCT document_id), SUM(forms > 0), SUM(service_types > 0), SUM(duty_candidates > 0) FROM "changed_section"' + where, args).fetchone()
+        return dict(zip(("sections", "documents", "with_forms", "with_service_types", "with_duty_candidates"), row, strict=True))
+
+    def apart(kind: str) -> dict[str, Any]:
+        without = ('SELECT DISTINCT c.document_id FROM "document_change" AS c JOIN "document" AS d ON d.id = c.document_id WHERE d.kind = ? '
+                   'AND c.document_id NOT IN (SELECT document_id FROM "changed_section")')
+        notes = "section_change" if kind == "law" else "regulation_change_note"
+        forms = db.execute('SELECT COUNT(DISTINCT l.form_id) FROM "form_link" AS l JOIN "changed_section" AS x ON x.section_id = l.to_id WHERE x.kind = ?', (kind,)).fetchone()[0] \
+            if _has_table(db, "form_link") else None
+        return {**counts(" WHERE kind = ?", kind), "forms": forms, "documents_with_no_section_listed": db.execute(f"SELECT COUNT(*) FROM ({without})", (kind,)).fetchone()[0],
+                "of_them_with_a_note_on_a_larger_part": db.execute(
+                    f'SELECT COUNT(DISTINCT n.document_id) FROM "{notes}" AS n JOIN "document_change" AS c ON c.document_id = n.document_id AND c.act_id = n.act_id '
+                    f"WHERE n.section_id IS NULL AND n.document_id IN ({without})", (kind,)).fetchone()[0]}
+
+    return {**counts(), **{name: apart(kind) for kind, name in CHANGED_KINDS.items()}}
 
 
 def _changed_caveats(db: sqlite3.Connection) -> tuple[str, ...]:
-    return (CHANGED_SECTIONS_ARE, CHANGED_SECTIONS_REST)
+    return (CHANGED_SECTIONS_ARE, CHANGED_SECTIONS_DAY, CHANGED_SECTIONS_REST)
 
 
 def changed_sections(request: Request) -> Answer:
-    """Sections of laws whose note names the act that changed the law last, with what rests on each (value case 7)."""
-    after, on = request.get("after"), request.get("on")
+    """Sections whose note names the act that changed the law or regulation last, with what rests on each (value case 7)."""
+    after, on, kind = request.get("after"), request.get("on"), request.get("kind")
     if after is not None and not after.isdigit():
         raise ApiError(400, "after must be the page.next_after of the answer before")
     if on is not None and on not in CHANGED_ON:
         raise ApiError(400, "on must be one of: " + ", ".join(CHANGED_ON))
+    if kind is not None and kind not in CHANGED_KINDS:
+        raise ApiError(400, "kind must be law or forskrift")
     start = int(after or 0)
-    rows = changed_sections_of(request.db, f"WHERE x.{CHANGED_ON[on]} > 0" if on else "")
+    where = ([f"x.{CHANGED_ON[on]} > 0"] if on else []) + (["x.kind = ?"] if kind else [])
+    rows = changed_sections_of(request.db, "WHERE " + " AND ".join(where) if where else "", (kind,) if kind else ())
     return Answer(rows[start: start + request.limit], CHANGED_TABLES, statements=CHANGED_STATEMENTS, caveats=_changed_caveats(request.db) + (CURRENT_LAW_ONLY,),
                   page={"limit": request.limit, "next_after": str(start + request.limit) if start + request.limit < len(rows) else None, **changed_totals(request.db)})
 
@@ -3415,7 +3445,7 @@ SCREENING_OVERLAP = ("A regulation that states a provision as its legal basis is
                      "inside referring_documents, and the two cannot be added.")
 SCREENING_LIMITS = ("What the counts do not see: circulars, court decisions and preparatory works; services and forms for citizens and in the "
                     "kommuner; local regulations; references that could not be placed on a document; how long or how hard a text is; what the "
-                    "duties in it cost. Acts in notes are counted for laws only, since the notes of regulations are not read, and a law's note "
+                    "duties in it cost. Acts in notes are counted for laws only: of the notes under regulations only what they say of the last change is read, and a law's note "
                     "names acts back to different years for different sections. A count cannot be compared across laws of different age and size "
                     "without knowing that.")
 MINISTRY_STATEMENTS = {"link_class": "asserted", "review_status": None,
@@ -3485,7 +3515,7 @@ COMMENTS_ARE = ("A comment is a directorate's own reading of a section, in its o
 GUIDANCE_IS = ("A row with no comment is a page of a public body's rundskriv or veileder, or one of its letters of interpretation, that names the section. link_basis says how that is known: "
                "publisher_link is the publisher's own link to the section, cited_in_text is a citation in the page's text that a program found and no "
                "person has reviewed. Only citations that name their law are read, so a document may deal with the section and not be here. A page last "
-               "changed before the law took effect, or before the section got its number, is not tied to it; notes under regulations are not read, so "
+               "changed before the law took effect, or before the section got its number, is not tied to it; the older changes in the notes under regulations are not read, so "
                "for a regulation a changed number is not seen. In a drawn sample of Udir's documents two AI readers found 40 of 40 ties right; in the sample before, of an earlier version of the program, 38 of 40. What kind of document it is does not say whether it is binding. "
                "quote is a passage of the page that names the section, in the body's own words and whole sentences; an empty quote means that none could be shown so, not that the page says nothing.")
 COMMENTS_AND_GUIDANCE = {"link_class": "mixed", "review_status": "unreviewed", "method": f"{citedin.METHOD}, version {citedin.METHOD_VERSION}",
@@ -4430,7 +4460,7 @@ NORWEGIAN: dict[str, str] = {
     GUIDANCE_IS: ("En rad uten kommentar er en side i et rundskriv eller en veileder, eller en tolkningsuttalelse, som nevner paragrafen. Vi vet det enten fra "
                   "utgiverens egen lenke til paragrafen, eller fra en henvisning i teksten som et program har funnet og ingen har kontrollert. Bare "
                   "henvisninger som nevner loven ved navn, er lest, så et dokument kan handle om paragrafen uten å stå her. En side som sist ble endret før loven "
-                  "trådte i kraft, eller før paragrafen fikk nummeret sitt, er ikke koblet til den. Noter under forskrifter er ikke lest, så for en forskrift er et "
+                  "trådte i kraft, eller før paragrafen fikk nummeret sitt, er ikke koblet til den. Av notene under forskrifter er bare den siste endringen lest, og den er ikke brukt her, så for en forskrift er et "
                   "endret nummer ikke fanget opp. I en trukket prøve fra Udirs dokumenter fant to KI-lesere 40 av 40 koblinger riktige. I prøven før, av en eldre utgave av programmet, var det 38 av 40. Hva slags dokument det er, sier ikke om det er bindende. "
                   "Sitatet er et avsnitt på siden som nevner paragrafen, med organets egne ord og i hele setninger. Er det ikke noe sitat, kunne ingen setning vises slik; det betyr ikke at siden ikke sier noe."),
     EXPLORE_IS: ("Tvillingen viser et utsnitt av bygget som ett bilde: prosjektets utkast til tjenestetyper, paragrafene hver av dem bygger på, lovene "
@@ -4606,7 +4636,7 @@ NORWEGIAN: dict[str, str] = {
                         "hjemmel er derfor en del av tallet for dokumenter som viser hit, og de to kan ikke legges sammen."),
     SCREENING_LIMITS: ("Dette ser tellingene ikke: rundskriv, rettsavgjørelser og forarbeider; tjenester og skjemaer for innbyggere og i kommunene; "
                        "lokale forskrifter; henvisninger som ikke kunne plasseres på et dokument; hvor lang eller vanskelig en tekst er; hva pliktene "
-                       "i den koster. Endringslover i noter telles bare for lover, fordi notene i forskrifter ikke er lest, og notene går ulikt langt "
+                       "i den koster. Endringslover i noter telles bare for lover, fordi bare den siste endringen er lest av notene i forskrifter, og notene går ulikt langt "
                        "tilbake for ulike paragrafer. Tallene kan ikke sammenlignes mellom lover av ulik alder og størrelse uten å vite det."),
     ORIGIN_IS: ("Hvor en lov kom fra, er linjen Lovdata skriver i lovens hode i Norsk Lovtidend: forslaget, komiteens innstilling og Stortingets "
                 "lovvedtak. Det er Lovdatas opplysning. Stortinget er ikke spurt, og teksten i dokumentene som nevnes, er ikke her. De åpne filene "
@@ -4761,7 +4791,7 @@ NORWEGIAN: dict[str, str] = {
                             "endret eller erstattet en eldre. En forskrift er koblet til dagens kommune bare når navnet og fylket er det samme. Forskrifter fra en kommune som siden har fått nytt navn, "
                             "er derfor ikke med."),
     CHANGES_ARE: ("En endring er det Lovdatas filer sier om den: noten under en del av en lov, som nevner lovene som har endret den, og dokumenthodets "
-                  "opplysning om hvilken lov eller forskrift som endret dokumentet sist. Notene i forskrifter er ikke lest. Hva en endring gikk ut på, "
+                  "opplysning om hvilken lov eller forskrift som endret dokumentet sist. Av notene i forskrifter er bare det de sier om den siste endringen lest, og det er ingen historikk. Hva en endring gikk ut på, "
                   "står ikke her: filene har loven slik den er nå, ikke slik den var. Ingenting etter datoen for filene er med."),
     NOTE_NOT_COMPLETE: ("Historikken til en paragraf er lovene noten under den nevner. Den er ikke fullstendig fra noe bestemt år. Lover kunngjort "
                         "fra 2024 merker paragrafene de endrer, og holdt mot disse merkene utelater notene noen av endringene "
@@ -4769,7 +4799,7 @@ NORWEGIAN: dict[str, str] = {
                         "og ingen før 2022, så eldre år kan ikke kontrolleres slik. En paragraf uten note er ikke dermed uendret."),
     CHANGES_REACH: ("Det som henger på et endret dokument, er talt fra lenkene i dataene: paragrafene som nevner endringsloven, og det som viser til "
                     "dokumentet fra andre dokumenter. Tallet sier hva som er knyttet til dokumentet, ikke hva endringen betydde for noe av det. "
-                    "For en forskrift telles ingen paragrafer som nevner endringen: notene under forskrifter er ikke lest."),
+                    "En note under et kapittel eller et vedlegg nevner ingen paragraf, så et dokument uten talte paragrafer kan likevel ha paragrafer som ble endret."),
     COMING_CHANGES_ARE: ("En kommende endring er lest fra Lovdatas egne noter og hoder i filene fra én dag: en note som sier at en del blir eller er endret ved "
                          "en lov eller forskrift fra en dag som ikke er kommet, og et hode som sier når en lov eller forskrift begynner eller slutter å gjelde. Notens "
                          "egne ord står der. «I kraft» og «med virkning» holdes fra hverandre, og en endring som noen ennå skal sette i kraft, har ingen dato. Et hode med flere datoer sier "
@@ -4783,11 +4813,14 @@ NORWEGIAN: dict[str, str] = {
                            "innleder endringen, og det finner ikke alle. Endres en paragraf på to datoer ved samme lov, vises alle endringene i paragrafen begge steder."),
     COMING_CHANGE_TEXTS: ("Hva en endring betyr for en kommune, er for noen av endringene skrevet av en språkmodell ut fra de gamle og de nye ordene. Ingen person har kontrollert det, og "
                           "teksten tas ut så snart ordene den bygger på, endres. Det som bør avklares, og de ulike veiene, er forslag: mennesker bestemmer."),
-    CHANGED_SECTIONS_ARE: ("En endret paragraf er en paragraf i en lov der noten nevner den loven som lovens hode oppgir som siste endring. Begge deler "
-                           "er Lovdatas egne ord i filene fra én dag; to dager er ikke sammenlignet. En paragraf som endringsloven opphevet helt, kan "
-                           "være borte fra filene og står da ikke i listen, så en lov uten paragrafer i listen er ikke dermed uendret. En note nevner "
-                           "en lov fordi den endret paragrafen, tilføyde den eller fastsatte når en endring gjelder fra. Hva endringen gikk ut på, "
-                           "står ikke her. Bare lover: notene under forskrifter er ikke lest."),
+    CHANGED_SECTIONS_ARE: ("En endret paragraf er en paragraf i en lov eller en sentral forskrift der noten nevner det samme som dokumentets hode oppgir som siste endring. Begge deler "
+                           "er Lovdatas egne ord i filene fra én dag; to dager er ikke sammenlignet. En paragraf som ble opphevet helt, kan "
+                           "være borte fra filene og står da ikke i listen. En note under et kapittel, et vedlegg eller hele dokumentet sier ikke hvilke paragrafer "
+                           "som ble endret, så da står ingen av dem i listen. En lov eller forskrift uten paragrafer i listen er derfor ikke dermed uendret. En note nevner "
+                           "en endring fordi den endret paragrafen, tilføyde den eller fastsatte når noe gjelder fra. Hva endringen gikk ut på, "
+                           "står ikke her. Endringer før den siste og lokale forskrifter er heller ikke med."),
+    CHANGED_SECTIONS_DAY: ("Datoen er den Lovdatas note under paragrafen oppgir, for deler av samme endring gjelder ofte fra ulike dager. Oppgir noten ingen dato, står datoen fra "
+                           "hodet i loven eller forskriften, og det står ved paragrafen. Sier noten at datoen ikke er bestemt, eller nevner hodet flere endringer uten å si hvilken datoen gjelder, står det ingen dato."),
     CHANGED_SECTIONS_REST: ("Det som hviler på en endret paragraf, er talt fra lenker i bygget: rapporteringsskjemaene som oppgir paragrafen som "
                             "lovhjemmel, og, der bygget har dem, prosjektets egne utkast til tjenestetyper og mulige kommuneplikter, som ingen person "
                             "har validert. Et tall sier at noe er knyttet til paragrafen. Det sier ikke at endringen betyr noe for det: den som "
@@ -4914,7 +4947,8 @@ NORWEGIAN_SHORT: dict[str, str] = {
     COMING_CHANGES_DUTY: "At en endring berører en mulig plikt, er ikke validert, og sier ikke at plikten endres.",
     COMING_CHANGES_WORDS: "De nye ordene er endringslovens egne, men et program finner ikke alle i forskrifter.",
     COMING_CHANGE_TEXTS: "Tekstene om hva endringene betyr, er skrevet av KI og ikke kontrollert.",
-    CHANGED_SECTIONS_ARE: "Bare lover er med, og en lov uten paragrafer i listen er ikke dermed uendret.",
+    CHANGED_SECTIONS_ARE: "En lov eller forskrift uten paragrafer i listen er ikke dermed uendret.",
+    CHANGED_SECTIONS_DAY: "Datoen er fra noten under paragrafen, ellers fra hodet i dokumentet.",
     CHANGED_SECTIONS_REST: "Et tall sier at noe er knyttet til paragrafen, ikke at endringen betyr noe; utkast er uvaliderte.",
     FORMS_ARE: "Bare skjemaer til næringslivet i Oppgaveregisteret er med, ikke innbyggernes eller kommunenes.",
     FORMS_NOT_IN_PACK: "En hjemmel som ikke er i filene, er ikke dermed opphevet.",
@@ -5066,9 +5100,9 @@ ROUTES: tuple[Route, ...] = (
     Route("/v1/coming-changes", "Laws and central regulations that are about to change, soonest first, with the parts, Lovdata's notes and, for some, what a language model has written about it (issue #568)",
           coming_changes, (Param("on", "only changes that touch a possible duty on this level: " + ", ".join(COMING_ON)), *PAGING), ("coming_change", "document")),
     Route("/v1/documents/{id}/coming-changes", "What is about to change in a law or regulation, with the amending acts' own words", document_coming_changes, (), ("coming_change", "document")),
-    Route("/v1/changed-sections", "Sections of laws whose note names the act that changed the law last, newest first, with the forms and drafts that rest on each (value case 7)",
-          changed_sections, (Param("on", "only sections with at least one of these resting on them: " + ", ".join(CHANGED_ON)), *PAGING), CHANGED_TABLES),
-    Route("/v1/documents/{id}/changed-sections", "The sections of a law whose note names the act that changed the law last", document_changed_sections, (), CHANGED_TABLES),
+    Route("/v1/changed-sections", "Sections of laws and central regulations whose note names the act that changed the document last, newest first, with the forms and drafts that rest on each (value case 7)",
+          changed_sections, (Param("on", "only sections with at least one of these resting on them: " + ", ".join(CHANGED_ON)), Param("kind", "law or forskrift"), *PAGING), CHANGED_TABLES),
+    Route("/v1/documents/{id}/changed-sections", "The sections of a law or central regulation whose note names the act that changed it last", document_changed_sections, (), CHANGED_TABLES),
     Route("/v1/documents/{id}/changes", "The act a document's header names as the one that changed it last", document_changes, (), ("document_change",)),
     Route("/v1/sections/{id}/changes", "The acts named in the notes under a section, and the acts that mark it as one they change while the note leaves them out, newest first, "
           "each with the Storting decision behind it where Lovtidend has it (value case 4)", section_changes, (), ("section_change", "section_change_marking", "act_origin")),

@@ -191,6 +191,7 @@ def main(argv: list[str]) -> int:
             most = db.execute('SELECT document_id FROM "changed_section" GROUP BY document_id ORDER BY COUNT(*) DESC, document_id LIMIT 1').fetchone()[0]
             whole += [("/changed-sections", {"limit": 200}), ("/changed-sections", {"limit": 200, "after": "200"}), (f"/documents/{most}/changed-sections", {}),
                       (f"/documents/{old}/changed-sections", {})]
+            whole += [("/changed-sections", {"kind": kind, "limit": 200}) for kind in ("law", "forskrift")]
             whole += [("/changed-sections", {"on": on, "limit": 200}) for on, table in (("forms", "form_link"), ("service-types", "service_type"), ("duties", "duty_candidate"))
                       if db.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (table,)).fetchone()]
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'section_change_marking'").fetchone():

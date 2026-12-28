@@ -423,7 +423,7 @@ function route() {
     : name === "build-basis" ? buildBasisView()
     : name === "catalogue" ? catalogueView()
     : name === "changed-doc" ? changedDocumentView(args[0])
-    : name === "changed-sections" ? changedSectionsView(args[0])
+    : name === "changed-sections" ? changedSectionsView(args[0], args[1])
     : name === "changes" ? changesView()
     : name === "decision" ? decisionView(args[0])
     : name === "departementer" ? (args.length ? ministry.open(...args) : ministriesView())
