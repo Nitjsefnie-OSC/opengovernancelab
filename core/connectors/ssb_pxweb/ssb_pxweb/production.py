@@ -49,6 +49,13 @@ def count_key(table: str, contents: str, select: Mapping[str, str]) -> str:
     return ":".join([table, contents, *([";".join(f"{n}={c}" for n, c in sorted(select.items()))] if select else [])])
 
 
+def questions() -> list[tuple[str, dict[str, Any]]]:
+    """The accounts per function first, and then a question for each table of ``COUNTS``."""
+    asked = [(ACCOUNTS_TABLE, {"KOKregnskapsomfa0000": [SCOPE], "KOKfunksjon0000": list(FUNCTIONS), "KOKart0000": list(ARTS), "ContentsCode": ["KOSbelop0000"]}),
+             *((table, {**{n: [c] for n, c in spec["select"].items()}, "ContentsCode": spec["contents"]}) for table, spec in COUNTS.items())]
+    return [(table, {REGION: "*", **selection, "Tid": "top(1)"}) for table, selection in asked]
+
+
 def build(kommuner: Sequence[Mapping[str, str]], get=get_json, retrieved_at: str | None = None) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """One record per kommune, and facts about the tables read."""
     records = {k["code"]: {
@@ -57,9 +64,10 @@ def build(kommuner: Sequence[Mapping[str, str]], get=get_json, retrieved_at: str
         "provenance": {"source": "ssb", "licence": LICENCE["claimed"], "licence_verified": LICENCE["verified"], "attribution": LICENCE["attribution"], "retrieved_at": retrieved_at},
     } for k in kommuner}
     facts: dict[str, Any] = {}
+    spending, *counted = questions()
 
     def read(table: str, selection: dict[str, Any]):
-        dataset = pxweb.fetch(table, {REGION: "*", **selection, "Tid": "top(1)"}, get)
+        dataset = pxweb.fetch(table, selection, get)
         absent = sorted(set(records) - set(pxweb.codes(dataset, REGION)))
         facts[table] = {"label": dataset.get("label"), "updated": dataset.get("updated"), "kommuner_not_in_table": absent}
         for record in records.values():
@@ -70,14 +78,14 @@ def build(kommuner: Sequence[Mapping[str, str]], get=get_json, retrieved_at: str
             if cell[REGION] in records:
                 yield records[cell[REGION]], cell, value, marks.get(position)
 
-    for record, cell, value, mark in read(ACCOUNTS_TABLE, {"KOKregnskapsomfa0000": [SCOPE], "KOKfunksjon0000": list(FUNCTIONS), "KOKart0000": list(ARTS), "ContentsCode": ["KOSbelop0000"]}):
+    for record, cell, value, mark in read(*spending):
         record["year"] = cell["Tid"]
         record["amounts"].setdefault(cell["KOKfunksjon0000"], {})[ARTS[cell["KOKart0000"]]] = value
         if mark:
             record["marks"][f"{cell['KOKfunksjon0000']}:{ARTS[cell['KOKart0000']]}"] = mark
-    for table, spec in COUNTS.items():
-        for record, cell, value, mark in read(table, {**{n: [c] for n, c in spec["select"].items()}, "ContentsCode": spec["contents"]}):
-            key = count_key(table, cell["ContentsCode"], spec["select"])
+    for table, selection in counted:
+        for record, cell, value, mark in read(table, selection):
+            key = count_key(table, cell["ContentsCode"], COUNTS[table]["select"])
             record["counts"][key], record["count_years"][key] = value, cell["Tid"]
             if mark:
                 record["marks"][key] = mark

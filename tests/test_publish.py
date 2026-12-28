@@ -10,6 +10,7 @@ import sqlite3
 import subprocess
 import sys
 import tarfile
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
 
@@ -21,7 +22,41 @@ from ogl_publish.__main__ import DRAFTS_LICENCE
 from ogl_publish.api import MINISTRIES_ARE, MINISTRY_DUTIES_ARE, ROUTES, Api, _laws_of_areas, openapi
 from ogl_publish.build import NOT_PROTECTED, OPEN_DOCUMENTS, PUBLIC_STATEMENTS, Build, BuildFailed, Input, licence_stated, publish
 from ogl_publish.portal import page as portal_page
-from ogl_publish.steps import buildbasis, changedsections, changes, comingchanges, duties, euacts, euchanges, forms, hearings, kommunesources, kor, lawcases, lawgraph, legalsources, localregulations, moreduties, pastyear, origin, pendingbills, regelide, regelidekommune, reporting, rulepower, rundskrivcomments, screening, servicecosts, serviceproduction, services, stateservices, supervision, topics
+from ogl_publish.steps import (  # one to a line, in alphabetical order (issue #620)
+    appealrules,
+    buildbasis,
+    changedsections,
+    changes,
+    comingchanges,
+    duties,
+    euacts,
+    euchanges,
+    forms,
+    hearings,
+    kommunesources,
+    kor,
+    lawcases,
+    lawgraph,
+    legalsources,
+    localregulations,
+    moreduties,
+    origin,
+    pastyear,
+    pendingbills,
+    regelide,
+    regelidekommune,
+    reporting,
+    rulepower,
+    rundskrivcomments,
+    screening,
+    servicecosts,
+    serviceproduction,
+    services,
+    statemore,
+    stateservices,
+    supervision,
+    topics,
+)
 from ogl_publish.store import load, open_readonly
 from ogl_publish.tables import Column, Table, TableError, write_table
 
@@ -616,6 +651,8 @@ def make_build(tmp_path: Path, graph: dict | None = None, drafts: list[dict] | N
     topics.run(build, {})
     regelidekommune.run(build, {})
     services.run(build, {})
+    appealrules.run(build, {})
+    statemore.run(build, {})
     serviceproduction.run(build, {})
     regelide.run(build, {})
     duties.run(build, {})
@@ -702,7 +739,7 @@ def test_a_build_from_the_readers_store_is_the_same_build(tmp_path: Path, monkey
     second = make_build(tmp_path / "c").write(tmp_path / "second")
     assert len(noted.read_text("utf-8").splitlines()) == 2  # neither file was read again
     assert without.name == first.name == second.name and files(without) == files(first) == files(second)
-    assert sorted(p.name for p in (tmp_path / "store").iterdir()) == ["coming-changes-laws-pack.sqlite", "coming-changes-regulations-pack.sqlite", "eu-acts-laws-pack.sqlite", "eu-acts-regulations-pack.sqlite", "section-notes.sqlite"]
+    assert sorted(p.name for p in (tmp_path / "store").iterdir()) == ["coming-changes-laws-pack.sqlite", "coming-changes-regulations-pack.sqlite", "eu-acts-laws-pack.sqlite", "eu-acts-regulations-pack.sqlite", "regulation-change-notes.sqlite", "section-notes.sqlite"]
 
 
 def test_a_build_that_fails_a_check_is_written_and_not_published(tmp_path: Path):
@@ -776,9 +813,11 @@ NO_SUCH_TABLE = (
     "/v1/form-previews/{id}",
     "/v1/hazard-texts",
     "/v1/kommune-spending",
+    "/v1/kommuner/{code}/service-pages",
     "/v1/kostra-functions",
     "/v1/kostra-functions/{code}",
     "/v1/lab-cases",
+    "/v1/law-stack",
     "/v1/link-status",
     "/v1/meeting-steps",
     "/v1/ministry-texts",
@@ -791,11 +830,15 @@ NO_SUCH_TABLE = (
     "/v1/sections/{id}/checklist-points",
     "/v1/sections/{id}/duty-service",
     "/v1/sections/{id}/kostra-indicators",
+    "/v1/sections/{id}/state-services",
     "/v1/service-ideas",
     "/v1/service-prototypes",
+    "/v1/service-types/{id}/appeal",
+    "/v1/service-types/{id}/kommune-pages",
     "/v1/service-use",
     "/v1/simulator",
     "/v1/state-budget",
+    "/v1/state-services",
 )
 
 
@@ -1774,6 +1817,22 @@ def test_the_catalogues_services_come_as_registered_with_no_legal_basis_made_up_
     assert [(e["input"], e["licence_verified"]) for e in body["provenance"]] == [("catalogue_services", False), ("model_drafts", False), ("regelide_kommune", True), ("service_types", True)]   # the ties are the project's
 
 
+def test_an_entry_the_catalogue_names_no_body_for_is_left_out_and_counted(tmp_path: Path, monkeypatch):
+    """Issue #972. Altinn's test entries reach the catalogue with an organisation number and no name; they are no 77th body."""
+    nameless = {**CATALOGUE[1], "id": "service:altinn:acn-test", "competent_authority": [{"id": "492037605", "id_scheme": "no-orgnr", "name": {}}]}
+    nobody = {**CATALOGUE[1], "id": "service:altinn:nobody", "competent_authority": []}
+    monkeypatch.setattr(sys.modules[__name__], "CATALOGUE", [*CATALOGUE, nameless, nobody])
+    build = make_build(tmp_path)
+    api = Api(load(build.write(tmp_path / "builds"), tmp_path / "served"))
+    body = get(api, "/v1/catalogue-services")
+    assert {nameless["id"], nobody["id"]}.isdisjoint(r["id"] for r in body["data"])
+    assert body["page"]["services"] == 5 and body["page"]["bodies"] == 3
+    note = build.notes["services"]
+    assert note["catalogue_services_left_out"] == {"services": 2, "reason": "no_body_name", "ids": ["service:altinn:acn-test", "service:altinn:nobody"],
+                                                   "organisation_numbers": ["492037605"]}
+    assert (note["catalogue_services"], note["catalogue_bodies"]) == (5, 3)
+
+
 def test_a_service_a_kommune_has_registered_reaches_the_sections_through_its_service_type(tmp_path: Path):
     """Issue #191. The tie is the project's draft and says so; a service without one has the reason; one not read says that."""
     build = make_build(tmp_path)
@@ -2055,6 +2114,34 @@ def test_a_case_that_does_not_fit_stops_the_build(tmp_path: Path, change: dict, 
     assert [c["check"] for c in build.checks if not c["passed"] and check in c["check"]], [c for c in build.checks if not c["passed"]]
 
 
+def test_law_cases_are_dated_the_day_stortinget_was_read_and_not_by_an_event(tmp_path: Path):
+    """Issue #971: a planned entry into force (LOVIKRAFT 2030-01-01) was given as the day the data is from."""
+    build = make_build(tmp_path)
+    for name in ("storting_case", "storting_case_decision", "storting_vote"):
+        build.tables.pop(name)
+    planned = dict(LAW_CASES[0], events=[*LAW_CASES[0]["events"], {"code": "LOVIKRAFT", "date": "2030-01-01", "step_name": "Lov"}])
+    (tmp_path / "law_cases.jsonl").write_text(json.dumps(planned) + "\n", "utf-8")
+    lawcases.run(build, {})
+    assert build.input(lawcases.INPUT).as_of == "2026-12-20"
+    assert build.rows("storting_case")[0]["last_event"] == "2030-01-01"  # the event itself stays as Stortinget gives it
+
+
+@pytest.mark.parametrize("term, said", [("as_of", "2030-01-01"), ("retrieved_at", "2030-01-01T00:00:00Z"),
+                                        ("as_of", "laws 2026-12-16T02:31:31Z; regulations 2030-01-01T02:31:43Z"), ("as_of", "2030")])
+def test_an_input_dated_after_the_build_day_stops_the_build(tmp_path: Path, term: str, said: str):
+    build = make_build(tmp_path)
+    build.state(lawcases.INPUT, **{term: said})
+    with pytest.raises(BuildFailed, match="after the day of the build"):
+        build.write(tmp_path / "out")
+
+
+def test_an_input_dated_today_passes(tmp_path: Path):
+    now = datetime.now(timezone.utc)
+    build = make_build(tmp_path)
+    build.state(lawcases.INPUT, as_of=now.strftime("%Y"), retrieved_at=now.strftime("%Y-%m-%dT%H:%M:%SZ"))
+    build.write(tmp_path / "out")
+
+
 def test_a_law_decision_that_became_two_laws_carries_both(tmp_path: Path):
     """The real case QA found: vedtak-202425-041 is named by law:2025-04-25-13 and by law:2025-06-20-67. The first version kept one."""
     decision, acts = "vedtak-202425-041", ["law:2025-04-25-13", "law:2025-06-20-67"]
@@ -2142,7 +2229,7 @@ def test_a_header_whose_document_id_is_not_read_fails_the_build(tmp_path: Path):
 # --- which sections the last change touched, and what rests on them (issue #120) ----------------------------
 
 def test_a_changed_section_is_one_whose_note_names_the_act_of_the_header_with_what_rests_on_it(api: Api):
-    from ogl_publish.api import CHANGED_SECTIONS_ARE, CHANGED_SECTIONS_REST
+    from ogl_publish.api import CHANGED_SECTIONS_ARE, CHANGED_SECTIONS_DAY, CHANGED_SECTIONS_REST
     body = get(api, "/v1/changed-sections")
     (row,) = body["data"]
     change = get(api, "/v1/changes")["data"][0]
@@ -2152,17 +2239,20 @@ def test_a_changed_section_is_one_whose_note_names_the_act_of_the_header_with_wh
     types_on = len(get(api, f"/v1/sections/{row['section_id']}/service-types")["data"])
     duties_on = len(get(api, f"/v1/sections/{row['section_id']}/duties")["data"])
     assert (row["forms"], row["service_types"], row["duty_candidates"]) == (forms_on, types_on, duties_on)
-    assert body["page"] == {"limit": 50, "next_after": None, "sections": 1, "laws": 1, "with_forms": int(forms_on > 0), "with_service_types": int(types_on > 0),
-                            "with_duty_candidates": int(duties_on > 0)}
-    assert body["caveats"][:2] == [CHANGED_SECTIONS_ARE, CHANGED_SECTIONS_REST]
-    assert "to dager er ikke sammenlignet" in body["caveats_nb"][0] and "ingen person" in body["caveats_nb"][1]
+    counts = {"sections": 1, "documents": 1, "with_forms": int(forms_on > 0), "with_service_types": int(types_on > 0), "with_duty_candidates": int(duties_on > 0)}
+    none = dict.fromkeys(counts, 0) | dict.fromkeys(("with_forms", "with_service_types", "with_duty_candidates"))
+    seen = {"documents_with_no_section_listed": 0, "of_them_with_a_note_on_a_larger_part": 0}
+    assert body["page"] == {"limit": 50, "next_after": None, **counts, "laws": {**counts, "forms": forms_on, **seen}, "regulations": {**none, "forms": 0, **seen}}
+    assert (row["applies_from"], row["day_from"], row["other_days"]) == ("2021-01-01", "note", []) and len(row["resting_forms"]) == forms_on
+    assert body["caveats"][:3] == [CHANGED_SECTIONS_ARE, CHANGED_SECTIONS_DAY, CHANGED_SECTIONS_REST]
+    assert "to dager er ikke sammenlignet" in body["caveats_nb"][0] and "ingen person" in body["caveats_nb"][2]
     assert body["statements"]["link_class"] == "asserted" and "unreviewed drafts" in body["statements"]["meaning"]
     assert any(e["licence_verified"] is False for e in body["provenance"])   # the register's forms are counted, so the register is named
     for on, n in (("forms", forms_on), ("service-types", types_on), ("duties", duties_on)):
         assert len(get(api, "/v1/changed-sections", f"on={on}")["data"]) == int(n > 0), on
     assert api.answer("GET", "/v1/changed-sections", "on=people")[0] == 400 and api.answer("GET", "/v1/changed-sections", "after=x")[0] == 400
     assert get(api, f"/v1/documents/{LAW}/changed-sections")["data"] == [row]
-    # a regulation has none: its notes are not read. The answer is empty and does not say that nothing changed.
+    # this regulation's header names no change. The answer is empty and does not say that nothing changed.
     assert get(api, f"/v1/documents/{REG}/changed-sections")["data"] == [] and api.answer("GET", "/v1/documents/law:1900-01-01-1/changed-sections", "")[0] == 404
 
 
@@ -2170,8 +2260,8 @@ def test_the_changed_sections_are_counted_the_way_the_changes_step_counted_them(
     build = make_build(tmp_path)
     rows = build.rows("changed_section")
     assert sum(r["sections_naming_the_act"] for r in build.rows("document_change")) == len(rows) == 1
-    assert build.notes["changed_sections"]["laws_whose_last_change_names_no_section"] == 0
-    assert all(c["passed"] for c in build.checks if c["check"].startswith("changed sections:")) and sum(1 for c in build.checks if c["check"].startswith("changed sections:")) == 4
+    assert build.notes["changed_sections"]["law"]["documents_whose_last_change_names_no_section"] == 0
+    assert all(c["passed"] for c in build.checks if c["check"].startswith("changed sections:")) and sum(1 for c in build.checks if c["check"].startswith("changed sections:")) == 5
     assert {"forms", "form_links", "service_types", "kommune_duties"} <= set(build.tables["changed_section"].sources)
 
 
@@ -2185,7 +2275,7 @@ def test_a_build_without_forms_and_drafts_has_changed_sections_with_the_counts_e
     for step in (lawgraph.run, euacts.run, changes.run, changedsections.run, screening.run):
         step(build, {})
     (row,) = build.rows("changed_section")
-    assert (row["forms"], row["service_types"], row["duty_candidates"]) == (None, None, None) and build.tables["changed_section"].sources == ("laws_pack",)
+    assert (row["forms"], row["service_types"], row["duty_candidates"]) == (None, None, None) and build.tables["changed_section"].sources == ("laws_pack", "regulations_pack")
     folder = build.write(tmp_path / "builds")
     body = get(Api(load(folder, tmp_path / "served")), "/v1/changed-sections")
     assert body["page"]["with_forms"] is None and all(e["licence_verified"] for e in body["provenance"])

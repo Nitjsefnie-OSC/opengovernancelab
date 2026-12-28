@@ -6,7 +6,8 @@
 Runs ``site/portal/reader.js`` in Node over the exported folder and compares with the API on the same database
 file: a document, its sections, the references to a much-referred section, the documents of an EU act, the list of last changes, the forms
 when the build has them, what the outside links answered (issue #424: no dead one may be offered as a link), and
-word and title searches with and without a star. Exits 1 with the differences if any is found. The hard
+word and title searches with and without a star. It also asks the reader for every route of the API but those
+in ``LOCAL_ONLY``, and stops when the reader has none. Exits 1 with the differences if any is found. The hard
 checks in the build look at the tables; this looks at what a reader of the published site would get.
 """
 
@@ -25,7 +26,7 @@ from urllib.parse import urlencode
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "core" / "publish"))
 
-from ogl_publish.api import Api, all_section_ways  # noqa: E402
+from ogl_publish.api import ROUTES, Api, all_section_ways  # noqa: E402
 
 # The lists that come in one piece in the export and in pages from the API. One to a line, in alphabetical order (issue #620).
 PAGED = (
@@ -42,6 +43,34 @@ PAGED = (
     "/rule-faults",
     "/supervision-powers",
 )
+
+# The routes of the API that the static reader does not answer, as docs/contract/CONTRACT.md says. No view of the page asks for them.
+LOCAL_ONLY = (
+    "/documents",
+    "/documents/{id}/eu-act-mentions",
+    "/eu-acts",
+    "/lookup",
+)
+NO_ROUTE = "Denne siden kan ikke svare på "  # reader.js, noRoute
+
+
+def every_static_route(document: str, section: str, act: str) -> list[tuple[str, dict]]:
+    """One request for each route of the API that the static site has too. A document, a section and an EU act are ones the
+    build has, since the reader looks them up first; any other id may be unknown, which is an answer of its own."""
+    requests = []
+    for route in ROUTES:
+        path = route.path.removeprefix("/v1")
+        if path in LOCAL_ONLY:
+            continue
+        of = section if path.startswith("/sections/") else document if path.startswith("/documents/") else "x"
+        requests.append((path.replace("{id}", of).replace("{act}", act).replace("{code}", "0301").replace("{name}", "x"), {}))
+    return requests
+
+
+def routes_without_answer(requests: list, answers: list) -> list[str]:
+    """Only a path the reader has no code for counts: a table the build lacks, or an id it does not know, is answered in words."""
+    return [f"{route}: the static reader has no answer for this route" for (route, _), answer in zip(requests, answers)
+            if not answer["ok"] and answer["error"].startswith(NO_ROUTE)]
 
 
 def dead_links_offered(dist: Path, db: sqlite3.Connection) -> list[str]:
@@ -112,6 +141,8 @@ def main(argv: list[str]) -> int:
                 whole.append((f"/documents/{db.execute('SELECT document_id FROM section WHERE id = ?', most).fetchone()[0]}/{route}", {}))
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'past_year_change'").fetchone():
         whole += [("/past-year-changes", {}), ("/twin-time", {})]
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'law_sheet'").fetchone():
+        whole.append(("/law-stack", {}))
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'in_force_decree'").fetchone():
         for lov_id, number, on in db.execute('SELECT d.lov_id, s.number, s.id FROM "in_force_decree" AS i JOIN "document" AS d ON d.id = i.document_id '
                                                     'JOIN "section" AS s ON s.document_id = d.id ORDER BY i.state IS NULL, s.id LIMIT 1'):
@@ -162,6 +193,7 @@ def main(argv: list[str]) -> int:
             most = db.execute('SELECT document_id FROM "changed_section" GROUP BY document_id ORDER BY COUNT(*) DESC, document_id LIMIT 1').fetchone()[0]
             whole += [("/changed-sections", {"limit": 200}), ("/changed-sections", {"limit": 200, "after": "200"}), (f"/documents/{most}/changed-sections", {}),
                       (f"/documents/{old}/changed-sections", {})]
+            whole += [("/changed-sections", {"kind": kind, "limit": 200}) for kind in ("law", "forskrift")]
             whole += [("/changed-sections", {"on": on, "limit": 200}) for on, table in (("forms", "form_link"), ("service-types", "service_type"), ("duties", "duty_candidate"))
                       if db.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (table,)).fetchone()]
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'section_change_marking'").fetchone():
@@ -219,6 +251,12 @@ def main(argv: list[str]) -> int:
         whole += [("/building-checklists", {})] + [(f"/sections/{on}/checklist-points", {}) for on in ([named[0]] if named else []) + [section]]
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'service_prototype'").fetchone():
         whole.append(("/service-prototypes", {}))
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'state_service_more'").fetchone():
+        resting = db.execute("SELECT json_extract(b.value, '$.section_id') FROM \"state_service_more\" AS s, json_each(s.legal_basis) AS b WHERE json_extract(b.value, '$.section_id') IS NOT NULL LIMIT 1").fetchone()
+        whole += [("/state-services", {})] + ([(f"/sections/{resting[0]}/state-services", {})] if resting else [])
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'service_type_kommune'").fetchone():
+        shown, code = db.execute("SELECT service_type_id, json_extract(pages, '$[0].kommune_code') FROM \"service_type_kommune\" WHERE pages != '[]' ORDER BY service_type_id LIMIT 1").fetchone()
+        whole += [(f"/service-types/{shown}/kommune-pages", {}), (f"/kommuner/{code}/service-pages", {})]
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'form_preview'").fetchone():
         one = db.execute('SELECT id FROM "form_preview" ORDER BY id LIMIT 1').fetchone()
         whole += [("/form-previews", {})] + ([(f"/form-previews/{one[0]}", {})] if one else [])
@@ -240,9 +278,10 @@ def main(argv: list[str]) -> int:
         indicators = [(f"/sections/{on}/kostra-indicators", {}) for on in ([tied[0]] if tied else []) + [section]]
         whole += indicators
     requests += whole
+    probes = every_static_route(document, section, act)
     with tempfile.TemporaryDirectory() as scratch:
         wanted = Path(scratch) / "requests.json"
-        wanted.write_text(json.dumps(requests), "utf-8")
+        wanted.write_text(json.dumps(requests + probes), "utf-8")
         done = subprocess.run([node, str(ROOT / "tests" / "portal_reader_run.js"), str(ROOT / "site" / "portal" / "reader.js"), str(dist), str(wanted)],
                               capture_output=True, text=True)
     if done.returncode != 0:
@@ -251,6 +290,7 @@ def main(argv: list[str]) -> int:
     lines = [json.loads(line) for line in done.stdout.splitlines()]
     answers, outside = lines[:-1], lines[-1]["fetched_outside_the_folder"]
     wrong: list[str] = dead_links_offered(dist, db) if with_links else []
+    wrong += routes_without_answer(probes, answers[len(requests):])
     if outside:
         wrong.append(f"the reader asked outside the folder: {outside}")
     for (route, params), answer in zip(requests, answers):

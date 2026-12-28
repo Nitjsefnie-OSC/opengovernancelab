@@ -88,6 +88,8 @@ def test_the_build_script_passes_every_input_the_build_takes():
     call += " ".join(re.findall(r"guides\+=\((--[a-z-]+) ", script))   # passed only when a guide page could be read (issue #454)
     assert '${outlook[@]+"${outlook[@]}"}' in call
     call += " ".join(re.findall(r"outlook\+=\((--[a-z-]+) ", script))   # one for each source that could be read (issue #636)
+    assert '${fact_words[@]+"${fact_words[@]}"}' in call
+    call += " ".join(re.findall(r"fact_words=\((--[a-z-]+) ", script))   # passed when the file was made (issue #669)
     assert '${ministries[@]+"${ministries[@]}"}' in call
     call += " ".join(re.findall(r"ministries\+=\((--[a-z-]+) ", script))   # each passed only when its source could be read (issue #634)
     assert '${previews[@]+"${previews[@]}"}' in call
@@ -205,6 +207,7 @@ case "$what" in
   "lovtidend repeals") echo "{}" > "$out/repeals.jsonl" ;;
   "lovtidend local") echo "{}" > "$out/local_regulations.jsonl" ;;
   "ogl_ontology.services "*) echo "{}" > "$out/service_types.jsonl" ;;
+  "fact_words.py") if [ "$what" = "$FAILS" ]; then exit 1; fi; echo "{}" > "$out"; echo "[words] 1 places" ;;
   "run_asserted.py") echo "{}" | tee "$WORK/form-links/service_law_links_asserted.jsonl" > "$WORK/kor-links/service_law_links_asserted.jsonl" ;;
   "run_kommune_costs.py") echo "{}" | tee "$out/group_links.jsonl" > "$out/kommune_service_costs.jsonl" ;;
 esac
@@ -418,6 +421,16 @@ def test_a_guide_page_that_cannot_be_read_does_not_stop_the_build_and_the_log_sa
 
 
 @needs_bash
+def test_the_sources_words_go_to_the_build_and_a_night_without_them_goes_on(tmp_path):
+    """Issue #669: a source that does not answer stops nothing. The facts then say on the page that their words are missing."""
+    run, _ = _recorded(tmp_path / "read")
+    assert run.returncode == 7 and "--fact-words " in (tmp_path / "read" / "calls.build").read_text("utf-8") and "[words] 1 places" in run.stdout
+    run, _ = _recorded(tmp_path / "failed", fails="fact_words.py")
+    assert run.returncode == 7, run.stderr
+    assert "--fact-words" not in (tmp_path / "failed" / "calls.build").read_text("utf-8") and "[words] not every source gave its words" in run.stdout
+
+
+@needs_bash
 def test_a_night_without_the_kommunes_outlook_goes_on_and_the_log_says_so(tmp_path):
     """Issue #636: what other publishers say of a kommune is a part of its page, and the page stands without it."""
     run, _ = _recorded(tmp_path / "read")
@@ -492,7 +505,22 @@ def test_a_build_that_is_ended_from_outside_still_writes_its_last_line(tmp_path,
     monkeypatch.setattr(subprocess, "run", end_it)
     run, _ = _recorded(tmp_path, GRAPH_TAKES="30")
     assert run.returncode == code
-    assert run.stderr.splitlines()[-1].startswith(f'build stopped: step "law graph", exit code {code}, most memory used ')
+    # Another shell in the group can write its own "Hangup ..." job note after the build's line, so the line is one of the last five (#1066).
+    last = run.stderr.splitlines()[-5:]
+    assert any(line.startswith(f'build stopped: step "law graph", exit code {code}, most memory used ') for line in last), last
+
+
+@needs_bash
+def test_nothing_the_shell_says_later_comes_after_the_last_line(tmp_path):
+    """Issue #930: bash reports a killed command when it gets to it, which can be after the script's last line. When it
+    does depends on timing, so here a line is written to stderr right after the script's own handler, as the shell would."""
+    script = SCRIPT.read_text("utf-8")
+    start = script.index("stopped() {")
+    handler = script[start:script.index("\n}\n", start) + 3]
+    lines = f"memory() {{ echo 'memory said'; }}\n{handler}STEP='law graph'\nfalse || {{ stopped || true; echo 'Hangup  a late report' >&2; }}"
+    run = subprocess.run(["bash", "-euo", "pipefail", "-c", lines], capture_output=True, text=True, timeout=60, env={**os.environ, "WORK": str(tmp_path)})
+    assert run.returncode == 0, run.stderr
+    assert run.stderr.splitlines()[-1] == 'build stopped: step "law graph", exit code 1, memory said'
 
 
 @needs_bash

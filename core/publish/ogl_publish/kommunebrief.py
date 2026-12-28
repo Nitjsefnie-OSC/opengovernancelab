@@ -18,6 +18,8 @@ bodies have published, so what is checked is another thing.
 4. The figures of the build are the ones the model read: the brief carries a fingerprint of them. When SSB's figures change,
    an analysis may no longer follow, so the brief goes out until it is read and written again.
 5. A pattern rests on at least two sources, and a decision has at least two alternatives, from different fields.
+6. In the summary of a kommune and of the country, every outside fact has its proof (``ogl_publish.factwords``): the source's own words, or the
+   address of exactly its figures at SSB, or a plain reason why there is none. A fact with none of them stops the build (issue #669).
 
 **What the gate cannot see.** Whether an outside page says what the fact says it does, whether an analysis follows from its
 facts, whether a word ("dobles") fits the figures, and whether a proposal is wise. Text that passes is still unreviewed,
@@ -33,7 +35,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from . import ssbexact
+from . import factwords, ssbexact
 from .decisionsheet import _is_day, are_passages
 from .modeltext import REVIEW_STATUS, mark
 
@@ -195,8 +197,12 @@ def loose_digits(text: str) -> list[str]:
 
 
 def fingerprint(values: Mapping[str, float]) -> str:
-    """One hash of the figures a brief rests on, so the file can say which ones were read without holding any of them."""
-    return hashlib.sha256("\n".join(f"{name}={values[name]!r}" for name in sorted(values)).encode()).hexdigest()
+    """One hash of the figures a brief rests on, so the file can say which ones were read without holding any of them.
+
+    A whole float is the same figure as the integer: SSB gives 7, and the database's ``real`` column gives it back as 7.0. Each is
+    written as the build holds it: a whole number as 7, but ``per80``, a quotient the build works out to one decimal, as 12.0."""
+    plain = {name: float(v) if name.startswith("per80:") else int(v) if isinstance(v, float) and v.is_integer() else v for name, v in values.items()}
+    return hashlib.sha256("\n".join(f"{name}={plain[name]!r}" for name in sorted(plain)).encode()).hexdigest()
 
 
 def _is_basis(told: Any) -> bool:
@@ -290,20 +296,27 @@ def names_council_decision(title: str, written_on: str) -> bool:
     return str(year) in (_BUDGET_YEAR.findall(title) or _PLAN_FROM.findall(title)) and bool(_DECIDED.search(title)) and not _NOT_DECIDED.search(title)
 
 
-def check(brief: Mapping[str, Any], figures: Any, key: str = "region_code", more: tuple[str, ...] = ()) -> tuple[dict[str, Any] | None, list[str]]:
+def proof_faults(brief: Mapping[str, Any]) -> list[str]:
+    """The outside facts of a draft that show no proof and do not say why. A fault here stops the build (issue #669)."""
+    facts = brief.get("facts")
+    return [f"{fault}: {name}" for name, fact in facts.items() for fault in (factwords.faults(fact) if isinstance(fact, Mapping) else ["fact_without_proof"])] if isinstance(facts, Mapping) else []
+
+
+def check(brief: Mapping[str, Any], figures: Any, key: str = "region_code", more: tuple[str, ...] = (), words: factwords.Words | None = None) -> tuple[dict[str, Any] | None, list[str]]:
     """``(row, [])`` for a brief that may be shown, or ``(None, reasons)``. It is taken whole or not at all.
 
     ``key`` is the field that says whom the brief is for (a kommune here, a role in ``ogl_publish.rolebrief``, a ministry in
-    ``ogl_publish.ministrybrief``), and ``more`` the parts this kind has beside the common ones."""
+    ``ogl_publish.ministrybrief``), and ``more`` the parts this kind has beside the common ones. ``words`` finds the source's
+    words for a fact that says where they stand (``find``); without it such a fact is shown with no proof."""
     if set(brief) - ({UNREAD} if brief.get("kind") == KIND else set()) - {"edited_on"} != FIELDS - {"region_code"} | {key, *more} or not isinstance(brief["facts"], Mapping):
         return None, ["brief_not_read"]   # a text in a field nothing checks would pass unread
     try:
-        return _check(brief, figures, key, more)
+        return _check(brief, figures, key, more, words or factwords.Words())
     except (AttributeError, KeyError, TypeError):
         return None, ["brief_not_read"]
 
 
-def _check(brief: Mapping[str, Any], figures: Any, key: str, more: tuple[str, ...]) -> tuple[dict[str, Any] | None, list[str]]:
+def _check(brief: Mapping[str, Any], figures: Any, key: str, more: tuple[str, ...], words: factwords.Words) -> tuple[dict[str, Any] | None, list[str]]:
     outside, sources, code = brief["facts"], brief["sources"], brief[key]
     statements = list(_statements(brief))
     reasons: list[str] = []
@@ -329,15 +342,20 @@ def _check(brief: Mapping[str, Any], figures: Any, key: str, more: tuple[str, ..
                 reasons.append(f"figures_not_named: {name}")
                 continue
             comes_from[name] = document_of(source["url"])
-            facts.append({"id": name, "statement": fact["statement"], "from": "source", **{k: source[k] for k in ("publisher", "title", "url", "read_on")}, **{k: fact[k] for k in ("url", "read_on") if k in fact}, "exact": [ssbexact.looked_at(fact["ssb"], str(fact.get("url", source["url"])))] if "ssb" in fact else [], "passages": list(fact.get("passages", [])), "worked_out": False})
+            if "find" in fact and (factwords.faults(fact) or words.moved_law(fact)):
+                reasons.append(f"{'place_not_read' if factwords.faults(fact) else 'law_in_another_state'}: {name}")
+            seen = words.of(fact, str(fact.get("url", source["url"])), code) if factwords.faults(fact) == [] and "find" in fact else {"passages": list(fact.get("passages", [])), "no_proof": fact.get("no_proof"), "also": []}
+            proof = "words" if seen["passages"] else "ssb" if "ssb" in fact else None
+            facts.append({"id": name, "statement": fact["statement"], "from": "source", **{k: source[k] for k in ("publisher", "title", "url", "read_on")}, **{k: fact[k] for k in ("url", "read_on") if k in fact}, "exact": [ssbexact.looked_at(fact["ssb"], str(fact.get("url", source["url"])))] if "ssb" in fact else [], "worked_out": False, "proof": proof, **seen})
             continue
         figure = figures.of(name, code)
         if figure is None:
             reasons.append(f"fact_not_held: {name}")
             continue
         read[name], comes_from[name] = figure, figure.origin or (figure.source["url"] if not figure.url else f"{figure.publisher}-{figure.table}".lower())
-        facts.append({"id": name, "statement": figure.statement, "from": "build", **figure.source, "read_on": None, "exact": list(figure.exact), "passages": [],
-                      "worked_out": not figure.given if figure.given is not None else name.split(":")[0] not in GIVEN_BY_SSB or any(p["rows"] > 1 for p in figure.exact),
+        ours = not figure.given if figure.given is not None else name.split(":")[0] not in GIVEN_BY_SSB or any(p["rows"] > 1 for p in figure.exact)
+        facts.append({"id": name, "statement": figure.statement, "from": "build", **figure.source, "read_on": None, "exact": list(figure.exact), "passages": [], "worked_out": ours,
+                      "proof": "worked_out" if ours else "ssb" if figure.exact else None, "no_proof": None, "also": [],
                       **({"calculated": True} if figure.calculated else {})})
     reasons += getattr(figures, "faults", lambda _: [])(brief)   # what one kind of brief may not say (ogl_publish.ministrybrief)
     for where, kind, names, text in statements:

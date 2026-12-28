@@ -357,10 +357,23 @@ def other_spellings(name: str) -> list[str]:
     return [*names[1:], *(re.sub(r"(?<=\w) og ", "- og ", n, count=1) for n in names if re.search(r"\w og ", n))]
 
 
-def cite_names(kind: str, lov_id: str | None, title: str | None, short_title: str | None) -> tuple[set[str], set[str]]:
+# The words for "and more" that end a title before its brackets: "m.m.", "m.v.", "mv.", "m. m.", "m.fl.".
+_AND_MORE = re.compile(r"[\s,]+m\.?\s?(?:m|v|fl)\.?\s*$", re.IGNORECASE)
+
+# The title of an act about another one. Many share it, also acts that are not in the build, so what is left out of it is never guessed.
+_CHANGES_ANOTHER = re.compile(r"\b(?:om endring|(?:om )?(?:delegering|ikraft|opphev|overgangs))|^endr", re.IGNORECASE)
+
+
+def cite_names(kind: str, lov_id: str | None, title: str | None, short_title: str | None) -> tuple[set[str], set[str], set[str]]:
     """``citation_names`` for the lookup a reader types (``/v1/cite``), which also sees past a second short name in square
     brackets at the end of a title: "Lov om arbeids- og velferdsforvaltningen (arbeids- og velferdsforvaltningsloven)
     [Nav-loven]" is read by the name in brackets and by the title without either bracket (QA on PR 408).
+
+    It gives a third rank as well: the title without its brackets and without "m.m.", "mv." or the like at the end, since
+    a reader leaves that out ("lov om kommunale helse- og omsorgstjenester", issue #1004). It is a rank of its own, asked
+    last, so that a name that is some document's whole title never gives another document too. An act that changes another
+    one gets none: "Lov om endringer i skatte- og avgiftslovgivningen" is an act of 2001 that is not in the build, and not
+    the one of 2004 whose title adds "mv." (QA on PR 1038).
 
     It stands beside ``citation_names`` and not in it, because the readers that tie text to sections rest on that
     function, and their rules are held to a version (``core/ontology/lab/reader_rules.py``).
@@ -375,7 +388,9 @@ def cite_names(kind: str, lov_id: str | None, title: str | None, short_title: st
             if text is title:
                 read.add(name_key(re.sub(r"\s*\([^()]*\)\s*$", "", bare)))
     read.discard("")
-    return own, read
+    whole = re.sub(r"\s*\([^()]*\)\s*$", "", re.sub(r"\s*\[[^\]]*\]\s*$", "", title or ""))
+    short = _AND_MORE.sub("", whole)
+    return own, read, {name_key(short)} - {""} if short != whole and not _CHANGES_ANOTHER.search(whole) else set()
 
 
 def match_names(name: str, documents: Iterable[tuple[Any, tuple[set[str], set[str]]]]) -> list[Any]:
@@ -390,6 +405,13 @@ def match_names(name: str, documents: Iterable[tuple[Any, tuple[set[str], set[st
             if matched:
                 return matched
     return []
+
+
+def match_cited(name: str, documents: Iterable[tuple[Any, tuple[set[str], set[str], set[str]]]]) -> list[Any]:
+    """The documents a name gives, by ``cite_names``: as ``match_names`` finds them, and the third rank when that finds none.
+    ``match_names`` itself is left as it is, since the rules of the readers that use it are held to a version."""
+    pairs = list(documents)
+    return match_names(name, [(d, names[:2]) for d, names in pairs]) or match_names(name, [(d, (set(), names[2])) for d, names in pairs])
 
 
 def law_names(names: Mapping[str, Mapping[str, str | None]]) -> list[tuple[str, tuple[set[str], set[str]]]]:

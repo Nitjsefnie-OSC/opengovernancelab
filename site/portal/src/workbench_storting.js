@@ -47,7 +47,7 @@ const backgroundReport = (() => {
       rules.n ? { id: "rules", says: rules.short, text: "Vi har ikke vurdert hva forskriftene legger til." } : null,
       guidance.n === 0 ? { id: "guidance", says: [], text: "Vi fant ingen rundskriv eller veiledning om paragrafen. Vi har ikke alle." } : null].filter(Boolean);
     const texts = d.texts || { ways: [], questions: [] };
-    return { ...base, facts: [...base.facts, ...(d.isLaw ? [] : [fact("Paragrafen står i en forskrift, ikke i en lov.", [base.here])])], lacking: d.isLaw ? "Vi har ikke data om endringene nå." : "Endringer av paragrafer i forskrifter er ikke med i dataene.", title: "Bakgrunn om " + lowerFirst(base.name), changes, limits: d.limits, cases, sessions, layers: [votings, ...base.layers], ministry, texts: texts.ways,
+    return { ...base, facts: [...base.facts, ...(d.isLaw ? [] : [fact("Paragrafen står i en forskrift, ikke i en lov.", [base.here])])], lacking: d.isLaw ? "Vi har ikke data om endringene nå." : "Endringer av paragrafer i forskrifter er ikke med her.", title: "Bakgrunn om " + lowerFirst(base.name), changes, limits: d.limits, cases, sessions, layers: [votings, ...base.layers], ministry, texts: texts.ways,
       questions: gaps.map(g => ({ ...g, asks: texts.questions.find(q => q.id === g.id) || null })), ground: { ask: ministry, assess: base.ground.same, propose: base.ground.change, keep: last } };
   }
   const NO_GROUND = { ask: "Dataene sier ikke hvilket departement paragrafen hører til.", assess: "Vi har ikke tall for hva kommunene bruker på dette i dag.", propose: "Vi fant ingen forskrifter, henvisninger eller skjemaer som bygger på paragrafen.", keep: "Vi har ingen endringer av paragrafen i dataene." };
@@ -101,22 +101,27 @@ const backgroundReport = (() => {
 })();
 
 async function backgroundHome(says) {
-  const at = "arbeidsbenk/stortinget/", recent = await api("/changed-sections", { limit: 10 }).catch(notThere), saved = workbench.drafts("stortinget");
+  const movedOn = pageWatch();
+  const at = "arbeidsbenk/stortinget/", recent = await api("/changed-sections", { limit: 10, kind: "law" }).catch(notThere), saved = workbench.drafts("stortinget");
+  if (movedOn()) return;
   visit("Arbeidsbenk: Stortinget");
   show(el("p", { class: "overline" }, "Arbeidsbenk · Stortingspolitikk"), el("h1", { class: "small" }, "Hvilken paragraf trenger du bakgrunn om?"), says ? el("p", { class: "note" }, says) : null,
     el("p", { class: "lead" }, "Velg en paragraf. Du får lovene som har endret den, hva som bygger på den, forslag til spørsmål til statsråden, og et kort notat du kan lime inn i ditt eget system."), sectionFinder("Hvilken paragraf gjelder det?", at), draftList(saved, at),
-    recent && recent.data.length ? el("section", { class: "group" }, el("h2", { class: "small" }, "Paragrafer med de nyeste endringene i dataene"),
-      el("ul", { class: "list" }, recent.data.map(r => el("li", {}, link(at + enc(r.section_id), docName(r.title, r.short_title) + " " + sectionLabel(r.number, r.section_title)), el("div", { class: "soft" }, "Endret ved " + actWords(r.act_href), r.in_force ? ". Lovens siste endring gjelder fra " + day(r.in_force) : ""))))) : null,
+    recent && recent.data.length ? el("section", { class: "group" }, el("h2", { class: "small" }, "Paragrafer med de nyeste endringene i lover"), el("p", { class: "soft" }, "Forskrifter er ikke med her. ", link("changed-sections/alle/forskrift", "Se de endrede paragrafene i forskrifter"), "."),
+      el("ul", { class: "list" }, recent.data.map(r => el("li", {}, link(at + enc(r.section_id), docName(r.title, r.short_title) + " " + sectionLabel(r.number, r.section_title)), el("div", { class: "soft" }, "Noten nevner " + actWords(r.act_href) + ". " + (r.applies_from ? (notBegun(r.applies_from) ? "Trer i kraft " : "Gjelder fra ") + day(r.applies_from) + ". " : "") + dayWords(r)))))) : null,
     el("p", {}, link("law-decisions", "Se lovvedtakene i Stortinget, nyeste først"), " · ", link("landet", "Se kravene til kommunene og økonomien deres for hele landet")));
   foot(recent);
 }
 
 async function backgroundBench(id) {
+  const movedOn = pageWatch();
   if (!id) return backgroundHome();
   const path = "/sections/" + enc(id), [found, history, list] = await Promise.all([sectionMatter(id, "/background-texts"), api(path + "/changes").catch(notThere), api("/law-decisions", { limit: 1 }).catch(notThere)]);
+  if (movedOn()) return;
   if (!found) return backgroundHome("Vi fant ikke paragrafen i adressen. Den kan ha fått et nytt nummer, eller adressen er feil.");
   const { body } = found, d = body.data.document, rows = history && d.kind === "law" ? history.data : null, named = [...new Set((rows || []).filter(r => r.origin && r.origin.has_case).map(r => r.origin.law_decision_id))];
   const decisions = (await Promise.all(named.map(x => api("/law-decisions/" + enc(x)).catch(notThere)))).filter(Boolean), read = [list, ...decisions].filter(Boolean).flatMap(b => b.provenance).find(p => p.input === "storting_law_cases" && p.retrieved_at);
+  if (movedOn()) return;
   const written = found.written, from = history && history.page ? history.page.every_act_marked_from : undefined;
   const m = backgroundReport.matterOf(found.m, { changes: rows, decisions: decisions.map(b => b.data), sessions: list ? list.page.sessions_read : null, read: read ? read.retrieved_at : null, ministries: d.ministries || [], isLaw: d.kind === "law", limits: from === undefined ? notComplete : checkedAgainstActs(from),
     texts: written ? { ways: written.ways.filter(kiMarked), questions: written.questions.filter(kiMarked) } : null });

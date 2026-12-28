@@ -9,6 +9,7 @@ from pathlib import Path
 
 from ogl_ontology.checklists import POINTS_FILE
 
+from . import factwords
 from .build import NOT_PROTECTED, OPEN_DOCUMENTS, PUBLIC_STATEMENTS, SHORT_QUOTES, Build, BuildFailed, Input, publish
 from .store import load
 
@@ -32,6 +33,7 @@ LOVDATA = "Inneholder data under Norsk lisens for offentlige data (NLOD 2.0) til
 def _build(args: argparse.Namespace) -> int:
     # The steps read the sources and need the parser; loading and serving a build do not, so they are imported here.
     from .steps import (  # one to a line, in alphabetical order (issue #620)
+        appealrules,
         budgetties,
         buildbasis,
         changedsections,
@@ -60,12 +62,14 @@ def _build(args: argparse.Namespace) -> int:
         labcases,
         lawcases,
         lawgraph,
+        lawstack,
         linkstatus,
         localregulations,
         markings,
         ministries,
         ministrybrief,
         ministryissue,
+        ministrywork,
         modeltext,
         moreduties,
         origin,
@@ -90,6 +94,7 @@ def _build(args: argparse.Namespace) -> int:
         serviceuse,
         simulator,
         stategrants,
+        statemore,
         stateservices,
         supervision,
         topics,
@@ -137,6 +142,11 @@ def _build(args: argparse.Namespace) -> int:
             inputs.append(Input(name=outdatedreferences.CHECKS, path=str(args.reference_checks), source="this project's checks of possible outdated references", licence="Apache-2.0", licence_verified=False,
                                 attribution="Kontrollene av mulige utdaterte henvisninger er skrevet i prosjektet, fra leseres meldinger med lenke til kilden."))
         steps.append(outdatedreferences.run)
+    lengths = args.law_changes.with_name(lawstack.FILE) if args.law_changes and args.repeals and args.in_force_decrees else None
+    if lengths and lengths.exists():
+        # How long the sections of each law were and are made: the connector writes it beside law_changes.jsonl, from the same files (issue #963).
+        inputs.append(Input(name=lawstack.INPUT, path=str(lengths), source="lovdata-lovtidend", licence="NLOD-2.0 (not stated for these files by the publisher)",
+                            licence_verified=False, reuse_basis=NOT_PROTECTED, attribution=LOVTIDEND, content_sha256=lawstack.records_sha256(lengths), sha256_covers=lawstack.COVERS))
     if args.ministry_consultations and not args.storting_hearings:
         print("--ministry-consultations needs --storting-hearings: one step reads both", file=sys.stderr)
         return 2
@@ -224,6 +234,7 @@ def _build(args: argparse.Namespace) -> int:
                                 licence_verified=False, reuse_basis=PUBLIC_STATEMENTS, attribution="Kilde: Helsedirektoratet",
                                 content_sha256=services.records_sha256(args.service_guides), sha256_covers=services.COVERS))
         steps.append(services.run)  # after forms and service areas: it points at both
+        steps.append(statemore.run)  # after services: a line may name one of them
     if args.kostra_functions:
         # SSB's sums for the whole country per KOSTRA function (issue #191). SSB states CC BY 4.0; the contract does not mark it verified.
         inputs.append(Input(name=kostrafunctions.INPUT, path=str(args.kostra_functions), source="ssb-kostra", licence="CC-BY-4.0 (as SSB states it; not marked verified in the contract)",
@@ -380,6 +391,9 @@ def _build(args: argparse.Namespace) -> int:
                             licence="NLOD-2.0 (not stated for these files by the publisher)", licence_verified=False, reuse_basis=NOT_PROTECTED, attribution=LOVTIDEND_II,
                             content_sha256=localregulations.records_sha256(args.local_regulations), sha256_covers=localregulations.COVERS))
         steps.append(localregulations.run)
+    if args.fact_words and not args.model_drafts:
+        print("--fact-words needs --model-drafts: the words are for the facts of the summaries among them", file=sys.stderr)
+        return 2
     if args.model_drafts:
         # Texts a language model wrote earlier, each let in only through the gate (issue #256). They are marked as AI and
         # unreviewed; no model is called here. No publisher states a licence for the file, so it is not marked as verified (rule 6).
@@ -387,6 +401,8 @@ def _build(args: argparse.Namespace) -> int:
         for name, path in zip(modeltext.input_names(len(args.model_drafts)), args.model_drafts):
             inputs.append(Input(name=name, path=str(path), source="this project's drafts by a language model", licence=DRAFTS_LICENCE,
                                 licence_verified=False, reuse_basis=PUBLIC_STATEMENTS, attribution=DRAFTS))
+        if args.fact_words:   # the sources' own words beside the facts of the summaries (issue #669): short quotes from the pages each fact names
+            inputs.append(Input(name=factwords.INPUT, path=str(args.fact_words), source=factwords.SOURCE, licence=None, licence_verified=False, reuse_basis=PUBLIC_STATEMENTS, attribution=factwords.ATTRIBUTION))
         steps.append(modeltext.run)
         steps.append(kommunebrief.run)  # after service costs: it puts the kommune's figures into the text
         steps.append(rolebrief.run)  # after the law graph, which its quotes are looked up in
@@ -422,6 +438,8 @@ def _build(args: argparse.Namespace) -> int:
             steps.append(simulator.run)  # after the ministries, which put the state budget in its table
         steps.append(prototypes.run)  # after services: a demo is of a service type
         steps.append(rulefaults.run)  # after the law graph, which the words of every finding are looked up in
+    if args.model_drafts and args.service_types:
+        steps.append(appealrules.run)  # after the services and the references to law that is gone, which its words are held against
     if args.state_services:
         steps.append(serviceuse.run)  # who uses the services, by age: SSB's figures travel in the same file as the ministries'
     if args.duties:
@@ -431,6 +449,7 @@ def _build(args: argparse.Namespace) -> int:
     if args.model_drafts:
         steps.append(countrybrief.run)  # after every step that finds a duty, a reporting duty or a circular's requirement: it adds them up
         steps.append(ministrybrief.run)
+        steps.append(ministrywork.run)  # reads the same file of figures and quotes as the issues
         steps.append(ministryissue.run)  # after the ministries, whose figures and findings it ties each issue to
     if args.service_types:
         steps.append(buildbasis.run)  # after services, KOSTRA functions and rundskriv: it counts what each service has
@@ -448,6 +467,8 @@ def _build(args: argparse.Namespace) -> int:
         steps.append(changetexts.run)  # after the changes it writes about
     steps.append(rulepower.run)  # who the basis of each regulation lets make it
     steps.append(pastyear.run)  # what changed in the last twelve months, and where each change came from
+    if any(i.name == lawstack.INPUT for i in inputs):
+        steps.append(lawstack.run)  # every law as one sheet, and how long its sections were after each change
     steps.append(changedsections.run)  # after forms, services and duties: it counts what rests on a changed section
     steps.append(screening.run)  # last: it counts what the steps before it made
     steps.append(modeltext.guard)  # reads the tables of every step: no model text goes past the gate
@@ -586,6 +607,7 @@ def main(argv: list[str] | None = None) -> int:
     build.add_argument("--nav-guides", type=Path, help="nav_guides.jsonl from python -m nav_no guides")
     build.add_argument("--nav-statements", type=Path, help="nav_statements.jsonl from python -m nav_no statements")
     build.add_argument("--kommune-outlook", type=Path, action="append", help="outlook_{source}.json from python -m kommune_outlook: what a kommune should see coming, such as its preparedness; needs --kommune-costs. May be given more than once")
+    build.add_argument("--fact-words", type=Path, help="the file scripts/fact_words.py wrote: the sources' own words for the facts of the summaries that say where the words stand; needs --model-drafts")
     build.add_argument("--link-status", type=Path, help="link_status.jsonl from scripts/link_status.py: what each outside link answered when it was last asked")
     build.add_argument("--bufdir-documents", type=Path, help="bufdir_documents.jsonl from python -m bufdir documents")
     build.add_argument("--bufdir-statements", type=Path, help="bufdir_statements.jsonl from the same run of python -m bufdir documents")

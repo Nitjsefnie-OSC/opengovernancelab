@@ -9,10 +9,10 @@ const rolePage = (() => {
     utreder: ["arbeidsbenk/paragraf", "Utred alternativene for en paragraf på arbeidsbenken"], horingsinstans: ["horinger", "Velg en høring og skriv svaret på arbeidsbenken"], storting: ["arbeidsbenk/stortinget", "Lag et bakgrunnsnotat om en paragraf"],
     naering: ["arbeidsbenk/naering", "Lag et kundevarsel om en endring"], jurist: ["arbeidsbenk/jurist", "Gå gjennom pliktene i en lov"], skjemaeier: ["arbeidsbenk/skjema", "Gå gjennom skjemaene på arbeidsbenken"],
     bedrift: ["arbeidsbenk/bedrift", "Lag en plan for rapporteringen"], innbygger: ["arbeidsbenk/innbygger", "Få et utkast til et spørsmål eller en klage"] };
-  const law = r => docName(r.title, r.short_title), changed = r => "Loven sist endret" + (r.in_force ? " med virkning fra " + day(r.in_force) : "");
+  const law = r => docName(r.title, r.short_title), changed = r => "Den siste endringen av " + (r.kind === "law" ? "loven" : "forskriften") + (r.applies_from ? (r.day_from === "note" ? notBegun(r.applies_from) ? " trer i kraft for paragrafen " : " gjelder paragrafen fra " : notBegun(r.applies_from) ? " trer i kraft " : " gjelder fra ") + day(r.applies_from) : " nevner paragrafen, " + (dayUnknown(r) ? DAY_UNKNOWN : "uten dato"));
   const row = (to, words, under, ...more) => el("li", {}, to ? link(to, words) : words, under ? el("div", { class: "soft" }, under) : null, more);
   const sectionRow = (under, at = "section/") => r => row(at + enc(r.section_id), law(r) + " " + sectionHead(r.number) + (sectionOwnTitle(r.number, r.section_title) ? " " + sectionOwnTitle(r.number, r.section_title) : ""), changed(r) + under(r));
-  const changedList = async (get, on, title, lead, under, all, words, at) => { const body = await get("/changed-sections", { on, limit: SHOWN });
+  const changedList = async (get, on, title, lead, under, all, words, at, kind) => { const body = await get("/changed-sections", { on, limit: SHOWN, ...(kind ? { kind } : {}) });
     return { title, lead, rows: body.data.map(sectionRow(under, at)), all: [all, words] }; };
   const several = (n, one, many) => number(n) + " " + (n === 1 ? one : many);
   // Each gives the heading, one line on what the list is, the rows, and the way to all of them.
@@ -23,9 +23,11 @@ const rolePage = (() => {
     departement: async get => { const all = (await get("/ministries")).data.filter(m => /departementet$|^Statsministerens kontor$/.test(m.ministry));   // Lovdata names Stortinget here too
       return { title: "Siden til hvert departement", lead: "Velg departementet ditt. Lovene og forskriftene er dem Lovdata oppgir at departementet har ansvar for. " + REGULATIONS_HOLD, all: ["departementer", "Se departementene side om side"],
         rows: all.sort((a, b) => a.ministry.localeCompare(b.ministry, "nb")).map(m => row("departementer/" + enc(m.ministry), m.ministry, several(m.laws, "lov", "lover") + " · " + several(m.regulations, "sentral forskrift", "sentrale forskrifter"))) }; },
-    utreder: async get => { const body = await get("/changed-sections", { limit: SHOWN });
-      return { title: "Paragrafer som nylig er endret", lead: "Velg en og se hva som bygger på den, hvem den berører, og alternativene.", all: ["changed-sections", "Se alle endrede paragrafer"],
-        rows: body.data.map(r => row("arbeidsbenk/paragraf/" + enc(r.section_id), law(r) + " " + sectionHead(r.number), changed(r))) }; },
+    utreder: async get => { const begun = [];   // the list has the latest day first, so those still to come are passed over (issue #1037)
+      for (let after = null, first = true; first || (after && begun.length < SHOWN); first = false) { const body = await get("/changed-sections", { limit: 200, after });
+        begun.push(...body.data.filter(r => r.applies_from && !notBegun(r.applies_from))); after = body.page.next_after; }
+      return { title: "Paragrafer som nylig er endret", lead: "Velg en og se hva som bygger på den, hvem den berører, og alternativene. Endringer som ikke har begynt å gjelde, står bare i listen over alle.", all: ["changed-sections", "Se alle endrede paragrafer"],
+        rows: begun.slice(0, SHOWN).map(r => row("arbeidsbenk/paragraf/" + enc(r.section_id), law(r) + " " + sectionHead(r.number), changed(r))) }; },
     horingsinstans: async get => { const body = await get("/hearings"), d = body.data, now = Date.now(), sent = d.ministry_consultations, dated = (sent || []).some(c => c.deadline), saved = listSaved(sent);
       return { title: "Høringer du kan svare på", lead: dated ? "Åpne høringer i Stortinget og fra departementene, den nærmeste fristen øverst." : "Åpne høringer i Stortinget først, den nærmeste fristen øverst. Så de nyeste fra departementene. Der står fristen hos regjeringen.no, og den kan ha gått ut.", all: ["horinger", "Se alle høringene"], more: el("p", {}, "Er det ingen høring om saken? Innbyggere kan også sende et ", link("section/" + enc("section:2018-06-22-83:kapittel-3-kapittel-1-paragraf-1"), "innbyggerforslag"), " til kommunestyret."),
         without: sent ? null : "Vi fikk ikke hentet høringene fra departementene da siden ble bygget. Det kan finnes åpne høringer som ikke står her.",
@@ -35,7 +37,7 @@ const rolePage = (() => {
     storting: async get => { const body = await get("/law-decisions", { limit: SHOWN });
       return { title: "Siste lovvedtak", lead: "Forslaget, innstillingen, behandlingen og voteringene for hver sak.", all: ["law-decisions", "Se alle lovvedtakene"],
         rows: body.data.map(r => row("law-decision/" + enc(r.law_decision_id), r.case_title, r.act_short_title || null)), more: el("p", {}, link("landet", "Se kravene til kommunene og økonomien deres for hele landet")) }; },
-    naering: get => changedList(get, "forms", "Endrede paragrafer som skjemaer bygger på", "Hvert skjema oppgir paragrafen som hjemmel. Vi vet ikke om endringen betyr noe for skjemaet.", r => " · " + several(r.forms, "skjema", "skjemaer"), "arbeidsbenk/naering", "Se alle, etter når endringen gjelder", "arbeidsbenk/naering/"),
+    naering: get => changedList(get, "forms", "Endrede paragrafer som skjemaer bygger på", "Hvert skjema oppgir paragrafen som hjemmel. Vi vet ikke om endringen betyr noe for skjemaet. Bare lover står her: Forskriftene står i listen over endrede paragrafer.", r => " · " + several(r.forms, "skjema", "skjemaer"), "arbeidsbenk/naering", "Se alle, etter når endringen gjelder", "arbeidsbenk/naering/", "law"),   // the workbench has no notes of a regulation yet
     jurist: get => changedList(get, "duties", "Endrede paragrafer som kan legge en plikt på kommunen", "Et program har funnet ord som kan bety en plikt. Ingen har validert treffene.", () => "", "changed-sections/duties", "Se alle med mulige plikter"),
     skjemaeier: async get => { const [forms, links] = await Promise.all([get("/forms", null, everyRow), get("/forms-not-in-packs", null, everyRow)]), owner = new Map(forms.data.map(f => [f.id, f])), by = new Map();
       for (const l of links.data) { const f = owner.get(l.form_id); if (f && f.owner_organisation_number) by.set(f.owner_organisation_number, { name: f.owner_name, forms: (by.get(f.owner_organisation_number) || { forms: new Set() }).forms.add(f.id) }); }

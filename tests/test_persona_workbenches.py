@@ -168,7 +168,7 @@ FAULTS = {
     "a status that does not say where it comes from": ('class: "fv-links" }, links.filter(Boolean)', 'class: "fv-links" }, []', "WB-V4", "each part of the status"),
     "a verdict on the paper": ('p("Teksten sier ikke om saken er godt nok utredet.', 'p("Saken er ikke godt nok utredet.', "WB-V2", "W-12 no score"),
     "the member's rights without the law's words": ('PROOF.law), ": ", quoted(x.quote)', 'PROOF.law), ": ", ""', "WB-V1", "what the member can do"),
-    "a finding cut short": ('fact("Riksrevisjonen fant: " + quote(c), at)', 'fact("Riksrevisjonen fant: " + quote(c.slice(3)), at)', "WB-D1", "the finding, the criticism and the advice"),
+    "a finding cut short": ('fact("Riksrevisjonen fant: " + words(c), at)', 'fact("Riksrevisjonen fant: " + words({ ...c, text: c.text.slice(3) }), at)', "WB-D1", "the finding, the criticism and the advice"),
     "an idea of AI's in the letter that the reader has not taken in": ('m.ideas.filter(x => s.ideas.includes(x.id))', 'm.ideas', "WB-D1", "W-04 no way is chosen beforehand"),
     "a letter that hides that we do not know what has been done": ('p("Dataene sier ikke hva departementet eller etaten har gjort etter rapporten. Kontroller det før teksten sendes.");', '', "WB-D1", "nothing says what the ministry has done"),
     "the reader's reasons sent to the agency": ('    if (!keep) { head("RAPPORTERING", "report");', '    mine("", s.why, "why"); if (!keep) { head("RAPPORTERING", "report");', "WB-D1", "W-08 what the reader wrote"),
@@ -183,8 +183,8 @@ FAULTS = {
     "a form where the register does not say, told as a hit": ('f.organisation_forms.length || f.industries.length ? "named" : "unsaid"', '"named"', "WB-B1", "the forms that name this kind of business"),
     "a plan that says it is a duty": ('p("Tillatelser, kommunens krav og plikter uten skjema er ikke med.', 'p("Dere må sende inn skjemaene."); p("Tillatelser, kommunens krav og plikter uten skjema er ikke med.', "WB-B2", "the plan never says"),
     "a form without anyone to do it, told as done": ('(who.get(f.id) || "").trim() || "ikke fylt ut"', '(who.get(f.id) || "").trim() || "Daglig leder"', "WB-B2", "a form nobody has taken on"),
-    "a last day that is a week off": ('onDay(s.got, m.weeks * 7)', 'onDay(s.got, m.weeks * 7 + 7)', "WB-I1", "the last day is worked out"),
-    "a calculation told as a fact": ('label: LABEL.sum, text: "Fikk du vedtaket "', 'label: LABEL.fact, text: "Fikk du vedtaket "', "WB-I1", "the last day is worked out"),
+    "a last day that is a week off": ('onDay(s.got, l.weeks * 7)', 'onDay(s.got, l.weeks * 7 + 7)', "WB-I1", "the last day is worked out"),
+    "a calculation told as a fact": ('label: LABEL.sum, refs: [m.rules[d.rule]', 'label: LABEL.fact, refs: [m.rules[d.rule]', "WB-I1", "the last day is worked out"),
     "a complaint that says who is right": ('p("Teksten sier ikke at du har rett til tjenesten,', 'p("Du har rett til tjenesten."); p("Teksten sier ikke at du har rett til tjenesten,', "WB-I1", "nothing but the reader's own words"),
     "a month that ends on a day that is not there": ('Math.min(d, days)', 'd', "WB-I2", "the law's words on time"),
     "a promise on the receiver's behalf": ('"Selve høringsnotatet er ikke lest', '"Departementet vil lytte. Selve høringsnotatet er ikke lest', "WB-H2", "nothing says what the receiver will do"),
@@ -357,6 +357,7 @@ def form_source() -> str:
     cited = re.search(r"function actWords\(.+?\n}\n", (ROOT / "site/portal/src/storting.js").read_text("utf-8"), re.S).group(0)
     cited += re.search(r"function statedAct\(.+?\n}\n", (ROOT / "site/portal/src/lists.js").read_text("utf-8"), re.S).group(0)
     cited += "".join(re.findall(r"^const (?:hoursWords|largeNumber|minutesWords) = .+\n", (ROOT / "site/portal/src/lists.js").read_text("utf-8"), re.M))
+    cited += re.search(r"^const notBegun = .+\n", (ROOT / "site/portal/src/storting.js").read_text("utf-8"), re.M).group(0)
     shared = re.search(r"const workbench = .+?\n}\)\(\);\n", (ROOT / "site/portal/src/workbench.js").read_text("utf-8"), re.S).group(0)
     return cited + shared + re.search(r"const formMessage = .+?\n}\)\(\);\n", (ROOT / "site/portal/src/workbench_form.js").read_text("utf-8"), re.S).group(0)
 
@@ -380,12 +381,16 @@ PLACED = {"to_id": "s1", "to_kind": "section", "section_number": "2", "to_docume
 @needs_node
 def test_a_forms_basis_is_told_as_the_register_states_it_and_as_the_data_holds_it():
     m = form_matter([{**OLD, "reference_as_written": "§ 3"}, {**OLD, "reference_as_written": "§ 4"}, {"title_as_written": "Uklar lov", "target_status": "unresolved"},
-                     {"title_as_written": "Prøveloven", "reference_as_written": "§ 2", **PLACED}], [{"section_id": "s1", "in_force": "2027-01-01"}, {"section_id": "s9", "in_force": "2027-01-01"}])
+                     {"title_as_written": "Prøveloven", "reference_as_written": "§ 2", **PLACED}], [{"section_id": "s1", "kind": "law", "applies_from": "2021-01-01"}, {"section_id": "s9", "kind": "law", "applies_from": "2021-01-01"}])
     assert m["short"]["text"] == "Skjemaet oppgir 3 ulike hjemler. 1 av dem finnes ikke i dataene: lov 3.6.1994 nr. 15 («Lov om noe gammelt»). 1 av dem klarte vi ikke å lese: «Uklar lov»."
     assert [f["text"] for f in m["stated"]] == ["Registeret oppgir denne hjemmelen: «Lov om noe gammelt», «§ 3».", "Registeret oppgir denne hjemmelen: «Lov om noe gammelt», «§ 4».", "Registeret oppgir denne hjemmelen: «Uklar lov».", "Registeret oppgir denne hjemmelen: «Prøveloven», «§ 2»."]
     assert [f["text"] for f in m["found"]] == ["Registeret viser til lov 3.6.1994 nr. 15 for «Lov om noe gammelt». Den finnes ikke i dataene, som har gjeldende lover og sentrale forskrifter.", "Vi klarte ikke å lese hvilken lov eller forskrift registeret viser til for «Uklar lov».",
                                                "Oppgitt hjemmel finnes i dataene: § 2 i Prøveloven."]
-    assert [f["text"] for f in m["news"]] == ["Den siste endringen av loven, i kraft 1.1.2027, nevner § 2 i Prøveloven. Vi vet ikke om endringen betyr noe for skjemaet."]
+    assert [f["text"] for f in m["news"]] == ["Den siste endringen av loven, i kraft 1.1.2021, nevner § 2 i Prøveloven. Vi vet ikke om endringen betyr noe for skjemaet."]
+    (ahead,) = form_matter([{"title_as_written": "Prøveloven", "reference_as_written": "§ 2", **PLACED}], [{"section_id": "s1", "kind": "law", "applies_from": "2099-01-01"}])["news"]
+    assert ahead["text"].startswith("Den siste endringen av loven, som trer i kraft 1.1.2099, nevner § 2 i Prøveloven.")
+    (news,) = form_matter([{"title_as_written": "Prøveloven", "reference_as_written": "§ 2", **PLACED}], [{"section_id": "s1", "kind": "forskrift", "applies_from": None}])["news"]
+    assert news["text"].startswith("Den siste endringen av forskriften nevner § 2 i Prøveloven.")   # a regulation is not called a law, and no day is made up
     assert m["stated"][0]["refs"][0]["url"] == "https://data.brreg.no/oppgaveregisteret/oppslag/skjema/1" and m["stated"][0]["refs"][0]["date"] == "Slik registeret sto 16.12.2026"
 
 
@@ -597,7 +602,7 @@ def test_the_note_has_the_newest_changes_and_says_how_many_are_left():
 @needs_node
 def test_a_section_of_a_regulation_is_told_as_that_and_not_as_one_that_was_never_changed():
     told = background("note()", changes=None, isLaw=False)
-    assert "Fakta: Paragrafen står i en forskrift, ikke i en lov." in told and "Endringer av paragrafer i forskrifter er ikke med i dataene." in told
+    assert "Fakta: Paragrafen står i en forskrift, ikke i en lov." in told and "Endringer av paragrafer i forskrifter er ikke med her." in told
 
 
 @needs_node
@@ -675,7 +680,7 @@ def test_the_choice_decides_which_text_it_is():
 def test_missing_forms_and_missing_changes_are_told_as_what_they_are():
     assert "Vi har ikke data om skjemaene nå." in notice("letter()", [act(1)], forms=None)
     assert "Ingen skjemaer i Oppgaveregisteret oppgir paragrafen som hjemmel." in notice("letter()", [act(1)])
-    assert "Endringer av paragrafer i forskrifter er ikke med i dataene." in notice("letter()", changes=None, isLaw=False)
+    assert "Endringer av paragrafer i forskrifter er ikke med her." in notice("letter()", changes=None, isLaw=False)
 
 
 @needs_node
@@ -831,8 +836,8 @@ def test_what_the_reader_writes_cannot_break_a_row_of_the_table():
 
 # --- the workbench for one who leads a ministry, on the plain functions ----------------------------------------------------
 
-FINDING = {"id": "storting:audit:dok3-2025-2026-7", "number": 7, "session": "2025-2026", "title": "Prøve", "yearly": False, "read": True, "ministries": [HOD], "overall": {"grade": "kritikkverdig", "passages": [{"text": "Samlet sett er dette kritikkverdig.", "items": []}], "responsible": "Departementet har ansvaret for køen."}, "conclusions": ["Køen er lang.", "Ingen har oversikt."],
-           "graded_sentences": [{"text": "Det er kritikkverdig at", "items": ["køen er lang"]}], "other_graded_sentences": [], "advice": [{"kind": "paragraph", "text": "Vi anbefaler departementet å:"}, {"kind": "item", "text": "følge med"}, {"kind": "item", "text": "måle"}],
+FINDING = {"id": "storting:audit:dok3-2025-2026-7", "number": 7, "session": "2025-2026", "title": "Prøve", "yearly": False, "read": True, "ministries": [HOD], "overall": {"grade": "kritikkverdig", "passages": [{"text": "Samlet sett er dette kritikkverdig.", "items": []}], "responsible": "Departementet har ansvaret for køen."}, "conclusions": [{"text": "Køen er lang.", "items": []}, {"text": "Ingen har oversikt:", "items": ["over køen"]}],
+           "graded_sentences": [{"text": "Det er kritikkverdig at", "items": ["køen er lang"]}], "other_graded_sentences": [], "advice": [{"kind": "paragraph", "text": "Vi anbefaler departementet å:", "items": []}, {"kind": "item", "text": "følge med", "items": []}, {"kind": "item", "text": "måle", "items": ["ventetiden"]}],
            "document_url": "https://www.stortinget.no/d", "case_url": "https://www.stortinget.no/s", "recommendation_url": "https://data.stortinget.no/i"}
 
 
@@ -853,10 +858,16 @@ def test_the_money_and_the_counts_behind_an_issue_are_the_builds_and_what_we_wor
             "budget": {"year": 2027, "chapters": [{"chapter": c, "chapter_title": t, "now": n, "url": "https://statsbudsjettet.dfo.no/" + c} for c, t, n in (("0732", "Sykehus", 1000), ("0733", "Annet", 500), ("0734", "Ikke med", 9))]}}
     said = assignment(f"""(() => {{ const kroner = n => n * 1000 + " kroner", pct = n => n + " %", signed = (n, w) => "+" + w(n); {listed} {bench}
       const i = issueTask.issueOf({json.dumps(HOD)}, {json.dumps(row)}, {{ ...{json.dumps(data)}, dated: () => "I dag" }}); return {{ facts: i.facts.flatMap(f => f.says.map(x => x.label + ": " + x.text)), lacks: i.lacks, law: i.rules[0].url, bench: "laws" in i }}; }})()""")
-    assert said["facts"][:3] == ["Fakta: Kapittel 732 Sykehus er på 1000 kroner i 2027.", "Fakta: Kapittel 733 Annet er på 500 kroner i 2027.", "Regnestykke fra Forvaltningstvilling Norge: Kapitlene er til sammen 61.5 % av departementets utgifter. De betaler også for annet enn denne saken."]
+    assert said["facts"][:3] == ["Fakta: Kapittel 732 Sykehus er på 1000 kroner i 2027.", "Fakta: Kapittel 733 Annet er på 500 kroner i 2027.", "Regnestykke fra Forvaltningstvilling Norge: Det er til sammen 61.5 % av departementets utgifter. Kapitlene betaler også for annet enn denne saken."]
     assert said["facts"][3:] == ["Fakta: Opphold: 200 opphold, 2025.", "Regnestykke fra Forvaltningstvilling Norge: Opphold: endringen fra 2015 til 2025 er +12 %."]
     assert said["lacks"] == ["et funn fra Riksrevisjonen", "et åpent vedtak fra Stortinget", "et mål i departementets budsjettforslag"] and said["law"] == "https://lovdata.no/lov/2001-01-01-1"
     assert said["bench"] is False   # the bench looks for possible duties of the kommune in a matter's own `laws`; a ministry's issue has none for it to look in
+    source = {"id": "a", "what": "Antallet", "figure": None, "how": None, "quote": "Det gjelder køen.", "note": None, "publisher": "Kilden", "title": "Rapport", "url": "https://example.org/r", "page": 3}
+    row |= {"posts": {"0732": [{"chapter": "0732", "post": 70, "title": "Tilskudd", "amount": 400}], "0733": []}, "lines": [], "sources": [source], "share": 9}
+    said = assignment(f"""(() => {{ const kroner = n => n * 1000 + " kroner", pct = n => n + " %"; {listed} {bench}
+      return issueTask.issueOf({json.dumps(HOD)}, {json.dumps(row)}, {{ ...{json.dumps(data)}, dated: () => "I dag" }}).facts.flatMap(f => f.says.map(x => [x.label + ": " + x.text, x.refs.length])); }})()""")
+    assert said == [["Fakta: Kapittel 732 Sykehus, post 70 Tilskudd, er på 400 kroner i 2027.", 1], ["Regnestykke fra Forvaltningstvilling Norge: Det er 9 % av departementets utgifter.", 1], ["Fakta: Kapittel 733 Annet er på 500 kroner i 2027.", 1],
+                    ["Analyse fra KI: Kapittelet betaler mest for annet. KI fant ingen egen post for saken, så beløpet teller ikke her.", 1], ["Fakta: Antallet: «Det gjelder køen.»", 1]]
 
 
 @needs_node
@@ -865,7 +876,7 @@ def test_a_point_on_the_bench_is_ais_and_its_figures_are_the_sources_or_our_sum(
     facts = [{"id": "a", "what": "Rammen", "figure": "24,3 milliarder kroner", "how": None, "quote": "Vogner 24 253", "note": "I millioner.", "publisher": "Kilden", "title": "Rapport", "url": "https://example.org/r", "page": 3},
              {"id": "b", "what": "Hver", "figure": "449,1 millioner kroner", "how": "24,3 milliarder kroner delt på 54", "quote": None, "note": None, "publisher": None, "title": None, "url": None, "page": None}]
     row = {**issue("koe"), "issue": "koe", "signs": [], "findings": {}, "topics": [{"title": "Kostnad", "points": [{"text": "Vognene er bestilt.", "kind": "analyse", "facts": facts}, {"text": "Kjøp færre.", "kind": "forslag", "facts": facts[:1]}], "lacks": None}]}
-    said = assignment(f"""(() => {{ const ministryIssues = {{ matterOf: r => "sak-" + r.issue, SIGNS: [] }}; {bench}
+    said = assignment(f"""(() => {{ const ministryIssues = {{ matterOf: r => "sak-" + r.issue, paid: () => ({{ counted: [], others: [], whole: 0 }}), lacksOf: () => [] }}; {bench}
       const i = issueTask.issueOf({json.dumps(HOD)}, {json.dumps(row)}, {{ audits: [], lines: [], budget: null, dated: () => "I dag" }}); return {{ proposed: i.facts[1].says[0].label, says: i.facts[0].says.map(x => [x.label, x.text, x.refs.map(r => r.title).join()]), refs: i.refs.length }}; }})()""")
     assert said["says"] == [["Analyse fra KI", "Vognene er bestilt.", "Rapport, side 3 i PDF-en"], ["Fakta", "Rammen: 24,3 milliarder kroner. «Vogner 24 253». I millioner.", "Rapport, side 3 i PDF-en"],
                             ["Regnestykke fra Forvaltningstvilling Norge", "Hver: 449,1 millioner kroner. Det er 24,3 milliarder kroner delt på 54.", "Rapport, side 3 i PDF-en"]]
@@ -876,7 +887,8 @@ def test_a_point_on_the_bench_is_ais_and_its_figures_are_the_sources_or_our_sum(
 @needs_node
 def test_advice_and_criticism_with_items_are_quoted_piece_by_piece():
     said = assignment("words()")
-    assert any("Riksrevisjonens anbefaling: «Vi anbefaler departementet å:» «følge med» «måle»" in x for x in said)
+    assert any("Riksrevisjonens anbefaling: «Vi anbefaler departementet å:» «følge med» «måle» «ventetiden»" in x for x in said)
+    assert any("Riksrevisjonen fant: «Ingen har oversikt:» «over køen»" in x for x in said)
     assert any("Slik gjengir kontrollkomiteen kritikken: «Det er kritikkverdig at» «køen er lang»" in x for x in said)
 
 

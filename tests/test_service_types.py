@@ -152,7 +152,7 @@ def test_the_committed_draft_keeps_the_rules_and_holds_no_decision_yet():
     assert len(draft["service_types"]) == 95 and reviews["decisions"] == {}
     # Each names the model the history shows, and its day. The entries of 21 December 2026 (issues #9 and #191) have a function each.
     assert Counter((entry["generated_by"]["model"], entry["generated_by"]["version"], entry["written_on"]) for entry in draft["service_types"]) == {
-        ("Claude Fable", "5.2", "2026-12-19"): 48, ("Claude Opus", "5.5", "2026-12-21"): 10, ("Claude Opus", "5.6", "2026-12-22"): 37}
+        ("Claude Fable", "5.2", "2026-12-19"): 47, ("Claude Opus", "5.5", "2026-12-21"): 10, ("Claude Opus", "5.6", "2026-12-22"): 37, ("Claude Opus", "5.6", "2026-12-27"): 1}   # one got a section more on 27 December (issue #994)
     assert all(entry["kostra_functions"] for entry in draft["service_types"] if entry["written_on"] == "2026-12-21")
 
 

@@ -13,7 +13,7 @@ const ministryTask = (() => {
   // The advice as it is given: a paragraph and the items under it are one piece, since an item alone does not say who should do it.
   function adviceOf(rows) {
     const out = [];
-    for (const r of rows) if (r.kind === "item" && out.length) out[out.length - 1].push(r.text); else out.push([r.text]);
+    for (const r of rows) if (r.kind === "item" && out.length) out[out.length - 1].push(r.text, ...r.items); else out.push([r.text, ...r.items]);
     return out;
   }
   // One figure of whom the services are for, and what the ages alone bring. SSB's own projection is a fact; ours is a sum, and says so.
@@ -41,7 +41,7 @@ const ministryTask = (() => {
     const words = s => [s.text, ...s.items].map(quote).join(" "), others = audit.ministries.filter(x => x !== name);
     return { name, title: "Oppfølging av rapporten «" + audit.title + "»", audit, report: fact("Riksrevisjonen har levert rapporten «" + audit.title + "», " + ministry.auditName(audit) + "." + (others.length ? " Den gjelder også " + joined(others) + "." : ""), [...report, ...at]),
       grades: [...overallOf(audit.overall, words).map(t => fact(t, at)), ...audit.graded_sentences.map(s => fact("Slik gjengir kontrollkomiteen kritikken: " + words(s), at))], elsewhere: audit.other_graded_sentences.length,
-      found: audit.conclusions.map((c, i) => ({ id: "c" + i, ...fact("Riksrevisjonen fant: " + quote(c), at) })), advice: adviceOf(audit.advice).map((a, i) => ({ id: "a" + i, ...fact("Riksrevisjonens anbefaling: " + a.map(quote).join(" "), at) })),
+      found: audit.conclusions.map((c, i) => ({ id: "c" + i, ...fact("Riksrevisjonen fant: " + words(c), at) })), advice: adviceOf(audit.advice).map((a, i) => ({ id: "a" + i, ...fact("Riksrevisjonens anbefaling: " + a.map(quote).join(" "), at) })),
       numbers: (d.lines || []).map(figureOf), ...ideasOn(d.brief, audit), brief: d.brief, texts: d.texts || [], dated: d.dated, rule: d.rule || null };
   }
   const empty = () => ({ v: 1, kind: LETTER, agency: "", skip: [], take: [], ideas: [], goal: "", measure: "", task: "", report: "", own: { title: "", gives: "", costs: "" }, choice: "", why: "" });
@@ -138,7 +138,9 @@ const ministryAt = (name, matter) => "arbeidsbenk/departement/" + enc(name) + (m
 const ministryDrafts = name => workbench.drafts("departement").filter(d => !name || d.matter.startsWith(name + ".")).map(d => { const cut = d.matter.lastIndexOf("."); return { ...d, to: ministryAt(d.matter.slice(0, cut), d.matter.slice(cut + 1)) }; });
 const ministrySaved = saved => saved.length ? el("section", { class: "group" }, el("h2", { class: "small" }, "Utkast i denne nettleseren"), el("ul", { class: "list" }, saved.map(d => el("li", {}, link(d.to, d.name || d.matter), el("div", { class: "soft" }, "Sist endret " + day(d.saved)))))) : null;
 async function ministryChoose(says) {
+  const movedOn = pageWatch();
   const body = await api("/ministries"), rows = body.data.filter(r => r.own_page).sort((a, b) => a.ministry.localeCompare(b.ministry, "nb"));
+  if (movedOn()) return;
   visit("Arbeidsbenk: departement");
   show(el("p", { class: "overline" }, "Arbeidsbenk · Statlig styring"), el("h1", { class: "small" }, "Hvilket departement gjelder det?"), says ? el("p", { class: "note" }, says) : null,
     el("p", { class: "lead" }, "Velg departementet. Du kan lage et oppdrag til en etat om et funn fra Riksrevisjonen, eller be om en gjennomgang av krav til kommunene."), ministrySaved(ministryDrafts()),
@@ -146,7 +148,9 @@ async function ministryChoose(says) {
   foot(body);
 }
 async function ministryMatters(name, says) {
+  const movedOn = pageWatch();
   const body = await api("/ministries/" + enc(name)).catch(notThere);
+  if (movedOn()) return;
   if (!body || !body.data.own_page) return ministryChoose("Vi fant ikke departementet i adressen.");
   const audits = body.data.audits, item = a => el("li", {}, link(ministryAt(name, ministryTask.keyOf(a)), a.title), el("div", { class: "soft" }, ministry.auditName(a)));
   visit("Arbeidsbenk: " + short(name, 20));
@@ -181,11 +185,14 @@ function ministryForm(more) {
   return { draw, own, showFor, picked };
 }
 async function ministryCase(name, key) {
+  const movedOn = pageWatch();
   const body = await api("/ministries/" + enc(name)).catch(notThere);
+  if (movedOn()) return;
   if (!body) return ministryChoose("Vi fant ikke departementet i adressen.");
   const audit = (body.data.audits || []).find(a => ministryTask.keyOf(a) === key);
   if (!audit) return ministryMatters(name, "Vi fant ikke rapporten i adressen.");
   const dated = lawDated(body.build), [written, rule] = await Promise.all([api("/ministry-texts").catch(notThere), quotedRule(MINISTRY_RULES.letter, dated)]), brief = kiMarked(body.data.brief) ? body.data.brief : null, T = ministryTask;
+  if (movedOn()) return;
   const m = { ...T.findingOf(name, audit, { lines: body.data.lines, brief, texts: written ? written.data.findings.filter(kiMarked) : [], dated, rule }), code: "", areas: [], duties: null, lawSource: {} };
   const choice = sectionChoice(T.alternativesOf, "Hvordan vil dere følge opp?", ""), form = ministryForm(), { showFor } = form;
   const parts = ui => {
@@ -214,10 +221,13 @@ async function ministryCase(name, key) {
 }
 
 async function ministryDemands(name) {
+  const movedOn = pageWatch();
   const body = await api("/ministries/" + enc(name)).catch(notThere);
+  if (movedOn()) return;
   if (!body) return ministryChoose("Vi fant ikke departementet i adressen.");
   const T = ministryTask, dated = lawDated(body.build), [written, principle, asked, reporting, powers, moreLaws, moreRules] = await Promise.all([api("/ministry-texts").catch(notThere), quotedRule(MINISTRY_RULES.principle, dated), name === "Kommunal- og distriktsdepartementet" ? null : quotedRule(MINISTRY_RULES.asked, dated),
     everyRow("/reporting-duties").catch(notThere), everyRow("/supervision-powers").catch(notThere), everyRow("/more-duties", { kind: "law" }).catch(notThere), everyRow("/more-duties", { kind: "forskrift" }).catch(notThere)]);
+  if (movedOn()) return;
   const m = { ...T.demandsOf(name, { documents: body.data.documents, reporting: reporting && reporting.data, powers: powers && powers.data, more: moreLaws && moreRules ? [...moreLaws.data, ...moreRules.data] : null, texts: written ? written.data.demands.filter(kiMarked) : [], dated, principle, asked, asOf: body.build.law_data_as_of }), code: "", areas: [], duties: null, lawSource: {} }, FEW = 8;
   const affected = new Map(m.rows.map(r => { const it = kindOfId(r.id) === "law" ? "loven" : "forskriften"; return [r.id, consequence.fold({ document: r.id, name: it }, { bare: true, words: "Hvis " + it + " endres: hvem påvirkes, og hva koster det?" })]; }));   // made once: the workbench draws its parts again
   const parts = ui => {

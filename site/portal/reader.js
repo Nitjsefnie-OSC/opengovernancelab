@@ -404,7 +404,9 @@ function citeReadings(q) {
   return readings.concat(readings.map(r => ({ ...r, name: citeName(r.name.replace(CITE_LEADING, "")) })).filter((r, i) => r.name && r.name !== readings[i].name));
 }
 const unbracket = text => String(text || "").replace(/\s*\([^()]*\)\s*$/, "");
-function citeNames(kind, lovId, title, shortTitle) {  // [the document's own names, names read from longer text]
+const CITE_AND_MORE = /[\s,]+m\.?\s?(?:m|v|fl)\.?\s*$/i;  // "m.m.", "mv." and the like at the end of a title
+const CITE_CHANGES_ANOTHER = /(?<![\p{L}\p{N}_])(?:om endring|(?:om )?(?:delegering|ikraft|opphev|overgangs))|^endr/iu;  // the title of an act about another one, which many share, also acts that are not in the build
+function citeNames(kind, lovId, title, shortTitle) {  // [the document's own names, names read from longer text, the title without "m.m."]
   const own = new Set(), read = new Set([citeName(title), citeName(unbracket(title)), citeName(unbracket(String(title || "").replace(/\s*\[[^\]]*\]\s*$/, "")))]);
   if (shortTitle) for (const part of [shortTitle, ...shortTitle.split(/\s[–-]\s/)]) { own.add(citeName(part)); own.add(citeName(unbracket(part))); }
   if (shortTitle) {
@@ -420,7 +422,9 @@ function citeNames(kind, lovId, title, shortTitle) {  // [the document's own nam
   // A second short name in square brackets may follow the name in brackets: "(arbeids- og velferdsforvaltningsloven) [Nav-loven]".
   for (const text of [title, shortTitle]) { const bracket = /\(([^()]+)\)\s*$/.exec(String(text || "").replace(/\s*\[[^\]]*\]\s*$/, "")); if (bracket) read.add(citeName(bracket[1])); }
   own.delete(""); read.delete("");
-  return [own, read];
+  // A reader leaves "m.m." out (issue #1004). A rank of its own, asked last, so that a name that is one document's whole title never gives another too.
+  const whole = unbracket(String(title || "").replace(/\s*\[[^\]]*\]\s*$/, "")), bare = whole.replace(CITE_AND_MORE, "");
+  return [own, read, new Set(bare !== whole && !CITE_CHANGES_ANOTHER.test(whole) && citeName(bare) ? [citeName(bare)] : [])];
 }
 function citeSpellings(name) {  // the other written standard ("vegloven", "veglova"), and the hyphen left out ("plan og bygningsloven")
   const names = [name];
@@ -462,8 +466,9 @@ async function staticCite(q) {
   let matched = [], read = readings[0];
   for (const reading of readings) {
     const written = reading.name.endsWith("s") ? [reading.name, reading.name.slice(0, -1)] : [reading.name];  // "matlovens § 7" is read as "matloven" when no name has the s
-    for (const asked of [...written, ...written.flatMap(citeSpellings)])
-      for (const rank of [0, 1]) if (!matched.length) matched = docs.rows.filter((r, i) => names[i][rank].has(asked));
+    const forms = [...written, ...written.flatMap(citeSpellings)];
+    for (const [asked, rank] of [...forms.flatMap(a => [[a, 0], [a, 1]]), ...forms.map(a => [a, 2])])
+      if (!matched.length) matched = docs.rows.filter((r, i) => names[i][rank].has(asked));
     if (matched.length) { read = reading; break; }
   }
   // Laws first, and of two with one name the one in force first (issues #255 and #283): the same order as the API's.
@@ -513,6 +518,9 @@ async function legalSourcesOf(doc, section, name, none) {
   // A paragraph that names ten sections is in the file once, and so is what is said of its act; put them back on every row.
   return envelope((kept.sections[section.id] || []).map(([id, act, passage]) => ({ id, section_id: section.id, document_id: doc.document.id, ...kept.acts[act], ...kept.passages[passage] })), "section_" + name);
 }
+// What the reader says of a path it has no answer for. scripts/check_export.py looks for these words, so a block that
+// answers more than one path must say it too, and not give the answer for a shorter one.
+const noRoute = path => new Error("Denne siden kan ikke svare på " + path);
 async function staticApi(path, params) {
   params = params || {};
   const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
@@ -536,6 +544,7 @@ async function staticApi(path, params) {
   if (parts[0] === "form-links") { const [rows, page] = paged(await formLinks(), params); return envelope(rows, "form_links", page); }
   if (parts[0] === "forms-not-in-packs") { const [rows, page] = paged((await formLinks()).filter(l => l.target_status === "not_in_current_pack"), params); return envelope(rows, "forms_outside", page); }
   if (parts[0] === "forms" && parts[1]) {
+    if (parts[2]) throw noRoute(path);
     const form = (await file("forms.json")).find(f => f.id === parts[1]);
     if (!form) throw new Error("Ingen skjema har id " + parts[1] + " i dette bygget");
     return envelope({ ...form, legal_basis: (await formLinks()).filter(l => l.form_id === form.id) }, "form");
@@ -603,7 +612,7 @@ async function staticApi(path, params) {
     if (params.kind && !["law", "forskrift"].includes(params.kind)) throw new Error("kind må være law eller forskrift");
     const rows = (await file("outdated_references.json").catch(missing("Dette bygget har ingen liste over mulige utdaterte henvisninger"))).filter(r => !params.kind || r.document_kind === params.kind);
     const [shown, page] = paged(rows, params);
-    return envelope(shown, "outdated_references", { ...page, rows: rows.length, checked: rows.filter(r => r.checks.length).length });
+    return envelope(shown, "outdated_references", { ...page, rows: rows.length, checked: rows.filter(r => r.checks.length).length, with_faults: rows.filter(r => r.faults.length).length });
   }
   // Supervision and sanctions a kommune can meet: one file holds every row, in the API's order.
   const powers = () => file("supervision_powers.json").catch(missing("Dette bygget har ingen tilsynshjemler"));
@@ -653,7 +662,7 @@ async function staticApi(path, params) {
       in_force_next: r[10] ?? null, in_force_decree: r[11] ?? null, ministries: r[12], duty_candidates: on ? on[r[0]] || 0 : null }));
     documents.sort((x, y) => (x.kind !== "law") - (y.kind !== "law") || (y.duty_candidates || 0) - (x.duty_candidates || 0) || (x.id < y.id ? -1 : 1));
     const own = ((all.files || []).find(f => f.ministry === row.ministry) || {}).file;   // budget, staff, services, audits and the AI summary; a build from before them has none
-    const page = own ? await file(own) : { budget: null, staff: null, lines: null, audits: null, brief: null, issues: null, services: null };
+    const page = own ? await file(own) : { budget: null, staff: null, lines: null, audits: null, brief: null, issues: null, work: null, services: null };
     return withDecrees(await envelope({ ...row, ...page, documents }, "ministries"), documents.some(d => d.in_force_decree));
   }
   const byOf = () => { const by = params.by || "regulations_under"; if (!BY.includes(by)) throw new Error("by må være en av " + BY.join(", ")); return by; };
@@ -688,7 +697,16 @@ async function staticApi(path, params) {
     if (!parts[1]) return envelope(all, "service_types", { sources: (await file("build.json")).service_sources });
     const found = all.find(t => t.id === parts[1]);
     if (!found) throw new Error("Ingen tjenestetype har id " + parts[1] + " i dette bygget");
+    if (parts[2] === "appeal") {  // where to complain about a decision on the service
+      if (!(await file("build.json")).has_service_appeals) throw new Error("Dette bygget har ikke klagereglene");
+      return envelope((await file("service_appeals.json"))[parts[1]], "service_appeal");
+    }
     if (parts[2] === "build-basis") return envelope(await file("build_basis/" + parts[1].replace(/^service_type:/, "") + ".json").catch(missing("Dette bygget har ikke byggegrunnlag for tjenester")), "service_build_basis");
+    if (parts[2] === "kommune-pages") {  // the pages on the kommuner's own websites a language model found it on
+      if (!(await file("build.json")).service_sources.kommuner_read) throw new Error("Dette bygget har ikke sider fra kommunenes nettsteder");
+      return envelope(found.kommune_sites && found.kommune_sites.pages ? await file("service_pages/" + parts[1].replace(/^service_type:/, "") + ".json") : [], "kommune_pages");
+    }
+    if (parts[2]) throw noRoute(path);
     return envelope(found, "service_type");
   }
   if (parts[0] === "consequences") {  // what rests on some sections, or on a whole law or regulation, if it is changed (ogl_publish.consequence)
@@ -721,6 +739,7 @@ async function staticApi(path, params) {
   if (parts[0] === "meeting-steps") return envelope(await file("meeting_steps.json").catch(missing("Dette bygget har ingen tekst om hva du kan gjøre rundt et møte")), "meeting_steps");  // before, in and after the meeting, by a language model
   if (parts[0] === "service-ideas") return envelope(await file("service_ideas.json").catch(missing("Dette bygget har ingen ideer til tjenester")), "service_ideas");  // ways to give a service to more people, by a language model
   if (parts[0] === "building-checklists") return envelope(await file("building_checklists.json").catch(missing("Dette bygget har ingen sjekklister")), "building_checklists");  // DiBK's checklists for building permits
+  if (parts[0] === "state-services") return envelope(await file("state_services.json").catch(missing("Dette bygget har ikke flere statlige tjenester")), "state_services");  // the state's services beside those in service-types
   if (parts[0] === "form-previews") {  // forms as their owners define them in Altinn: the list, or one with its pages
     const none = missing("Dette bygget har ingen forhåndsvisninger av skjemaer");
     return envelope(await (parts[1] ? file("form_preview/" + fileName(parts[1]) + ".json") : file("form_previews.json")).catch(none), "form_previews");
@@ -749,17 +768,19 @@ async function staticApi(path, params) {
   if (parts[0] === "topics" && !parts[1]) return envelope(await file("topics.json").catch(missing("Dette bygget har ikke tall for temaene")), "topics");
   if (parts[0] === "topics" && parts[2] === "kommuner") return envelope(await file("topics/" + encodeURIComponent(parts[1]) + ".json").catch(missing("Dette bygget har ikke temaet " + parts[1])), "topic_kommuner");
   if (parts[0] === "kommuner" && /^\d{4}$/.test(parts[1] || "") && parts[2] === "topics") return envelope(await file("kommune_topics/" + parts[1] + ".json").catch(missing("Dette bygget har ikke tall for temaene i kommune " + parts[1])), "kommune_topics");
-  if (parts[0] === "kommuner" && /^\d{4}$/.test(parts[1] || "") && (parts[2] === "service-forms" || parts[2] === "local-regulations")) {  // one file for the two; a kommune with neither has none
-    const forms = parts[2] === "service-forms";
-    if (!(await file("build.json"))[forms ? "has_regelide_kommune" : "has_local_regulations"]) throw new Error(forms ? "Dette bygget har ikke skjemaer fra kommunene" : "Dette bygget har ikke lokale forskrifter");
-    const own = await file("kommune_local/" + parts[1] + ".json").catch(error => { if (error.failed) throw error; return { service_forms: [], local_regulations: [] }; });
+  if (parts[0] === "kommuner" && /^\d{4}$/.test(parts[1] || "") && ["service-forms", "local-regulations", "service-pages"].includes(parts[2])) {  // one file for the three; a kommune with none of them has none
+    const forms = parts[2] === "service-forms", pages = parts[2] === "service-pages";
+    if (pages) { if (!((await file("build.json")).service_sources || {}).kommuner_read) throw new Error("Dette bygget har ikke sider fra kommunenes nettsteder"); }
+    else if (!(await file("build.json"))[forms ? "has_regelide_kommune" : "has_local_regulations"]) throw new Error(forms ? "Dette bygget har ikke skjemaer fra kommunene" : "Dette bygget har ikke lokale forskrifter");
+    const own = await file("kommune_local/" + parts[1] + ".json").catch(error => { if (error.failed) throw error; return { service_forms: [], local_regulations: [], service_pages: [] }; });
+    if (pages) return envelope(own.service_pages, "kommune_pages");
     return envelope(forms ? own.service_forms : own.local_regulations, forms ? "kommune_service_forms" : "local_regulations");
   }
   if (parts[0] === "kommuner" && !parts[1]) {  // every kommune beside the others: residents today and in 2040, and what each line of cost came to
     const { kommuner, ...page } = await file("kommuner.json").catch(missing("Dette bygget har ikke kommunene side om side"));
     return envelope(kommuner, "kommuner", page);
   }
-  if (parts[0] === "kommuner" && /^\d{4}$/.test(parts[1] || "")) {  // one kommune as a whole: key figures of its economy, and its residents
+  if (parts[0] === "kommuner" && /^\d{4}$/.test(parts[1] || "") && !parts[2]) {  // one kommune as a whole: key figures of its economy, and its residents
     return envelope(await file("kommune/" + parts[1] + ".json").catch(missing("Dette bygget har ingen tall for kommunen " + parts[1] + " som helhet")), "kommune");
   }
   if (parts[0] === "service-production") {  // what each service costs to run, apart from payouts, against how much it delivers: the country, or one kommune
@@ -800,11 +821,13 @@ async function staticApi(path, params) {
       return envelope(rows, "service_area_kommuner", { ...page, line, lines });
     }
     if (!area) throw new Error("Ingen tjenesteområde har id " + parts[1] + " i dette bygget");
+    if (parts[2]) throw noRoute(path);
     return envelope(area, "service_area");
   }
   if (parts[0] === "law-decisions") {  // law decisions from proposal to vote, for the sessions read from Stortinget
     const all = await file("law_decisions.json");
     if (parts[1]) {
+      if (parts[2]) throw noRoute(path);
       const found = all.decisions.find(d => d.law_decision_id === parts[1]);
       if (!found) throw new Error("Ingen sak i sesjonene som er lest (" + all.sessions_read.join(", ") + "), nevner lovvedtaket " + parts[1]);
       return envelope({ ...found, sessions_read: all.sessions_read }, "law_decision");
@@ -819,6 +842,7 @@ async function staticApi(path, params) {
     return envelope(shown, "law_decisions", { ...page, sessions_read: all.sessions_read, law_decisions: all.decisions.length });
   }
   if (parts[0] === "hearings") return envelope(await file("hearings.json").catch(missing("Dette bygget har ingen høringer")), "hearings");
+  if (parts[0] === "law-stack") return envelope(await file("law_stack.json").catch(missing("Dette bygget har ingen stabel av lover")), "law_stack");
   if (parts[0] === "past-year-changes") return envelope(await file("past_year_changes.json").catch(missing("Dette bygget har ingen liste over det siste årets endringer")), "past_year_changes");
   if (parts[0] === "twin-time") return envelope(await file("twin_time.json").catch(missing("Dette bygget har ingen tidslinje for lovene og budsjettet")), "twin_time");
   if (parts[0] === "eu-changes") return envelope(await file("eu_changes.json").catch(missing("Dette bygget har ingen liste over nye EU-regler")), "eu_changes");
@@ -829,10 +853,11 @@ async function staticApi(path, params) {
     const [rows, page] = paged(params.on ? all.rows.filter(r => r.levels.includes(params.on)) : all.rows, params);
     return envelope(rows, "coming_changes", { ...page, ...all.totals, patterns: all.patterns });
   }
-  if (parts[0] === "changed-sections") {  // sections whose note names the act that changed the law last, with what rests on each
+  if (parts[0] === "changed-sections") {  // sections whose note names the act that changed the law or regulation last, with what rests on each
     const all = await file("changed_sections.json"), column = { forms: "forms", "service-types": "service_types", duties: "duty_candidates" }[params.on];
     if (params.on && !column) throw new Error("on må være forms, service-types eller duties");
-    const [rows, page] = paged(column ? all.rows.filter(r => r[column] > 0) : all.rows, params);
+    if (params.kind && !["law", "forskrift"].includes(params.kind)) throw new Error("kind må være law eller forskrift");
+    const [rows, page] = paged(all.rows.filter(r => (!column || r[column] > 0) && (!params.kind || r.kind === params.kind)), params);
     return envelope(rows, "changed_sections", { ...page, ...all.totals });
   }
   if (parts[0] === "changes") {  // documents by when their last change took effect, newest first
@@ -865,6 +890,11 @@ async function staticApi(path, params) {
       if (!(await file("build.json")).has_local_regulations) throw new Error("Dette bygget har ikke lokale forskrifter");
       const year = await file("section_local/" + section.id.split(":")[1].slice(0, 4) + ".json").catch(error => { if (error.failed) throw error; return {}; }), own = year[section.id] || { total: 0, newest: [] };
       return envelope(own.newest, "local_regulations", { total: own.total, shown: own.newest.length });
+    }
+    if (parts[2] === "state-services") {  // one file for the documents of a year; most sections have none
+      if (!(await file("build.json")).service_sources?.more_of_the_state) throw new Error("Dette bygget har ikke flere statlige tjenester");
+      const year = await file("section_state/" + section.id.split(":")[1].slice(0, 4) + ".json").catch(error => { if (error.failed) throw error; return {}; });
+      return envelope(year[section.id] || [], "state_services");
     }
     if (parts[2] === "regelide-services") return envelope((await file("regelide_services.json")).filter(t => t.legal_basis.some(b => b.section_id === section.id)), "regelide_section");
     if (parts[2] === "change-alternatives") return envelope((await file("section_alternatives.json").catch(missing("Dette bygget har ingen alternativer skrevet for en paragraf")))[section.id] || [], "section_alternatives");  // by a language model, for a few much cited sections
@@ -905,17 +935,19 @@ async function staticApi(path, params) {
     if (parts[2] === "referred-by") return staticReferences(doc, doc.referred_by.filter(r => r[4] === section.id), true, params);
     if (parts[2] === "refers-to") return staticReferences(doc, doc.refers_to.filter(r => r[1] === section.id), false, params);
     const byId = new Map(doc.chapters.map(c => [c[0], c]));
+    if (parts[2]) throw noRoute(path);
     const chain = [];
     for (let c = byId.get(section.chapter_id); c && chain.length < 12; c = byId.get(c[1])) chain.push({ id: c[0], document_id: doc.document.id, parent_chapter_id: c[1], number: c[2], title: c[3] });
     return withDecrees(await envelope({ ...section, document_id: doc.document.id, document: doc.document, chapters: chain }, "section"), documentHasDecrees(doc.document));
   }
   if (parts[0] === "outside-texts") {  // a text outside the sections (issue #515): its id holds the document's, and its words are in a file of their own
+    if (parts[2]) throw noRoute(path);
     const doc = await documentFile(parts[1].split(":").slice(1, 3).join(":")), row = (doc.outside_texts || []).find(t => t.id === parts[1]);
     if (!row) throw new Error("Ingen tekst har id " + parts[1] + " i dette bygget");
     const name = "outside_text/" + fileName(doc.document.id) + ".json", words = await sameBuild(await file(name), name);
     return withDecrees(await envelope({ ...row, text: words.texts[row.id] ?? null, document: doc.document }, "outside_text"), documentHasDecrees(doc.document));
   }
-  if (parts[0] === "documents") {
+  if (parts[0] === "documents" && parts[1]) {
     if (!parts[2] && params.brief) {  // title and counts alone, from the list of documents, without fetching the document's own file
       const row = docs.rows[docs.byId.get(parts[1])];
       if (!row) throw new Error("Ingen lov eller forskrift har id " + parts[1] + " i dette bygget");
@@ -979,6 +1011,7 @@ async function staticApi(path, params) {
     }
   }
   if (parts[0] === "eu-acts" && parts[1]) {
+    if (parts[2]) throw noRoute(path);
     const acts = await file("eu_acts.json"), act = parts[1];
     if (!acts[act]) throw new Error("Ingen lov eller forskrift i dette bygget lenker til EU-rettsakten " + act);
     const all = acts[act].map(([d, mentions, carried]) => { const r = docs.rows[d]; return { act, document_id: r[0], kind: r[1], title: r[3], short_title: r[4], mentions, carries_out: carried }; });
@@ -993,7 +1026,7 @@ async function staticApi(path, params) {
     }
     return envelope(rows, "eu_acts", page, extra);
   }
-  throw new Error("Denne siden kan ikke svare på " + path);
+  throw noRoute(path);
 }
 // Which of the two the page reads is decided once: a folder "data/" beside the page means plain files.
 // A request that failed decides nothing, and is asked again at the next need: else one fault would leave the page asking a

@@ -110,10 +110,10 @@ const NOW = [
     text: "Se endringer som er vedtatt og ennå ikke gjelder, etter dato, og hvilke som berører paragrafer som kan gi kommunen en plikt. For flere av dem har KI skrevet hva kommunen bør avklare.",
     go: ["kommende-endringer", "Se regelendringene"],
     limits: "Bygger på Lovdatas noter. En endring som er vedtatt uten at Lovdata har skrevet note om den, er ikke med. KI-tekstene er ikke validert." },
-  { thing: "lover", title: "Hvilke paragrafer nevner lovens siste endring, og hva hviler på dem?", roles: ["naering", "skjemaeier", "utreder"],
-    text: "Se paragrafene der Lovdatas note nevner lovens siste endring, og hvilke skjemaer som oppgir akkurat den paragrafen som lovhjemmel.",
+  { thing: "lover", title: "Hvilke paragrafer nevner den siste endringen, og hva hviler på dem?", roles: ["naering", "skjemaeier", "utreder"],
+    text: "Se paragrafene i lover og sentrale forskrifter der Lovdatas note nevner den siste endringen, og hvilke skjemaer som oppgir akkurat den paragrafen som lovhjemmel.",
     go: ["changed-sections", "Se paragrafene"],
-    limits: "Leser Lovdatas noter i filene fra én dag; to dager er ikke sammenlignet. Bare lover, og bare siste endring. En paragraf som er opphevet helt, kan mangle. Hva endringen gikk ut på, står ikke der." },
+    limits: "Leser Lovdatas noter i filene fra én dag; to dager er ikke sammenlignet. Bare siste endring i hver lov og sentrale forskrift. En paragraf som er opphevet helt, kan mangle. Hva endringen gikk ut på, står ikke der." },
   { thing: "skjemaer", title: "Hvilke skjemaer hviler på en lov?", roles: ["naering", "skjemaeier", "bedrift"],
     text: "Se hvilke rapporteringsskjemaer fra statlige etater som oppgir en paragraf eller en lov som hjemmel, og hvilke som oppgir en hjemmel som ikke finnes i dataene våre.",
     go: ["forms", "Se skjemaene og lovhjemlene de oppgir"],
@@ -186,6 +186,13 @@ const ROLES = {
 const ISSUES_BY = "Utfordringene er skrevet av KI (Claude Opus 5.6, 24. og 26.12.2026) ut fra offentlige rapporter. Ikke validert.";   // stands wherever `issue` and `choice` do
 const areasIn = group => Object.entries(ROLES).filter(([, r]) => r.group === group);
 const lens = () => (ROLES[keep.get("rolle")] ? keep.get("rolle") : "");
+// A new area is a new front page under the same address, and the keyboard stays on what was pressed: the new heading is said (issue #978).
+// Emptied first and filled a moment later, so that the same words are read out again.
+function sayArea() {
+  const said = document.getElementById("area-said"), h = view.querySelector("h1");
+  if (!said || !h) return;
+  said.textContent = ""; setTimeout(() => { said.textContent = headingText(h); }, 100);
+}
 // The roles on the start page. On a phone the choice of role lay behind "Meny", and a reader who did not open the menu never saw that there
 // are roles (the owner, 22 Dec 2026). The owner still did not see the personas and their challenges (24 Dec), so before a role is chosen
 // each stands with what makes the work hard and what has to be decided. Once one is chosen the others lie one press away, so that
@@ -193,7 +200,7 @@ const lens = () => (ROLES[keep.get("rolle")] ? keep.get("rolle") : "");
 function roleChoice(now) {
   const choose = key => { keep.set("rolle", key); showRole(key);
     if (location.hash) history.pushState(null, "", location.pathname);   // from #for/<role> to the start page, which shows the role chosen now
-    route(); const b = document.getElementById("rolle-" + (key || "alle")), at = b && b.closest("details:not([open])") ? document.getElementById("rolle-bytt") : b; if (at) at.focus({ preventScroll: true }); };
+    route(); sayArea(); const b = document.getElementById("rolle-" + (key || "alle")), at = b && b.closest("details:not([open])") ? document.getElementById("rolle-bytt") : b; if (at) at.focus({ preventScroll: true }); };
   const button = (key, name) => el("button", { type: "button", id: "rolle-" + (key || "alle"), "aria-pressed": String(key === now), onclick: () => choose(key) }, name);
   if (now) { const all = el("div", { class: "areas" }, el("div", { role: "group", "aria-label": "Alle områder" }, button("", "Alle")), AREA_GROUPS.map(([g, name]) => el("div", { role: "group", "aria-label": name }, el("span", { class: "soft", "aria-hidden": "true" }, name), areasIn(g).map(([key, r]) => button(key, r.name)))));
     return now === "kommuneleder" ? el("section", { class: "roles", "aria-labelledby": "roller-tittel" }, el("h2", { class: "small", id: "roller-tittel" }, "Velg område"), all)
@@ -206,7 +213,9 @@ function roleChoice(now) {
 }
 // A task as the start page shows it (issue #299): what the reader wants to do, whether it can be used or is a first draft,
 // the way in, and what it does not cover. The limits stand with the task, so nothing is promised that the page behind does not hold.
-const taskItem = c => el("li", { class: "task" }, el("h4", {}, c.title, " ", c.draft ? el("span", { class: "tag draft merke-utkast" }, "Første utkast") : el("span", { class: "tag ok merke-ok" }, "Kan brukes")),
+// In a list straight under an h2 a task's title is an h3, and under a group's h3 it is an h4: no level is skipped (issue #1061).
+const taskItem = c => taskRow("h3", c), groupTask = c => taskRow("h4", c);
+const taskRow = (heading, c) => el("li", { class: "task" }, el(heading, {}, c.title, " ", c.draft ? el("span", { class: "tag draft merke-utkast" }, "Første utkast") : el("span", { class: "tag ok merke-ok" }, "Kan brukes")),
   el("p", { class: "go" }, link(c.go[0], c.go[1])), el("p", { class: "limits" }, c.limits));
 // The five things the data holds, as the menu names them, and the tools. Each group's heading leads to that thing's own start.
 const THINGS = [["lover", "Lover", "lover"], ["tjenester", "Tjenester", "service-types"], ["kommune", "Kommune", "kommune"], ["stortinget", "Stortinget", "law-decisions"],
@@ -218,7 +227,7 @@ function taskGroups(tasks, first) {
   const order = [...THINGS].sort((x, y) => (y[0] === first) - (x[0] === first));   // the role's thing first; the rest keep their order
   return el("div", { class: "groups" }, order.map(([key, name, start]) => { const mine = tasks.filter(c => c.thing === key);
     return mine.length ? el("section", { class: "group" + (key === first ? " first" : ""), "aria-labelledby": "gruppe-" + key },
-      el("h3", { id: "gruppe-" + key }, start ? link(start, name) : name), el("ul", {}, mine.map(taskItem))) : null; }));
+      el("h3", { id: "gruppe-" + key }, start ? link(start, name) : name), el("ul", {}, mine.map(groupTask))) : null; }));
 }
 // The search as the start page's main act: the same bar as in the header, with the same suggestions (suggest.js).
 function startSearch(id, examples) {
@@ -247,6 +256,7 @@ function seenList() {
   return box;
 }
 async function home(asked) {   // asked: the role in the address #for/<role>, shown without being kept
+  const movedOn = pageWatch();
   const role = asked || lens(), as = ROLES[role], mine = as ? NOW.filter(c => (c.roles || []).includes(role)) : [], rest = [...NOW.filter(c => !mine.includes(c)), REPORT];
   const own = as ? rolePage.parts(role) : null, small = as ? null : frontPyramid.part();   // the law pyramid, small, beside the opening words
   const answer = el("div", {});   // the hearings that can be answered now, when they are there
@@ -277,6 +287,7 @@ async function home(asked) {   // asked: the role in the address #for/<role>, sh
   if (role !== "horingsinstans") hearingsNow(answer, FIRST_THING[role] === "kommune").catch(error => { if (!error || !error.failed) throw error; });   // that role's own list holds them; the menu still leads there
   let body = null;
   try { body = await api("/build"); } catch (error) { body = null; }
+  if (movedOn()) return;
   foot(body);
   if (own) await own.done;
   sinceLast(since, body).catch(error => { if (!error || !error.failed) throw error; });   // a list that did not come is no list; nothing is claimed
@@ -285,6 +296,7 @@ async function home(asked) {   // asked: the role in the address #for/<role>, sh
 
 // ---- laws (issue #299): the start for the first thing in the menu. The search, then every way in that exists today. ----
 async function lawsView() {
+  const movedOn = pageWatch();
   const counts = el("p", { class: "lead" });
   show(el("p", { class: "overline" }, "Lover og forskrifter"), el("h1", { class: "small" }, "Lover"), counts,
     startSearch("lover-q", EXAMPLES),
@@ -292,6 +304,7 @@ async function lawsView() {
       el("ul", { class: "tasks" }, NOW.filter(c => c.thing === "lover").map(taskItem))));
   let body = null;
   try { body = await api("/build"); } catch (error) { body = null; }
+  if (movedOn()) return;
   if (body) { const rows = Object.fromEntries(body.data.tables.map(t => [t.table, t.rows]));
     if (rows.rule_fault !== undefined) view.querySelector(".tasks").append(taskItem({ title: "Feil i lovverket", draft: true, go: ["mulige-feil", "Se feilene og hvem som kan rette dem"],
       limits: "Dette er mulige feil, ikke bekreftede feil. KI har funnet steder der lover, forskrifter og rundskriv ser ut til å ikke passe sammen, vise til noe som er borte, eller være skrevet feil. Ingen jurist har kontrollert dem." }));
@@ -304,6 +317,7 @@ async function lawsView() {
 
 // ---- about the data (issue #297): the counts, the sources and what is on its way, on an address of their own ----
 async function aboutView() {
+  const movedOn = pageWatch();
   const stats = el("ul", { class: "stats", "aria-label": "Nøkkeltall fra datagrunnlaget" });
   const about = el("ul", {}), way = el("div", { "aria-live": "polite" }, el("p", { class: "soft" }, "Henter listen …"));
   show(el("p", { class: "overline" }, "Om dataene"), el("h1", { class: "small" }, "Hvor opplysningene kommer fra"),
@@ -351,6 +365,7 @@ async function aboutView() {
   // The page shows a figure from the register, so its footer names the register and its licence too.
   let register = null;
   if (body && body.data.tables.some(t => t.table === "form")) { try { register = await api("/forms", { limit: 1 }); } catch (error) { register = null; } }
+  if (movedOn()) return;
   foot(body, register);
 }
 
@@ -458,6 +473,7 @@ const SEARCHED = [["alt", "Alt"], ["document", "Navn på lover og forskrifter"],
 const searchKinds = (where, q) => el("nav", { class: "searchkinds", "aria-label": "Hva søket viser" }, el("ul", {}, SEARCHED.map(([key, name]) =>
   el("li", {}, el("a", { href: "#search/" + key + "/" + enc(q), "aria-current": key === where ? "true" : null }, name)))));
 async function search(asked, q) {   // asked: "alt" (everything), "section" (the text) or "document" (the names)
+  const movedOn = pageWatch();
   const all = asked !== "section" && asked !== "document", where = asked === "document" ? "document" : "section", shown = all ? "alt" : where;
   document.getElementById("q").value = q;
   // A citation is looked up beside the word search; an answer without one leaves the word hits alone. A lookup that did not
@@ -484,6 +500,7 @@ async function search(asked, q) {   // asked: "alt" (everything), "section" (the
   const body = await api("/search", { q, in: where, limit: 50 });
   const cited = citing ? block(await citing) : null;
   const found = looking ? await looking : null, near = beside(found), named = await lookingNames, names = namesOf(named), apart = await lookingOutside, aside = asideOf(apart), many = apart && apart.data ? apart.data.length : 0;
+  if (movedOn()) return;
   const items = body.data.map(row => where === "section"
     ? el("li", {}, link("section/" + enc(row.id), sectionLabel(row.number, row.title)),
          row.status && row.status !== "in_force" ? el("span", { class: "tag" }, "opphevet paragraf") : null, inForceTag(row.document_in_force_state, null, kindOfId(row.document_id), row.document_in_force_decree),

@@ -59,6 +59,13 @@ def test_a_page_measured_for_itself_has_one_line_with_its_own_day_and_build():
         assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", a["day"]) and re.fullmatch(r"b[0-9a-f]{16}", a["build"]) and 0 <= a["left"] <= a["open"], a
 
 
+def test_the_battery_asks_for_the_order_of_the_headings_on_every_persona_page():
+    roles = (ROOT / "site" / "portal" / "src" / "front.js").read_text("utf-8")
+    roles = re.findall(r'^  ([a-z]+): \{ group: ', roles[roles.index("const ROLES = {"):], re.M)
+    assert sorted(json.loads(re.search(r"export const PERSONAS = (\[.*?\]);", CODE).group(1))) == sorted(roles) and len(roles) == 11
+    assert 'values: ["heading-order"]' in CODE and 'route.name === "for"' in CODE
+
+
 def test_the_statement_gives_the_size_of_the_battery_it_reports():
     run = re.search(r"const ACCESSIBILITY_RUN = \{(.*?)\};", STATEMENT, re.S).group(1)
     apart = _apart()
@@ -265,4 +272,4 @@ def test_the_battery_waits_for_the_route_to_move_the_keyboard_before_it_walks():
     assert opened.index("Henter …") < opened.index('document.activeElement.id === "view"') < opened.index("page.evaluate(inPage)")
     assert "(utforsk|feedback)" in opened
     share = (SRC / "share.js").read_text("utf-8")
-    assert re.search(r'name === "utforsk"\) \{ exploreView\.open\(args\[0\]\); return; \}', share) and "if (name) view.focus({ preventScroll: true }); })" in share
+    assert re.search(r'name === "utforsk"\) \{ exploreView\.open\(args\[0\]\); return; \}', share) and "if (name && turn === turns) view.focus({ preventScroll: true }); })" in share

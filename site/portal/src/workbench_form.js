@@ -37,7 +37,7 @@ const formMessage = (() => {
       ...bare.map(l => ({ label: FOUND, text: "Lenken i registeret viser til " + actOf(l) + " for " + titled(l) + ". Vi vet derfor ikke om hjemmelen finnes i dataene.", refs: [of] })),
       ...unread.map(l => ({ label: FOUND, text: "Vi klarte ikke å lese hvilken lov eller forskrift registeret viser til for " + titled(l) + ".", refs: [of] })),
       ...placed.map(l => ({ label: FOUND, text: "Oppgitt hjemmel finnes i dataene: " + placeName(l) + ".", refs: [of, law] }))];
-    const news = placed.flatMap(l => changed.filter(c => c.section_id === l.to_id).map(c => ({ label: FOUND, text: "Den siste endringen av loven" + (c.in_force ? ", i kraft " + day(c.in_force) + "," : "") + " nevner " + placeName(l) + ". Vi vet ikke om endringen betyr noe for skjemaet.", refs: [law] })));
+    const news = placed.flatMap(l => changed.filter(c => c.section_id === l.to_id).map(c => ({ label: FOUND, text: "Den siste endringen av " + (c.kind === "law" ? "loven" : "forskriften") + (c.applies_from ? (notBegun(c.applies_from) ? ", som trer i kraft " : ", i kraft ") + day(c.applies_from) + "," : (c.other_days || []).length ? ", en del i kraft, dag ikke kjent," : "") + " nevner " + placeName(l) + ". Vi vet ikke om endringen betyr noe for skjemaet.", refs: [law] })));
     // The matter in one sentence, for the first step; the analysis has each basis for itself.
     const all = missing.length + placed.length, listed = (rows, name) => rows.map(name).join(", ");
     const gone = !outside.length ? "" : (all === 1 ? "Den finnes ikke i dataene: " : number(outside.length) + " av dem finnes ikke i dataene: ") + listed(outside, l => actOf(l) + " (" + titled(l) + ")") + ".";
@@ -108,7 +108,9 @@ const formMessage = (() => {
 const agencyKey = "arbeidsbenk-etat";
 // The forms of one agency that state a basis we did not find in the data, by name. It says how many forms the agency has in all, and never that one is without a basis.
 async function formOwnerList(orgnr) {
+  const movedOn = pageWatch();
   const [body, links] = await Promise.all([everyRow("/forms"), everyRow("/form-links")]), rows = formRows(body.data, links.data);
+  if (movedOn()) return;
   const agencies = [...new Map(rows.map(r => [r.owner_organisation_number, r.owner_name])).entries()].filter(([n]) => n).sort((a, b) => a[1].localeCompare(b[1], "nb"));
   const chosen = agencies.find(([n]) => n === (orgnr || keep.get(agencyKey))) || null, pick = el("select", { id: "wb-etat" }, el("option", { value: "" }, "Velg etat"), agencies.map(([n, name]) => el("option", { value: n, selected: chosen && chosen[0] === n ? "" : null }, name)));
   pick.addEventListener("change", () => { keep.set(agencyKey, pick.value); location.hash = "#arbeidsbenk/skjema" + (pick.value ? "/etat-" + pick.value : ""); });
@@ -127,9 +129,11 @@ async function formOwnerList(orgnr) {
 }
 
 async function formBench(id) {
+  const movedOn = pageWatch();
   if (!id) return formOwnerList("");
   if (id.startsWith("etat-")) return formOwnerList(id.slice(5));
   const [body, links, changes] = await Promise.all([everyRow("/forms"), everyRow("/form-links"), everyRow("/changed-sections", { on: "forms" }).catch(notThere)]), form = body.data.find(f => f.id === id);
+  if (movedOn()) return;
   if (!form) { visit("Arbeidsbenk"); show(el("h1", { class: "small" }, "Fant ikke skjemaet"), el("p", {}, "Skjemaet er ikke lenger i registeret slik vi leste det, eller adressen er feil. ", link("arbeidsbenk/skjema", "Velg et skjema"))); foot(body); return; }
   const at = body.provenance.find(p => String(p.source).includes("oppgaveregisteret")), law = body.build.law_data_as_of || {}, cut = d => d ? d.slice(0, 10) : null;
   const m = { ...formMessage.matterOf(form, links.data, changes ? changes.data : [], { register: cut(at && at.as_of), laws: cut(law.laws), regulations: cut(law.regulations) }), code: "", areas: [], figures: null, duties: null, lawSource: {} };

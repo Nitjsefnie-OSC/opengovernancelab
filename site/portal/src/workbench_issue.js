@@ -3,10 +3,9 @@
 // source's own words or figure. AI has tied the sources to the issue, and the page and the text say so. The figure behind a way shows what the issue rests on, never that
 // the way works. An issue with an audit behind it leads on to that report's own task (workbench_ministry.js). Nothing is chosen beforehand.
 const issueTask = (() => {
-  const { LABEL, slug } = workbench, { filled, joined, count } = sectionReport, { matterOf } = ministryIssues, AI = " (forslag fra KI)";
+  const { LABEL, slug } = workbench, { filled, joined, count } = sectionReport, { matterOf, paid: paidFor, postName, NO_POST } = ministryIssues, AI = " (forslag fra KI)";
   const fact = (text, refs) => ({ label: LABEL.fact, text, refs }), sum = (text, refs) => ({ label: LABEL.sum, text, refs }), quote = text => "«" + text + "»";
   const isIssue = matter => matter.startsWith(matterOf({ issue: "" })), wayId = w => "w-" + slug(w.what);
-  const LACKS = { audit: "et funn fra Riksrevisjonen", storting: "et åpent vedtak fra Stortinget", money: "kapitler som til sammen er minst 5 prosent av departementets utgifter", change: "et tall fra SSB som har endret seg, eller ventes å endre seg, minst 5 prosent", priority: "et mål i departementets budsjettforslag" };   // the signs, as the thing that was looked for
   const BUILT = "Hentet da nettsiden ble bygget";
   const lawUrl = id => "https://lovdata.no/" + (id.startsWith("law:") ? "lov/" : "forskrift/") + id.split(":")[1];
 
@@ -17,25 +16,28 @@ const issueTask = (() => {
   }
   // What the sources say of the issue, one piece at a time, so that the reader can take a piece out.
   function factsOf(name, row, m) {
-    const at = Object.fromEntries((m.lines || []).map(l => [l.id, l])), paid = m.budget ? m.budget.chapters.filter(c => row.chapters.includes(c.chapter)) : [];
+    const at = Object.fromEntries((m.lines || []).map(l => [l.id, l])), { counted, others, whole } = paidFor(row, m);
     const paper = (p, who) => ({ publisher: who, title: p.title + ", side " + p.page + " i PDF-en", url: p.url, date: "Lest i Kudos (DFØ)" });
-    const audits = (m.audits || []).filter(a => row.audits.includes(a.id) && a.conclusions.length).map(a => ({ id: "a-" + a.id.split(":").pop(), audit: a, says: [fact("Riksrevisjonen fant: " + quote(a.conclusions[row.findings[a.id] || 0]),
+    const audits = (m.audits || []).filter(a => row.audits.includes(a.id) && a.conclusions.length).map(a => ({ id: "a-" + a.id.split(":").pop(), audit: a, says: [fact("Riksrevisjonen fant: " + [a.conclusions[row.findings[a.id] || 0]].flatMap(c => [c.text, ...c.items]).map(quote).join(" "),
       [{ publisher: "Stortinget", title: "Innstillingen om " + ministry.auditName(a) + ", «" + a.title + "»", url: a.recommendation_url || a.case_url || a.document_url, date: BUILT }])] }));
     const asked = row.requests.map(r => ({ id: "r-" + slug(r.id), says: [fact("Stortinget har bedt om dette: " + quote(r.text), [{ publisher: "Stortinget", title: "Vedtak " + r.number + " (" + r.session.replace("-", "–") + ")", url: r.url, date: "Vedtatt " + day(r.decided) }]),
       r.unfinished ? fact(r.unfinished.ministry + " skriver i budsjettforslaget at arbeidet ikke er ferdig.", [paper(r.unfinished, r.unfinished.ministry)]) : null].filter(Boolean) }));
     const own = row.priority ? [{ id: "p", says: [fact("Departementet skriver selv: " + quote(row.priority.quote), [paper(row.priority, name)])] }] : [];
-    const refs = paid.map(c => ({ publisher: "Statsbudsjettet", title: "Kapittel " + Number(c.chapter) + " " + c.chapter_title, url: c.url, date: "Vedtatt budsjett for " + m.budget.year }));
-    const money = paid.length ? [{ id: "k", says: [...paid.map((c, i) => fact("Kapittel " + Number(c.chapter) + " " + c.chapter_title + " er på " + kroner(c.now / 1000) + " i " + m.budget.year + ".", [refs[i]])),
-      sum((paid.length > 1 ? "Kapitlene er til sammen " : "Kapittelet er ") + pct(row.share) + " av departementets utgifter. " + (paid.length > 1 ? "De" : "Det") + " betaler også for annet enn denne saken.", refs)] }] : [];
+    const chapter = c => "Kapittel " + Number(c.chapter) + " " + c.chapter_title, refOf = c => ({ publisher: "Statsbudsjettet", title: chapter(c), url: c.url, date: "Vedtatt budsjett for " + m.budget.year }), says = (c, post, amount) => fact(chapter(c) + (post ? ", " + postName(post) + "," : "") + " er på " + kroner(amount / 1000) + " i " + m.budget.year + ".", [refOf(c)]);
+    const refs = counted.map(x => refOf(x.c)).filter((r, i, all) => all.findIndex(o => o.url === r.url && o.title === r.title) === i);
+    const money = [...(counted.length ? [{ id: "k", says: [...counted.map(x => says(x.c, x.post, x.amount)),
+      sum((counted.length > 1 ? "Det er til sammen " : "Det er ") + pct(row.share) + " av departementets utgifter." + (whole ? " " + (whole > 1 ? "Kapitlene" : "Kapittelet") + (whole < counted.length ? " uten post" : "") + " betaler også for annet enn denne saken." : ""), refs)] }] : []),
+      ...others.map(c => ({ id: "k-" + c.chapter, says: [says(c, null, c.now), { label: LABEL.analysis, text: NO_POST, refs: [refOf(c)] }] }))];
     const moved = row.lines.filter(x => at[x.id]).map(x => { const [now, ahead] = ministryTask.figureOf(at[x.id]).facts; return { id: "l-" + slug(x.id), says: [now, sum(at[x.id].title + ": endringen fra " + x.from_year + " til " + x.year + " er " + signed(x.since, n => pct(n)) + ".", now.refs), ahead].filter(Boolean) }; });
     // The points behind a choice between plans: what AI says, and the figures and quotes it rests on.
     const points = (row.topics || []).flatMap(t => t.points.map(p => ({ id: "t-" + slug(p.facts[0].id), topic: t.title, says: pointSays(p) })));
-    return [...audits, ...asked, ...own, ...money, ...moved, ...points];
+    const behind = (row.sources || []).map(f => ({ id: "s-" + slug(f.id), says: pointSays({ facts: [f] }).slice(1) }));
+    return [...audits, ...asked, ...own, ...money, ...moved, ...behind, ...points];
   }
   function issueOf(name, row, d) {
     const facts = factsOf(name, row, d), laws = row.laws.map(l => ({ publisher: "Lovdata", title: docName("", l.title), url: lawUrl(l.document_id), date: d.dated(l.document_id) })), all = [...facts.filter(f => !f.topic).flatMap(f => f.says.flatMap(x => x.refs)), ...laws];
     return { name, row, title: row.title, facts, rules: laws, refs: all.filter((r, i) => all.findIndex(o => o.url === r.url && o.title === r.title) === i), ways: row.ways.map(w => ({ ...w, id: wayId(w) })), rule: d.rule || null,
-      lacks: ministryIssues.SIGNS.filter(([key]) => !row.signs.includes(key)).map(([key]) => LACKS[key]) };
+      lacks: ministryIssues.lacksOf(row) };
   }
   const empty = () => ({ v: 1, kind: ministryTask.NOTE, title: "", agency: "", skip: [], take: [], same: { gives: "", costs: "" }, own: { title: "", gives: "", costs: "" }, goal: "", measure: "", task: "", report: "", choice: "", why: "" });
   // All the ways can be chosen; those in the note are the ones the reader has taken in, and the one that is chosen.
@@ -82,11 +84,14 @@ const issueTask = (() => {
 })();
 
 async function ministryIssueBench(name, matter) {
+  const movedOn = pageWatch();
   const body = await api("/ministries/" + enc(name)).catch(notThere);
+  if (movedOn()) return;
   if (!body) return ministryChoose("Vi fant ikke departementet i adressen.");
   const T = issueTask, row = (body.data.issues || []).find(r => T.matterOf(r) === matter && kiMarked(r));
   if (!row) return ministryMatters(name, "Vi fant ikke saken i adressen.");
   const dated = lawDated(body.build), rule = await quotedRule(MINISTRY_RULES.letter, dated), takes = [];
+  if (movedOn()) return;
   const m = { ...T.issueOf(name, row, { ...body.data, rule, dated }), code: "", areas: [], duties: null, lawSource: {} };
   const today = m.ways.find(w => w.today);
   const choice = sectionChoice(s => T.alternativesOf(m, s), "Hva vil dere gjøre?", ""), form = ministryForm(ui => { for (const t of takes) t.hidden = ui.s.kind !== ministryTask.NOTE; });

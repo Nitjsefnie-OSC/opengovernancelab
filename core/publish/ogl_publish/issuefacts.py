@@ -2,7 +2,8 @@
 
 Some issues are a choice between plans, and the reader needs the prices, the law and what speaks against each. A language model picked these rows from public
 documents. A row holds the source's own words (``quote``) with address, publisher and, for a PDF, the page. It may hold a figure (``value``, ``unit``), and then the
-digits of the figure must stand in the quote; a figure from a table of SSB names the ``table`` and the address the cell is read at (``data_url``) and has no quote. A row of the law names its ``section``, and the build looks the words up there. A row with ``reckon`` holds no figure:
+digits of the figure must stand in the quote; a figure from a table of SSB names the ``table`` and the address the cell is read at (``data_url``) and has no quote, and
+one that is the sum of several cells has them in ``cells`` (code, name and figure of each). A row of the law names its ``section``, and the build looks the words up there. A row with ``reckon`` holds no figure:
 the build works it out here from rows that have one, so that no sum is typed in. ``scripts/ministry_priorities.py`` reads the documents again.
 """
 
@@ -12,9 +13,11 @@ import re
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
-OPERATIONS = {"minus": 2, "each": 1, "indexed": 3, "how_many": 2, "exchanged": 2}   # and how many rows each takes: a - b; a by a number; a at the prices of b and not of c; how many b for one a; a in another money at the rate b
+OPERATIONS = {"minus": 2, "each": 1, "indexed": 3, "how_many": 2, "exchanged": 2, "per": 2}   # and how many rows each takes: a - b; a by a number; a at the prices of b and not of c; how many b for one a; a in another money at the rate b; what one b costs when they cost a in all
 NUMBER_WORDS = {2: "to|two", 3: "tre|three", 4: "fire|four", 5: "fem|five", 6: "seks|six", 7: "sju|syv|seven", 8: "åtte|eight", 9: "ni|nine", 10: "ti|ten", 11: "elleve|eleven", 12: "tolv|twelve"}
 SCALE = {"kroner": 1, "millioner kroner": 10**6, "milliarder kroner": 10**9}   # units that can be told in each other
+COUNTED = {"årsverk": 1, "tusen årsverk": 1000}   # units a sum of money can be shared out over
+NAMED = 4   # how many cells of a sum the page names; the rest are told together
 
 
 def letters(text: str) -> str:
@@ -39,6 +42,8 @@ def row_faults(row: Mapping[str, Any]) -> list[str]:
     if "value" in row and "table" not in row and (not row.get("unit") or re.sub(r"\D", "", f"{row['value']:.10g}") not in re.sub(r"[\s.,]", "", row.get("quote") or "")
                              and not _stands(row["value"], row.get("quote") or "")):
         out.append("figure_not_in_quote")
+    if "cells" in row and ("table" not in row or not row["cells"] or sum(c["value"] for c in row["cells"]) != row.get("value")):
+        out.append("cells_do_not_add_up")
     return out
 
 
@@ -76,6 +81,10 @@ class Facts:
         elif how["op"] == "how_many":
             many = _in(id_, result, units[0], units[1]) / parts[1][0]
             return round(many / how["round_to"]) * how["round_to"] if "round_to" in how else many, row["unit"]
+        elif how["op"] == "per":
+            if units[0] not in SCALE or units[1] not in COUNTED or row["unit"] != "kroner per årsverk":
+                raise ValueError(f"{id_}: {units[0]} cannot be shared out over {units[1]}")
+            return result * SCALE[units[0]] / (parts[1][0] * COUNTED[units[1]]), row["unit"]
         elif units[-1] != units[-2]:
             raise ValueError(f"{id_}: {units[-2]} and {units[-1]} cannot be reckoned together")
         elif how["op"] == "minus":
@@ -114,6 +123,9 @@ class Facts:
             if not how:
                 return None
             of = [figure(i) for i in how["of"]]
-            return {"minus": "{0} minus {1}", "each": "{0} delt på " + str(how.get("by")), "indexed": "{0} ganget med prisveksten, {1} delt på {2}", "how_many": "{0} delt på {1}", "exchanged": "{0} ganget med {1}"}[how["op"]].format(*of) + (f", rundet av til nærmeste {how['round_to']}" if "round_to" in how else "")
-        return {"id": id_, "what": row["what"], "figure": figure(id_) if how or "value" in row else None, "how": told_how(),
-                **{part: row.get(part) for part in ("quote", "note", "publisher", "title", "url", "page")}}
+            return {"minus": "{0} minus {1}", "each": "{0} delt på " + str(how.get("by")), "indexed": "{0} ganget med prisveksten, {1} delt på {2}", "how_many": "{0} delt på {1}", "exchanged": "{0} ganget med {1}", "per": "{0} delt på {1}"}[how["op"]].format(*of) + (f", rundet av til nærmeste {how['round_to']}" if "round_to" in how else "")
+        said = {part: row.get(part) for part in ("quote", "note", "publisher", "title", "url", "page")}
+        if cells := sorted(row.get("cells", ()), key=lambda c: -c["value"]):
+            named, rest = cells[:NAMED], sum(c["value"] for c in cells[NAMED:])
+            said["note"] = " ".join(filter(None, ["Vi har lagt sammen " + ", ".join(f"{c['name']} ({told(c['value'])})" for c in named) + (f" og andre grupper ({told(rest)})" if rest else "") + ".", said["note"]]))
+        return {"id": id_, "what": row["what"], "figure": figure(id_) if how or "value" in row else None, "how": told_how(), **said}

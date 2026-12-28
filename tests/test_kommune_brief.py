@@ -5,6 +5,7 @@ Every rule is tried on one small brief changed a thing at a time. No network and
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections.abc import Callable
@@ -48,7 +49,8 @@ def held() -> dict:
                        "options": [{"field": "Økonomi", "title": "Vent", "gives": "Mer på konto.", "costs": "Dyrere siden.", "facts": ["bygg"]},
                                    {"field": "Omsorg", "title": "Bygg", "gives": "Plass til flere.", "costs": "Mindre på konto.", "facts": ["pop:80+:2040"]}]}],
         "unsure": ["Budsjettet for 2027 er ikke lest."],
-        "facts": {"bygg": {"source": "plan", "statement": "Kommunen har vedtatt et nytt bygg."}, "valg": {"source": "lov", "statement": "Valgdagen er 13. september 2027."}},
+        "facts": {"bygg": {"source": "plan", "statement": "Kommunen har vedtatt et nytt bygg.", "passages": ["Kommunestyret vedtar et nytt bygg."]},
+                  "valg": {"source": "lov", "statement": "Valgdagen er 13. september 2027.", "passages": ["Valgdagen er mandag 13. september 2027."]}},
         "sources": {"plan": source, "lov": {**source, "title": "Valgdag"}},
         "figures_sha256": fingerprint(READ),
     }
@@ -90,8 +92,8 @@ def test_the_build_writes_the_figures_and_gives_the_facts_in_the_order_they_are_
     assert exact["pop:80+:2040"] == [("Innbyggere 80 år og eldre, 2040, hovedalternativet", 92)] and exact["bygg"] == exact["valg"] == []
     assert [v for _, v in exact["diff:80+:2026:2040"]] == [90, 92], "a difference of ours names both its parts"
     assert {f["id"]: f["worked_out"] for f in row["facts"]} == {"pop:80+:2040": False, "bygg": False, "pop:80+:2026": False, "key:free_reserve:2025": False, "valg": False, "diff:80+:2026:2040": True}
-    assert {k: v for k, v in row["facts"][0].items() if k not in ("exact", "passages", "worked_out")} == {"id": "pop:80+:2040", "statement": "Innbyggere 80 år og eldre i 2040, etter SSBs framskriving: 92.", "from": "build", "publisher": "SSB",
-                               "title": "Tabell 14746: SSBs framskriving, hovedalternativet, og registrerte innbyggere", "url": "https://www.ssb.no/statbank/table/14746", "read_on": None}
+    assert {k: v for k, v in row["facts"][0].items() if k not in ("exact", "passages", "worked_out", "no_proof", "also")} == {"id": "pop:80+:2040", "statement": "Innbyggere 80 år og eldre i 2040, etter SSBs framskriving: 92.", "from": "build", "publisher": "SSB",
+                               "title": "Tabell 14746: SSBs framskriving, hovedalternativet, og registrerte innbyggere", "url": "https://www.ssb.no/statbank/table/14746", "read_on": None, "proof": "ssb"}
     assert row["changes"][0]["title"] == "Nytt kommunestyre" and row["changes"][0]["fact"]["kind"] == "fakta"
 
 
@@ -99,7 +101,7 @@ def test_the_sources_own_words_go_through_and_a_shortened_quote_does_not(figures
     brief = held()
     brief["facts"]["bygg"]["passages"] = ["Bygget er berekna å koste 12,5 millionar kroner."]   # the source's figure, in its own words
     row, reasons = check(brief, figures)
-    assert reasons == [] and {f["id"]: f["passages"] for f in row["facts"] if f["passages"]} == {"bygg": brief["facts"]["bygg"]["passages"]}
+    assert reasons == [] and {f["id"]: f["passages"] for f in row["facts"] if f["passages"]} == {n: brief["facts"][n]["passages"] for n in ("bygg", "valg")}
     assert judged(figures, lambda b: b["facts"]["bygg"].update(passages=["Bygget er berekna å koste … kroner."])) == ["passage_not_whole: bygg"]
 
 
@@ -196,6 +198,18 @@ def test_a_brief_whose_figures_changed_goes_out_and_the_build_is_still_published
     build = with_briefs(tmp_path, {**held(), "figures_sha256": "0" * 64})
     assert [c["check"] for c in build.checks if not c["passed"]] == [] and build.rows("kommune_brief") == []
     assert build.notes["kommune_brief"]["refused"] == [{"region_code": "0301", "reasons": [f"figures_changed: {fingerprint(READ)}"]}]
+
+
+def test_a_whole_float_is_the_same_figure_and_a_changed_figure_is_not():
+    """Issue #1039: figures read back from the database are floats, and the build's are integers."""
+    ints = {"key:net_interest:2025": 7, "key:free_reserve:2025": 0, "key:net_loan_debt:2025": 97, "pop:80+:2040": 90}
+    assert fingerprint({name: float(value) for name, value in ints.items()}) == fingerprint(ints)
+    for other in (8, 8.0, 7.1):
+        assert fingerprint({**ints, "key:net_interest:2025": other}) != fingerprint(ints)
+    # The build holds a quotient to one decimal as 12.0, and the checksums in the drafts were made of that.
+    assert fingerprint({"per80:2026": 12}) == fingerprint({"per80:2026": 12.0}) == hashlib.sha256(b"per80:2026=12.0").hexdigest()
+    assert fingerprint({"per80:2026": 12.0}) != fingerprint({"per80:2026": 12.1})
+    assert fingerprint({"key:net_interest:2025": 7.0}) == hashlib.sha256(b"key:net_interest:2025=7").hexdigest()
 
 
 def test_a_brief_is_not_judged_as_a_text_on_law_and_the_other_way_round(tmp_path: Path):

@@ -139,7 +139,9 @@ async function putHearingsAbout(place, kind, id) {
   } catch (error) { if (!error || !error.failed) throw error; place.replaceChildren(notFetched("høringene", () => putHearingsAbout(place, kind, id))); }
 }
 async function hearingsView(only) {
+  const movedOn = pageWatch();
   const body = await api("/hearings"), d = body.data, now = Date.now(), kommune = only === "kommune";
+  if (movedOn()) return;
   const chosen = rows => kommune ? rows.filter(r => r.may_concern_kommuner) : rows;
   const sent = d.ministry_consultations, allOpen = openOnes(d, now), open = chosen(allOpen), noDate = undated(d), CLOSED = 50, NEW = 20;
   const storting = open.filter(h => h.cases), ministries = open.filter(h => !h.cases);

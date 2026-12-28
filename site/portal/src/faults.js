@@ -74,8 +74,9 @@ function faultLine(r, open) {
   if (open) fill(); else node.addEventListener("toggle", fill);
   return node;
 }
+// A finding that is not open says so before its analysis, so that a closed one is never pasted as a fault that stands.
 const faultsText = (rows, name) => ["Feil i lovverket" + (name ? ", " + name : ""), FAULTS_ARE_POSSIBLE + " Funnet av KI. Ikke validert, og ikke kontrollert av jurist. Kilde: Forvaltningstvilling Norge.", "",
-  ...rows.map((r, i) => [(i + 1) + ". " + (r.source_kind === "other" ? r.title + ", " + r.place : r.title + " " + r.place), "Det står: «" + r.quote + "»", "Analyse fra KI: " + r.wrong_nb, "Forslag fra KI: " + (r.amendment_nb || r.fix_nb), faultWrote(r) + " Ikke validert.", "Kilde: " + r.url, ""].join("\n"))].join("\n");
+  ...rows.map((r, i) => [(i + 1) + ". " + (r.source_kind === "other" ? r.title + ", " + r.place : r.title + " " + r.place), ...(r.state === "open" ? [] : ["Status: " + FAULT_STATES[r.state] + (r.closed ? ". " + r.closed.why_nb + " (" + day(r.closed.on) + ", " + r.closed.source + ")" : ". Vi har ikke lest den nye teksten ennå.")]), "Det står: «" + r.quote + "»", "Analyse fra KI: " + r.wrong_nb, "Forslag fra KI: " + (r.amendment_nb || r.fix_nb), faultWrote(r) + " Ikke validert.", "Kilde: " + r.url, ""].join("\n"))].join("\n");
 // The same rows for a spreadsheet. A cell that begins as a formula would is kept as words.
 function faultsCsv(rows) {
   const cell = v => { const text = String(v === null || v === undefined ? "" : v).replace(/\s+/g, " "); return '"' + (/^[=+\-@]/.test(text) ? "'" : "") + text.replace(/"/g, '""') + '"'; };
@@ -133,7 +134,9 @@ const faultMarks = () => el("p", {}, el("span", { class: "tag draft merke-utkast
 const faultsWhoAmends = () => el("p", { class: "soft" }, "En lov må endres av Stortinget, og departementet lager forslaget. En forskrift kan departementet eller etaten rette selv. Et rundskriv retter den som har gitt det ut.");
 const FAULT_CHECKED = "Et program slår opp ordene i Lovdatas tekst hver gang siden bygges. Er de borte, står det «Teksten er endret» til noen har lest den nye teksten. Først da kan det stå «Rettet».";
 async function faultsView(first, ...rest) {
+  const movedOn = pageWatch();
   const body = await everyRow("/rule-faults"), rows = body.data.map(r => ({ ...r, harm_kind: faultHarm(r) })), open = rows.filter(r => r.state === "open");
+  if (movedOn()) return;
   if (first === "hos") return faultsOf(rest.join("/"), body, rows);
   if (first) return faultAlone(first, body, rows);
   const top = open.filter(r => r.weight === 1), said = open.filter(r => r.basis === "source_says").length, seen = open.filter(r => r.basis === "text_shows").length, closed = rows.filter(r => r.state === "fixed").length, changed = rows.filter(r => r.state === "text_changed").length;
@@ -152,7 +155,7 @@ async function faultsView(first, ...rest) {
     el("section", { class: "group" }, el("h2", { class: "small" }, "Hele listen"), list),
     el("section", { class: "group" }, el("h2", { class: "small" }, "Slik holdes listen ved like"), el("ul", { class: "list" }, el("li", {}, FAULT_CHECKED), el("li", {}, "Rundskriv, registre og sjekklister leses på nytt for seg. Dagen de sist ble lest, står på hver feil."),
       el("li", {}, "Har du funnet en feil, eller tar vi feil? ", el("a", { href: "#feedback" }, "Si fra i skjemaet under"), " med lenke til kilden."),
-      el("li", {}, "Et program har også funnet henvisninger som ingen har lest ennå. ", link("outdated-references", "Hjelp til med å kontrollere dem"), "."))), caveats(body));
+      el("li", {}, "Et program har også funnet henvisninger som kan være utdaterte. Ikke alle er lest. ", link("outdated-references", "Hjelp til med å kontrollere dem"), "."))), caveats(body));
   foot(body);
 }
 function faultsOf(name, body, rows) {

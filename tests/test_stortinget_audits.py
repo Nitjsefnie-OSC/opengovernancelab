@@ -21,6 +21,10 @@ def said(words: str, *items: str) -> dict:
     return {"text": words, "items": list(items)}
 
 
+def advised(words: str, *items: str, kind: str = "item") -> dict:
+    return {"kind": kind, "text": words, "items": list(items)}
+
+
 def text(*, assessment: str = f"Det er kritikkverdig at {HOD} ikke har fulgt opp.", title: str = "Riksrevisjonens undersøkelse av prøver, Dokument 3:7 (2025–2026)", more: str = "") -> bytes:
     return f"""<Innstilling><Kapittel><Tittel>{title}</Tittel>
       <Seksjon><Tittel>Innledning</Tittel><A>Bakgrunnen er lang.</A></Seksjon>
@@ -32,10 +36,10 @@ def text(*, assessment: str = f"Det er kritikkverdig at {HOD} ikke har fulgt opp
 
 def test_only_the_audits_own_words_are_kept_and_not_the_committees():
     found = audits.read(text(), 7, "2025-2026")
-    assert found["conclusions"] == ["Prøvene tar for lang tid.", "Ingen har oversikt."]
+    assert found["conclusions"] == [said("Prøvene tar for lang tid."), said("Ingen har oversikt.")]
     assert found["graded_sentences"] == [said(f"Det er kritikkverdig at {HOD} ikke har fulgt opp.")] and found["grades"] == ["kritikkverdig"]
     assert found["grades_of"] == [{"ministry": HOD, "grades": ["kritikkverdig"], "sentences": [0]}]
-    assert found["advice"] == [{"kind": "paragraph", "text": "Riksrevisjonen anbefaler departementet å:"}, {"kind": "item", "text": "følge med på ventetiden"}]
+    assert found["advice"] == [advised("Riksrevisjonen anbefaler departementet å:", kind="paragraph"), advised("følge med på ventetiden")]
     assert (found["ministries"], found["ministries_from"]) == ([HOD], "findings")
 
 
@@ -156,7 +160,7 @@ def test_criticism_of_the_ministries_is_not_given_to_the_one_the_advice_names():
 def test_what_a_follow_up_retells_of_the_first_audit_is_not_what_it_found():
     earlier = "<Seksjon><Tittel>Opprinnelig undersøkelse om prøver</Tittel><Seksjon><Tittel>Riksrevisjonens konklusjoner og anbefalinger</Tittel><Liste><Pkt><A>Funnet i 2022.</A></Pkt></Liste></Seksjon></Seksjon>"
     body = text().decode().replace("<Seksjon><Tittel>Anbefalinger", earlier + "<Seksjon><Tittel>Anbefalinger", 1).encode()
-    assert audits.read(body, 7, "2025-2026")["conclusions"] == ["Prøvene tar for lang tid.", "Ingen har oversikt."]
+    assert audits.read(body, 7, "2025-2026")["conclusions"] == [said("Prøvene tar for lang tid."), said("Ingen har oversikt.")]
 
 
 @pytest.mark.parametrize("after", ["Særmerknad fra medlemmet Prøve:", "Medlemmet Per Prøve har følgende merknad i kollegiemøte 1. februar 2025", "Statsrådens svar av 1. mai 2025 til Riksrevisjonen er vedlagt Riksrevisjonens dokument.",
@@ -179,7 +183,7 @@ def test_the_ministers_answer_under_a_heading_inside_the_conclusions_is_not_a_co
     inside = "<Seksjon><Tittel>Konklusjoner og anbefalinger</Tittel><A>Systemet svikter.</A><Seksjon><Tittel>Statsrådens svar</Tittel><A>Statsråden er enig.</A></Seksjon><Seksjon><Tittel>Riksrevisjonens uttalelse til statsrådens svar</Tittel><A>Ingen merknad.</A></Seksjon></Seksjon>"
     body = text().decode()
     start, end = body.index("<Seksjon><Tittel>Konklusjoner"), body.index("<Seksjon><Tittel>Overordnet")
-    assert audits.read((body[:start] + inside + body[end:]).encode(), 7, "2025-2026")["conclusions"] == ["Systemet svikter."]
+    assert audits.read((body[:start] + inside + body[end:]).encode(), 7, "2025-2026")["conclusions"] == [said("Systemet svikter.")]
 
 
 def test_a_grade_riksrevisjonen_gives_after_conceding_what_the_ministry_says_counts():
@@ -254,6 +258,39 @@ def test_what_the_committee_and_the_minister_say_of_responsibility_is_not_the_au
           <Seksjon><Tittel>{heading}</Tittel><Seksjon><Tittel>Utdyping av konklusjoner</Tittel><A>{HOD} har ansvaret for dette.</A></Seksjon></Seksjon>
           <Seksjon><Tittel>Overordnet vurdering: Kritikkverdig</Tittel><A>Det er kritikkverdig at {HOD} venter.</A></Seksjon></Kapittel></Innstilling>""".encode()
         assert audits.read(body, 12, "2023-2024")["overall"]["responsible"] == [], heading
+
+
+# --- a point with a list of its own (issue #707) --------------------------------------------------------------------------
+
+# Dokument 3:14 (2023–2024), «Overordnet vurdering»: the point as the committee's recommendation (Innst. 87 S (2024–2025)) has it, in its own words.
+SD_LEAD = "Det er kritikkverdig at"
+SD_ITEMS = ("det i fleire år har vore rapportert om dårleg måloppnåing og auka omfang av forseinkingar og innstillingar utan at Samferdselsdepartementet har gjennomført tilstrekkelege tiltak for å nå måla",
+            "jernbaneinfrastrukturen er dårleg halden ved like og manglar fornying", "aktørane og bruken av verkemiddel har vore for dårleg samordna",
+            "dei økonomiske insentiva i for liten grad har bidrege til å førebyggje driftsavvik")
+
+
+def nested(lead: str, *items: str) -> str:
+    return f"<Liste><Pkt><A>{lead}</A><Liste>" + "".join(f"<Pkt><A>{x}</A></Pkt>" for x in items) + "</Liste></Pkt></Liste>"
+
+
+def test_a_point_with_a_list_of_its_own_keeps_it_and_nothing_runs_together():
+    point = nested(SD_LEAD, *SD_ITEMS)
+    body = f"""<Innstilling><Kapittel><Tittel>Riksrevisjonens undersøkelse av jernbanen, Dokument 3:14 (2023–2024)</Tittel>
+      <Seksjon><Tittel>Konklusjoner</Tittel>{point}</Seksjon>
+      <Seksjon><Tittel>Overordnet vurdering</Tittel>{point}</Seksjon>
+      <Seksjon><Tittel>Anbefalinger</Tittel><A>Riksrevisjonen anbefaler at Samferdselsdepartementet:</A>{point}</Seksjon></Kapittel></Innstilling>""".encode()
+    found, sd = audits.read(body, 14, "2023-2024"), "Samferdselsdepartementet"
+    assert found["conclusions"] == [said(SD_LEAD, *SD_ITEMS)]
+    assert found["advice"] == [advised(f"Riksrevisjonen anbefaler at {sd}:", kind="paragraph"), advised(SD_LEAD, *SD_ITEMS)]
+    assert found["graded_sentences"] == [said(SD_LEAD, *SD_ITEMS)], "the grade is in what leads; the ministry is named in the list"
+    assert found["grades"] == ["kritikkverdig"] and found["ministries"] == [sd] and found["grades_of"] == [{"ministry": sd, "grades": ["kritikkverdig"], "sentences": [0]}]
+
+
+def test_a_grade_in_a_point_under_the_list_counts_and_a_deeper_list_is_not_run_together():
+    deeper = f"<Liste><Pkt><A>Funnene:</A><Liste><Pkt><A>Det er kritikkverdig at {HOD} venter</A><Liste><Pkt><A>i ett år</A></Pkt></Liste></Pkt></Liste></Pkt></Liste>"
+    body = text().decode().replace("<Seksjon><Tittel>Overordnet vurdering</Tittel>", f"<Seksjon><Tittel>Overordnet vurdering</Tittel>{deeper}", 1)
+    found = audits.read(body.encode(), 7, "2025-2026")
+    assert said("Funnene:", f"Det er kritikkverdig at {HOD} venter", "i ett år") in found["graded_sentences"]
 
 
 # --- who is responsible, from the report itself (issue #831) -------------------------------------------------------------

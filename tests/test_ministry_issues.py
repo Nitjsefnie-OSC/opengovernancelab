@@ -21,6 +21,7 @@ from ogl_publish.kommunebrief import loose_digits, marking_faults
 from ogl_publish.ministry import LINES, MINISTRIES
 from ogl_publish.ministrybrief import grade_faults
 from ogl_publish.ministryissue import FEWEST, KIND, MOST, SIGNS, Evidence, order, rows_of
+from ogl_publish.ministrywork import KIND as WORK
 from ogl_publish.steps import ministryissue as step, modeltext
 from ogl_publish.store import load
 
@@ -104,8 +105,35 @@ def _went(held: Evidence) -> tuple[str | None, str | None]:
     return _way(move["since"]), _way(move["until"])
 
 
+def _posts(held: Evidence) -> tuple[Evidence, dict, dict]:
+    """A chapter that is more than 5 per cent of the spending, with one post about the issue and one about something else, and an older year's post."""
+    budget = held.page(HOD)["budget"]
+    chapter = next(c for c in budget["chapters"] if c["now"] >= 0.05 * budget["now"])
+    row = {"chapter": chapter["chapter"], "side": "spending", "post_group": "drift", "year": budget["year"]}
+    posts = [{**row, "post": 70, "post_title": "Tilskudd til køen, kan overføres, kan nyttes under post 1", "amount": 1}, {**row, "post": 1, "post_title": "Driftsutgifter", "amount": chapter["now"] - 1}, {**row, "post": 71, "post_title": "Gammel post", "amount": 5, "year": budget["year"] - 1}]
+    return Evidence(lambda name: posts if name == "state_budget_post" else held.rows(name), held.documents.values(), REQUESTS, PROPOSALS, Facts(FACTS, {}.get)), chapter, budget
+
+
+def test_only_the_posts_about_the_issue_count_where_a_chapter_pays_mostly_for_other_things(held):
+    own, chapter, _ = _posts(held)
+    c = chapter["chapter"]
+    rows = shown(own, issue("hele", chapters=[c]), issue("drift", chapters=[c], posts={c: [1, 70]}), issue("en-post", chapters=[c], posts={c: [70]}), issue("ingen-post", chapters=[c], posts={c: []}))
+    assert [(rows[i]["amount"], rows[i]["signs"]) for i in ("hele", "drift", "en-post", "ingen-post")] == [(chapter["now"], ["money"]), (chapter["now"], ["money"]), (1, []), (0, [])]
+    assert rows["en-post"]["posts"] == {c: [{"chapter": c, "post": 70, "title": "Tilskudd til køen", "amount": 1}]} and rows["ingen-post"]["posts"] == {c: []} and rows["hele"]["posts"] == {}
+    assert f"unknown_post: {c}-71" in why_not(own, issue("gammel", chapters=[c], posts={c: [71]}))
+    assert f"posts_of_a_chapter_not_named: {c}" in why_not(own, issue("uten", posts={c: [70]}))
+
+
+def test_the_sources_behind_the_text_are_shown_give_no_sign_and_must_stand(held):
+    own, *_ = _posts(held)
+    row = shown(own, issue("koe", sources=["antall"]))["koe"]
+    assert row["signs"] == [] and row["sources"][0]["quote"] == "Det gjelder 54 stridsvogner." and shown(own, issue("koe"))["koe"]["sources"] == []
+    assert "unknown_fact: finnes-ikke" in why_not(own, issue("koe", sources=["finnes-ikke"]))
+    assert "words_not_in_law: loven" in why_not(own, issue("koe", sources=["loven"]))
+
+
 def test_an_audit_with_several_findings_gives_the_one_that_is_about_the_issue(base):
-    audits = [{**r, "conclusions": ["Noe annet.", "Køen vokser."]} if r["id"] == "storting:audit:7" else r for r in base.rows("ministry_audit")]
+    audits = [{**r, "conclusions": [{"text": "Noe annet.", "items": []}, {"text": "Køen", "items": ["vokser."]}]} if r["id"] == "storting:audit:7" else r for r in base.rows("ministry_audit")]
     held = Evidence(lambda name: audits if name == "ministry_audit" else base.rows(name), base.rows("document"), REQUESTS, PROPOSALS)
     assert shown(held, issue("sak", audits=["storting:audit:7"], findings={"storting:audit:7": "Køen"}))["sak"]["findings"] == {"storting:audit:7": 1}
 
@@ -211,7 +239,7 @@ def test_a_figure_typed_into_a_point_is_found_and_the_topics_give_no_sign(held):
 
 # --- the build, the answer, the export, the plain page and the view ----------------------------------------------------
 
-LISTED, NAMED = issue("koe", audits=["storting:audit:7"], requests=[OLD], priority=f"{HOD}:koe", topics=TOPICS), issue("bare-en", priority=f"{HOD}:koe")
+LISTED, NAMED = issue("koe", audits=["storting:audit:7"], requests=[OLD], priority=f"{HOD}:koe", topics=TOPICS, sources=["antall"]), issue("bare-en", priority=f"{HOD}:koe")
 
 
 def with_issues(folder: Path, line: dict):
@@ -271,9 +299,26 @@ def test_the_box_says_what_ai_chose_what_was_counted_and_what_each_source_says(s
     assert "viktigst" not in words.lower() and "Saken å se på først" in words
     assert "Prøvemodell" in words and "Ikke validert" in words and "KI har valgt sakene, koblet kildene til dem" in words and "Rekkefølgen er en telling" in words
     assert "3 av 5 tegn: Riksrevisjonen, Stortinget, Eget mål" in words and "«Ventetiden er for lang.»" in words and "side 14 i PDF-en" in words and "Listen har færre enn ti saker" in words
+    assert "Dette har vi ikke funnet for saken: budsjettkapitler eller poster som til sammen er minst 5 prosent av departementets utgifter og et tall fra SSB som har endret seg minst 5 prosent, eller ventes å gjøre det til 2035." in words
     assert "Sak om bare-en (1 av 5 tegn)" in words and len(find(box, "input")) == len(SIGNS)
     links = [a["attrs"]["href"] for a in find(box, "a")]
     assert f"#arbeidsbenk/departement/{'Helse-%20og%20omsorgsdepartementet'}/sak-koe" in links and step.KUDOS + "prove" in links and step.STORTINGET + OLD in links
+
+
+@needs_node
+def test_the_page_says_which_posts_count_and_which_chapter_does_not(served):
+    data = answer(served[1], HOD)["data"]
+    first, second, third = data["budget"]["chapters"][:3]
+    post = {"chapter": first["chapter"], "post": 70, "title": "Tilskudd til køen", "amount": 2_000_000}
+    row = {**data["issues"][0], "chapters": [first["chapter"], second["chapter"]], "posts": {first["chapter"]: [post], second["chapter"]: []}, "share": 7}
+    words = text(render("ministryIssues.draw", {"__args": [HOD, {**data, "issues": [row]}]}))
+    none = "Kapittelet betaler mest for annet. KI fant ingen egen post for saken, så beløpet teller ikke her."
+    assert first["chapter_title"] + ", post 70 Tilskudd til køen" in words and "Det er 7,0 % av departementets utgifter." in words and none in words and "betaler også for annet" not in words
+    assert "Flere kilder bak teksten" in words and "«Det gjelder 54 stridsvogner.»" in words
+    short = {**data, "issues": [row], "budget": {**data["budget"], "chapters": [{**c, "chapter_title": "Tiltak mv."} for c in data["budget"]["chapters"]]}}
+    assert "Tiltak mv. " + none in text(render("ministryIssues.draw", {"__args": [HOD, short]}))
+    whole = {**row, "chapters": [first["chapter"], third["chapter"]], "posts": {first["chapter"]: [post]}}
+    assert "Kapittelet uten post betaler også for annet." in text(render("ministryIssues.draw", {"__args": [HOD, {**data, "issues": [whole]}]}))
 
 
 @needs_node
@@ -325,6 +370,11 @@ def test_every_point_in_the_repository_rests_on_rows_that_hold_and_every_row_is_
         ids = [f for p in points for f in p["facts"]]
         assert facts.faults(ids) == [] and all(p["facts"] for p in points) and len({p["facts"][0] for p in points}) == len(points), i["id"]   # the workbench names a point by its first row
         used += ids
+    behind = [i["sources"] for d in lines_of(DRAFTS) if d["kind"] == KIND for i in d["issues"] if i.get("sources")]
+    assert [f for ids in behind for f in facts.faults(ids)] == []
+    used += [f for ids in behind for f in ids]
+    for d in (d for d in lines_of(DRAFTS) if d["kind"] == WORK):
+        used += [*d["assumed"]["facts"], *(f for w in d["work"] for f in w["facts"])]
     assert sorted(set(used)) == sorted(r["id"] for r in rows)
 
 

@@ -87,6 +87,13 @@ def _says(text: str | None, quote: str) -> bool:
     return any(_plain(quote) in _plain(t) for t in (text, _ITEM.sub("", text or "")))
 
 
+def tie_is_short(tie: Mapping[str, Any], line: Mapping[str, Any], roles: Iterable[str]) -> bool:
+    """Whether a tie to a section lacks something the page says of it: its quote, how it fits, and the check by another model than the one that found it."""
+    checked = (tie["checked_by"] or {}).get("model")
+    return (tie["role"] not in roles or tie["fit"] not in FITS or (tie["fit"] == "part") != bool(tie["fit_note"]) or not tie["quote"]
+            or not checked or checked == line["generated_by"]["model"])
+
+
 def line_faults(lines: Iterable[Mapping[str, Any]], known: set[str], roles: Iterable[str]) -> list[tuple[str, str]]:
     """What is wrong with the lines, each with its id. ``known``: the services on the list before these."""
     faults, seen, roles = [], Counter(), tuple(roles)
@@ -106,17 +113,44 @@ def line_faults(lines: Iterable[Mapping[str, Any]], known: set[str], roles: Iter
             faults.append((name, "a word the page needs is missing or unknown"))
         if any(s["source"] not in PLACES or not s["title"] or not str(s["url"]).startswith("https://") for s in x["sources"]):
             faults.append((name, "a source has no title or address"))
-        if any(b["role"] not in roles or b["fit"] not in FITS or (b["fit"] == "part") != bool(b["fit_note"]) or not b["quote"] or not (b["checked_by"] or {}).get("model") for b in x["legal_basis"]):
-            faults.append((name, "a section has no quote or check, or does not say how it fits"))
+        if any(tie_is_short(b, x, roles) for b in x["legal_basis"]):
+            faults.append((name, "a section has no quote, no check by another model, or does not say how it fits"))
         if x["reading"] == "own" and bool(x["legal_basis"]) == bool(x["why_none"]):
             faults.append((name, "it must have a section, or say why it has none"))
     return faults + [(name, "it is there twice") for name, n in seen.items() if n > 1]
 
 
-def _source(service: str, ordinal: int, line: Mapping[str, Any], **said: Any) -> dict[str, Any]:
+def source_row(service: str, ordinal: int, line: Mapping[str, Any], **said: Any) -> dict[str, Any]:
     empty = dict.fromkeys(("url", "reading", "under_law", "area", "duty", "purpose", "result", "legal_basis_text", "local_level", "local_regulation_basis", "local_discretion", "basis_unsure",
                            "kommuner_with_a_form", "generated_by", "placed_by", "placed_on"))
     return {"service_type_id": service, "ordinal": ordinal, **empty, "recipients": [], "written_on": line["written_on"], "review_status": line["review_status"], **said}
+
+
+def held_sections(line: Mapping[str, Any], at: Sources, source: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """The sections of a line that hold in this build's law, how well each fits, and those left out with the reason."""
+    service, rows, fits, left_out = line["service_type"], [], [], []
+    for b in line["legal_basis"]:
+        document, number = basis_document(b["ref"])
+        keys = at.at(document, number)
+        day = at.documents[document]["in_force_as_of"] if document in at.documents else None
+        section = next((k for k in keys if _says(at.sections[k]["text"], b["quote"])), None)
+        reason = ("not_yet" if day and b["valid_from"] and b["valid_from"] > day else "no_longer" if day and b["valid_to"] and b["valid_to"] < day
+                  else "quote_not_in_section" if keys and section is None else None)
+        if reason:
+            left_out.append({"ref": b["ref"], "reason": reason})
+            continue
+        if any(section and r["section_id"] == section for r in rows):
+            continue
+        rows.append({"service_type_id": service, "ordinal": len(rows) + 1, "role": b["role"], "ref": b["ref"], "section_id": section, "document_id": document, "in_build": section is not None, "source": source})
+        fits.append({k: b[k] for k in ("ref", "fit", "fit_note", "checked_by")})
+    return rows, fits, left_out
+
+
+def many_gone(build: Build, name: str, rows: Iterable[Mapping[str, Any]]) -> None:
+    """A law that is changed takes its words away. Many gone at once is not changed laws but a file read wrongly."""
+    rows = list(rows)
+    gone = sum(x["reason"] == "quote_not_in_section" for r in rows for x in r["left_out"])
+    build.check(f"{name}: the words the sections were chosen for stand in this build's law", gone <= max(FEW_GONE, sum(len(r["fits"]) for r in rows) // 5), f"{gone} are not there; at most a fifth, or {FEW_GONE}")
 
 
 def read(build: Build, known: set[str], roles: Iterable[str], at: Sources) -> Found:
@@ -131,27 +165,13 @@ def read(build: Build, known: set[str], roles: Iterable[str], at: Sources) -> Fo
     bodies = {r["body"]: r for r in publishedguidance.rows_of(BODIES_FILE)}
     for x in sorted(lines, key=lambda x: x["service_type"]):
         service, by = x["service_type"], x["generated_by"]
-        places = [_source(service, n, x, source=s["source"], source_id=s["source_id"], title=s["title"], url=s["url"], reading=x["reading"], placed_by=by, placed_on=x["written_on"], link_class="suggested")
+        places = [source_row(service, n, x, source=s["source"], source_id=s["source_id"], title=s["title"], url=s["url"], reading=x["reading"], placed_by=by, placed_on=x["written_on"], link_class="suggested")
                   for n, s in enumerate(x["sources"], start=2 if x["reading"] == "own" else 101)]   # after what the list had from before
         found.sources += places
         if x["reading"] == "in":
             continue
-        found.sources.append(_source(service, 1, x, source=STATE, source_id=service, title=x["label_nb"], recipients=[x["recipients_nb"]] if x["recipients_nb"] else [], generated_by=by, link_class="curated"))
-        rows, fits, left_out = [], [], []
-        for b in x["legal_basis"]:
-            document, number = basis_document(b["ref"])
-            keys = at.at(document, number)
-            day = at.documents[document]["in_force_as_of"] if document in at.documents else None
-            section = next((k for k in keys if _says(at.sections[k]["text"], b["quote"])), None)
-            reason = ("not_yet" if day and b["valid_from"] and b["valid_from"] > day else "no_longer" if day and b["valid_to"] and b["valid_to"] < day
-                      else "quote_not_in_section" if keys and section is None else None)
-            if reason:
-                left_out.append({"ref": b["ref"], "reason": reason})
-                continue
-            if any(section and r["section_id"] == section for r in rows):
-                continue
-            rows.append({"service_type_id": service, "ordinal": len(rows) + 1, "role": b["role"], "ref": b["ref"], "section_id": section, "document_id": document, "in_build": section is not None, "source": STATE})
-            fits.append({k: b[k] for k in ("ref", "fit", "fit_note", "checked_by")})
+        found.sources.append(source_row(service, 1, x, source=STATE, source_id=service, title=x["label_nb"], recipients=[x["recipients_nb"]] if x["recipients_nb"] else [], generated_by=by, link_class="curated"))
+        rows, fits, left_out = held_sections(x, at, STATE)
         body = bodies.get(x["body"])
         found.bases += rows
         found.types.append({
@@ -164,9 +184,7 @@ def read(build: Build, known: set[str], roles: Iterable[str], at: Sources) -> Fo
     build.add(SERVICE_TYPE_STATE, found.state)
     build.check_none(MARKS_HELD_BY[TABLE_NAME], [r["service_type_id"] for r in found.state if r["review_status"] != "unreviewed" or not r["written_on"] or not all(r["generated_by"].get(k) for k in ("model", "version"))])
     gone = Counter(x["reason"] for r in found.state for x in r["left_out"])
-    # A law that is changed takes its words away. Many gone at once is not changed laws but a file read wrongly.
-    build.check("state services: the words the sections were chosen for stand in this build's law", gone["quote_not_in_section"] <= max(FEW_GONE, sum(len(r["fits"]) for r in found.state) // 5),
-                f"{gone['quote_not_in_section']} are not there; at most a fifth, or {FEW_GONE}")
+    many_gone(build, "state services", found.state)
     build.notes["state_services"] = {
         "services": len(found.types), "also_on_a_state_page": sum(x["reading"] == "in" for x in lines), "bodies": len({r["body"] for r in found.state}), "by_ministry": [list(n) for n in sorted(Counter(r["ministry"] or "none" for r in found.state).items())],
         "sections": len(found.bases), "sections_not_in_build": sum(not b["in_build"] for b in found.bases), "sections_left_out": dict(sorted(gone.items())), "without_a_section": sum(not r["fits"] for r in found.state), "reviewed": 0}

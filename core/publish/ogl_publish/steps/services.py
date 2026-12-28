@@ -63,7 +63,7 @@ from ..build import Build, BuildFailed
 from ..modeltext import REVIEW_STATUS, Sources, marking_faults
 from ..quoting import may_be_quoted
 from ..tables import Column, Table
-from . import servicesources, stateservices
+from . import kommunepages, servicesources, stateservices
 from .modeltext import INPUT as DRAFTS, MARKS_HELD_BY, drafts_of
 from .servicesources import NAMED, OWN
 
@@ -79,6 +79,8 @@ FEWEST_TYPES = 20
 FEWEST_DESCRIPTIONS = 50
 COVERS = "the records, in the file's order, without the time and the query of each fetch"
 KOMMUNE_FORM = "KOMM"   # the organisation form of a kommune, as the catalogue writes it
+# Why an entry of the catalogue is left out (issue #972). The catalogue names no body for it, so it can be neither shown as a body's service nor counted.
+NO_BODY_NAME = "no_body_name"
 ROLES = ("right", "duty", "responsibility", "procedure", "may", "purpose")
 
 SERVICE_TYPE = Table(
@@ -415,9 +417,15 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     own_types, own_bases = list(type_rows), list(basis_rows)
     sources = Sources.of(build.rows("document"), build.rows("section"))
     state = stateservices.read(build, {r["id"] for r in type_rows}, ROLES, sources)
-    servicesources.merge(build, type_rows, basis_rows, state.sources)
-    type_rows += state.types
-    basis_rows += state.bases
+    came_from = servicesources.merge(build, type_rows, basis_rows)
+    kommune = kommunepages.read(build, type_rows, ROLES, sources, servicesources.given(build))
+    of_type = {r["id"]: r for r in type_rows}
+    for b in kommune.bases:   # a service that had no section may get one here
+        if row := of_type.get(b["service_type_id"]):
+            row.update(legal_bases=row["legal_bases"] + 1, legal_bases_in_build=row["legal_bases_in_build"] + b["in_build"])
+    servicesources.add(build, [*came_from, *state.sources, *kommune.sources])
+    type_rows += [*kommune.types, *state.types]
+    basis_rows += [*kommune.bases, *state.bases]
     more = (servicesources.REGELIDE,) if servicesources.given(build) else ()
     build.add(replace(SERVICE_TYPE, sources=SERVICE_TYPE.sources + more), type_rows)
     build.add(replace(SERVICE_TYPE_BASIS, sources=SERVICE_TYPE_BASIS.sources + more), basis_rows)
@@ -431,8 +439,11 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
     links = drafts_of(build, SERVICE_TYPE_CATALOGUE.name)
     read, made = {name: entry for name, entry, _ in map(linked, links)}, {name: _made(line) for name, _, line in map(linked, links)}
     known = {r["id"] for r in type_rows}
-    service_rows, tie_rows = [], []
+    service_rows, tie_rows, unnamed = [], [], []
     for record in catalogue:
+        if not any(_text(a.get("name")) for a in record.get("competent_authority") or []):
+            unnamed.append(record)
+            continue
         authority = (record.get("competent_authority") or [{}])[0]
         form = authority.get("organisation_form")
         # The links are for services of kommuner. A service that has since passed to another body is not a kommune's any more.
@@ -533,6 +544,9 @@ def run(build: Build, options: Mapping[str, Any]) -> None:
             "places_not_in_this_build": sorted(ties_gone)},
         "catalogue_services": len(service_rows), "catalogue_services_that_state_a_legal_basis": sum(1 for r in service_rows if r["legal_bases_stated"]),
         "catalogue_bodies": len({r["authority_name"] for r in service_rows if r["authority_name"]}),
+        "catalogue_services_left_out": {"services": len(unnamed), "reason": NO_BODY_NAME,
+                                        "ids": sorted(r["id"] for r in unnamed),
+                                        "organisation_numbers": sorted({a["id"] for r in unnamed for a in r.get("competent_authority") or [] if a.get("id_scheme") == "no-orgnr" and a.get("id")})},
         "what_is_not_here": "a full list of the services of kommuner; review by a person who knows the field; a legal basis for a catalogue service that states none; "
                             "contact points; who reviewed an entry",
     }

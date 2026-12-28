@@ -6,8 +6,12 @@ const ministryIssues = (() => {
   const FEWEST = 2, MOST = 10;
   // short stands on each issue; the long words stand by the switches and say when a sign counts.
   const SIGNS = [["audit", "Riksrevisjonen", "Riksrevisjonen har funnet det i en undersøkelse som gjelder departementet"], ["storting", "Stortinget", "Stortinget har bedt regjeringen gjøre noe med det, og vi har ikke funnet at det er ferdig"],
-    ["money", "Utgifter", "Kapitlene saken hører til, er minst 5 prosent av departementets utgifter"], ["change", "Utvikling", "Et tall fra SSB har endret seg minst 5 prosent, eller ventes å gjøre det til 2035"],
+    ["money", "Utgifter", "Budsjettkapitlene eller postene saken hører til, er minst 5 prosent av departementets utgifter"], ["change", "Utvikling", "Et tall fra SSB har endret seg minst 5 prosent, eller ventes å gjøre det til 2035"],
     ["priority", "Eget mål", "Departementet tar det opp i sitt eget budsjettforslag"]];
+  // The same signs, as the thing that was looked for and not found.
+  const LACKS = { audit: "et funn fra Riksrevisjonen", storting: "et åpent vedtak fra Stortinget", money: "budsjettkapitler eller poster som til sammen er minst 5 prosent av departementets utgifter", priority: "et mål i departementets budsjettforslag",
+    change: "et tall fra SSB som har endret seg minst 5 prosent, eller ventes å gjøre det til 2035" };
+  const lacksOf = row => KEYS.filter(key => !row.signs.includes(key)).map(key => LACKS[key]);
   const TYPE = { utfordring: "Utfordring", mulighet: "Mulighet" }, KEYS = SIGNS.map(s => s[0]);
   const matterOf = row => "sak-" + row.issue;   // its place on the workbench (workbench_issue.js)
   const met = (row, on) => row.signs.filter(s => on.includes(s)).length;
@@ -19,18 +23,26 @@ const ministryIssues = (() => {
 
   function auditSign(name, row, m) {
     const rows = (m.audits || []).filter(a => row.audits.includes(a.id) && a.conclusions.length);
-    return rows.map(a => { const first = row.findings[a.id] || 0; return el("li", {}, el("strong", {}, "Riksrevisjonen fant: "), quote(a.conclusions[first]), " ", outside(a.recommendation_url || a.document_url, a.title), " (" + ministry.auditName(a) + ").",
-      a.conclusions.length > 1 ? el("details", {}, el("summary", {}, "Vis " + number(a.conclusions.length - 1) + " funn til"), el("ul", {}, a.conclusions.filter((c, i) => i !== first).map(c => el("li", {}, quote(c))))) : null); });
+    return rows.map(a => { const first = row.findings[a.id] || 0; return el("li", {}, el("strong", {}, "Riksrevisjonen fant: "), ministry.said(a.conclusions[first]), " ", outside(a.recommendation_url || a.document_url, a.title), " (" + ministry.auditName(a) + ").",
+      a.conclusions.length > 1 ? el("details", {}, el("summary", {}, "Vis " + number(a.conclusions.length - 1) + " funn til"), el("ul", {}, a.conclusions.filter((c, i) => i !== first).map(c => el("li", {}, ministry.said(c))))) : null); });
   }
   function stortingSign(row) {
     const one = r => [quote(r.text), " ", outside(r.url, "Vedtak " + r.number + " (" + session(r.session) + ")"), ", " + day(r.decided) + ".", r.unfinished ? [" " + r.unfinished.ministry + " skriver at arbeidet ikke er ferdig: ", outside(r.unfinished.url, r.unfinished.title), ", side " + r.unfinished.page + "."] : null];
     const [first, ...rest] = row.requests;
     return !first ? null : el("li", {}, el("strong", {}, "Stortinget har bedt om: "), one(first), rest.length ? el("details", {}, el("summary", {}, "Vis " + number(rest.length) + " vedtak til"), el("ul", {}, rest.map(r => el("li", {}, one(r))))) : null);
   }
+  // What pays for the issue: a whole chapter, or the posts of it that are about the issue. A chapter without such a post pays mostly for other things and is not counted.
+  const NO_POST = "Kapittelet betaler mest for annet. KI fant ingen egen post for saken, så beløpet teller ikke her.", postName = p => "post " + p.post + " " + p.title;
+  function paid(row, m) {
+    const chapters = m.budget ? m.budget.chapters.filter(c => row.chapters.includes(c.chapter)) : [], posts = row.posts || {};
+    const counted = chapters.flatMap(c => posts[c.chapter] ? posts[c.chapter].map(post => ({ c, post, amount: post.amount })) : [{ c, post: null, amount: c.now }]);
+    return { counted, others: chapters.filter(c => posts[c.chapter] && !posts[c.chapter].length), whole: counted.filter(x => !x.post).length };
+  }
   function moneySign(row, m) {
-    const rows = m.budget ? m.budget.chapters.filter(c => row.chapters.includes(c.chapter)) : [];
-    return !rows.length ? null : el("li", {}, el("strong", {}, "Utgifter i " + m.budget.year + ": "), rows.map((c, i) => [i ? " · " : "", outside(c.url, "kapittel " + Number(c.chapter) + " " + c.chapter_title), ", " + kroners(c.now)]),
-      ". " + (rows.length > 1 ? "Til sammen " : "Det er ") + pct(row.share) + " av departementets utgifter. " + (rows.length > 1 ? "Kapitlene betaler" : "Kapittelet betaler") + " også for annet.");
+    const { counted, others, whole } = paid(row, m), chapter = c => outside(c.url, "kapittel " + Number(c.chapter) + " " + c.chapter_title);
+    return [counted.length ? el("li", {}, el("strong", {}, "Utgifter i " + m.budget.year + ": "), counted.map(({ c, post, amount }, i) => [i ? " · " : "", chapter(c), (post ? ", " + postName(post) : "") + ", " + kroners(amount)]),
+        ". " + (counted.length > 1 ? "Til sammen " : "Det er ") + pct(row.share) + " av departementets utgifter. " + (whole > 1 ? "Kapitlene betaler også for annet." : whole ? (counted.length > 1 ? "Kapittelet uten post betaler" : "Kapittelet betaler") + " også for annet." : "")) : null,
+      ...others.map(c => el("li", {}, el("strong", {}, "Betales også fra: "), chapter(c), (c.chapter_title.endsWith(".") ? " " : ". ") + NO_POST))];
   }
   function changeSign(row, m) {
     const at = Object.fromEntries((m.lines || []).map(l => [l.id, l]));
@@ -41,21 +53,22 @@ const ministryIssues = (() => {
 
   // What a choice between plans rests on: AI's points, each with the figures and quotes under it. A figure is the source's own, or says how we worked it out.
   const factLine = f => el("li", {}, el("strong", {}, f.what + ": "), f.figure ? f.figure + ". " : "", f.how ? "Vårt regnestykke: " + f.how + ". " : [f.quote ? quote(f.quote) + " " : "", outside(f.url, f.publisher + ", " + f.title), f.page ? ", side " + f.page + " i PDF-en. " : ". "], f.note || "");
+  const sources = row => !(row.sources || []).length ? null : [el("h4", {}, "Flere kilder bak teksten"), el("p", { class: "soft" }, "KI har brukt dem i begrunnelsen eller forslagene. De teller ikke som tegn."), el("ul", { class: "di-facts" }, row.sources.map(factLine))];
   const topics = row => !(row.topics || []).length ? null : [el("h4", {}, "Grunnlaget for valget"), el("p", { class: "soft" }, "KI har skrevet punktene og valgt kildene under hvert av dem."),
     row.topics.map(t => el("details", { class: "di-topic" }, el("summary", {}, t.title), el("div", { class: "d-in" }, t.points.map(p => [el("p", {}, kiTag(p.kind), " ", p.text), el("ul", { class: "di-facts" }, p.facts.map(factLine))]),
       t.lacks ? el("p", {}, kiTag("analyse"), " ", el("strong", {}, "Dette fant vi ikke: "), t.lacks) : null)))];
 
   function item(name, row, m, on, at) {
-    const lacks = SIGNS.filter(([key]) => !row.signs.includes(key)).map(([, words]) => words.toLowerCase().replace("riksrevisjonen", "Riksrevisjonen").replace("stortinget", "Stortinget")), n = met(row, on);
+    const lacks = lacksOf(row), n = met(row, on);
     return el("li", {}, el("h3", {}, el("span", { class: "di-at", "aria-hidden": "true" }, at + ". "), row.title),
       el("p", { class: "di-signs" }, el("strong", {}, TYPE[row.type]), " · " + n + " av " + on.length + " tegn: " + SIGNS.filter(([key]) => row.signs.includes(key) && on.includes(key)).map(s => s[1]).join(", ")),
       el("p", {}, kiTag("analyse"), " ", row.why),
       el("details", { class: "di-more" }, el("summary", {}, "Se fakta og måter å løse det på"), el("div", { class: "d-in" },
         el("h4", {}, "Fakta som gjør at saken står her"), el("ul", { class: "di-facts" }, auditSign(name, row, m), stortingSign(row), moneySign(row, m), changeSign(row, m), prioritySign(row)),
-        lacks.length ? el("p", { class: "soft" }, "Ikke funnet for denne saken: " + lacks.join(", ") + ".") : null,
+        lacks.length ? el("p", { class: "soft" }, "Dette har vi ikke funnet for saken: " + andList(lacks) + ".") : null,
         el("h4", {}, "Måter å løse det på, fra ulike fag"), el("ul", { class: "ki-options" }, row.ways.map(w => el("li", {}, el("p", {}, kiTag("forslag"), " ", el("span", { class: "ki-field" }, w.field + ": "), el("strong", {}, w.what)),
           el("p", {}, el("strong", {}, "For: "), w.gives), el("p", {}, el("strong", {}, "Mot: "), w.costs), w.needs ? el("p", {}, el("strong", {}, "Dette må stemme: "), w.needs) : null))),
-        topics(row),
+        sources(row), topics(row),
         row.laws.length ? el("p", {}, el("strong", {}, "Lover og regler det gjelder: "), row.laws.map((l, i) => [i ? " · " : "", link("document/" + enc(l.document_id), l.title)])) : null)),
       el("p", { class: "go" }, link("arbeidsbenk/departement/" + enc(name) + "/" + enc(row.task === "kommunekrav" ? row.task : matterOf(row)), row.task === "kommunekrav" ? "Lag et oppdrag om krav til kommunene" : "Lag et notat eller et oppdrag om dette")));
   }
@@ -82,5 +95,5 @@ const ministryIssues = (() => {
         el("p", { class: "soft" }, "En sak må ha minst to tegn. Et tegn viser hvem som har pekt på saken, ikke hvor viktig den er. Det er KI som har koblet kildene til sakene, og det kan være feil. Vi vet ikke hva departementet har gjort etterpå.")),
       said, list, first.length < MOST ? el("p", { class: "soft" }, "Listen har færre enn ti saker fordi vi ikke fant to tegn for flere.") : null, others);
   }
-  return { draw, order, listed, matterOf, SIGNS };
+  return { draw, order, listed, matterOf, lacksOf, paid, postName, NO_POST, factLine, SIGNS };
 })();

@@ -126,7 +126,8 @@ _OLD_LAW = re.compile(
 _OLD_LAW_HEADING = re.compile(r"ikraft|iverksett|overgang|opphev|endring i andre|endringer i|sluttføresegn|gjennomføring av lov|i kraft", re.IGNORECASE)
 _DECISIONS_LIE_IN = ("del", "ins", "stv")  # the folders of the regulations pack for delegations, instructions and decisions of Stortinget
 _DECISION = re.compile(r"^(?:delegering|ikraft|iverkset|endring|oppheving|fastsett|overføring)", re.IGNORECASE)
-_NUMBER_NEAR = re.compile(r"§|\d{4}|kap", re.IGNORECASE)
+# A chapter is "kap." or "kapittel", also inside "delkapittel". "kap" inside "ekteskap" or "selskap", and "kapital", are other words (issue #988).
+_NUMBER_NEAR = re.compile(r"§|\d{4}|\bkap(?!ital|asit)|kapit(?:tel|l)", re.IGNORECASE)
 
 
 def _classes(element: Any) -> set[str]:
@@ -135,6 +136,11 @@ def _classes(element: Any) -> set[str]:
 
 def _text(element: Any) -> str:
     return " ".join(element.text_content().split())
+
+
+def _without_marks(element: Any) -> str:
+    """The words without the numbers of footnotes: "§§ 13-2 og 13-7" with a mark for note 1 is not "13-71"."""
+    return " ".join("".join(element.xpath(".//text()[not(ancestor::sup[contains(@class, 'footnotereference')])]")).split())
 
 
 def _norm(part: str) -> str:
@@ -201,7 +207,7 @@ def read_file(item: tuple[str, str]) -> dict[str, Any] | None:
             parent = None
         if parent is not main:
             continue
-        around, cited = _text(block if block is not None else link.getparent()), " ".join(link.text_content().split())
+        around, cited = _without_marks(block if block is not None else link.getparent()), _without_marks(link)
         at = max(0, around.find(cited))
         links.append([href, article.get("id") if article is not None else None, cited, around[max(0, at - 250): at + 250], around[max(0, at - 70): at + len(cited) + 25]])
     return {"document": document, "file": name, "title": field.get("title") or "", "units": units, "links": links}

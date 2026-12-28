@@ -195,6 +195,7 @@ def ssb(monkeypatch):
             return io.BytesIO(json.dumps(answer).encode())
 
         monkeypatch.setattr(http.get_json, "__defaults__", tuple(opener if d is http._default_opener else waits.append if d is time.sleep else d for d in defaults))
+        monkeypatch.setattr(http, "_default_opener", opener)  # what the paced questions of the commands go through
         return asked, waits
     return start
 
@@ -290,6 +291,7 @@ def test_a_400_on_one_table_is_asked_once_more_and_then_the_last_good_file_is_us
     """Through the command itself. What is made of SSB's answers is not the point here, so that part is a stand-in."""
     from ssb_pxweb import __main__ as entry
     records, manifest = entry.KEPT[command]
+    monkeypatch.setattr(entry.together, "wanted", lambda: [])   # each question by itself; the joined ones are in test_ssb_together.py
     monkeypatch.setattr(entry.klass, "kommuner_at", lambda on, get: {"0301": "Oslo"})
     monkeypatch.setattr(entry.klass, "earlier_numbers", lambda on, since, get: {})
     monkeypatch.setattr(pxweb, "check", lambda dataset, number: None)
