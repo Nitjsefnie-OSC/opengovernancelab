@@ -101,7 +101,10 @@ stopped() {
       tail -n 30 "$log" >&2
     fi
   done
-  echo "build stopped: step \"$STEP\", exit code $code, $(memory)${source:+; because of a source: $source could not be read, or its answer did not pass the checks${words:+ ($words)}}" >&2
+  # The shell can say that a killed command was "Hangup" or "Terminated" at any later point, also after the line below (issue #930):
+  # from here on its own words go nowhere, and only the last line is written to the log.
+  exec 3>&2 2> /dev/null
+  echo "build stopped: step \"$STEP\", exit code $code, $(memory)${source:+; because of a source: $source could not be read, or its answer did not pass the checks${words:+ ($words)}}" >&3
   return "$code"
 }
 trap stopped EXIT
