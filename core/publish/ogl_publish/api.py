@@ -2296,8 +2296,15 @@ def section_label(number: str | None, title: str | None) -> str:
             return head
         if title.lower().startswith(word.lower()):  # "Vedlegg 3 Skjema …"
             return title
-        if own and title.startswith(own) and not title[len(own):len(own) + 1].isalnum():  # "3. Delegering …"
-            return f"{word} {title}"
+        # "I akuttfasen av en hendelse": Lovdata names the part "kapI" after the title's first word, the preposition (issue #1114)
+        if own == "I" and re.match(r"I\s+[a-zæøå]", title):
+            return title
+        if own and title.startswith(own):
+            rest = title[len(own):]
+            if not rest[:1].isalnum():  # "3. Delegering …"
+                return f"{word} {title}"
+            if re.match(r"[A-ZÆØÅ][a-zæøå]{2}", rest):  # "3Delegering …": a word glued to the numeral (issue #1116)
+                return f"{word} {own} {rest}"
         # The title does not carry the part's number, and the name may not be a number at all: Lovdata makes "kapR"
         # from the title "Råd og utvalg". The title alone is the publisher's own words; no chapter is made up (QA on PR 237).
         return title

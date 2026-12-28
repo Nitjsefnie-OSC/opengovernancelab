@@ -46,6 +46,18 @@ CASES = [
     ("kapII", "IIa", "IIa"),
     ("Delegering", "Delegering", "Delegering"),
     ("Vedlegg-til-punkt-11.-Instruks-f", "Vedlegg til punkt 11. Instruks for", "Vedlegg til punkt 11. Instruks for"),
+    # issue #1114: instruks 2013-08-23-1023, three sub-chapters under "4.": the "I" is the preposition, not a chapter I
+    ("kapI", "I akuttfasen av en hendelse", "I akuttfasen av en hendelse"), ("kapI", "I senfasen av en hendelse", "I senfasen av en hendelse"),
+    ("kapI", "I det løpende beredskapsarbeidet", "I det løpende beredskapsarbeidet"),
+    # a numeral I before a capital or a dash is still a numeral (forskrift 1974-03-15-4092 and 1975-03-04-1)
+    ("kapI", "I Tjenestepensjonene er ikke opptjent til samme tid", "Kapittel I Tjenestepensjonene er ikke opptjent til samme tid"),
+    ("kapI", "I – Innleiing.", "Kapittel I – Innleiing."), ("kapI", "I. Innledning", "Kapittel I. Innledning"),
+    # issue #1116: the numeral glued to the first word, as in Lovdata's packs of 28 December 2026
+    ("kap3", "3Delegering til Arbeids- og velferdsdirektoratet", "Kapittel 3 Delegering til Arbeids- og velferdsdirektoratet"),
+    ("kapII", "IIIkraftsettelse", "Kapittel II Ikraftsettelse"), ("kapXI", "XIInkurieopprettinger", "Kapittel XI Inkurieopprettinger"),
+    ("kapII", "IIDelegering til Integrerings- og mangfoldsdirektoratet", "Kapittel II Delegering til Integrerings- og mangfoldsdirektoratet"),
+    ("kapI", "IDelegering til statsforvalteren", "Kapittel I Delegering til statsforvalteren"),
+    ("kapV", "VIkrafttredelse. Overgangsregler.", "Kapittel V Ikrafttredelse. Overgangsregler."),
     # a part whose number is a bare figure, titled as a chapter: the title says what it is, with no "§" before it
     ("3", "Kapittel 3. Tilsyn", "Kapittel 3. Tilsyn"),
     # sections and articles are as before
@@ -251,7 +263,8 @@ def test_the_role_lists_name_a_chapter_by_its_title_and_its_numeral_once(tmp_pat
     done = subprocess.run(["node", str(tmp_path / "run.js")], capture_output=True, text=True, timeout=60)
     assert done.returncode == 0, done.stderr[-3000:]
     for role, said in json.loads(done.stdout).items():
-        assert "Avkjørselsforskriften Kapittel I" in said and "Avkjørselsforskriften Kapittel II" in said, role
+        # "Kapittel I" must not be found inside "Kapittel II": without it the utreder's list passed with a bare "Kapittel"
+        assert re.search(r"Avkjørselsforskriften Kapittel I(?!I)", said) and "Avkjørselsforskriften Kapittel II" in said, role
         assert "Kapittel II II" not in said and "Avkjørselsforskriften Art. 3" in said, role
 
 

@@ -132,7 +132,13 @@ function sectionLabel(number, title, art) {
     if (t === own && /^[A-Z]$/.test(own)) return word + " " + own;   // "kapI" titled "I": the title says the letter is the number (issue #1076)
     if (!t || t === own || t.toLowerCase() === head.toLowerCase()) return head;
     if (t.toLowerCase().startsWith(word.toLowerCase())) return t;   // "Vedlegg 3 Skjema …"
-    if (own && t.startsWith(own) && !/[0-9A-Za-zÆØÅæøå]/.test(t.charAt(own.length))) return word + " " + t;   // "3. Delegering …"
+    // "I akuttfasen av en hendelse": Lovdata names the part "kapI" after the title's first word, the preposition (issue #1114)
+    if (own === "I" && /^I\s+[a-zæøå]/.test(t)) return t;
+    if (own && t.startsWith(own)) {
+      const rest = t.slice(own.length);
+      if (!/^[0-9A-Za-zÆØÅæøå]/.test(rest)) return word + " " + t;   // "3. Delegering …"
+      if (/^[A-ZÆØÅ][a-zæøå]{2}/.test(rest)) return word + " " + own + " " + rest;   // "3Delegering …": a word glued to the numeral (issue #1116)
+    }
     // The title does not carry the part's number, and the name may not be a number at all: Lovdata makes "kapR" from the
     // title "Råd og utvalg". The title alone is the publisher's own words; no chapter is made up (QA on PR 237).
     return t;
