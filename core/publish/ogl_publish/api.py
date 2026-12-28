@@ -1113,8 +1113,8 @@ def document_changes(request: Request) -> Answer:
 
 CHANGED_SECTIONS_ARE = ("A changed section is a section of a law or a central regulation whose note names the act that the document's header says changed it last. "
                         "Both are Lovdata's own words in the pack of one day; two days are not held against each other. A section the act repealed "
-                        "whole can be gone from the pack and is then not listed. A note under a chapter, an annex or a whole document does not say which sections "
-                        "the act touched, so none is listed for it. A document with no section listed is therefore not said to be unchanged. A note "
+                        "whole can be gone from the pack and is then not listed. A note under a chapter that holds sections, an annex or a whole document does not say which sections "
+                        "the act touched, so none is listed for it. A chapter with no numbered sections is itself the section here, and is listed. A document with no section listed is therefore not said to be unchanged. A note "
                         "names an act because it changed the section, added it, or set when a change applies. What the change said is not here, "
                         "nor any change before the last, nor local regulations.")
 CHANGED_SECTIONS_DAY = ("The day is the one Lovdata's note under the section gives for the act, since parts of one act often apply from different days. Where the note gives "
@@ -4890,8 +4890,8 @@ NORWEGIAN: dict[str, str] = {
                           "teksten tas ut så snart ordene den bygger på, endres. Det som bør avklares, og de ulike veiene, er forslag: mennesker bestemmer."),
     CHANGED_SECTIONS_ARE: ("En endret paragraf er en paragraf i en lov eller en sentral forskrift der noten nevner det samme som dokumentets hode oppgir som siste endring. Begge deler "
                            "er Lovdatas egne ord i filene fra én dag; to dager er ikke sammenlignet. En paragraf som ble opphevet helt, kan "
-                           "være borte fra filene og står da ikke i listen. En note under et kapittel, et vedlegg eller hele dokumentet sier ikke hvilke paragrafer "
-                           "som ble endret, så da står ingen av dem i listen. En lov eller forskrift uten paragrafer i listen er derfor ikke dermed uendret. En note nevner "
+                           "være borte fra filene og står da ikke i listen. En note under et kapittel med paragrafer i seg, et vedlegg eller hele dokumentet sier ikke hvilke paragrafer "
+                           "som ble endret, så da står ingen av dem i listen. Et kapittel uten nummererte paragrafer er selv paragrafen her, og står i listen. En lov eller forskrift uten paragrafer i listen er derfor ikke dermed uendret. En note nevner "
                            "en endring fordi den endret paragrafen, tilføyde den eller fastsatte når noe gjelder fra. Hva endringen gikk ut på, "
                            "står ikke her. Endringer før den siste og lokale forskrifter er heller ikke med."),
     CHANGED_SECTIONS_DAY: ("Datoen er den Lovdatas note under paragrafen oppgir, for deler av samme endring gjelder ofte fra ulike dager. Oppgir noten ingen dato, står datoen fra "

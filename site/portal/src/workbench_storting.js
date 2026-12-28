@@ -108,7 +108,7 @@ async function backgroundHome(says) {
   show(el("p", { class: "overline" }, "Arbeidsbenk · Stortingspolitikk"), el("h1", { class: "small" }, "Hvilken paragraf trenger du bakgrunn om?"), says ? el("p", { class: "note" }, says) : null,
     el("p", { class: "lead" }, "Velg en paragraf. Du får lovene som har endret den, hva som bygger på den, forslag til spørsmål til statsråden, og et kort notat du kan lime inn i ditt eget system."), sectionFinder("Hvilken paragraf gjelder det?", at), draftList(saved, at),
     recent && recent.data.length ? el("section", { class: "group" }, el("h2", { class: "small" }, "Paragrafer med de nyeste endringene i lover"), el("p", { class: "soft" }, "Forskrifter er ikke med her. ", link("changed-sections/alle/forskrift", "Se de endrede paragrafene i forskrifter"), "."),
-      el("ul", { class: "list" }, recent.data.map(r => el("li", {}, link(at + enc(r.section_id), docName(r.title, r.short_title) + " " + sectionLabel(r.number, r.section_title)), el("div", { class: "soft" }, "Endret ved " + actWords(r.act_href), r.in_force ? ". Lovens siste endring gjelder fra " + day(r.in_force) : ""))))) : null,
+      el("ul", { class: "list" }, recent.data.map(r => el("li", {}, link(at + enc(r.section_id), docName(r.title, r.short_title) + " " + sectionLabel(r.number, r.section_title)), el("div", { class: "soft" }, "Noten nevner " + actWords(r.act_href) + ". " + (r.applies_from ? (notBegun(r.applies_from) ? "Trer i kraft " : "Gjelder fra ") + day(r.applies_from) + ". " : "") + dayWords(r)))))) : null,
     el("p", {}, link("law-decisions", "Se lovvedtakene i Stortinget, nyeste først"), " · ", link("landet", "Se kravene til kommunene og økonomien deres for hele landet")));
   foot(recent);
 }
