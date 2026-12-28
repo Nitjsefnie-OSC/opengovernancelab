@@ -498,6 +498,7 @@
   ul.legend { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; } ul.legend .tag { margin-right: 10px; }
   .impact { border: 1px solid var(--infoline); background: var(--infobg); border-radius: 8px; padding: 18px 20px; }
   .impact h3 { margin: 4px 0 8px; font-size: 1.25rem; }
+  .impact-name { display: inline-block; max-width: 100%; overflow-wrap: break-word; }   /* "§ 3-2" stays together; a long chapter heading wraps (issue #1125) */
   .layers { list-style: none; margin: 12px 0 0; padding: 0; display:grid; gap: 10px; }
   .layers li { display:grid; grid-template-columns: 4.6rem 1fr; gap: 12px; align-items: baseline; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
   .figure { font-size: 1.7rem; line-height: 1.1; color: var(--accent); font-weight: 500; font-variant-numeric: tabular-nums; }
