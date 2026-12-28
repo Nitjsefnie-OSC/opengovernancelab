@@ -360,8 +360,8 @@ function show(...nodes) { view.replaceChildren(...nodes.flat(4).filter(n => n !=
 // not get through is passed on, so the view fails as a whole and says so (issue #449); it is never shown as "not in the data".
 function notThere(error) { if (error && error.failed) throw error; return null; }
 // The same for one part of a view: plain words and a button that asks for that part again.
-const notFetched = (what, again) => el("div", { class: "notfetched" }, el("p", { class: "error", role: "alert" }, "Vi fikk ikke hentet " + what + " akkurat nå. Det betyr ikke at noe mangler."),
-  el("p", {}, el("button", { type: "button", onclick: again }, "Prøv igjen")));
+const notFetched = (what, again, label = "Prøv igjen") => el("div", { class: "notfetched" }, el("p", { class: "error", role: "alert" }, "Vi fikk ikke hentet " + what + " akkurat nå. Det betyr ikke at noe mangler."),
+  el("p", {}, el("button", { type: "button", onclick: again }, label)));
 function fail(error) {
   const again = error && error.failed ? el("p", {}, el("button", { type: "button", onclick: () => route() }, "Prøv igjen")) : error && error.reload ? el("p", {}, el("button", { type: "button", onclick: () => location.reload() }, "Last siden på nytt")) : null;
   show(el("h1", { class: "small" }, error && error.failed ? "Vi fikk ikke hentet siden" : "Det gikk ikke"),

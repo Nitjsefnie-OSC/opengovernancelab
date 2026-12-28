@@ -147,7 +147,10 @@ async function run() {
   view().prepend(w.eval("frontPyramid.part()")); await wait(() => fetched().includes("data/pyramid_picture.json"), "the small pyramid's data"); await tick(300); out.first = fetched();
   // a part that is gone since the page was opened
   let back = head_((n, put) => { if (n.src) n.src = n.src.replace("parts/", "parts/gone-"); put(); }); w.location.hash = "arbeidsbenk"; await wait(() => /ikke hentet denne delen/.test(view().textContent), "the words for the workbench"); out.gone = [head(), [...view().querySelectorAll("button")].map(b => b.textContent)];
-  w.location.hash = "utforsk"; await wait(() => d.querySelector(".on-its-way"), "the line at the foot"); await wait(() => !d.querySelector(".on-its-way"), "its end"); out.twinGone = [head(), twin(), d.title]; back();
+  w.location.hash = "tilgjengelighet"; await wait(() => /^Tilgjengelighet/.test(head()), "a page without a fault");   // so that the next words are the Twin's own
+  w.location.hash = "utforsk"; await wait(() => d.querySelector(".on-its-way"), "the line at the foot"); await wait(() => !d.querySelector(".on-its-way"), "its end"); out.twinGone = [head(), twin(), d.title];
+  view().append(w.eval(`(() => { const row = { kind: "law", date: "2100-02-02", title: "Prøveloven", short_title: null, document_id: "law:1", levels: [] }, p = lawPicture.part({ today: "2100-01-01", dated: [row], undated: [], bills: [], open: [], eu: [] }); setTimeout(() => lawPicture.start(p)); return p.node; })()`));
+  await wait(() => d.querySelector(".le-picture .notfetched"), "the words beside the calendar"); out.pictureGone = [...d.querySelectorAll(".le-picture .notfetched > *")].map(e => e.textContent); back();
   // the reader goes on while the part is fetched
   back = head_((n, put) => setTimeout(put, 300)); w.location.hash = "arbeidsbenk/skjema"; await tick(60); w.location.hash = "utforsk"; await tick(60); w.location.hash = "tilgjengelighet"; await wait(() => /^Tilgjengelighet/.test(head()), "the page gone to"); await tick(900); out.wentOn = [head(), twin(), w.eval("typeof workbench + typeof exploreView")]; back();
   // and each opens, from a link and from its own address
@@ -198,4 +201,5 @@ def test_every_part_opens_from_its_own_address_and_only_that_part_is_fetched(vis
 def test_a_part_that_is_gone_is_told_of_and_a_reader_who_goes_on_is_left_alone(visited):
     assert visited["gone"] == ["Det gikk ikke", ["Last siden på nytt"]]
     assert visited["twinGone"] == ["Det gikk ikke", False, "Det gikk ikke – Forvaltningstvilling Norge"]
+    assert visited["pictureGone"] == ["Vi fikk ikke hentet pyramiden akkurat nå. Det betyr ikke at noe mangler.", "Last siden på nytt"]   # to try again asks for the same file, which is gone
     assert visited["wentOn"][0].startswith("Tilgjengelighet") and visited["wentOn"][1:] == [False, "objectobject"]   # both had come
