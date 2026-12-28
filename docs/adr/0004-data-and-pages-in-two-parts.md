@@ -95,7 +95,7 @@ Changes to the data are published three times a day, at about 07:00, 13:00 and 1
 
 ### The fast lane for the user interface
 
-The owner said yes to this on 28 December 2026. A pull request that changes only page files goes out as soon as QA has passed it, up to five times a day besides the three above.
+The owner said yes to this on 28 December 2026. A pull request that changes only page files goes out as soon as QA has passed it, up to ten times a day besides the three above, and more when the owner asks.
 
 1. QA reads small page-only pull requests first.
 2. The lane is open when `portal-data` is green for the newest commit on main. A merge that changes the data closes it until the data is made again, so changes to the data are merged together, not one by one.
