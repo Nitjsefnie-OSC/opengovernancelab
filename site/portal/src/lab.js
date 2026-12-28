@@ -299,6 +299,7 @@ async function kommuneView(asked) {
   const touched = changed ? changed.data.length : null;
   const changedItem = r => el("li", {}, link("section/" + enc(r.section_id), docName(r.title, r.short_title) + " " + sectionName(r.number)),
     el("span", { class: "tag", style: "margin-left:8px" }, r.in_force ? "siste endring i loven, fra " + day(r.in_force) : "siste endring i loven, uten dato i dataene"),
+    notBegun(r.applies_from) ? el("span", { class: "tag", style: "margin-left:8px" }, "paragrafen: trer i kraft " + day(r.applies_from)) : null,
     el("div", { class: "soft" }, number(r.service_types) + (r.service_types === 1 ? " tjeneste" : " tjenester") + " bygger på paragrafen. ", el("span", { class: "not-in-note" }, link("lab/" + enc(r.section_id), "Se hva som er koblet til den"))),
     el("div", { class: "soft", "data-vedtak": r.section_id + " " + (r.act_id || "") }));
   // Stortinget's decision behind each change (issue #409): the section's own history names the act and where it came from.

@@ -404,7 +404,7 @@ def test_documents_and_eu_acts_have_the_picture_too_and_the_change_list_says_wha
     page = portal_page(ROOT / "site" / "portal")
     assert "Dokumentet og det det henger sammen med" in page and "Rettsakten og dokumentene som lenker til den" in page
     assert 'id: "liste-paragraf"' in page and 'id: "liste-eu"' in page and 'id: "liste-alle"' in page   # where "+ N til" in a picture leads
-    assert "En note under et kapittel eller et vedlegg er ikke talt." in page
+    assert "En note under et vedlegg, eller under et kapittel med paragrafer i seg, er ikke talt." in page
 
 
 def test_a_note_is_in_a_document_file_once_and_the_reader_puts_it_back_on_every_row(both):
