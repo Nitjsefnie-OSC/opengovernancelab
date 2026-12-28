@@ -5,6 +5,7 @@ Every rule is tried on one small brief changed a thing at a time. No network and
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections.abc import Callable
@@ -205,6 +206,10 @@ def test_a_whole_float_is_the_same_figure_and_a_changed_figure_is_not():
     assert fingerprint({name: float(value) for name, value in ints.items()}) == fingerprint(ints)
     for other in (8, 8.0, 7.1):
         assert fingerprint({**ints, "key:net_interest:2025": other}) != fingerprint(ints)
+    # The build holds a quotient to one decimal as 12.0, and the checksums in the drafts were made of that.
+    assert fingerprint({"per80:2026": 12}) == fingerprint({"per80:2026": 12.0}) == hashlib.sha256(b"per80:2026=12.0").hexdigest()
+    assert fingerprint({"per80:2026": 12.0}) != fingerprint({"per80:2026": 12.1})
+    assert fingerprint({"key:net_interest:2025": 7.0}) == hashlib.sha256(b"key:net_interest:2025=7").hexdigest()
 
 
 def test_a_brief_is_not_judged_as_a_text_on_law_and_the_other_way_round(tmp_path: Path):
