@@ -123,7 +123,7 @@ const naturalResources = (() => {
     const d = body.data, held = new Map(d.series.map(s => [s.id, s])), begin = [];
     const part = sector => { const made = (PICTURES[sector.id] || []).map(p => drawn(p, held)).filter(Boolean); begin.push(...made.map(m => m.begin)); if (!made.length) return null;
       const ahead = held.get("oil-gas-state-income-ahead");
-      return el("section", { class: "group", id: "nr-" + sector.id }, el("h2", { class: "small" }, sector.title), el("div", { class: "charts" }, made.map(m => m.node)),
+      return el("section", { class: "group", id: "nr-" + sector.id }, el("h2", { class: "small" }, sector.title), el("div", { class: "charts nr-charts" }, made.map(m => m.node)),
         sector.id === "oil_gas" && ahead ? el("p", {}, el("strong", {}, "Det staten venter å få inn: "), ahead.values.map(v => nf(v.value) + " milliarder kroner i " + v.year).join(" og ") + ". " + ahead.note + " Kilde: ", outside(ahead.page, ahead.publisher), ", " + ahead.edition + ", lest " + day(ahead.read_on) + ".") : null); };
     const names = Object.fromEntries(d.sectors.map(s => [s.id, s.title]));
     show(trailBar(), el("p", { class: "overline" }, "Tall for hvert år, med kildenes egne anslag"), h1, glance(held),
