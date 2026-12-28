@@ -69,11 +69,24 @@ FIGURES: dict[str, dict[str, Any]] = {
 }
 
 
+BOTH = {"Kjonn": ["1", "2"], "Alder": "*"}
+AGES_ASKED = (*((a, PROJECTED, {**BOTH, "InnvandrLandbakgr": ["00"], "Framskriv": [a], "ContentsCode": ["Folkemengde"], "Tid": "*"}) for a in ALTERNATIVES),
+              (None, REGISTERED, {"Region": ["0"], **BOTH, "ContentsCode": ["Personer1"], "Tid": list(HELD_AGAINST)}))
+
+
+def _selection(line: Mapping[str, Any]) -> dict[str, Any]:
+    return {**line["select"], "ContentsCode": [line["contents"]], "Tid": line.get("years", LAST)}
+
+
+def questions() -> list[tuple[str, dict[str, Any]]]:
+    return [*((line["table"], _selection(line)) for line in FIGURES.values()), *((table, select) for _, table, select in AGES_ASKED)]
+
+
 def figures(retrieved_at: str, get=pxweb.ask, lines: Mapping[str, Mapping[str, Any]] = FIGURES) -> list[dict[str, Any]]:
     """One record for each line. A year SSB leaves without a figure is ``None``, and so is a sum that lacks a part; never zero."""
     records = []
     for name, line in lines.items():
-        url, dataset = _asked(get, line["table"], {**line["select"], "ContentsCode": [line["contents"]], "Tid": line.get("years", LAST)})
+        url, dataset = _asked(get, line["table"], _selection(line))
         split = [v for v, size in zip(dataset["id"], dataset["size"]) if v != "Tid" and size > 1]
         if split != ([line["adds"]] if line.get("adds") else []):
             raise SourceError(f"SSB table {line['table']}: {name} came back split by {', '.join(split) or 'nothing'}")
@@ -90,9 +103,7 @@ def figures(retrieved_at: str, get=pxweb.ask, lines: Mapping[str, Mapping[str, A
 def ages(retrieved_at: str, get=pxweb.ask) -> list[dict[str, Any]]:
     """The residents of every age, one record per age: in both alternatives of the projection for every year, and as registered."""
     records = []
-    both = {"Kjonn": ["1", "2"], "Alder": "*"}
-    for alternative, table, select in (*((a, PROJECTED, {**both, "InnvandrLandbakgr": ["00"], "Framskriv": [a], "ContentsCode": ["Folkemengde"], "Tid": "*"}) for a in ALTERNATIVES),
-                                       (None, REGISTERED, {"Region": ["0"], **both, "ContentsCode": ["Personer1"], "Tid": list(HELD_AGAINST)})):
+    for alternative, table, select in AGES_ASKED:
         url, dataset = _asked(get, table, select)
         found: dict[str, dict[str, int]] = {}
         for codes, value in pxweb.cells(dataset):
