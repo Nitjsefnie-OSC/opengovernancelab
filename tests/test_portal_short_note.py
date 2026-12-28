@@ -244,6 +244,17 @@ const view = { querySelector: s => s === "h1" ? h1 : null, querySelectorAll: () 
 
 
 @needs_chrome
+def test_a_section_with_no_eu_act_leads_to_the_list_of_those_its_law_carries_out(tmp_path):
+    """Issue #1029: on the section's page, in the workbench and in the lab; the link opens the law's page at the list."""
+    found = run_in_chrome(tmp_path, "portal_whole_eu_run.html")
+    says = "Loven sier selv at den gjennomfører 1 EU-rettsakt. Vi vet ikke om den har noe med paragrafen å gjøre."
+    assert all(says in found["without"][page] for page in ("section", "arbeidsbenk/paragraf", "lab")), found["without"]
+    assert not any("sier selv at den gjennomfører 1 EU-rettsakt. Vi vet ikke" in words for words in found["with"].values())
+    assert found["links"] == {"section": "#document/law%3A2001-01-01-1/eu", "arbeidsbenk/paragraf": "#document/law%3A2001-01-01-1/eu"}
+    assert found["focus"] == "liste-eu" and found["top"] < 200
+
+
+@needs_chrome
 def test_the_regulation_workbench_never_says_no_service_where_its_top_names_one(tmp_path):
     """Issue #1028: in the small build the service is tied to the regulation as a whole, not to its section."""
     section = "section:2002-02-02-2:paragraf-1"

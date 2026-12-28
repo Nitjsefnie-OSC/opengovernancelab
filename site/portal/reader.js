@@ -937,7 +937,8 @@ async function staticApi(path, params) {
     if (parts[2] === "court-decisions") return legalSourcesOf(doc, section, "court_decisions", "Dette bygget har ingen rettsavgjørelser");
     if (parts[2] === "bill-remarks") return legalSourcesOf(doc, section, "bill_remarks", "Dette bygget har ingen lovforslag");
     if (parts[2] === "preparatory-works") return legalSourcesOf(doc, section, "preparatory_works", "Dette bygget har ingen forarbeider");
-    if (parts[2] === "eu-acts") return envelope(((doc.section_eu_acts || {})[section.id] || []).map(a => ({ act: a[0], mentions: a[1], carries_out: a[2], names: a[3] })), "eu_acts");
+    if (parts[2] === "eu-acts") return envelope(((doc.section_eu_acts || {})[section.id] || []).map(a => ({ act: a[0], mentions: a[1], carries_out: a[2], names: a[3] })), "eu_acts",
+      { document_carries_out: doc.eu_acts.filter(a => a[2] > 0).length });   // what the whole document says it carries out (issue #1029)
     if (parts[2] === "referred-by") return staticReferences(doc, doc.referred_by.filter(r => r[4] === section.id), true, params);
     if (parts[2] === "refers-to") return staticReferences(doc, doc.refers_to.filter(r => r[1] === section.id), false, params);
     const byId = new Map(doc.chapters.map(c => [c[0], c]));

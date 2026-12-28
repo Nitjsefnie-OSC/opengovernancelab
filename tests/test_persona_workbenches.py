@@ -523,10 +523,14 @@ def test_a_dead_source_is_no_link_in_the_copied_text_and_the_text_says_what_it_a
 
 # --- the utreder's workbench, on the plain functions ---------------------------------------------------------------------
 
+CARRIES_OUT = "\n".join(re.search(rf"^const {name} = .+;$", (ROOT / "site/portal/src/core.js").read_text("utf-8"), re.M).group(0) for name in ("IT", "itOf", "documentCarriesOut"))
+
+
 def section_report(then: str, **more):
     """What the utreder's workbench makes of one section, from rows made here. A layer that is not given is one the build does not have."""
     helpers = """const day = w => { const [y, m, d] = w.slice(0, 10).split("-").map(Number); return d + "." + m + "." + y; }, number = String, enc = encodeURIComponent, sectionHead = n => "§ " + n, sectionLabel = (n, t) => "§ " + n + " " + t, sectionOwnTitle = (n, t) => t === "§ " + n ? null : t, docName = (t, s) => s || t,
-      lowerFirst = t => t.charAt(0).toLowerCase() + t.slice(1), citedAct = p => { const [, y, m, d, n] = p.match(/lov\\/(\\d+)-(\\d+)-(\\d+)-(\\d+)/); return "lov " + Number(d) + ". " + { "06": "juni" }[m] + " " + y + " nr. " + n; }, issuedUnder = r => r.type === "HJEMLER", basisInText = r => r.type === "HJEMMEL_IN_TEXT", lineName = l => l.label, kroner = n => n + " tusen kr", groupWords = g => g;"""
+      lowerFirst = t => t.charAt(0).toLowerCase() + t.slice(1), citedAct = p => { const [, y, m, d, n] = p.match(/lov\\/(\\d+)-(\\d+)-(\\d+)-(\\d+)/); return "lov " + Number(d) + ". " + { "06": "juni" }[m] + " " + y + " nr. " + n; }, issuedUnder = r => r.type === "HJEMLER", basisInText = r => r.type === "HJEMMEL_IN_TEXT", lineName = l => l.label, kroner = n => n + " tusen kr", groupWords = g => g;
+      """ + CARRIES_OUT
     source = WAYS + "".join(re.search(rf"const {name} = .+?\n}}\)\(\);\n", (ROOT / "site/portal/src" / file).read_text("utf-8"), re.S).group(0) for name, file in (("workbench", "workbench.js"), ("sectionReport", "workbench_section.js")))
     d = {"section": {"id": "s1", "number": "2", "title": "Prøving", "text": "Kommunen skal prøve.", "lovdata_url": "https://lovdata.no/lov/x/§2", "document": {"id": "law:x", "title": "Prøveloven", "short_title": None}}, "asOf": {"laws": "2026-12-22T00:00:00Z", "regulations": "2026-12-21T00:00:00Z"}, "incoming": [], **more}
     done = subprocess.run([NODE, "-e", f"{helpers}\n{source}\nconst m = sectionReport.matterOf({json.dumps(d)}), s = sectionReport.empty(), said = () => sectionReport.textOf(m, s, '2026-12-24').map(b => (b.label ? b.label + ': ' : '') + b.text), layer = id => m.layers.find(l => l.id === id);\nconsole.log(JSON.stringify({then}))"], capture_output=True, text=True)
@@ -542,6 +546,23 @@ def under(n: int) -> dict:
 def test_a_layer_the_build_lacks_is_not_told_as_nothing_found():
     lacking, empty = section_report("[layer('dommer').n, layer('dommer').none]"), section_report("[layer('dommer').n, layer('dommer').none]", rulings=[])
     assert lacking == [None, "Vi har ikke data om dette nå: dommer som omtaler paragrafen."] and empty == [0, "Vi fant ingen dommer som omtaler paragrafen. Bare noen dommer fra Høyesterett er med."]
+
+
+@needs_node
+def test_a_section_with_no_eu_act_says_what_its_whole_document_says_of_itself():
+    """Issue #1029: avfallsforskriften § 11-4 was said to link to no EU act, and not that the regulation says that it carries out 28."""
+    regulation = {"id": "s1", "number": "11-4", "title": "Prøving", "text": "Tekst.", "lovdata_url": "https://lovdata.no/x/§11-4", "document": {"id": "forskrift:x", "kind": "forskrift", "title": "Prøveforskriften", "short_title": None, "eli": "https://lovdata.no/x"}}
+    says = "Forskriften sier selv at den gjennomfører 28 EU-rettsakter. Vi vet ikke hvilke av dem paragrafen gjelder."
+    found = section_report("[layer('eos').n, layer('eos').none, layer('eos').ofWhole.says, said()]", section=regulation, acts=[], documentCarriesOut=28)
+    assert found[0] == 0 and found[1].startswith("Paragrafen lenker ikke til noen EU-rettsakt.")
+    assert (found[2]["label"], found[2]["text"], [(r["title"], r["url"]) for r in found[2]["refs"]]) == ("Fakta", says, [("Prøveforskriften", "https://lovdata.no/x")])
+    assert sum(says in line for line in found[3]) == 1   # and in the draft the reader copies
+    for none in ({"documentCarriesOut": 0}, {}):
+        assert section_report("[layer('eos').ofWhole, said().join(' ')]", section=regulation, acts=[], **none)[0] is None
+        assert "sier selv at den gjennomfører" not in section_report("said().join(' ')", section=regulation, acts=[], **none)
+    own = [{"act": "32008r1331", "mentions": 1, "carries_out": 1, "names": 0}]
+    assert says not in section_report("said().join(' ')", section=regulation, acts=own, documentCarriesOut=28)
+    assert section_report("documentCarriesOut({ kind: 'law' }, 1)") == "Loven sier selv at den gjennomfører 1 EU-rettsakt. Vi vet ikke om den har noe med paragrafen å gjøre."
 
 
 @needs_node

@@ -667,12 +667,17 @@ def document_eu_mentions(request: Request) -> Answer:
 
 
 def section_eu_acts(request: Request) -> Answer:
-    """The EU acts linked from inside one section, one row per act."""
-    request.one("section", request.path_args["id"])
+    """The EU acts linked from inside one section, one row per act.
+
+    ``page.document_carries_out`` is how many acts the whole law or regulation says it carries out (issue #1029): most sections of
+    such a document link to none of them, and an empty list alone would hide it. Which of the acts a section carries out is not known.
+    """
+    document = request.one("section", request.path_args["id"])["document_id"]
     rows = request.rows(
         'SELECT act, COUNT(*) AS mentions, SUM(relation = \'carries_out\') AS carries_out, SUM(relation = \'names\') AS names '
         'FROM "eu_act_mention" WHERE section_id = ? GROUP BY act ORDER BY act', (request.path_args["id"],))
-    return Answer(rows, ("eu_act_mention",), statements=EU_STATEMENTS, caveats=(EU_MENTION, EU_RELATION, EU_MEASURED))
+    [carried] = request.rows('SELECT COUNT(*) AS acts FROM "eu_act_document" WHERE document_id = ? AND carries_out > 0', (document,))
+    return Answer(rows, ("eu_act_mention",), statements=EU_STATEMENTS, caveats=(EU_MENTION, EU_RELATION, EU_MEASURED), page={"document_carries_out": carried["acts"]})
 
 
 CHANGES_ARE = ("A change is what Lovdata's pack says of one: the note under a part of a law that names the acts that have changed it, and the "
