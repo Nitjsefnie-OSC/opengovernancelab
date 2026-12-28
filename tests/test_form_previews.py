@@ -16,6 +16,7 @@ from urllib.parse import quote
 import pytest
 
 from altinn_resources import definitions, forms
+from ogl_publish import privacy
 from ogl_publish.api import ASSERTED, FORM_PREVIEWS_ARE, NORWEGIAN, NORWEGIAN_SHORT, Api
 from ogl_publish.build import Input
 from ogl_publish.export import export
@@ -282,3 +283,51 @@ def test_the_page_of_a_form_shows_it_in_small_and_opens_it_with_a_link_to_the_so
             assert "egen definisjon i Altinn" in said["small"] and "Vår tegning" not in said["small"] and BASE in said["links"] and "Forhåndsvisning, ikke det ekte skjemaet" in said["large"]
         else:
             assert "Vår tegning, ikke etatens skjema" in said["small"] and "Vår tegning, ikke etatens skjema" in said["large"] and "Skjemaets side hos etaten" in said["large"] and said["links"]   # the sample form has no page in the register
+
+
+# --- no private person (issue #1160). Every name here is made up. ---------------------------------------------------
+PERSONAL = {"saksbehandler": "Navn Plassholder", "kontaktperson": {"navn": "Navn Plassholder", "epost": "plassholder"}, "behandletAv": "Navn Plassholder", "behandlet av": "Navn Plassholder", "telefon": "99999999", "ukjent": "Navn Plassholder"}
+
+
+def keys_of(value):
+    if isinstance(value, dict):
+        yield from value
+    for inner in value.values() if isinstance(value, dict) else value if isinstance(value, list) else ():
+        yield from keys_of(inner)
+
+
+def test_a_person_in_a_forms_metadata_or_words_is_in_no_file_of_the_export(tmp_path: Path):
+    _, [record] = read(tmp_path)
+    field = {"kind": "short", "label": "Navn", "help": "Ring oss.\nKontakt vår saksbehandler: Navn Plassholder på 99 99 99 99.", **PERSONAL}
+    group = {"kind": "group", "label": "Kari Plassholder svarer", "help": None, "fields": [field, {"kind": "one", "label": "Hvem?", "help": None, "options": ["Kari Plassholder", "Andre"], **PERSONAL}], **PERSONAL}
+    build = with_preview(make_build(tmp_path), tmp_path, {**record, **PERSONAL, "title": "Søknad til Kari Plassholder", "pages": [{"title": "Kari Plassholder", "fields": [group], **PERSONAL}]})
+    assert [c["check"] for c in build.checks if not c["passed"]] == []
+    dist = tmp_path / "dist"
+    export(load(build.write(tmp_path / "builds"), tmp_path / "served"), dist)
+    files = [dist / "data/form_previews.json", *(dist / "data/form_preview").glob("*.json")]
+    assert len(files) == 2
+    for path in files:
+        value = json.loads(path.read_text("utf-8"))
+        assert not set(PERSONAL) & set(keys_of(value)) and not re.search("99 ?99 ?99 ?99", path.read_text("utf-8"))
+        for row in value if isinstance(value, list) else [value]:
+            assert row["title"] == "Søknad til [navn utelatt]"
+    assert not [p for p in dist.rglob("*") if p.is_file() and re.search("Plassholder", p.read_text("utf-8"))]
+    [page] = value["pages"]
+    assert page["title"] == "[navn utelatt]" and page["fields"][0]["label"] == "[navn utelatt] svarer"
+    first, second = page["fields"][0]["fields"]
+    assert first == {"kind": "short", "label": "Navn", "help": "Ring oss.\nKontakt vår saksbehandler: [navn utelatt] på (telefonnummer utelatt)."} and second["options"] == ["[navn utelatt]", "Andre"]
+
+
+@pytest.mark.parametrize("text", [
+    "Saksbehandlers navn", "Informasjon om kontaktperson", "Kontaktperson: Nordre Follo kommune", "behandlet av Statens vegvesen", "Mottak og koordinering, telefon 90 00 00 00", "Er saken behandlet av styret?", "Jan Mayen", "", None])
+def test_words_that_name_nobody_stay_as_the_form_has_them(text):
+    assert formpreviews.without_people(text) == text
+
+
+def test_the_check_of_the_whole_export_stops_a_field_that_names_a_case_worker(tmp_path: Path):
+    path = tmp_path / "one.json"
+    for key in ("saksbehandler", "kontaktperson", "behandletAv", "behandlet av"):
+        path.write_text(json.dumps({"pages": [{key: "x"}]}), "utf-8")
+        assert len(list(privacy.file_faults(path, "data/form_preview/one.json"))) == 1, key
+    path.write_text(json.dumps({"figures": {"barn-per-saksbehandler": ["KOSTRA", 17.2]}}), "utf-8")   # one of KOSTRA's figures: about nobody
+    assert list(privacy.file_faults(path, "data/topics/one.json")) == []

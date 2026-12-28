@@ -50,6 +50,8 @@ PERSON = (
 )
 # Words that say so only when the field holds text: ``names: 3`` is a count, ``name: "…"`` names someone or something.
 WORDS = ("name", "names", "navn", "message", "messages", "comment", "comments", "free text", "freetext", "fritekst", "melding", "kommentar", "tilbakemelding", "innspill")
+# A field whose whole name is one of these says who somebody at a public body is. Only the whole: ``barn-per-saksbehandler`` is a figure.
+ROLES = ("saksbehandler", "saksbehandlar", "saksansvarlig", "kontaktperson", "behandlet av", "caseworker", "case worker", "case handler")
 TRAITS = (
     "nationality", "citizenship", "nasjonalitet", "statsborgerskap", "ethnicity", "ethnic", "etnisitet", "etnisk", "race", "country of birth", "fodeland", "landbakgrunn",
     "immigrant", "innvandrer", "health", "diagnosis", "diagnose", "disability", "disabled", "helse", "helsetilstand", "funksjonsnedsettelse",
@@ -248,7 +250,7 @@ def _name_faults(place: str, field: str, holds_text: bool = True) -> Iterator[st
     spaced = _spaced(field)
     if _TRAIT.search(spaced) and (place, field) not in INVENTED_TRAITS:
         yield f"{place}: the field {field!r} is a protected trait"
-    if (_PERSON.search(spaced) or holds_text and _WORD.search(spaced)) and (place, field) not in NAMED:
+    if (_PERSON.search(spaced) or spaced.strip() in ROLES or holds_text and _WORD.search(spaced)) and (place, field) not in NAMED:
         yield f"{place}: the field {field!r} can be about a person and the contract does not name it"
 
 
