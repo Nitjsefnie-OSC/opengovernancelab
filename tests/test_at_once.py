@@ -37,11 +37,46 @@ def test_an_act_that_says_it_of_the_whole_of_itself(words):
     ["Endringene i lov A § 3 og lov B § 4 trer i kraft straks."],
     ["§ 2 trer i kraft straks."],   # it can be the act's own § 2
     ["Loven trer ikke i kraft straks."],
+    # Lov 30. juni 2006 nr. 53, word for word: the section it names is the one that does not take effect at once (QA on PR 1144).
+    ["Alle endringane med unnatak av endringa i straffeprosesslova § 102 tek til å gjelde straks. Endringa i straffeprosesslova § 102 gjeld frå det tidspunktet Kongen fastset."],
+    ["Alle endringane med unnatak av endringa i straffeprosesslova § 102 tek til å gjelde straks."],
+    ["Alle endringene med unntak av endringen i straffeprosessloven § 102 trer i kraft straks."],
+    ["Endringene i barnevernsloven og barnelova § 3 trer i kraft straks."],
+    ["Endringene i § 3 unntatt annet ledd trer i kraft straks."],
+    ["Forskriften trer i kraft straks med virkning fra 1. januar 2020, med unntak av bestemmelsen om gebyr."],
+    ["Forskriften trer i kraft straks og gjelder til den dagen departementet bestemmer."],
+    ["Forskriften trer i kraft straks og gjelder § 3 fra 1. juli 2020."],
+    ["Endringene i § 3 trer i kraft straks og gjelder § 4 fra 1. juli 2020."],
+    ["Endringen i § 3 om gebyr og vedlegg 2 trer i kraft straks."],
+    ["Loven trer i kraft straks.", "Forskriften trer i kraft straks."],
+    ["Endringen i § 2-8 sjette ledd trer i kraft straks. Endringen i § 2-8 sjuende ledd trer i kraft 1. juli 2016."],
     ["Rederiet skal straks varsle politiet om vilkår som trer i kraft."],
     ["Loven trer i kraft 1. januar 2027."],
 ])
 def test_where_the_words_leave_a_doubt_nothing_is_read(blocks):
     assert atonce.said_in(blocks) == []
+
+
+def test_what_hangs_on_the_day_of_the_act_is_no_other_day():
+    assert [s["words"] for s in atonce.said_in(["Loven trer i kraft straks.", "Når loven trer i kraft, oppheves lov 1. juni 1990 nr. 2.", "Samtidig med at loven trer i kraft, endres navnet."])] == ["Loven trer i kraft straks."]
+
+
+def test_a_section_with_another_day_too_is_left_out_and_the_others_are_kept():
+    (said,) = atonce.said_in(["Endringene i § 2-8 sjette ledd og § 3 trer i kraft straks.", "Endringen i § 2-8 sjuende ledd trer i kraft 1. juli 2016."])
+    assert said["sections"] == ["3"]
+
+
+@pytest.mark.parametrize("law", ["barnevernsloven", "plan- og bygningsloven", "helse- og omsorgstjenesteloven", "straffeprosesslova"])
+def test_the_name_of_one_law_is_read(law):
+    assert atonce.said_in([f"Endringen i {law} § 3 trer i kraft straks."])[0]["law"] == law
+
+
+def test_a_sentence_that_names_no_law_is_kept_only_when_the_act_changes_one_document():
+    """Lov 23. oktober 2020 nr. 117 changes more than one law and says "Endringen i § 13 annet ledd trer i kraft straks." (QA on PR 1144)."""
+    def read(*changes: str) -> list:
+        listed = "".join(f"<li>{c}</li>" for c in changes)
+        return atonce.read_act("law:2020-10-23-117", "2020-10-23", f'<dd class="changesToDocuments"><ul>{listed}</ul></dd><main><p>Endringen i § 13 annet ledd trer i kraft straks.</p></main>')["at_once"]
+    assert len(read("lov/2020-06-12-62")) == 1 and read("lov/2020-06-12-62", "lov/2020-06-23-99") == read() == []
 
 
 @pytest.mark.parametrize(("listed", "numbers"), [("§§ 3, 4 og 5 a", ["3", "4", "5a"]), ("§ 10 a første ledd og § 11", ["10a", "11"]), ("§ 3-2 nytt fjerde punktum", ["3-2"])])

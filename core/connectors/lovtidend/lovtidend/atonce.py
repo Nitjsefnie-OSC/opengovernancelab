@@ -13,7 +13,9 @@ One record for each act in the packs, so that an act that says nothing of this k
 
 **Where in doubt, nothing.** A sentence counts only when the whole of it has one of the shapes below. One with an exception ("med unntak av
 § 3"), a part ("Endringene under I"), a range ("§§ 3 til 7") or two laws is not read. Neither is a sentence about the whole act when the act
-says anything else of when something takes effect. An empty list therefore says only that no such sentence was read.
+says anything else of when something takes effect, a section that another such sentence in the act names too ("§ 2-8 sjunde ledd trer i kraft
+1. juli"), or a sentence that names no law when the act's header lists more than one document it changes. An empty list therefore says only
+that no such sentence was read.
 """
 
 from __future__ import annotations
@@ -21,16 +23,19 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from .changes import _CHANGED_RE, _LISTED_RE
 from .repeals import blocks
 
 _SENTENCE = re.compile(r"(?<=[a-zæøå0-9)])\.\s+(?=[A-ZÆØÅ§])")
 _WHEN = r"(?:(?:trer|trår|settes|blir satt|vert sett)\s+(?:i\s?kraft\s+straks|straks\s+i\s?kraft)|(?:tek|tar)\s+til\s+å\s+gjelde\s+straks|(?:blir|vert)\s+sette?\s+i\s+verk\s+straks|gjelder\s+straks|gjeld\s+straks)"
 # What may follow: what the change has effect for, or until when it applies. It says nothing against "straks".
 _REST = r"(?P<rest>(?:,?\s*(?:og\s+)?(?:med\s+(?:virkning|verknad)|(?:gis|får)\s+virkning|gjelder|varer|opphører|oppheves)\b.*)?)"
-_AGAINST = re.compile(r"\bunn?tak|\bunntatt|\bunnateke|\bmen\b|§|kraft|\bverk\b|bestemmer|fastset", re.IGNORECASE)
+_EXCEPT = re.compile(r"\bunn?a?tak|\bunntatt|\bunnateke|\bunnateken|\bbortsett\b|\butanom\b|\bikk(?:e|je)\b|\bmen\b|\bmens\b", re.IGNORECASE)   # anywhere in the sentence
+_AGAINST = re.compile(r"§|kraft|\bverk\b|bestemmer|fastset", re.IGNORECASE)   # in what follows "straks"
+_LAW = r"(?:[a-zæøå]+-,?\s+(?:og\s+)?)*[a-zæøå]*lov(?:en|a)"   # one law's name: "barnevernsloven", "plan- og bygningsloven"
 _WHOLE = re.compile(rf"^(?:Denne\s+|Dette\s+|Disse\s+)?(?:lov(?:en|a)?|forskrift(?:en|a)?|vedtaket|instruks(?:en)?|delegeringen|endring(?:en|ene|a|ane)|(?:endrings(?:lov|forskrift)|forskrifts?endring)(?:en|a|ene|ane))"
                     rf"(?:\s+her)?\s+{_WHEN}{_REST}\.?$", re.IGNORECASE)
-_NAMED = re.compile(rf"^(?P<change>Endring(?:en|ene|a|ane)\s+i\s+)?(?:(?P<law>[a-zæøå][a-zæøå -]*lov(?:en|a)|loven|lova|forskriften|forskrifta)\s+)?(?P<list>§.*?)\s+{_WHEN}{_REST}\.?$", re.IGNORECASE)
+_NAMED = re.compile(rf"^(?P<change>Endring(?:en|ene|a|ane)\s+i\s+)?(?:(?P<law>{_LAW}|forskriften|forskrifta)\s+)?(?P<list>§.*?)\s+{_WHEN}{_REST}\.?$", re.IGNORECASE)
 _MANY = re.compile(r"^§§\s*(\d[\w-]*(?:\s[a-z])?(?:\s*(?:,|og|samt)\s*\d[\w-]*(?:\s[a-z])?)*)$")
 _ONE = re.compile(r"(?<!§)§\s*(\d+[A-Za-z]?(?:-\d+[A-Za-z]?)*(?:\s[a-z](?=\s*(?:,|$|og\b|samt\b|første|andre|annet|tredje|fjerde|femte|sjette|sjuende|syvende|åttende|niende|tiende|nytt?\b|nye\b|nr\b|bokstav|overskrift)))?)")
 _WITHIN = re.compile(r"^(?:\s|,|\b(?:og|samt|første|andre|annet|tredje|fjerde|femte|sjette|sjuende|syvende|åttende|niende|tiende|siste|nytt?|nye|ledd|punktum|setning|bokstav|nr\.?|nummer|overskriften?|[a-zæøå]|\d+)(?![\wæøå]))*$", re.IGNORECASE)
@@ -53,13 +58,15 @@ def _sections(listed: str) -> list[str] | None:
 
 def said_in(texts: list[str]) -> list[dict[str, Any]]:
     """What the blocks of an act say takes effect at once."""
-    whole, named, others = [], [], 0
+    whole, named, others = [], [], []
     for text in texts:
         for sentence in _SENTENCE.split(text) if _OTHER.search(text) else ():
             if not _OTHER.search(sentence):
                 continue
             words = sentence.strip().rstrip(".") + "."
-            if (found := _WHOLE.match(sentence)) and not _AGAINST.search(found["rest"]):
+            if _EXCEPT.search(sentence):
+                others.append(sentence)
+            elif (found := _WHOLE.match(sentence)) and not _AGAINST.search(found["rest"]):
                 whole.append({"words": words, "law": None, "sections": None})
             elif (found := _NAMED.match(sentence)) and not _AGAINST.search(found["rest"]) and (sections := _sections(found["list"])):
                 law = (found["law"] or "").lower()
@@ -67,10 +74,17 @@ def said_in(texts: list[str]) -> list[dict[str, Any]]:
                 if law or found["change"]:  # "§ 2 trer i kraft straks" can be the act's own § 2
                     named.append({"words": words, "law": law, "sections": sections})
             elif not _HANGS_ON.match(sentence):
-                others += 1
+                others.append(sentence)
+    for said in named:
+        said["sections"] = [n for n in said["sections"] if not any(n in {_key(m[1]) for m in _ONE.finditer(other)} for other in others)]
+    named = [said for said in named if said["sections"]]
     return named if named else whole if len(whole) == 1 and not others else []
 
 
 def read_act(act: str, announced: str | None, markup: str) -> dict[str, Any]:
     day = re.match(r"\d{4}-\d{2}-\d{2}", announced or "")
-    return {"type": "announcement", "act": act, "announced": day[0] if day else None, "at_once": said_in(blocks(markup)) if "straks" in markup else []}
+    said = said_in(blocks(markup)) if "straks" in markup else []
+    listed = _CHANGED_RE.search(markup)
+    if len(set(_LISTED_RE.findall(listed[1])) if listed else ()) != 1:  # which of the documents an unnamed law is cannot be told
+        said = [s for s in said if s["sections"] is None or s["law"]]
+    return {"type": "announcement", "act": act, "announced": day[0] if day else None, "at_once": said}
