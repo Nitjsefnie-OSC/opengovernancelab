@@ -100,7 +100,6 @@ _AS_CHANGED_GAP_RE = re.compile(rf"\bsom\s+(?:endret|endra)\s+(?:ved|med)\s+(?P<
 _CHANGED_AGAIN_GAP_RE = re.compile(
     rf"\b(?:som\s+)?(?:endret|endra|endres|amended)\s+(?:igjen\s+)?(?:ved|med|by)\s+(?P<noun>lover|lov)?\s*(?P<gap>{_GAP})$", re.IGNORECASE)
 _NOUN_RE = re.compile(r"\s*(?:lover|lovene|lov)\b", re.IGNORECASE)
-_SENTENCE_IN_LINK_RE = re.compile(r"[^\d(]*\b(?:ved|med)\s+(?:lover|lov)\s+(?=\d)", re.IGNORECASE)
 _OG_RE = re.compile(r"\b(?:og|and)\b", re.IGNORECASE)
 
 
@@ -192,8 +191,8 @@ def _roles_of(parts: list[tuple[str, Any]]) -> list[dict[str, Any]]:
     read = [read_link(link.get("href")) for _, link in parts]
     # Lovdata often puts the noun inside the link ("ved <a>lover 26 jan 2007 nr. 3</a>"), and singular or plural
     # decides how far "som endret ved" reaches. The noun is therefore read together with the words before.
-    # In a few notes the whole sentence stands inside the link ("<a>Lovens tittel endret ved lov 17 juni 2016 nr. 33</a>").
-    found = roles([(before + " " + (_NOUN_RE.match(link.get_text()) or _SENTENCE_IN_LINK_RE.match(link.get_text()) or [""])[0], True) for before, link in parts])
+    # In a few notes on the title the whole sentence stands inside the link ("<a>Lovens tittel endret ved lov 17 juni 2016 nr. 33</a>").
+    found = roles([(before + " " + (_NOUN_RE.match(link.get_text()) or _TITLE_NOTE_IN_LINK_RE.match(link.get_text()) or [""])[0], True) for before, link in parts])
     return [{**link, "role": role, "words_before": re.sub(r"\s+", " ", before).strip()[-60:]}
             for link, role, (before, _) in zip(read, found, parts)]
 
@@ -204,6 +203,9 @@ _SENTENCE_RE = re.compile(r"(?<=[.)])\s*(?:[–-]\s*)?(?=[A-ZÆØÅ])")
 _TITLE_NOTE_RE = re.compile(
     r"(?:(?:lov|grunnlov)(?:en|a)s\s+)?(?:(?:kor)?t?tittel\w*|overskriften)(?:\s+til\s+lova)?\s+(?:(?:ble|blei|vart)\s+)?"
     r"(?:endr|tilføy|føyd\s+til)[^.(]*?\s(?:ved|med)\s", re.IGNORECASE)
+# The same sentence inside the link, up to the act's day. Only a sentence on the title: the words of a link can also say what an act did to another
+# law ("endringene i <a>straffeprosessloven ved lov 11 juni 1993 nr. 80</a>").
+_TITLE_NOTE_IN_LINK_RE = re.compile(r"\s*" + _TITLE_NOTE_RE.pattern + r"\s*(?:lover|lov)\s+(?=\d)", re.IGNORECASE)
 
 
 def title_notes(soup: Any) -> list[tuple[str, list[tuple[str, Any]]]]:

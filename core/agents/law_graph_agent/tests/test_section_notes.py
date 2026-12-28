@@ -266,3 +266,12 @@ def test_a_note_on_the_title_comes_last_and_gives_the_law_a_link(tmp_path):
     notes, links, _ = section_notes.build(pack, "2026-12-28T00:00:00Z")
     assert [(n["id"], n["parent_kind"]) for n in notes][-2:] == [("section_note:2003-07-04-84:5", "title"), ("section_note:2003-07-04-85:1", "title")]   # a law with no other note is read too
     assert [(l["from"], l["to"]) for l in links][-2:] == [("law:2003-07-04-84", "law:2022-06-17-69"), ("law:2003-07-04-85", "law:2022-06-17-69")]
+
+
+def test_a_link_that_says_an_act_changed_another_law_is_not_an_act_that_changed_this_one():
+    words = 'Endret ved lov <a href="lov/2001-12-14-98">14 des 2001 nr. 98</a> (ikr. 1 jan 2002). Bestemmelsen mistet det meste av sin praktiske betydning ved endringene i '
+    for said in ("straffeprosessloven ved lov 11 juni 1993 nr. 80", "straffeprosesslovens tittel endret ved lov 11 juni 1993 nr. 80"):
+        _, _, notes = section_notes.notes_in(_with_field("", _section("10", "paragraf-10", _note(f'{words}<a href="lov/1993-06-11-80">{said}</a>.'))), "nl/x.xml")
+        assert [(l["target"], l["role"]) for l in notes[0]["links"]] == [("law:2001-12-14-98", "amending_act"), ("law:1993-06-11-80", "not_read")]
+    _, _, notes = section_notes.notes_in(_with_field("", _note('<a href="lov/2001-06-15-79">Lovens tittel endret ved lov 15 juni 2001 nr. 79</a> (ikr. 1 juli 2002).')), "nl/x.xml")
+    assert [(n["parent_kind"], n["links"][0]["role"]) for n in notes] == [("document", "amending_act")]
