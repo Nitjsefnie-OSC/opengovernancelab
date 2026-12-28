@@ -484,3 +484,8 @@ Batch Y29z (1044, 1038, 968) ran its whole chain, then merged nothing: #968's bu
 - When a builder reports a new head for a PR that is in a running batch, stop that batch at once and requeue with the new SHA. Don't let it run to the end.
 - A waiter that starts the next batch must check that the one before it ended with "queue done", not only that its process has ended.
 - Tell builders "no push while in a batch" when the batch starts, not only after a PASS.
+
+## 28 Dec 2026: outside_links.json near its limit
+#1048 would push `data/outside_links.json` to 16.24 MB, over the 15 MiB limit in export.py:116, so a real build would stop. Only a whole export shows it. Main was at 14.69 MB on 27 Dec.
+- For every data PR that adds URLs, run the PR's export over a copy of a real build with the PR's rows patched in, and print the size of outside_links.json.
+- Flag the builder when the margin is under 1 MB.
