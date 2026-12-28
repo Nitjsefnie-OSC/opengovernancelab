@@ -89,7 +89,7 @@ function ownBlock(got, q, now = Date.now()) {
         cases.map(c => el("li", {}, el("span", { class: "tag" }, c.said), link(c.hash, c.title), soft(c.state, c.url ? [". ", outside(c.url, "Se saken hos Stortinget")] : null))),
         ministries.map(m => el("li", {}, link("departementer/" + enc(m.ministry), m.ministry), soft("Departementets side, med budsjettet og funn fra Riksrevisjonen"))),
         pages.map(p => el("li", {}, link(p.hash, p.title), p.what ? soft(p.what) : null))) : null,
-      linked.length ? el("p", { class: "soft" }, "Vi har selv koblet " + linked.map(w => "«" + w + "»").join(" og ") + " til siden. Koblingen er et utkast fra KI. ", notReviewed()) : null),
+      linked.length ? el("p", { class: "soft" }, "Vi har selv koblet " + linked.map(w => "«" + w + "»").join(" og ") + " til siden. Koblingen er et utkast fra KI: " + OWN_PAGE_WORDS.generated_by + ", " + day(OWN_PAGE_WORDS.written_on) + ". ", notReviewed()) : null),
     !consultations ? null : el("section", { "aria-labelledby": "funn-horinger" }, el("h2", { id: "funn-horinger" }, "Åpne høringer"),
       consultations.length ? [el("ul", { class: "list" }, consultations.slice(0, FEW).map(h => openHearing(h, now))),
         rest.length ? el("details", {}, el("summary", {}, "Vis " + number(rest.length) + " til"), el("ul", { class: "list" }, rest.map(h => openHearing(h, now)))) : null]

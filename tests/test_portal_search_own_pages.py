@@ -78,11 +78,11 @@ RUN = """
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const frame = document.createElement("iframe"); frame.style.cssText = "width:375px;height:900px"; frame.src = "index.html"; document.body.append(frame);
 frame.addEventListener("load", async () => {
-  await wait(300); const d = frame.contentDocument, w = frame.contentWindow, out = { searches: {}, typed: {} }, q = d.getElementById("q"), view = d.getElementById("view");
+  await wait(300); const d = frame.contentDocument, w = frame.contentWindow, out = { searches: {}, typed: {}, names: {} }, q = d.getElementById("q"), view = d.getElementById("view");
   const look = async words => { w.asked.length = 0; w.location.hash = "#search/alt/" + encodeURIComponent(words); await wait(400);
     return { links: [...view.querySelectorAll("a")].filter(a => !a.closest(".searchkinds")).map(a => a.getAttribute("href")), says: view.textContent, asked: [...w.asked], wide: d.documentElement.scrollWidth }; };
   for (const words of %s) out.searches[words] = await look(words);
-  for (const words of ["kunnskapsdep", "kulturdepartementet", "kommuneøkonomi", "fiskeri"]) { q.focus(); q.value = words; q.dispatchEvent(new w.Event("input")); await wait(400); out.typed[words] = [...d.querySelectorAll("#q-forslag [role=option]")].map(o => o.getAttribute("href")); }
+  for (const words of ["kunnskapsdep", "kulturdepartementet", "kommuneøkonomi", "lovendringer", "fiskeri"]) { q.focus(); q.value = words; q.dispatchEvent(new w.Event("input")); await wait(400); const options = [...d.querySelectorAll("#q-forslag [role=option]")]; out.typed[words] = options.map(o => o.getAttribute("href")); out.names[words] = options.map(o => o.textContent); }
   w.down = ["/hearings"]; out.lost = await look("høring  bostøtte"); w.down = []; const retry = view.querySelector(".notfetched button"); if (retry) retry.click(); await wait(400); out.again = view.textContent;
   document.getElementById("out").textContent = JSON.stringify(out);
 });
@@ -139,6 +139,11 @@ def test_the_long_lists_are_fetched_only_by_a_search_that_needs_them(used):
 def test_the_pages_are_suggested_while_the_reader_types(used):
     assert used["typed"]["kunnskapsdep"][0] == ministry("Kunnskapsdepartementet") and used["typed"]["kulturdepartementet"][0] == ministry("Kultur- og likestillingsdepartementet")
     assert used["typed"]["kommuneøkonomi"][0] == "#landet" and used["typed"]["fiskeri"] == ["#search/alt/fiskeri"]
+
+
+def test_a_suggestion_that_rests_on_our_own_link_is_marked(used):
+    assert used["names"]["kommuneøkonomi"][0] == "Kommunenes økonomi og kravene til dem, for hele landet koblet av KI, ikke validert"
+    assert used["typed"]["lovendringer"][0] == "#lovendringer" and not any("koblet av KI" in name for words in ("lovendringer", "kunnskapsdep") for name in used["names"][words])
 
 
 def test_a_list_that_could_not_be_fetched_says_so_and_the_page_is_still_first(used):
@@ -202,7 +207,7 @@ def test_a_page_is_meant_only_when_the_words_name_it(words, pages):
 def test_a_link_we_made_between_a_word_and_a_page_is_marked_as_a_draft():
     marks = told("OWN_PAGE_WORDS")
     assert marks["review_status"] == "unreviewed" and marks["generated_by"] and marks["written_on"] and marks["source"]
-    assert "Vi har selv koblet «kommuneøkonomi» til siden. Koblingen er et utkast fra KI. Ikke validert" in text(render("ownBlock", {"__args": [{}, "kommuneøkonomi"]}))
+    assert "Vi har selv koblet «kommuneøkonomi» til siden. Koblingen er et utkast fra KI: Claude Opus 5.6 (AI), 28.12.2026. Ikke validert" in text(render("ownBlock", {"__args": [{}, "kommuneøkonomi"]}))
     assert "Vi har selv koblet" not in text(render("ownBlock", {"__args": [{}, "lovendringer"]}))
 
 
