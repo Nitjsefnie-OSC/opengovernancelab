@@ -91,7 +91,16 @@ The hard checks also stopped data on GitHub twice that afternoon, for a row with
 3. Merge last, without the mark, a pull request that changes only page files (`python scripts/portal_data.py page-side` lists them). Its data has the same key, so the build is short.
 4. When it is live, `data/portal_data.json` on the site says `"taken": true`. If it says `false`, the build made everything itself: the site is right, and it took longer.
 
-At most three publishes a day, at about 07:00, 13:00 and 19:00 in Norway, since each one costs credits. Outside those times only for a private person's name, a wrong statement of the law, or a broken site.
+Changes to the data are published three times a day, at about 07:00, 13:00 and 19:00 in Norway, since each publish costs credits. Outside those times only for a private person's name, a wrong statement of the law, or a broken site.
+
+### The fast lane for the user interface
+
+The owner said yes to this on 28 December 2026. A pull request that changes only page files goes out as soon as QA has passed it, up to ten times a day besides the three above, and more when the owner asks.
+
+1. QA reads small page-only pull requests first.
+2. The lane is open when `portal-data` is green for the newest commit on main. A merge that changes the data closes it until the data is made again, so changes to the data are merged together, not one by one.
+3. QA merges without the mark. When several are ready, all but the last carry `[skip netlify]`, and they share one publish.
+4. Everything already merged goes live with it, also changes to the data whose data is made.
 
 ## Next
 
