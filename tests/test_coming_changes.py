@@ -10,6 +10,7 @@ from ogl_publish.api import COMING_CHANGES_MISS, Api
 from ogl_publish.build import Build, BuildFailed, Input
 from ogl_publish.store import load
 from ogl_publish.steps import changetexts, comingchanges, duties, lawgraph, modeltext
+from ogl_publish.steps.changedsections import day_of
 from ogl_publish.steps.comingchanges import read_note
 
 from test_publish import DUTY, LAW, REG, REG_DUTY, S1, S2, document_file, get, legal_article, pack, small_graph
@@ -36,6 +37,41 @@ def said(text: str) -> list[tuple]:
 ])
 def test_a_note_is_read_act_by_act(text, found):
     assert said(text) == found
+
+
+# Issue #1070: only a date that follows "i kraft" or "ikr." is the day a change comes into force. The notes are Lovdata's, word for word,
+# from the pack of 28 Dec 2026: under a section of tvangsfullbyrdelsesloven and under chapter I of lov 13 desember 2013 nr. 110.
+HISTORIC = ("Overskriften tilføyd ved lov 11 jan 2013 nr. 3 (ikr. 1 juni 2013 iflg. res. 24 mai 2013 nr. 533), endret ved lov 25 april 2025 nr. 12 (i kraft 1 jan 2026 iflg. res. 10 juni 2025 nr. 967, "
+            "med unntak i saker om utlegg, se ikrafttredelsesvedtaket bokstav a, se tidligere historisk versjon datert 20. juni 2025 for loven slik den lød før endringene).")
+DEATHS = ("Endret ved lov 21 des 2020 nr. 170 (ikr. 1 jan 2021. Ved ikrafttredelsen gjelder skatteloven § 9-7 for fastsettelse av inngangsverdi mv. (skattemessig kontinuitet) "
+          "for formuesobjekt ervervet ved arv etter dødsfall før 1. januar 2014, når arvingen overtar rådigheten over arven fra og med 1. januar 2021).")
+
+
+@pytest.mark.parametrize("note, act, day", [(HISTORIC, "law:2025-04-25-12", "2026-01-01"), (DEATHS, "law:2020-12-21-170", "2021-01-01")])
+def test_a_later_date_in_the_parenthesis_is_no_start_day(note, act, day):
+    assert [a["times"] for a in read_note(note) if a["act"] == act] == [[("in_force", day, None)]]
+    assert day_of([note], act, day, "2026-12-28") == (day, "note", [])
+
+
+@pytest.mark.parametrize("words, days", [   # the other ways the pack writes a start day, word for word
+    ("ikr. for den offentlige helsetjenesten fra 1 jan 2003 iflg. res. 20 des 2002 nr. 1623", ["2003-01-01"]),
+    ("i kraft straks og 1 juli 2006", ["2006-07-01"]),
+    ("ikr. hhv. 1 apr 1996 og 1 juli 1996", ["1996-04-01", "1996-07-01"]),
+    ("i kraft for krav forfalt tidligst 1 mars 2002", ["2002-03-01"]),
+    ("i kraft straks, men 1 jan 2025 for statsforvalteren", ["2025-01-01"]),
+    ("i kraft straks men 1 jan 2025 for statsforvalteren", ["2025-01-01"]),
+])
+def test_a_start_day_is_read_after_the_words_that_say_so(words, days):
+    (act,) = read_note(f"Endret ved lov 15 juni 2001 nr. 53 ({words}).")
+    assert act["times"] == [("in_force", day, None) for day in days]
+
+
+def test_power_that_is_delivered_is_not_the_word_for_in_force():
+    """Forskrift 21 des 2022 nr. 2457, word for word: "kraft som leveres" is electric power, and the day is one the change has effect from."""
+    note = ("Tilføyd ved forskrift 21 des 2022 nr. 2457 (med virkning fra og med inntektsåret 2023 og med virkning for kontrakter mellom kraftprodusent og strømleverandør "
+            "inngått i 2022, 2023 og 2024 og for kraft som leveres fra og med 1 jan 2023).")
+    (act,) = read_note(note)
+    assert act["times"] == [("effect", "2023-01-01", None)]
 
 
 def lovdata_file(dokid: str, title: str, body: str) -> str:
