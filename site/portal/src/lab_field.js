@@ -50,6 +50,7 @@ const labField = (() => {
   }
 
   async function open(asked) {
+    const movedOn = pageWatch();
     const docs = [...new Set(String(asked || "").split("+").filter(id => /^(law|forskrift):[\w-]+$/.test(id)))].slice(0, MOST_LAWS);
     visit("Lab: flere lover");
     const top = [trailBar(), el("p", {}, el("span", { class: "tag draft merke-utkast" }, "Første utkast")), el("p", { class: "crumbs" }, link("lab", "Lovlab"), docs.length ? [" › ", link("lab/felt", "Flere lover")] : "")];
@@ -59,6 +60,7 @@ const labField = (() => {
       foot(null); return;
     }
     const { laws, missing } = await readLaws(docs);
+    if (movedOn()) return;
     const page = bench(docs, laws);
     show(top, el("h1", { class: "small" }, "Lovlab: " + (laws.length === 1 ? laws[0].name : number(laws.length) + " lover og forskrifter samtidig")),
       missing.length ? el("p", { class: "error" }, "Vi fant ikke dette i dataene, så det er ikke med: " + missing.join(", ") + ".") : null, page.node,
