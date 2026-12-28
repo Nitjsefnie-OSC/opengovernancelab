@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
+import html
 import json
+import os
 import re
+import subprocess
 from pathlib import Path
 
+import pytest
+from ogl_publish.portal import page
+
+from test_portal_layout import CHROME
 from test_rundskriv_comments_portal import needs_node, render, text
 
 SRC = Path(__file__).resolve().parents[1] / "site" / "portal" / "src"
@@ -82,3 +89,40 @@ def test_the_page_says_what_older_years_lack_and_what_the_figures_are_not():
 def test_nothing_plays_by_itself_and_less_motion_draws_no_flight():
     assert re.findall(r"(?<!function )\bplay\(\)", JS) == ["play()"]   # only when a period is pressed; the button has the function itself
     assert "if (!still()) for (let i = next" in JS and "playing && !still()" in JS
+
+
+RUN = """
+<!doctype html><meta charset="utf-8"><pre id="out"></pre><script>
+const frame = document.createElement("iframe"); frame.style.cssText = "width:480px;height:900px"; frame.src = "index.html#utforsk"; document.body.append(frame);
+const wait = ms => new Promise(done => setTimeout(done, ms));
+frame.addEventListener("load", async () => {
+  await wait(1500); const d = frame.contentDocument, at = id => d.getElementById("xp-" + id), out = {};
+  const seen = () => ({ ...Object.fromEntries(["tplay", "tmore", "tshow", "tline", "tperiods"].map(id => [id, at(id).getClientRects().length > 0])), high: at("time").offsetHeight, says: [at("tplay").textContent, at("tmore").textContent, at("tmore").getAttribute("aria-expanded")] });
+  out.folded = seen(); at("tmore").click(); await wait(100); out.open = seen(); at("tmore").click(); await wait(100); out.again = seen();
+  at("tplay").click(); await wait(300); at("tplay").click(); await wait(100); out.on = seen(); at("tmore").click(); await wait(100); out.period = seen(); at("tmore").click(); at("toff").click(); await wait(100); out.off = seen();
+  frame.style.width = "1300px"; await wait(200); out.wide = seen();
+  document.getElementById("out").textContent = JSON.stringify(out);
+});
+</script>
+"""
+
+
+@pytest.mark.skipif(CHROME is None and not os.environ.get("CI"), reason="Chrome or Chromium is needed to open the page")
+def test_where_the_picture_is_narrow_the_line_of_time_is_one_row_until_it_is_asked_for(tmp_path: Path):
+    nodes = [{"id": n["id"], "t": n["t"], "name": n["name"], "m": [0], **({"unreviewed": True, "generated_by": {"model": "m", "version": "1"}, "drafted": "2026-12-24"} if n["t"] == "service" else {})} for n in MODEL["nodes"]]
+    whole = {"data": {"ministries": ["Finansdepartementet"], "nodes": nodes, "links": [[2, 0], [3, 0]], "left_out": {"forms": 0, "services": 0, "guidance": 0}, "without_a_ministry": 0}}
+    answers = {"/pyramid": whole, "/twin-time": {"data": {**ANSWER, "budgets": None}}, "/coming-changes": {"data": [], "page": {}}}
+    build = {"build": {"id": "x", "law_data_as_of": {}}, "provenance": [], "caveats_nb": []}
+    stub = f"<script>const answers = {json.dumps(answers)}, api = async path => {{ if (!answers[path]) throw Object.assign(new Error('x'), {{ failed: true }}); return {{ ...{json.dumps(build)}, ...answers[path] }}; }};</script>"
+    (tmp_path / "index.html").write_text(page(SRC.parent).replace('<script src="reader.js"></script>', stub), "utf-8")
+    (tmp_path / "run.html").write_text(RUN, "utf-8")
+    done = subprocess.run([CHROME, "--headless", "--no-sandbox", "--disable-gpu", "--no-proxy-server", "--allow-file-access-from-files", f"--user-data-dir={tmp_path / 'profile'}",
+                           "--virtual-time-budget=20000", "--dump-dom", (tmp_path / "run.html").as_uri()], capture_output=True, text=True, timeout=120)
+    found = re.search(r'<pre id="out">(.+?)</pre>', done.stdout, re.S)
+    assert found, done.stderr[-2000:]
+    out = json.loads(html.unescape(found[1]))
+    shown = lambda step: [name for name in ("tplay", "tmore", "tshow", "tline", "tperiods") if out[step][name]]  # noqa: E731
+    assert shown("folded") == ["tplay", "tmore"] == shown("again") == shown("off") and out["folded"]["high"] < 80 and out["folded"]["says"] == ["Spill av siste år", "Vis tidslinjen", "false"]
+    assert shown("open") == ["tplay", "tmore", "tshow", "tline", "tperiods"] == shown("period") and out["open"]["says"][1:] == ["Skjul tidslinjen", "true"]
+    assert shown("on") == ["tplay", "tmore", "tshow", "tline"] and out["on"]["says"][1:] == ["Periode", "false"]   # while it plays, only the periods are folded
+    assert shown("wide") == ["tplay", "tshow", "tline", "tperiods"]   # where there is room nothing is folded, and there is nothing to unfold
