@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import subprocess
 import tarfile
 import zipfile
 from datetime import date
@@ -20,6 +22,7 @@ from tvilling_pack import energy, ks, nature, places, shape, statistics
 from tvilling_pack.web import SourceError, Web, blocks
 
 TODAY = date(2026, 12, 28)
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class Answers(Web):
@@ -279,3 +282,20 @@ def test_what_a_full_run_brings_is_what_the_page_lists():
     """The jobs name their files here, so that a new one is not forgotten in the list the page reads its words from."""
     brought = {"base.json", "krets-*.json", "bydel2.json", "oil.json", *(f"lag-{name}.json" for name in ("kabel", "ref", "hydro", "wind", "grid", "zone", "farm", "area", "fish", "gear", "spawn", "dep", "min", "right", "skole", "bhg", "brann", "tilf"))}
     assert brought == set(FILES) and set(PARTS) == {"ages", "money_by_age", "administration", "bydeler", "kostra_groups", "earlier_names", "ks"}
+
+
+# --- the build script
+
+def test_a_night_without_the_pack_still_publishes(tmp_path: Path):
+    script = (ROOT / "scripts/netlify_build.sh").read_text("utf-8")
+    part = script[script.index('step "the pack for /tvilling/ from the monthly job"'):script.index("# Has the new build quietly lost something")]
+    run = 'set -euo pipefail\nstep() { :; }\n' + part + 'echo "ARGS" ${surfaces[@]+"${surfaces[@]}"}\n'
+    env = {"PATH": os.environ["PATH"], "WORK": str(tmp_path), "PYTHON": "false"}
+    without = subprocess.run(["bash", "-c", run], env=env, capture_output=True, text=True, timeout=30)
+    assert without.returncode == 0 and without.stdout.splitlines() == ["NO PACK FOR /tvilling/ in this build.", "ARGS"]
+    (tmp_path / "tvilling-pack").mkdir()
+    (tmp_path / "tvilling-pack" / "pack.json").write_text("{}", "utf-8")
+    given = subprocess.run(["bash", "-c", run], env=env, capture_output=True, text=True, timeout=30)
+    assert given.returncode == 0 and given.stdout.splitlines() == [f"ARGS --tvilling-pack {tmp_path}/tvilling-pack"]
+    (export,) = [line for line in script.splitlines() if "-m ogl_publish export" in line]
+    assert '${surfaces[@]+"${surfaces[@]}"}' in export
