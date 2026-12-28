@@ -253,7 +253,7 @@ def test_the_ministries_site_and_lovdata_are_never_asked():
 @needs_node
 @pytest.mark.parametrize("fact, said, not_said", [
     ({"passages": [SAID], "proof": "words", "no_proof": None, "also": [{"title": "Tabellen", "url": "https://example.no/tabell.csv"}]}, ["Står i kilden", f"«{SAID}»", "Se også", "Tabellen"], "Ikke vist"),
-    ({"passages": [], "proof": None, "no_proof": "refused", "also": []}, ["Ikke vist med kildens ord", "slipper ikke programmer inn", "Åpne kilden og se selv."], "Står i kilden"),
+    ({"passages": [], "proof": None, "no_proof": "refused", "also": []}, ["Ikke vist med kildens ord", "slipper ikke programmet vårt inn", "Åpne kilden og se selv."], "Står i kilden"),
     ({"passages": [], "proof": None, "no_proof": "not_read", "also": []}, ["Ikke vist med kildens ord", "svarte ikke da siden ble laget"], "Står i kilden"),
     ({"passages": [], "proof": None, "no_proof": "not_found", "also": []}, ["Ikke vist med kildens ord", "fant ikke igjen ordene"], "Står i kilden"),
 ])
