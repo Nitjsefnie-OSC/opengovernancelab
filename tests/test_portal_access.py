@@ -124,6 +124,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const press = key => { d.activeElement.dispatchEvent(new w.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); return [items().indexOf(d.activeElement), ...stops()]; };
   out.stops = [items().length, ...stops()]; items()[0].focus();
   out.keys = ["ArrowRight", "ArrowRight", "ArrowRight", "ArrowLeft", "Home", "End"].map(press);
+  const stop = d.getElementById("xp-motion"), state = () => [stop.textContent, !stop.hidden, tick.classList.contains("stopped")];
+  out.ticker = [state()]; stop.click(); out.ticker.push(state()); stop.click(); out.ticker.push(state());
   } catch (error) { out.error = String(error.stack || error); }
   document.getElementById("out").textContent = JSON.stringify(out);
 })();
@@ -157,3 +159,11 @@ def test_the_headings_on_a_ministry_page_skip_no_level():
     js = (SRC / "ministry.js").read_text("utf-8")
     assert 'el("h4"' not in js and 'el("h3", {}, "Dette fant Riksrevisjonen")' in js   # they stand under the part's h2
     assert 'closest("[role=toolbar]")' in (ROOT / "scripts" / "accessibility_check.mjs").read_text("utf-8")   # one stop is no fault there
+
+
+def test_a_button_with_words_stops_and_starts_the_twins_ticker(pressed: dict):
+    assert pressed["ticker"] == [["Stopp bevegelsen", True, False], ["Start bevegelsen", True, True], ["Stopp bevegelsen", True, False]]   # WCAG 2.2.2
+    css = (SRC / "explore.css").read_text("utf-8")
+    assert "#xp .tick.stopped div{animation-play-state:paused}" in css
+    # with less motion asked for the ticker stands still, and there is nothing for the button to do
+    assert re.search(r"@media\(prefers-reduced-motion:reduce\)\{#xp \.tick div\{animation:none\}.*#xp \.news #xp-motion\{display:none\}\}", css)
