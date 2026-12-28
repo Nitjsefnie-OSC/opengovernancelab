@@ -219,7 +219,7 @@ function ownSources(name, sources, code) {
 }
 // Most kommuner have no summary from AI (issue #635). The page says so first, in one line, and leads to what it does have.
 const noSummary = (name, code) => el("p", { class: "soft not-in-note", id: "k-uten-ki" }, "Siden har ikke en oppsummering fra KI for " + name + " nå. Du kan ",
-  link("landet", "se hvordan det står til i alle kommuner"), " eller ", link(workbench.address(code), "lage en sak med tallene for kommunen"), ".");
+  link("landet", "se hvordan det står til i alle kommuner"), " eller ", link(workbenchWays.address(code), "lage en sak med tallene for kommunen"), ".");
 const notKnown = (name, said) => el("section", { class: "group", id: "k-vet-ikke" }, el("h2", { class: "small" }, "Dette vet siden ikke"),
   el("ul", {}, ["Om " + name + " oppfyller kravene i lovene.", "Hva statlige tilsyn har funnet i " + name + ".", said ? "Kommunens budsjett og økonomiplan som tall år for år. Det oppsummeringen fra KI sier om dem, er lest i kommunens egne dokumenter." : "Kommunens budsjett og økonomiplan. Oppsummeringen fra KI, som leser slike dokumenter, er foreløpig bare skrevet for noen få kommuner.", "Hvordan " + name + " ligger an mot sin KOSTRA-gruppe.", "Hva det koster å gjøre det loven krever som et minimum."].map(t => el("li", {}, t))),
   el("p", {}, "Siden kan ikke brukes som bevis på at kommunen følger loven."));

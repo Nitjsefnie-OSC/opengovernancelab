@@ -52,6 +52,7 @@
   body { margin:0; background:var(--bg); color:var(--ink); font: 1.0625rem/1.6 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   .wrap { max-width: var(--page); margin: 0 auto; padding: 0 20px; }
   .skip { position:absolute; left:-999px; top:8px; background:var(--ink); color:var(--bg); padding:10px 16px; border-radius:4px; z-index:40; }   /* above the header, which stays at the top of a wide screen (QA on PR 356) */
+  .on-its-way { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); margin:0; padding:10px 16px; border-radius:4px; background:var(--ink); color:var(--bg); white-space:nowrap; z-index:40; }   /* a part of the portal that is being fetched (issue #1072) */
   .skip:focus { left: 8px; }
   a { color: var(--link); text-underline-offset: 3px; }
   a:hover { text-decoration-thickness: 2px; }

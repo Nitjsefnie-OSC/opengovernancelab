@@ -366,13 +366,34 @@ function show(...nodes) { view.replaceChildren(...nodes.flat(4).filter(n => n !=
 // not get through is passed on, so the view fails as a whole and says so (issue #449); it is never shown as "not in the data".
 function notThere(error) { if (error && error.failed) throw error; return null; }
 // The same for one part of a view: plain words and a button that asks for that part again.
-const notFetched = (what, again) => el("div", { class: "notfetched" }, el("p", { class: "error", role: "alert" }, "Vi fikk ikke hentet " + what + " akkurat nå. Det betyr ikke at noe mangler."),
-  el("p", {}, el("button", { type: "button", onclick: again }, "Prøv igjen")));
+const notFetched = (what, again, label = "Prøv igjen") => el("div", { class: "notfetched" }, el("p", { class: "error", role: "alert" }, "Vi fikk ikke hentet " + what + " akkurat nå. Det betyr ikke at noe mangler."),
+  el("p", {}, el("button", { type: "button", onclick: again }, label)));
 function fail(error) {
-  const again = error && error.failed ? el("p", {}, el("button", { type: "button", onclick: () => route() }, "Prøv igjen")) : null;
+  const again = error && error.failed ? el("p", {}, el("button", { type: "button", onclick: () => route() }, "Prøv igjen")) : error && error.reload ? el("p", {}, el("button", { type: "button", onclick: () => location.reload() }, "Last siden på nytt")) : null;
   show(el("h1", { class: "small" }, error && error.failed ? "Vi fikk ikke hentet siden" : "Det gikk ikke"),
     el("p", { class: "error", role: "alert" }, error && error.failed ? "Vi fikk ikke hentet dataene akkurat nå. Det kan være en feil hos oss eller i nettforbindelsen din. Det betyr ikke at opplysningene mangler. Prøv igjen om litt." : error.message), again);
   foot(null);
+}
+
+// Large parts that few readers open are files of their own and come when they are opened (issue #1072). page.html says which, and the
+// build writes the files of each part here (ogl_publish.portal.split). LATER is empty where the page is joined whole: the part is here
+// already. The name of a file holds a mark of what is in it, so a page that has stood open since before the portal was updated asks for a
+// file that is gone, and says so.
+const LATER = {};
+const partsAsked = new Map();
+function fetchPart(name) {
+  const get = file => new Promise((done, lost) => {
+    const node = file.endsWith(".css") ? el("link", { rel: "stylesheet", href: file }) : el("script", { src: file });
+    node.addEventListener("load", done);
+    node.addEventListener("error", () => { node.remove(); lost(file); });
+    document.head.append(node);
+  });
+  const again = file => new Promise(done => setTimeout(done, 400)).then(() => get(file));   // a fault in passing is tried once more, as for the data
+  if (!partsAsked.has(name)) partsAsked.set(name, Promise.all((LATER[name] || []).map(file => get(file).catch(again))).catch(() => {
+    partsAsked.delete(name);
+    throw Object.assign(new Error("Vi fikk ikke hentet denne delen av portalen. Portalen kan være oppdatert siden du åpnet den. Last siden på nytt."), { reload: true });
+  }));
+  return partsAsked.get(name);
 }
 
 // Whether a law or regulation was in force on the day of Lovdata's pack (issue #255). The build reads Lovdata's own field

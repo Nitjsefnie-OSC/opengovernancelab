@@ -37,6 +37,7 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/scenario_laws.json    the choices in the simulator with the sections each touches, an AI model's ties, for the scenarios in Lovlab
     data/budget_ties.json      which posts of the state budget pay for what a law or a section is about, an AI model's pairs, for the money in Lovlab
     data/pyramid.json          every law and regulation with what stands under it, by layer and ministry, for the pyramid in Utforsk
+    data/pyramid_picture.json  the part of it the small pyramid on the front page draws
     data/state_budget.json     the state budget by chapter and post, spending and income, this year and the next; only when the build has it
     data/reference_series.json  oil and gas, electricity, fish and minerals, year by year, with the publishers' own forecasts; only when the build has them
     data/service_use.json      the users of eleven public services by age, what one costs, and the hours worked since 1970; only when the build has them
@@ -148,6 +149,8 @@ HEADERS = """/*
 /data/*
   Cache-Control: public, max-age=300
   Access-Control-Allow-Origin: *
+/parts/*
+  Cache-Control: public, max-age=31536000, immutable
 /feed/*
   Content-Type: application/atom+xml; charset=utf-8
   Cache-Control: public, max-age=300
@@ -587,7 +590,10 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
     if api._has_table(db, "budget_tie"):  # the money in Lovlab: law and state budget, an AI model's pairs
         writer.write("data/budget_ties.json", api.budget_ties_of(db))
     # What the pyramid in Utforsk draws (issue #497): a file of its own, asked for only when a reader opens it.
-    writer.write("data/pyramid.json", {"build": manifest["build_id"], **pyramid.of(db, api.decrees_in_force(db))})
+    whole = pyramid.of(db, api.decrees_in_force(db))
+    writer.write("data/pyramid.json", {"build": manifest["build_id"], **whole})
+    # The small one on the front page (issue #1072): fetched on every first visit, so it holds only what that picture draws.
+    writer.write("data/pyramid_picture.json", {"build": manifest["build_id"], **pyramid.picture(whole)})
     # The shared figures of the state budget: asked for by the budget view in Utforsk, Lovlab and the simulators.
     budget = statebudget.of(ministry.rows_of(db)(statebudget.TABLE))
     if budget:
@@ -1168,7 +1174,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
     if forward := address.redirects(site_url):
         (out / "_redirects").write_text(forward, "utf-8")
     if site is not None:
-        from .portal import page
+        from .portal import served
         for path in sorted(site.iterdir()):
             if path.is_file():
                 shutil.copy2(path, out / path.name)
@@ -1176,7 +1182,11 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
             if path.is_file() and path.suffix in (".html", ".js", ".css", ".json"):
                 (out / "demo" / path.parent.name).mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, out / "demo" / path.parent.name / path.name)
-        (out / "index.html").write_text(plainpages.front(page(site)), "utf-8")  # joined from site/src when the parts are there (issue #179)
+        front, later = served(site)  # joined from site/src when the parts are there (issue #179); the large ones as files of their own (issue #1072)
+        (out / "index.html").write_text(plainpages.front(front), "utf-8")
+        for name, text in later.items():
+            (out / name).parent.mkdir(exist_ok=True)
+            (out / name).write_text(text, "utf-8")
     db.close()
     links = outsidelinks.rows(outsidelinks.collect(out))  # after the site's own files, whose links count too
     parts, texts = outsidelinks.in_parts(links)
