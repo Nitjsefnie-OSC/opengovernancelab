@@ -52,7 +52,8 @@ def run_in_chrome(tmp: Path, script: str, address: str = "", build=None) -> dict
 
 def copies(build, tmp: Path, pages: dict[str, str]) -> dict:
     """What the two buttons copy on each page of the build, by the page's name."""
-    return run_in_chrome(tmp, "portal_short_note_run.html", "#" + quote(json.dumps(pages)), build)
+    found = run_in_chrome(tmp, "portal_short_note_run.html", "#" + quote(json.dumps(pages)), build)
+    return {name: found[name] for name in pages}   # and not the parts that the run page puts together itself
 
 
 @pytest.fixture(scope="module")
