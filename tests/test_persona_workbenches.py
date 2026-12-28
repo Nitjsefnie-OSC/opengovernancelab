@@ -539,6 +539,41 @@ def test_every_model_and_day_behind_the_text_is_named_once_and_only_when_its_wor
     assert not any("fra KI" in line for line in section_report("(s.skip = ['tjenester'], said())", services=services))
 
 
+MAKER = {"generated_by": {"model": "A", "version": "1"}, "written_on": "2026-12-22"}
+SHARED = [{"id": f"t{n}", "label": f"Tjeneste {n}", "recipients": None, "sections": [{"section_id": "s1", "by": by, **MAKER}]} for n, by in enumerate(("section", "duty", "place", "place", "place", "place"))]
+TIES = [{"service_type_id": "t2", "via": "named"}, {"service_type_id": "t3", "via": "chapter", "chapter_title": "Byggesak"}, {"service_type_id": "t4", "via": "document"}]
+
+
+@needs_node
+def test_every_service_of_the_shared_answer_is_in_the_list_with_what_ai_tied_it_to():
+    """Issue #1028: the top said one service must be checked, and the list and the copied text said that AI had tied none."""
+    services = section_report(f"sectionReport.servicesOf({json.dumps(SHARED)}, {json.dumps(TIES)})")
+    told = [line.removeprefix("Analyse fra KI: ") for line in section_report("said()", services=services) if "Tjeneste " in line]
+    assert told == ["KI har koblet 1 tjeneste til paragrafen ut fra teksten i den: Tjeneste 0.", "KI har også koblet 1 tjeneste til paragrafen ut fra plikten i den: Tjeneste 1.",
+                    "KI har også koblet 1 tjeneste til paragrafen ut fra overskriften: Tjeneste 2.", "KI har også koblet 1 tjeneste til kapitlet «Byggesak», ikke til paragrafen selv: Tjeneste 3.",
+                    "KI har også koblet 1 tjeneste til hele loven, ikke til paragrafen selv: Tjeneste 4.", "KI har også koblet 1 tjeneste til kapitlet eller loven, ikke til paragrafen selv: Tjeneste 5."]
+    title = "layer('tjenester').title"
+    assert section_report(title, services=services) == "tjenester KI har koblet til paragrafen, kapitlet eller loven"
+    assert section_report(title, services=services[3:]) == "tjenester KI har koblet til kapitlet eller loven" and section_report(title, services=services[:3]) == "tjenester KI har koblet til paragrafen"
+    assert "KI har ikke koblet noen tjeneste til paragrafen. Listen over tjenester er ikke komplett." in section_report("said()", services=[])
+
+
+COST = {"text": "Det er netto driftsutgifter i 2025.", "refs": [{"publisher": "SSB", "title": "Tabell 12367", "url": "https://www.ssb.no/statbank/table/12367", "date": "Tall for 2025"}], "functions": 2, "own": True, "amount": "658 tusen kr"}
+
+
+@needs_node
+def test_the_cost_of_the_shared_answer_stands_in_the_list_where_no_service_area_has_accounts():
+    without, area = "Vi kan derfor ikke si hva kommunene bruker.", {"id": "a", "label": "Prøving", "cost_lines": []}
+    line = {"id": "c", "label": "Prøving", "net": 5, "year": "2025", "kommuner": 3, "users": None, "group_id": None}
+    for areas in (None, [], [area]):
+        told = section_report("[layer('kostnad').lead, layer('kostnad').title, m.ground.same.map(x => x.text), said()]", areas=areas, cost=COST)
+        assert told[:3] == ["658 tusen kr", "brukte kommunene netto på tjenestene", ["Kommunene brukte til sammen 658 tusen kr netto på KOSTRA-funksjonene til tjenestene i listen."]]
+        assert "Regnestykke fra Forvaltningstvilling Norge: " + COST["text"] in told[3] and not any(without in line for line in told[3])
+    assert section_report("layer('kostnad').title", areas=[], cost={**COST, "own": False}) == "brukte fylkeskommunene netto på tjenestene"
+    assert section_report("layer('kostnad').lead", areas=[{**area, "cost_lines": [line]}], cost=COST) == "5 tusen kr"   # the service area says more
+    assert any(without in line for line in section_report("said()", areas=[], cost=None))
+
+
 @needs_node
 def test_without_ais_text_each_alternative_asks_the_reader_for_the_reasons_until_they_are_written():
     told = section_report("said()")
