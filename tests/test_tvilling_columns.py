@@ -118,13 +118,11 @@ YEARS = {
         '"2040"', '"Innbyggere 2026"', '"80 år og eldre i 2040"', '" kommuner får minst 12 % over 80 år i 2040"',
         '" kommuner blir minst 12 prosent av innbyggerne 80 år eller eldre i 2040, i SSBs hovedalternativ. I dag gjelder det "',
     },
-    # from when EU's rules are read
-    "rader.js": {'"EU-regler fra 2024 til nå"'},
+    "rader.js": set(),
     "trykk.js": {
-        '"Vedtatt i EU fra 2024 til nå. Ingen norsk lov eller forskrift viser til dem ennå. Noen kan være uten betydning for Norge. Nyeste først."',
         '"desember 2026"',   # when AI tied the services to the laws
     },
-    "hvem-hvor.js": {'"SSBs gruppering av kommuner som ligner i størrelse og økonomi. Grupperingen fra 2020, brukt på dagens kommuner."'},   # the grouping's own year
+    "hvem-hvor.js": set(),
     "vindu-ramme.js": set(),
     "kart-filter.js": set(),
     # the same column names, and the day AI wrote the questions
@@ -132,7 +130,7 @@ YEARS = {
         '"18–66 år i 2040"', '"28. desember 2026"', '"80+ i 2026"', '"80+ i 2040"', '"Brukere til 2040"', '"EU-regler fra 2024 til nå som ingen norsk regel viser til ennå. Noen kan være uten betydning for Norge."', '"Folketall til 2040"', '"Innbyggere 2026"', '"Under 18 år i 2026"', '"Under 18 år i 2040"',
     },
 }
-NUMBERS = {"flater.js": ["2023", "2025"], "temaer.js": ["2026", "2040"], "olje.js": ["1996"], "grunn.js": ["2014"], "kart-filter.js": ["2015"]}   # the number of the petroleum law, where days are counted from, and the first year of the bydeler's incomes
+NUMBERS = {"flater.js": ["2023", "2025"], "temaer.js": ["2026", "2040"], "olje.js": ["1996"], "grunn.js": ["2014"]}   # the number of the petroleum law and where days are counted from
 STRING = r"\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`"
 BY = 'const bY = (text) => text.replaceAll("{Y}", DATA.money.years.at(-1)).replaceAll("{Y-1}", DATA.money.years.at(-1) - 1);'
 
@@ -208,3 +206,52 @@ def test_a_layer_on_the_map_says_when_it_was_read():
     assert 'lagRead = (k) => dayRead(HAZ4.includes(k) ? MAP?.read : ABOUT?.outside_read_on);' in layers and "read: m.read," in page
     assert 'NOLAG.has(k) ? "Dette laget mangler akkurat nå. " : "Henter … "' in layers and "NOLAG.add(k);" in layers
     assert "mx = wide ? most(\"k\") : lev === \"b\" ? most(\"b\")" in page, "the size of a sign follows the largest kommune in the data"
+
+
+# Every window with details that holds what AI made ("ki") or what a program found ("pr"), so that what is downloaded from it says so too.
+WINDOWS = {
+    "trykk.js": {"money": "ki", "wait": "pr", "dept": "ki"},
+    "hvem-hvor.js": {"org": "ki"},
+}
+
+
+def _windows(name: str) -> dict[str, str]:
+    """What each window is made from: from its name to the next one's."""
+    code = _code(name)
+    starts = [(m.start(), m[1] or m[2]) for m in re.finditer(r"\bWT2\.(\w+) = async \(|(?<=[{,] )async (\w+)\(\w*\) \{", code)] if "WT2" in code else []
+    return {window: code[at:end] for (at, window), (end, _) in zip(starts, [*starts[1:], (len(code), "")], strict=False)}
+
+
+def test_what_is_downloaded_from_a_window_says_what_ai_made():
+    """Rows copied out of a window lose the sign that stood beside them, so the window itself says it (rule 4)."""
+    for path in sorted(SRC.glob("*.js")):
+        windows = _windows(path.name)
+        assert set(windows) == set(WINDOWS.get(path.name, {})), f"{path.name}: {sorted(windows)}"
+        for window, code in windows.items():
+            by_ai = WINDOWS[path.name][window] == "ki"
+            assert bool(re.search(r'\bname: [^{}]{1,60}, ai: \[ ?"", ', code)) == by_ai, f"{path.name}: {window}"
+            assert by_ai or (code.count('norske_regler_koblet_av: "Et program. Ikke validert."') == 1 and code.count("Et program har funnet hvilke norske regler de berører. Ikke validert.") == 1)
+            assert by_ai or "kib(" not in code, f"{path.name}: {window}"
+    if (SRC / "vindu-ramme.js").is_file():
+        frame = _code("vindu-ramme.js")
+        words = 'v.ai[1] + " " + kiWords(v.ai[2] || undefined, v.ai[3])'
+        assert f"laget_av_ki: !!v.ai, ...(v.ai ? {{ ki: {words} }} : {{}})," in frame
+        assert f'(v.ai ? "\\n\\n" + {words} + "." : "") +' in frame
+        assert 'v.ai ? kib(v.ai[1], v.ai[2] || undefined, v.ai[3]) : null, el("h2", {}, v.name)' in frame
+
+
+def test_the_rows_and_lists_ai_made_keep_their_mark_in_the_table_and_the_window():
+    if not (SRC / "rader.js").is_file():
+        pytest.skip("comes with a later part")
+    rows, money = _code("rader.js"), _code("trykk.js")
+    assert 'put(o, "feil", 7, { ai: 1, ' in rows, "the faults are AI's findings"
+    assert "if (org0) cols.push({ ...org0, off: 1, v: (r) => org0.v(r) });" in rows, "the whole column is copied, with its mark"
+    assert 'kib("KI har koblet lovene til postene. Ikke kontrollert."), el("h3", {}, "Lover KI har koblet til postene")' in money
+
+
+def test_the_years_of_the_bydeler_come_with_their_figures():
+    if not (SRC / "kart-filter.js").is_file():
+        pytest.skip("comes with a later part")
+    code = _code("kart-filter.js")
+    assert "if (b2?.years) [" in code and "v[j].map((x, y) => [b2.years[y], x])" in code and "Object.entries(b2.of)" in code
+    assert "euFrom = () => yearOf(DATA.eu.reduce((m, e) => (e[2] != null && e[2] < m ? e[2] : m), TODAY));" in _code("trykk.js")
