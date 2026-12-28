@@ -855,6 +855,16 @@ def test_each_section_has_its_own_day_and_not_the_one_in_the_header():
 
 
 @needs_node
+def test_when_to_look_gives_the_coming_day_and_never_the_one_in_the_header():
+    """QA on PR 1140: "Når" could be given the header's day and no test failed."""
+    said = last_change(change(1, applies="2027-01-01"), change(2, applies="2027-01-01"), then='D.whenOf(news, "law")')
+    assert said == "Se på de endrede paragrafene først. For § 1 og § 2 trer endringen i kraft 1.1.2027. Se på listen igjen neste gang loven endres."
+    assert [last_change(then=f'D.whenOf(news, "{kind}")') for kind in ("law", "forskrift")] == ["Se på listen igjen når loven endres.", "Se på listen igjen når forskriften endres."]
+    source = (ROOT / "site/portal/src/workbench_duties.js").read_text("utf-8")
+    assert '"Når: "), D.whenOf(news, kind))' in source and "in_force" not in source   # what the page itself writes
+
+
+@needs_node
 def test_a_change_that_applies_in_parts_says_each_day_and_where_a_day_is_read():
     said = last_change(change(1, others=("2028-07-01",)), change(2, applies=None, others=("2027-01-01",)), change(3, read="header"), then="news[0].days")
     assert said == ["For § 1 gjelder endringen fra 1.7.2026. Deler av endringen trer i kraft 1.7.2028.", "For § 3 gjelder endringen fra 1.7.2026. Noten oppgir ingen dato, så datoen er fra hodet i loven.",

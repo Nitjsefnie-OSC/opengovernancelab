@@ -60,6 +60,9 @@ const dutyList = (() => {
           : (one.length === 1 && own[0].applies_from ? when(own[0]) + " " : "") + "Lovdatas merknader sier ikke at den endret noen av paragrafene på listen.") };
     });
   }
+  // "Når" on the first screen: each day the changes on the list apply from, or when to look again.
+  const whenOf = (news, kind) => { const days = news.flatMap(c => c.days);
+    return days.length ? "Se på de endrede paragrafene først. " + days.join(" ") + " Se på listen igjen neste gang loven endres." : "Se på listen igjen når " + (kind === "law" ? "loven" : "forskriften") + " endres."; };
   const measured = m => ({ label: LABEL.sum, text: "I en test på paragrafer som nevner kommunen, fant programmet bak den første listen " + number(FOUND_IN_TEST[m.kind]) + " av 100 paragrafer med en plikt i " + (m.kind === "law" ? "lover" : "forskrifter") + ". Med flere ordregler ble det " + number(WITH_MORE_WORDS[m.kind]) + ". KI laget fasiten, og ingen jurist har kontrollert den.", refs: [TEST] });
   const checked = m => ({ label: LABEL.sum, text: "Vi har også kontrollert alle listene samlet mot merknadene i KF Delegeringsreglement. Da hadde de omtrent " + number(IN_REGISTER[m.kind]) + " av 100 paragrafer med en plikt i " + (m.kind === "law" ? "lover" : "de seks forskriftene registeret dekker") + ". KI avgjorde hva som er en plikt der listene manglet noe. Etterpå har vi lagt til flere paragrafer, og andelen er ikke regnet på nytt for alle.", refs: [REGISTER] });
   const LACKS = ["Listen er ikke komplett. En plikt kan stå i en paragraf som ikke nevner kommunen.", "Lokale forskrifter og de fleste rundskriv er ikke med.", "Listen viser ikke om kommunen følger loven."];
@@ -94,7 +97,7 @@ const dutyList = (() => {
     if (!m.hasMore) p("Flere mulige plikter, funnet med flere ordregler og av KI, er ikke med. Vi har ikke data om dem nå.");
     return list();
   }
-  return { VERDICTS, FOLLOW, FOUND_IN_TEST, WITH_MORE_WORDS, IN_REGISTER, LACKS, rowsOf, markOf, marksOf, followOf, put, changed, changesOf, tally, measured, checked, empty, missingOf, textOf };
+  return { VERDICTS, FOLLOW, FOUND_IN_TEST, WITH_MORE_WORDS, IN_REGISTER, LACKS, rowsOf, markOf, marksOf, followOf, put, changed, changesOf, whenOf, tally, measured, checked, empty, missingOf, textOf };
 })();
 
 async function dutyHome(says) {
@@ -129,7 +132,7 @@ async function dutyBench(id) {
   const loose = [...rows.program, ...rows.ai].some(r => !r.number.startsWith("§")), sections = loose ? await everyRow(path + "/sections").catch(notThere) : null, own = new Map((sections ? sections.data : []).map(s => [s.id, lovdataAddresses(d, s).own]));
   if (movedOn()) return;
   const at = r => !r.number.startsWith("§") ? own.get(r.id) || d.eli || "https://api.lovdata.no/" : d.eli ? "https://lovdata.no/" + (kind === "law" ? "lov/" : "forskrift/") + id.split(":")[1] + "/" + r.number.replace(/\s/g, "") : "https://api.lovdata.no/";
-  const news = changes ? D.changesOf([...rows.program, ...rows.ai].sort((a, b) => a.order - b.order), changes.data, [whole]) : [], days = news.flatMap(c => c.days), changeOf = r => news.filter(c => c.of.has(r.id)).map(c => c.of.get(r.id)).join(" ");
+  const news = changes ? D.changesOf([...rows.program, ...rows.ai].sort((a, b) => a.order - b.order), changes.data, [whole]) : [], changeOf = r => news.filter(c => c.of.has(r.id)).map(c => c.of.get(r.id)).join(" ");
   const m = { changes: changes ? news : null, name, title: "Plikter i " + lowerFirst(name), kind, rows, hasMore: !!more, address: at, code: "", areas: [], figures: null, duties: null, lawSource: {},
     facts: [{ label: workbench.LABEL.fact, text: name + " har " + sectionReport.count(d.sections, "paragraf", "paragrafer") + " i dataene.", refs: [whole] }, ...news] };
   const quotes = ["ha nødvendige rutiner og prosedyrer", "avdekke og følge opp avvik og risiko for avvik"], rule = control && quotes.every(q => control.data.text.includes(q)) ? { label: workbench.LABEL.fact, text: "Kommunedirektøren skal etter kommuneloven § 25-1 blant annet «" + quotes[0] + "» og «" + quotes[1] + "».", refs: [{ publisher: "Lovdata", title: "Kommuneloven § 25-1", url: control.data.lovdata_url || "https://api.lovdata.no/", date: stands }] } : null;
@@ -169,5 +172,5 @@ async function dutyBench(id) {
       [el("p", {}, "Velg hvordan hver plikt skal følges opp. Skriv en rolle, ikke navnet på en person."), rule ? el("ul", { class: "wb-facts" }, statement(rule)) : null, el("p", { class: "note" }, "KI har ikke skrevet forslag til oppfølging. Det må dere bestemme."), followBox]];
   };
   return workbench.bench({ key: "jurist." + id, m, areas: [], first: D.empty, parts, textOf: D.textOf, missingOf: D.missingOf, into: "kvalitetssystemet eller et regneark", pick: "", nameOf: () => m.title, visited: "Plikter: " + short(name, 24), bodies: [first, more, doc].filter(Boolean),
-    heads: () => [el("p", {}, link("arbeidsbenk/jurist", "Velg en annen lov"), " · ", link("duties-doc/" + enc(id), "Listen i Forvaltningstvilling Norge")), el("p", { class: "overline" }, "Arbeidsbenk · Juss og internkontroll"), el("h1", { class: "small" }, "Hvilke av disse er plikter for dere?"), el("p", { class: "lead" }, name), el("p", { class: "wb-when" }, el("strong", {}, "Når: "), days.length ? "Se på de endrede paragrafene først. " + days.join(" ") + " Se på listen igjen neste gang loven endres." : kind === "law" ? "Se på listen igjen når loven endres." : "Se på listen igjen når forskriften endres.")] });
+    heads: () => [el("p", {}, link("arbeidsbenk/jurist", "Velg en annen lov"), " · ", link("duties-doc/" + enc(id), "Listen i Forvaltningstvilling Norge")), el("p", { class: "overline" }, "Arbeidsbenk · Juss og internkontroll"), el("h1", { class: "small" }, "Hvilke av disse er plikter for dere?"), el("p", { class: "lead" }, name), el("p", { class: "wb-when" }, el("strong", {}, "Når: "), D.whenOf(news, kind))] });
 }
