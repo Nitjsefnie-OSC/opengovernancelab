@@ -199,6 +199,14 @@ def test_a_brief_whose_figures_changed_goes_out_and_the_build_is_still_published
     assert build.notes["kommune_brief"]["refused"] == [{"region_code": "0301", "reasons": [f"figures_changed: {fingerprint(READ)}"]}]
 
 
+def test_a_whole_float_is_the_same_figure_and_a_changed_figure_is_not():
+    """Issue #1039: figures read back from the database are floats, and the build's are integers."""
+    ints = {"key:net_interest:2025": 7, "key:free_reserve:2025": 0, "key:net_loan_debt:2025": 97, "pop:80+:2040": 90}
+    assert fingerprint({name: float(value) for name, value in ints.items()}) == fingerprint(ints)
+    for other in (8, 8.0, 7.1):
+        assert fingerprint({**ints, "key:net_interest:2025": other}) != fingerprint(ints)
+
+
 def test_a_brief_is_not_judged_as_a_text_on_law_and_the_other_way_round(tmp_path: Path):
     build = with_briefs(tmp_path, held())
     assert build.notes["model_text"]["drafts"] == 1 + len(REASONS) and build.notes["kommune_brief"]["briefs"] == 1

@@ -197,8 +197,11 @@ def loose_digits(text: str) -> list[str]:
 
 
 def fingerprint(values: Mapping[str, float]) -> str:
-    """One hash of the figures a brief rests on, so the file can say which ones were read without holding any of them."""
-    return hashlib.sha256("\n".join(f"{name}={values[name]!r}" for name in sorted(values)).encode()).hexdigest()
+    """One hash of the figures a brief rests on, so the file can say which ones were read without holding any of them.
+
+    A whole float is the same figure as the integer: SSB gives 7, and the database's ``real`` column gives it back as 7.0."""
+    plain = {name: int(v) if isinstance(v, float) and v.is_integer() else v for name, v in values.items()}
+    return hashlib.sha256("\n".join(f"{name}={plain[name]!r}" for name in sorted(plain)).encode()).hexdigest()
 
 
 def _is_basis(told: Any) -> bool:
