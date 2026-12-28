@@ -16,15 +16,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
-from law_graph_agent.private_persons import NAME_LEFT_OUT, names_in
-
 from ..build import Build
+from ..people import without_people
 from ..tables import Column, Table
 
 INPUT = "form_definitions"
@@ -34,11 +32,6 @@ COVERS = "the previews without the time they were fetched"
 WORDS_ONLY, HOLDERS = ("heading", "text", "notice"), ("group", "repeated")
 KINDS = (*WORDS_ONLY, *HOLDERS, "short", "long", "date", "time", "address", "one", "list", "many", "file", "person", "organisation", "map", "other")
 PAGE_KEYS, FIELD_KEYS = ("title", "sometimes", "fields"), ("kind", "label", "help", "required", "sometimes", "options", "fields")   # what the page draws; nothing else is passed on
-PHONE_LEFT_OUT = "(telefonnummer utelatt)"
-_PHONE = re.compile(r"(?<!\d)(?:(?:\+|00)47 ?)?(?:\d{2} \d{2} \d{2} \d{2}|\d{3} \d{2} \d{3}|\d{8})(?!\d)")
-_NAMED = r"[A-ZÆØÅ][\w-]+(?: (?:[A-ZÆØÅ]\.|[A-ZÆØÅ][\w-]+)){1,4}(?! (?:fylkes)?kommune)(?![\w-])"
-# A name after the word for the role is a name also when the first name is one ``names_in`` does not know.
-_IN_A_ROLE = re.compile(rf"(\b(?:(?i:saksbehandler(?:en)?|saksansvarlig|kontaktperson(?:en)?)(?: er| heter)?[ ,:–-]+|(?i:behandlet av): ?))({_NAMED})")
 
 PREVIEW = Table(
     name="form_preview", sources=(INPUT,),
@@ -77,16 +70,6 @@ def every(fields: Iterable[Mapping[str, Any]]) -> Iterable[Mapping[str, Any]]:
     for f in fields:
         yield f
         yield from every(f.get("fields") or [])
-
-
-def without_people(text: str | None) -> str | None:
-    """The text with NAME_LEFT_OUT in the place of each person's name, and without a phone number on the same line, which is then that person's."""
-    if not text:
-        return text
-    out = _IN_A_ROLE.sub(lambda m: m[1] + NAME_LEFT_OUT, text)
-    for name in sorted(names_in(out), key=len, reverse=True):
-        out = out.replace(name, NAME_LEFT_OUT)
-    return text if out == text else "\n".join(_PHONE.sub(PHONE_LEFT_OUT, line) if NAME_LEFT_OUT in line else line for line in out.split("\n"))
 
 
 def kept(part: Mapping[str, Any], keys: Iterable[str] = PAGE_KEYS) -> dict[str, Any]:

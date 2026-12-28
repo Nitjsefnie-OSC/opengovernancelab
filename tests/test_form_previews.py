@@ -303,7 +303,9 @@ def test_a_person_in_a_forms_metadata_or_words_is_in_no_file_of_the_export(tmp_p
     build = with_preview(make_build(tmp_path), tmp_path, {**record, **PERSONAL, "title": "Søknad til Kari Plassholder", "pages": [{"title": "Kari Plassholder", "fields": [group], **PERSONAL}]})
     assert [c["check"] for c in build.checks if not c["passed"]] == []
     dist = tmp_path / "dist"
-    export(load(build.write(tmp_path / "builds"), tmp_path / "served"), dist)
+    database = load(build.write(tmp_path / "builds"), tmp_path / "served")
+    export(database, dist)
+    assert b"Plassholder" not in database.read_bytes() and "Plassholder" not in json.dumps(get(Api(database), "/v1/form-previews/altinn-app:nfk:klage"), ensure_ascii=False)
     files = [dist / "data/form_previews.json", *(dist / "data/form_preview").glob("*.json")]
     assert len(files) == 2
     for path in files:
@@ -319,9 +321,20 @@ def test_a_person_in_a_forms_metadata_or_words_is_in_no_file_of_the_export(tmp_p
 
 
 @pytest.mark.parametrize("text", [
-    "Saksbehandlers navn", "Informasjon om kontaktperson", "Kontaktperson: Nordre Follo kommune", "behandlet av Statens vegvesen", "Mottak og koordinering, telefon 90 00 00 00", "Er saken behandlet av styret?", "Jan Mayen", "", None])
+    "Saksbehandlers navn", "Informasjon om kontaktperson", "Kontaktperson: Nordre Follo kommune", "behandlet av Statens vegvesen", "Mottak og koordinering, telefon 90 00 00 00", "Er saken behandlet av styret?", "Kontakt Nibio Gårdskart", "Ta kontakt med Nordre Follo kommune", "Kontakt Statens Vegvesen", "Kontakt Eiendomsregisteret", "Jan Mayen", "", None])
 def test_words_that_name_nobody_stay_as_the_form_has_them(text):
     assert formpreviews.without_people(text) == text
+
+
+@pytest.mark.parametrize("before", ["ta kontakt med vår saksbehandler: ", "Kontaktperson er ", "Seniorrådgiver ", "Ta kontakt med ", "Kontakt ", "Oslo v/", "Behandlet av: "])
+def test_a_made_up_name_after_the_word_for_a_role_is_left_out_and_the_check_stops_it(before, tmp_path: Path):
+    text = f"Spørsmål om skjemaet kan rettes til oss, eller {before}Plassholdine K. Oppdiktet på (e-postadresse utelatt)."
+    cleaned = formpreviews.without_people(text)
+    assert cleaned == f"Spørsmål om skjemaet kan rettes til oss, eller {before}[navn utelatt] på (e-postadresse utelatt)."
+    path = tmp_path / "one.json"
+    for words, faults in ((text, ["data/form_preview/*.json: the text of 'help' names a person"]), (cleaned, [])):
+        path.write_text(json.dumps({"pages": [{"fields": [{"kind": "notice", "help": words}]}]}), "utf-8")
+        assert list(privacy.file_faults(path, "data/form_preview/one.json")) == faults
 
 
 def test_the_check_of_the_whole_export_stops_a_field_that_names_a_case_worker(tmp_path: Path):
