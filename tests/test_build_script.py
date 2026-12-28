@@ -88,6 +88,8 @@ def test_the_build_script_passes_every_input_the_build_takes():
     call += " ".join(re.findall(r"guides\+=\((--[a-z-]+) ", script))   # passed only when a guide page could be read (issue #454)
     assert '${outlook[@]+"${outlook[@]}"}' in call
     call += " ".join(re.findall(r"outlook\+=\((--[a-z-]+) ", script))   # one for each source that could be read (issue #636)
+    assert '${fact_words[@]+"${fact_words[@]}"}' in call
+    call += " ".join(re.findall(r"fact_words=\((--[a-z-]+) ", script))   # passed when the file was made (issue #669)
     assert '${ministries[@]+"${ministries[@]}"}' in call
     call += " ".join(re.findall(r"ministries\+=\((--[a-z-]+) ", script))   # each passed only when its source could be read (issue #634)
     assert '${previews[@]+"${previews[@]}"}' in call
@@ -205,6 +207,7 @@ case "$what" in
   "lovtidend repeals") echo "{}" > "$out/repeals.jsonl" ;;
   "lovtidend local") echo "{}" > "$out/local_regulations.jsonl" ;;
   "ogl_ontology.services "*) echo "{}" > "$out/service_types.jsonl" ;;
+  "fact_words.py") if [ "$what" = "$FAILS" ]; then exit 1; fi; echo "{}" > "$out"; echo "[words] 1 places" ;;
   "run_asserted.py") echo "{}" | tee "$WORK/form-links/service_law_links_asserted.jsonl" > "$WORK/kor-links/service_law_links_asserted.jsonl" ;;
   "run_kommune_costs.py") echo "{}" | tee "$out/group_links.jsonl" > "$out/kommune_service_costs.jsonl" ;;
 esac
@@ -415,6 +418,16 @@ def test_a_guide_page_that_cannot_be_read_does_not_stop_the_build_and_the_log_sa
     given = (tmp_path / "failed" / "calls.build").read_text("utf-8")
     assert "--service-guides" not in given and "--rundskriv-comments" in given and "[guides] not every page" in run.stdout
     assert "because of a source" not in run.stderr and "start check_graph.py" in calls   # no source is blamed, and no step stops for it
+
+
+@needs_bash
+def test_the_sources_words_go_to_the_build_and_a_night_without_them_goes_on(tmp_path):
+    """Issue #669: a source that does not answer stops nothing. The facts then say on the page that their words are missing."""
+    run, _ = _recorded(tmp_path / "read")
+    assert run.returncode == 7 and "--fact-words " in (tmp_path / "read" / "calls.build").read_text("utf-8") and "[words] 1 places" in run.stdout
+    run, _ = _recorded(tmp_path / "failed", fails="fact_words.py")
+    assert run.returncode == 7, run.stderr
+    assert "--fact-words" not in (tmp_path / "failed" / "calls.build").read_text("utf-8") and "[words] not every source gave its words" in run.stdout
 
 
 @needs_bash
