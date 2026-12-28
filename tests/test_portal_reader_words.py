@@ -31,6 +31,8 @@ CASES = [
     ("kapII", "II", "Kapittel II"),
     ("kapIII", "III", "Kapittel III"),
     ("kapIV", None, "Kapittel IV"),
+    # issue #1076: one roman letter, and the title is that letter (forskrift 1964-07-16-3905 and lov 2013-12-13-110, chapter I)
+    ("kapI", "I", "Kapittel I"), ("kapV", "V", "Kapittel V"), ("kapI", "I.", "Kapittel I."), ("kapI", None, "Kapittel"), ("kapR", "Råd", "Råd"),
     ("kap3", "3. Delegering av myndighet", "Kapittel 3. Delegering av myndighet"),
     ("vedlegg3", "Vedlegg 3 Skjema for melding", "Vedlegg 3 Skjema for melding"),
     ("vedlegg3", None, "Vedlegg 3"),
