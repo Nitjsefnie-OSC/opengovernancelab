@@ -26,6 +26,15 @@ async function run() {
     links: all(".ki-refs a").map(a => a.href), unlinked: all(".ki-body .ki-kind").filter(k => !k.parentElement.querySelector(".ki-refs a")).length, buttons: all(".ki button").length, folds: all(".ki details:not(.proof-fold) > summary").map(words), grounds: all(".ki-points > li").map(li => words(li.querySelector("details.proof-fold"))), inside: words(at(".ki-in .proof")), firstOpen: !!at(".ki-points > li > ul.proof") };
   out.saved = words(at("#view > [role=status]")); out.note = frame.contentWindow.eval("noteText()");
   await open("service-types", () => /Hvilke tjenester finnes/.test(words(at("h1")) || ""));
+  // The services as a picture, with some of the state's that are not sorted by area (issue #943). The small build has none of those, so two are given to the page.
+  out.services = await frame.contentWindow.eval(`(async () => { const real = api, asked = [], pause = ms => new Promise(r => setTimeout(r, ms)), at = s => document.querySelector(s), words = n => n.textContent.replace(/\\s+/g, " ").trim(), made = { model: "m", version: "1" };
+    const more = ["Løyve til romferd", "Tilskudd til romferd"].map((label, i) => ({ label, body: "Romstyret", ministry: "Romdepartementet", read: "page", service_type_id: null, written_on: "2026-12-27", generated_by: made, sources: [{ url: "https://example.no/" + i, source: "own_page" }] }));
+    api = async (path, ...rest) => { asked.push(path); if (path === "/state-services") return { data: more }; const b = await real(path, ...rest); return path === "/service-types" ? { ...b, page: { ...b.page, sources: { ...b.page.sources, more_of_the_state: 2 } } } : b; };
+    try { await serviceTypesView(); const dots = document.querySelectorAll(".sv-dot").length, drawing = at(".sv-svg"), press = key => { const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }); drawing.dispatchEvent(e); return [e.defaultPrevented, words(at(".sv-says h3") || at(".sv-says"))]; };
+      const first = document.querySelectorAll(".sv-dot title")[0].textContent, last = [...document.querySelectorAll(".sv-dot title")].pop().textContent, before = asked.includes("/state-services"), lead = words(at(".lead"));
+      const keys = { end: press("End"), home: press("Home") }, field = at("#tjeneste-filter"), look = async value => { field.value = value; field.dispatchEvent(new Event("input", { bubbles: true })); await pause(400); return { count: words(at(".count")), rest: at("#flere-statlige") ? words(at("#flere-statlige").parentElement) : null }; };
+      const found = await look("romferd"), empty = await look("");
+      return { dots, first, last, before, lead, keys, found, empty, after: asked.filter(p => p === "/state-services").length }; } finally { api = real; } })()`);
   await open("kommune", () => words(at("h1")) === "Oslo"); out.remembered = frame.contentWindow.location.hash;
   type(at("#tjeneste-finn"), "eldre"); out.byName = { groups: groups(), says: words(at("#k-tjenester [role=status]")) };
   type(at("#tjeneste-finn"), "§ 2"); out.bySection = groups();

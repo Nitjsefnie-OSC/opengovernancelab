@@ -59,7 +59,9 @@ function meetingNote(sheet, name, steps) {
 }
 // With no matter in the address: the matters there is a page for, the reader's own kommune first.
 async function meetingList() {
+  const movedOn = pageWatch();
   const [body, all] = await Promise.all([api("/decision-sheets").catch(notThere), api("/kommuner").catch(notThere)]), home = mineKommune();
+  if (movedOn()) return;
   const sheets = (body ? body.data : []).filter(s => s.region_code && kiMarked(s)), name = Object.fromEntries((all ? all.data : []).map(k => [k.region_code, k.region_name]));
   const one = s => el("li", {}, link(meetingAddress(s), s.question), el("div", { class: "soft" }, name[s.region_code] || "")), own = home ? sheets.filter(s => s.region_code === home.code) : [], others = sheets.filter(s => !own.includes(s));
   show(el("p", { class: "overline" }, "Kommunalpolitikk"), el("h1", { class: "small" }, "Før møtet"), el("p", { class: "lead" }, "Få saken kort, spørsmål å ta med, og hva du kan gjøre i møtet."),
@@ -71,8 +73,10 @@ async function meetingList() {
   foot(...[body, all].filter(Boolean));
 }
 async function meetingView(id) {
+  const movedOn = pageWatch();
   if (!id) return meetingList();
   const [body, all, can] = await Promise.all([api("/decision-sheets").catch(notThere), api("/kommuner").catch(notThere), api("/meeting-steps").catch(notThere)]);
+  if (movedOn()) return;
   const sheet = body ? body.data.find(s => s.id === id && kiMarked(s)) : null;
   if (!sheet) {
     const gone = leftOutOf(body).find(x => x.id === id);

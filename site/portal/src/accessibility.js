@@ -67,7 +67,9 @@ function measured(run, apart) {
     openInUtforsk: run.openInUtforsk + apart.filter(a => /^utforsk/.test(a.route)).reduce((n, a) => n + a.open, 0), openLeft: run.openLeft + more("left") };
 }
 async function accessibilityView() {
+  const movedOn = pageWatch();
   const r = measured(ACCESSIBILITY_RUN, MEASURED_APART), body = await api("/build").catch(() => null);
+  if (movedOn()) return;
   const items = (...lines) => el("ul", {}, lines.map(l => el("li", {}, l)));
   const part = (title, ...nodes) => el("section", { class: "group", style: "margin-top:28px" }, el("h2", { class: "small" }, title), nodes);
   show(el("p", { class: "overline" }, "Om nettstedet"), el("h1", { class: "small" }, "Tilgjengelighetserklæring"),

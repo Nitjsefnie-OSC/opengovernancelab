@@ -4,7 +4,9 @@
 // The model is named in that mark only (AGENTS.md, rule 4). The story names no model and no maker: the owner found that it read like marketing.
 const ABOUT_TEXT = { written: "2026-12-27", model: "Claude Opus 5.6" };
 async function projectView() {
+  const movedOn = pageWatch();
   const body = await api("/build").catch(() => null);
+  if (movedOn()) return;
   const part = (title, ...nodes) => el("section", { class: "group", style: "margin-top:28px" }, el("h2", { class: "small" }, title), nodes);
   const items = lines => el("ul", {}, lines.map(l => el("li", {}, l)));
   const out = (href, words) => el("a", { href, rel: "noopener" }, words);

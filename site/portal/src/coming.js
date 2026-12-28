@@ -89,6 +89,7 @@ const coming = (() => {
     return { node, chosen };
   }
   async function view(asked, focusId, focusDate) {
+    const movedOn = pageWatch();
     const scope = scopeOf(asked), on = scope === "alle" ? {} : { on: scope }, list = el("div", {}), rows = [];
     let chosen = [], last;
     const load = async (after, button) => {
@@ -107,6 +108,7 @@ const coming = (() => {
     const body = await load(null, null);
     // A link to one change, from "Lovendringer", can lead to a row further down than the first page.
     for (let b = body; focusId && b.page.next_after && !rows.some(e => e.document_id === focusId && (e.date || "") === (focusDate || "")); ) b = await load(b.page.next_after, list.lastChild);
+    if (movedOn()) return;
     const t = body.page, n = scope === "alle" ? t.changes : t["on_" + scope], dated = scope === "alle" ? t.dated : t["dated_on_" + scope];
     // The day with most changes says more than the next day, which can have one.
     const perDay = new Map(); for (const e of rows) if (e.date && e.date > today()) perDay.set(e.date, (perDay.get(e.date) || 0) + 1);
