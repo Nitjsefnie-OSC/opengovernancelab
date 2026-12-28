@@ -28,6 +28,8 @@ python -m ssb_pxweb population --out data/derived/ssb --date 2026-01-01
 
 The run fails (`ok: false`, exit code 1) when a kommune from Klass is missing in either table, when a cell has no value, or when an id occurs twice. Exit code 2 means a source could not be read and nothing was written.
 
+SSB lets one address ask 30 questions a minute, and wants large ones asked one after another ([its guide](https://www.ssb.no/en/api/pxwebapiv2)). The commands `population`, `service-users`, `accounts`, `function-totals`, `duty-indicators` and `state-services` keep to that, and ask once for a table where they have several questions to it (`together.py`, issue #951): about 140 questions in place of 250. A reader that asks for something new lists it in its `questions()`. `--shared DIR` lets the commands of one build use each other's answers; start each build with an empty folder.
+
 The connector does not group ages or link anything. That is done in [`ogl_ontology.groups`](../../ontology/README.md).
 
 Sex is summed over. The projection table is fetched five years at a time to stay under SSB's limit of 800,000 cells per request.

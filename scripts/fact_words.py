@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Fetch the sources' own words for the facts in the AI summaries that say where the words stand (issue #669).
+
+    python scripts/fact_words.py --drafts core/publish/drafts/model_drafts.jsonl --out FILE
+
+A fact with ``find`` in the drafts names a page or a file and a few fragments to search for (``ogl_publish.factwords``). This program opens
+each address once, finds the whole sentence or the whole line of a table round each fragment, and writes them to FILE for the build
+(``--fact-words``). So no words are typed into a draft, and what the portal shows is what the source said when it was read.
+
+**How a site is asked.** Through ``scripts/kommune_briefs/asking.py``: robots.txt first, lovdata.no and regjeringen.no never, and a site that
+refuses programs is left alone. One address at a time is asked for per site, with a pause.
+
+**A source that does not answer stops nothing.** With ``OGL_KEPT_DIR`` (the build's cache) what was read is kept. It is used for
+``KEPT_DAYS`` days without asking again, and for ``MOST_DAYS`` when the source does not answer, always with the day it was read. After that the fact stands
+without proof, and the page says so. The same goes for a source that no longer has the words.
+
+Exit codes: 0 every place gave its words; 1 at least one did not (the file is written, and the log names them).
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import html
+import json
+import os
+import re
+import sys
+import time
+import urllib.parse
+from collections.abc import Callable, Iterable, Mapping
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE / "kommune_briefs"))
+
+import asking  # noqa: E402
+import framsikt  # noqa: E402
+
+from ogl_publish import factwords  # noqa: E402
+from ogl_publish.kommunebrief import document_of  # noqa: E402
+
+DRAFTS = HERE.parent / "core" / "publish" / "drafts" / "model_drafts.jsonl"
+KEPT_DAYS, MOST_DAYS, PAUSE = 6, 30, 2.0
+FRAMSIKT = re.compile(r"https://[a-z]+\.framsikt\.net/[^#]+#/(?:generic|budsa)/([a-z0-9/-]+)")
+KEPT = "fact_words.json"
+
+
+def places(drafts: Iterable[Mapping[str, Any]]) -> dict[str, tuple[str, Mapping[str, Any]]]:
+    """Every place outside the build that a fact of the drafts looks in: its key, its address and what to look for."""
+    out = {}
+    for draft in drafts:
+        facts = draft.get("facts")
+        for fact in facts.values() if isinstance(facts, Mapping) else ():
+            if not isinstance(fact, Mapping) or not fact.get("find") or factwords.faults(fact):
+                continue   # the gate says what is wrong with it
+            url = fact.get("url") or draft["sources"][fact["source"]]["url"]
+            for place in filter(factwords.outside, fact["find"]):
+                out[factwords.key(url, place)] = (place.get("url", url), place)
+    return out
+
+
+def _pdf(body: bytes) -> tuple[list[str], list[str]]:
+    """The text in blocks of one size each, so that a heading is not read as the start of the sentence under it, and the lines as they are set."""
+    from kudos import pdf, remarks   # only when a file is read: it needs a package for it
+
+    blocks, lines, before = [], pdf.lines(body), None
+    for line in lines:
+        kind = round(line.size, 1)
+        blocks[-1:] = [remarks.add(blocks[-1], line.text)] if kind == before else [*blocks[-1:], line.text]
+        before = kind
+    return blocks, [line.text for line in lines]
+
+
+def _row(m: re.Match[str]) -> str:
+    """A row of a table as one line, with a bar between the cells."""
+    cells = [" ".join(framsikt.plain(c).split()) for c in re.findall(r"(?is)<t[dh]\b[^>]*>(.*?)</t[dh]>", m[0])]
+    return f"<p>{html.escape(' | '.join(cells))}</p>"
+
+
+def text_of(url: str, get: Callable[[str], bytes] = asking.get) -> tuple[list[str], list[str]]:
+    """The source as (the lines its sentences are looked for in, the lines its rows are looked for in)."""
+    if chapter := FRAMSIKT.match(url):
+        lines = framsikt.chapter(document_of(url), chapter[1]).splitlines()
+        if not any(lines):
+            raise OSError("the plan has no such chapter, or did not answer")
+        return lines, lines
+    body = get(url)
+    if body[:5] == b"%PDF-":
+        return _pdf(body)
+    text = body.decode("utf-8-sig", "replace")
+    if "<html" in text[:2000].lower():
+        text = framsikt.plain(re.sub(r"(?is)<tr\b.*?</tr>", _row, text))
+    lines = text.replace("\t", " | ").splitlines()
+    return lines, lines
+
+
+def _kept(folder: str | None, today: date) -> dict[str, dict[str, Any]]:
+    """What earlier runs found and is not too old, by key. A file of another shape is no answer."""
+    try:
+        held = json.loads((Path(folder) / KEPT).read_text("utf-8")) if folder else {}
+        fresh = held["rows"] if held.get("reader") == reader() else []
+        return {r["key"]: r for r in fresh if r["words"] and 0 <= (today - date.fromisoformat(r["read_on"])).days <= MOST_DAYS}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def reader() -> str:
+    """The code that reads, as one hash: words found by other code are looked for again."""
+    return hashlib.sha256(b"".join(Path(f).read_bytes() for f in (__file__, factwords.__file__, framsikt.__file__))).hexdigest()
+
+
+def run(wanted: Mapping[str, tuple[str, Mapping[str, Any]]], today: date, folder: str | None = None, get: Callable[[str], bytes] = asking.get, pause: float = PAUSE) -> list[dict[str, Any]]:
+    held = _kept(folder, today)
+    young = {k for k, r in held.items() if today - date.fromisoformat(r["read_on"]) < timedelta(days=KEPT_DAYS)}
+    sites: dict[str, dict[str, list[str]]] = {}
+    for k in (k for k in wanted if k not in young):
+        url = wanted[k][0]
+        sites.setdefault(urllib.parse.urlsplit(url).netloc, {}).setdefault(url, []).append(k)
+    found: dict[str, dict[str, Any]] = {k: held[k] for k in wanted if k in young}
+
+    def ask(addresses: Mapping[str, list[str]]) -> None:
+        for n, (url, keys) in enumerate(addresses.items()):
+            if n:
+                time.sleep(pause)
+            try:
+                text, why = text_of(url, get), factwords.NOT_FOUND
+            except (OSError, ValueError) as error:   # refused, no answer, or no file this program can read
+                text, why = None, factwords.NOT_READ
+                print(f"[words] {url} was not read: {error}")
+            for k in keys:
+                words = factwords.words_at(wanted[k][1], *text) if text else None
+                if text and not words:
+                    print(f"[words] {url} does not have all of {wanted[k][1].get('words', [])} {wanted[k][1].get('rows', [])}")
+                found[k] = {"key": k, "url": url, "words": words, "read_on": today.isoformat() if words else None, "why": None if words else why} if words or text or k not in held else held[k]
+
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(ask, sites.values()))
+    rows = [found[k] for k in sorted(wanted)]
+    if folder:
+        try:
+            Path(folder).mkdir(parents=True, exist_ok=True)
+            (Path(folder) / KEPT).write_text(json.dumps({"reader": reader(), "rows": [r for r in rows if r["words"]]}, ensure_ascii=False), "utf-8")
+        except OSError as error:   # what was read is there; only the next build goes without
+            print(f"[words] what was read was not kept: {error}")
+    return rows
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--drafts", type=Path, default=DRAFTS)
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args(argv)
+    wanted = places(json.loads(line) for line in args.drafts.read_text("utf-8").splitlines() if line.strip())
+    rows = run(wanted, date.today(), os.environ.get("OGL_KEPT_DIR"))
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), "utf-8")
+    missing = sum(not r["words"] for r in rows)
+    print(f"[words] {len(rows)} places, {len(rows) - missing} with the source's words, {missing} without")
+    return int(missing > 0)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

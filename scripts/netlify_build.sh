@@ -101,7 +101,10 @@ stopped() {
       tail -n 30 "$log" >&2
     fi
   done
-  echo "build stopped: step \"$STEP\", exit code $code, $(memory)${source:+; because of a source: $source could not be read, or its answer did not pass the checks${words:+ ($words)}}" >&2
+  # The shell can say that a killed command was "Hangup" or "Terminated" at any later point, also after the line below (issue #930):
+  # from here on its own words go nowhere, and only the last line is written to the log.
+  exec 3>&2 2> /dev/null
+  echo "build stopped: step \"$STEP\", exit code $code, $(memory)${source:+; because of a source: $source could not be read, or its answer did not pass the checks${words:+ ($words)}}" >&3
   return "$code"
 }
 trap stopped EXIT
@@ -205,21 +208,28 @@ beside dfo ask_dfo
 # on, with the newest answers it has kept, and says which day they are from; the script refuses it to every other build (issue #832).
 # The lists of committee hearings for the same sessions, with cases and deadlines, are asked for first, one request each and in
 # every build (issues #121 and #162). They are kept too, only for when Stortinget cannot be read: then the same rule holds as for the cases (issue #881).
+# The files of the two sessions are written to a folder of their own, and moved into place only when both are read, so that a build that fails or
+# is ended in between leaves no half set for the next build in the same work folder (issue #935).
 # Set OGL_STORTINGET_DIR to a folder that already holds stortinget_law_cases_{session}.jsonl files, and OGL_HEARINGS_DIR to
 # one that holds stortinget_hearing_list_{session}.jsonl and consultation_feed.jsonl, to build without asking.
 ask_stortinget() {
-  local sessions session
+  local sessions session asking="$CASES/.asking"
   sessions=$("$PYTHON" -c "import datetime; d = datetime.date.today(); y = d.year if d.month >= 10 else d.year - 1; print(f'{y - 1}-{y} {y}-{y + 1}')") || return 1
   if [ -n "$STORE" ] && [ -z "${INCOMING_HOOK_TITLE:-}${INCOMING_HOOK_URL:-}" ]; then
     # shellcheck disable=SC2086  # the sessions are two words
     if "$PYTHON" scripts/same_day.py take --store "$STORE/today" --out "$CASES" $sessions; then return 0; fi
   fi
+  rm -rf "$asking"  # what a run that was ended left there
+  mkdir -p "$asking"
   for session in $sessions; do
-    if "$PYTHON" -m stortinget law-cases "$session" --out "$CASES"; then continue; fi
+    if "$PYTHON" -m stortinget law-cases "$session" --out "$asking"; then continue; fi
+    rm -rf "$asking"
     # shellcheck disable=SC2086
     if [ -n "$STORE" ] && "$PYTHON" scripts/same_day.py older --store "$STORE/today" --out "$CASES" $sessions; then return 0; fi
     from_source "Stortinget" false || return 1
   done
+  mv "$asking"/* "$CASES"/ || return 1
+  rmdir "$asking"
   # shellcheck disable=SC2086
   if [ -n "$STORE" ]; then "$PYTHON" scripts/same_day.py keep --store "$STORE/today" --out "$CASES" $sessions; fi
 }
@@ -306,6 +316,8 @@ beside registers ask_registers
 # portal shows the day they were read (issue #547). With no such figures the build stops.
 # Each of the six is asked for once a day in UTC, as for the ministries' pages above: a build by day takes what an earlier build got the same day, and
 # only the nightly build always asks (issue #951). The log says how long SSB took to answer each.
+# SSB answers 30 questions a minute from one address. So the six share a folder for the length of this build: a table more than one of them needs is
+# asked for once, and they count the questions together. What one has asked for may be used by a later one, so all six say the time the first began.
 ssb_once() {  # ssb_once COMMAND FILE: the figures of one ssb_pxweb command
   local began
   if [ -s "$SSBDIR/$2" ]; then return 0; fi
@@ -313,23 +325,29 @@ ssb_once() {  # ssb_once COMMAND FILE: the figures of one ssb_pxweb command
     if "$PYTHON" scripts/same_day.py take --what "ssb-$1" --store "$STORE/today" --out "$SSBDIR"; then return 0; fi
   fi
   began=$SECONDS
-  from_source "SSB" "$PYTHON" -m ssb_pxweb "$1" --out "$SSBDIR" ${STORE:+--last-good "$STORE/ssb"} || return 1
+  from_source "SSB" "$PYTHON" -m ssb_pxweb "$1" --out "$SSBDIR" ${STORE:+--last-good "$STORE/ssb"} --shared "$SSBSHARED" --retrieved-at "$SSBASKED" || return 1
   echo "[ssb] $1: asked in $((SECONDS - began)) s"
   if [ -n "$STORE" ]; then "$PYTHON" scripts/same_day.py keep --what "ssb-$1" --store "$STORE/today" --out "$SSBDIR"; fi
 }
 ask_ssb() {
-  local began
+  local began kommuner=false SSBSHARED="$WORK/ssb-shared" SSBASKED
+  rm -rf "$SSBSHARED"
+  SSBASKED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  # Population has few and large questions. Between those with many it uses up less of what SSB allows in a minute, and the build waits less.
   if [ ! -s "$SSBDIR/ssb_kommune_accounts.jsonl" ]; then
-    ssb_once population ssb_population_by_age.jsonl || return 1
-    ssb_once service-users ssb_service_users.jsonl || return 1
+    kommuner=true
     ssb_once accounts ssb_kommune_accounts.jsonl || return 1
   fi
   ssb_once function-totals ssb_kostra_function_totals.jsonl || return 1
+  if [ "$kommuner" = true ]; then
+    ssb_once population ssb_population_by_age.jsonl || return 1
+    ssb_once service-users ssb_service_users.jsonl || return 1
+  fi
   # What KOSTRA counts for a duty, per kommune (issue #233): five small queries. The build sets the figures beside the section
   # each bears on; the ties are unreviewed and the build holds them there.
   ssb_once duty-indicators ssb_duty_indicators.jsonl || return 1
   began=$SECONDS
-  once_a_day state-services ssb_state_services.jsonl "$SSBDIR" "" "$PYTHON" -m ssb_pxweb state-services --out "$SSBDIR" ${STORE:+--last-good "$STORE/ssb"}
+  once_a_day state-services ssb_state_services.jsonl "$SSBDIR" "" "$PYTHON" -m ssb_pxweb state-services --out "$SSBDIR" ${STORE:+--last-good "$STORE/ssb"} --shared "$SSBSHARED" --retrieved-at "$SSBASKED"
   echo "[ssb] state-services: ready in $((SECONDS - began)) s"
 }
 beside ssb ask_ssb
@@ -364,6 +382,17 @@ ask_outlook() {
   "$PYTHON" -m kommune_outlook all --out "$OUTLOOKDIR" || echo "[outlook] not every source could be read: the kommune pages go out without it"
 }
 beside outlook ask_outlook
+
+# The sources' own words for the facts in the AI summaries that say where the words stand (issue #669): about ten pages and files, each asked for
+# once, and again only after six days (OGL_KEPT_DIR). A source that does not answer stops nothing: the page says that its words are missing.
+# Set OGL_FACT_WORDS to a file that is already made to build without asking.
+FACTWORDS="${OGL_FACT_WORDS:-$WORK/fact_words.jsonl}"
+ask_fact_words() {
+  if [ -n "${OGL_FACT_WORDS:-}" ]; then return 0; fi
+  rm -f "$FACTWORDS"
+  "$PYTHON" scripts/fact_words.py --out "$FACTWORDS" || echo "[words] not every source gave its words: those facts say so on the page"
+}
+beside fact_words ask_fact_words
 
 KVDIR="${OGL_KARTVERKET_DIR:-$WORK/kartverket}"
 mkdir -p "$KVDIR"
@@ -631,12 +660,16 @@ wc -l "$WORK/storting_law_cases.jsonl"
 # sources in the repository, and no model is called. Each text is let in by its gate or left out; what is wrong in a decision
 # sheet or a service itself stops the build. A new file of drafts is added to this line.
 # The duty finds (issues #327, #375) and what circulars ask of a kommune (issue #152) go to the build as files of their own, so that each table names the file its rows are from.
-awk 1 core/ontology/ogl_ontology/services/data/service_type_model_drafts.jsonl core/publish/drafts/model_drafts.jsonl core/publish/drafts/service_types.jsonl core/publish/drafts/section_service_ties.jsonl core/publish/drafts/service_count_ties.jsonl > "$WORK/model_drafts.jsonl"
+awk 1 core/ontology/ogl_ontology/services/data/service_type_model_drafts.jsonl core/publish/drafts/model_drafts.jsonl core/publish/drafts/service_types.jsonl core/publish/drafts/section_service_ties.jsonl core/publish/drafts/service_count_ties.jsonl core/publish/drafts/appeal_rules.jsonl > "$WORK/model_drafts.jsonl"
 
 step "build (stops here if a hard check fails)"
 wait_for outlook "What a kommune should see coming"
 if [ -f "$WORK/outlook.log" ]; then grep '^\[outlook\]' "$WORK/outlook.log" || true; fi
 outlook=()
+wait_for fact_words "The sources' own words for the facts in the summaries"
+if [ -f "$WORK/fact_words.log" ]; then grep '^\[words\]' "$WORK/fact_words.log" || true; fi
+fact_words=()
+[ ! -s "$FACTWORDS" ] || fact_words=(--fact-words "$FACTWORDS")
 wait_for form_definitions "The forms' definitions"
 if [ -f "$WORK/form_definitions.log" ]; then grep '^\[previews\]' "$WORK/form_definitions.log" || true; fi
 previews=()
@@ -667,6 +700,7 @@ rm -rf "$WORK/builds" "$WORK/served" dist
   ${publishers[@]+"${publishers[@]}"} \
   ${links[@]+"${links[@]}"} \
   ${outlook[@]+"${outlook[@]}"} \
+  ${fact_words[@]+"${fact_words[@]}"} \
   --graph-accuracy "$WORK/graph_accuracy.json" \
   --out "$WORK/builds" --publish
 build=$("$PYTHON" -c "import json; print(json.load(open('$WORK/builds/current.json'))['build_id'])")

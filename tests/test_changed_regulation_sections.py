@@ -1,0 +1,200 @@
+"""Changed sections in central regulations: whose note names the regulation's last change, from which day, and which forms rest on them (issue #754). No network."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from ogl_publish.api import Api
+from ogl_publish.build import Build, Input
+from ogl_publish.export import export
+from ogl_publish.steps import changedsections, changes, euacts, forms, lawgraph
+from ogl_publish.steps.changedsections import day_of
+from ogl_publish.store import load
+from test_publish import FORM, LAW, LAW_FILE, R1, REG, document_file, get, legal_article, pack, small_graph
+from test_portal_reader import run_reader
+from test_rundskriv_comments_portal import needs_node, render, text
+
+ACT = "forskrift:2026-06-26-1380"
+ACT_LINK = '<a href="forskrift/2026-06-26-1380">26 juni 2026 nr. 1380</a>'
+CHAPTER, SILENT, GONE = "forskrift:2003-03-03-3", "forskrift:2004-04-04-4", "forskrift:2005-05-05-5"
+R2, R3 = "section:2002-02-02-2:paragraf-2", "section:2002-02-02-2:paragraf-3"
+
+
+def header(act: str = "forskrift/2026-06-26-1380", day: str = "2026-06-26") -> str:
+    return (f'<dt class="lastChangedBy">Sist endret ved</dt><dd class="lastChangedBy"><a href="{act}">{act}</a></dd>'
+            f'<dt class="lastChangeInForce">Ikrafttredelse av siste endring</dt><dd class="lastChangeInForce">{day}</dd>')
+
+
+def with_note(article: str, note: str) -> str:
+    return article.removesuffix("</article>") + f'<article class="changesToParent">{note}</article></article>'
+
+
+FILES = {
+    # Two sections name the last change: one with a day of its own, one without. The third names only an older act.
+    REG: document_file("SF/forskrift/2002-02-02-2", "Forskrift om prøving", header(), "".join((
+        with_note(legal_article("1", "paragraf-1", "Tekst."), 'Endret ved <a href="forskrift/2010-05-05-500">forskrifter 5 mai 2010 nr. 500</a> (i kraft 1 juni 2010), '
+                                                              '<a href="forskrift/2026-06-26-1380">26 juni 2026 nr. 1380</a> (i kraft 1 juli 2027, tidligere § 4).'),
+        with_note(legal_article("2", "paragraf-2", "Tekst."), f"Tilføyd ved forskrift {ACT_LINK}."),
+        with_note(legal_article("3", "paragraf-3", "Tekst."), 'Endret ved forskrift <a href="forskrift/2010-05-05-500">5 mai 2010 nr. 500</a> (i kraft 1 juni 2010).')))),
+    # The note stands under the chapter, over a section that says nothing of the change.
+    CHAPTER: document_file("SF/forskrift/2003-03-03-3", "Forskrift med kapittel", header(),
+                           with_note('<section class="section" id="kapittel-1"><h2>Kapittel 1. Om prøving</h2>' + legal_article("1", "kapittel-1-paragraf-1", "Tekst.") + "</article>",
+                                     f"Kapitlet endret ved forskrift {ACT_LINK} (i kraft 1 juli 2026).").removesuffix("</article>") + "</section>"),
+    # The header names a change, and no note does.
+    SILENT: document_file("SF/forskrift/2004-04-04-4", "Forskrift uten note", header(),
+                          with_note(legal_article("1", "paragraf-1", "Tekst."), 'Endret ved forskrift <a href="forskrift/2010-05-05-500">5 mai 2010 nr. 500</a>.')),
+}
+
+
+def graph() -> dict:
+    whole = small_graph()
+    def section(document: str, anchor: str, number: str) -> dict:
+        return {"id": f"section:{document.split(':')[1]}:{anchor}", "type": "section", "law_id": document, "chapter_id": f"chapter:{document.split(':')[1]}:0", "number": number, "title": "Prøving", "status": "in_force"}
+    for document in (CHAPTER, SILENT):
+        whole["nodes"] += [{"id": document, "type": "forskrift", "title": "Forskrift", "lov_id": document.split(":")[1]},
+                           {"id": f"chapter:{document.split(':')[1]}:0", "type": "chapter", "law_id": document, "number": "0", "title": "Uten kapittel"}]
+    whole["nodes"] += [section(REG, "paragraf-2", "2"), section(REG, "paragraf-3", "3"), section(CHAPTER, "kapittel-1-paragraf-1", "1"), section(SILENT, "paragraf-1", "1")]
+    return whole
+
+
+def made(tmp: Path) -> Build:
+    path = tmp / "graph.json"
+    path.write_text(json.dumps(graph()), "utf-8")
+    lovdata = dict(source="lovdata", licence="NLOD-2.0", licence_verified=True, attribution="Lovdata, NLOD 2.0")
+    build = Build([Input(name="law_graph", path=str(path), **lovdata),
+                   Input(name="laws_pack", path=str(pack(tmp / "laws.tar.bz2", {"nl/nl-20010101-001.xml": LAW_FILE})), **lovdata),
+                   Input(name="regulations_pack", path=str(pack(tmp / "regs.tar.bz2", {f"sf/sf-{n}.xml": f for n, f in enumerate(FILES.values())})), **lovdata),
+                   Input(name="forms", path=str(path), source="brreg", licence="none", licence_verified=False, attribution="Brønnøysundregistrene"),
+                   Input(name="form_links", path=str(path), source="brreg", licence="none", licence_verified=False, attribution="Brønnøysundregistrene")])
+    for step in (lawgraph.run, euacts.run, changes.run):
+        step(build, {})
+    empty = {c.name: None for c in forms.FORM.columns}
+    build.add(forms.FORM, [{**empty, **{c.name: [] if c.type == "json" else False if c.type == "boolean" else 0 if c.type == "integer" else "x" for c in forms.FORM.columns if not c.nullable}, "id": FORM, "title": "Melding om prøving", "owner_name": "SKATTEETATEN"}])
+    link = {"form_id": FORM, "to_kind": "section", "in_build": True, "target_status": "current", "may_be_a_span": False, "section_number": "1", "reference_as_written": None, "title_as_written": None, "target_url": None}
+    build.add(forms.FORM_LINK, [{**link, "id": "l1", "to_id": R1, "to_document_id": REG}, {**link, "id": "l2", "to_id": R3, "to_document_id": REG}])
+    changedsections.run(build, {})
+    return build
+
+
+@pytest.fixture(scope="module")
+def build(tmp_path_factory) -> Build:
+    return made(tmp_path_factory.mktemp("changed"))
+
+
+@pytest.fixture(scope="module")
+def served(build, tmp_path_factory) -> Path:
+    tmp = tmp_path_factory.mktemp("served")
+    return load(build.write(tmp / "builds"), tmp / "served")
+
+
+def of(build: Build, document: str) -> dict[str, dict]:
+    return {r["section_id"]: r for r in build.rows("changed_section") if r["document_id"] == document}
+
+
+def test_a_note_on_one_section_gives_that_section_its_own_day_and_no_other_section_a_row(build):
+    rows = of(build, REG)
+    assert set(rows) == {R1, R2}   # § 3 names only an older act
+    assert (rows[R1]["act_id"], rows[R1]["applies_from"], rows[R1]["day_from"], rows[R1]["in_force"]) == (ACT, "2027-07-01", "note", "2026-06-26")   # the older act's day is not taken for it
+    assert (rows[R2]["applies_from"], rows[R2]["day_from"]) == ("2026-06-26", "header")
+    assert all(r["roles"] == ["amending_act"] and r["kind"] == "forskrift" and r["other_days"] == [] for r in rows.values())
+    assert (rows[R1]["forms"], rows[R2]["forms"]) == (1, 0)
+
+
+def test_a_day_in_the_header_is_not_given_to_an_act_when_the_header_may_mean_another(tmp_path, monkeypatch):
+    """QA on PR 983: the header named two acts, with the day after the other one."""
+    two = FILES[REG].replace('<dd class="lastChangedBy">', '<dd class="lastChangedBy"><a href="forskrift/2026-05-05-900">forskrift/2026-05-05-900</a> fra 2026-06-26, ')
+    monkeypatch.setitem(FILES, REG, two)
+    rows = of(made(tmp_path), REG)
+    assert (rows[R2]["applies_from"], rows[R2]["day_from"], rows[R2]["in_force"]) == (None, None, "2026-06-26") and rows[R1]["applies_from"] == "2027-07-01"
+
+
+def test_a_note_on_a_chapter_is_read_and_gives_no_section_a_row(build):
+    (note,) = [r for r in build.rows("regulation_change_note") if r["document_id"] == CHAPTER]
+    assert (note["stands_under"], note["anchor"], note["section_id"], note["act_id"]) == ("chapter", "kapittel-1", None, ACT)
+    assert of(build, CHAPTER) == {}
+
+
+def test_a_regulation_whose_header_names_a_change_that_no_note_names_is_counted_and_has_no_row(build):
+    assert of(build, SILENT) == {} and not [r for r in build.rows("regulation_change_note") if r["document_id"] == SILENT]
+    assert {r["document_id"]: r["sections_naming_the_act"] for r in build.rows("document_change") if r["document_id"] != LAW} == {REG: 2, CHAPTER: 0, SILENT: 0}
+    noted = build.notes["changed_sections"]
+    assert (noted["forskrift"]["rows"], noted["forskrift"]["documents_whose_last_change_names_no_section"], noted["forskrift"]["of_them_named_in_a_note_elsewhere_in_the_document"]) == (2, 2, 1)
+    assert noted["law"]["rows"] == 1 and noted["forskrift"]["day_from"] == {"note": 1, "header": 1}
+    assert [c["check"] for c in build.checks if not c["passed"]] == []
+
+
+def test_the_history_of_laws_has_nothing_from_the_notes_under_regulations(build):
+    assert {r["document_id"] for r in build.rows("section_change")} == {LAW}
+
+
+@pytest.mark.parametrize(("note", "found"), [
+    ("Endret ved forskrift 1 mars 2026 nr. 7 (i kraft 1 april 2026).", ("2026-04-01", "note", [])),
+    ("Endret ved forskrift 1 mars 2026 nr. 7 (tidligere § 4).", ("2026-03-01", "header", [])),
+    ("Endret ved forskrift 1 mars 2026 nr. 7 (med virkning fra 1 jan 2026).", ("2026-03-01", "header", [])),   # what it counts for is not when it is in force
+    ("Endres ved forskrift 1 mars 2026 nr. 7 (i kraft fra den tid departementet bestemmer).", (None, None, [])),
+    ("Endres ved forskrift 1 mars 2026 nr. 7.", (None, None, [])),
+    ("Endret ved forskrift 1 mars 2026 nr. 7. Endres ved forskrift 1 mars 2026 nr. 7 (i kraft 1 jan 2028).", ("2026-03-01", "header", ["2028-01-01"])),
+    ("Endret ved forskrifter 1 mars 2026 nr. 7 (i kraft 1 april 2026), 1 mars 2026 nr. 7 (i kraft 1 mai 2026).", ("2026-05-01", "note", ["2026-04-01"])),
+    ("Tilføyes ved forskrift 1 mars 2026 nr. 7 (i kraft 1 jan 2027). Endres ved forskrift 1 mars 2026 nr. 7 (i kraft 1 jan 2030).", ("2027-01-01", "note", ["2030-01-01"])),
+    ("Endrt ved forskrift 1 mars 2026 nr. 7 (i kraft 1 april 2026).", ("2026-04-01", "note", [])),   # a verb Lovdata has misspelt
+    ("Endret ved forskrifter 1 mars 2026 nr. 77 (i kraft 1 april 2026), 1 mars 2026 nr. 7.", ("2026-03-01", "header", [])),   # nr. 77 is not nr. 7
+])
+def test_the_day_is_the_sections_own_and_the_headers_only_where_the_note_gives_none(note, found):
+    assert day_of([note], "forskrift:2026-03-01-7", "2026-03-01", "2026-12-24") == found
+
+
+@pytest.mark.parametrize(("note", "role"), [
+    ("Endret ved <a href='forskrift/2010-05-05-500'>forskrifter 5 mai 2010 nr. 500</a>, " + ACT_LINK + ".", "amending_act"),
+    ("Endret ved forskrift " + ACT_LINK + ".", "amending_act"), ("Endret ved vedtak " + ACT_LINK + ".", "amending_act"),
+    ("Opphevet 31 des 2026, jf. forskrift " + ACT_LINK + ".", "reference"), ("Endret i " + ACT_LINK + ".", "not_read"),
+])
+def test_the_role_of_the_act_is_read_from_the_words_notes_under_regulations_use(note, role):
+    document = document_file("SF/forskrift/2002-02-02-2", "Forskrift", header(), with_note(legal_article("1", "paragraf-1", "Tekst."), note))
+    assert [(r["act_id"], r["role"]) for r in changes.last_change_notes(("f.xml", document))[1]] == [(ACT, role)]
+
+
+def test_the_api_tells_laws_and_regulations_apart_and_names_the_forms(served):
+    api = Api(served)
+    body = get(api, "/v1/changed-sections")
+    assert [r["section_id"] for r in body["data"]][:2] == [R1, R2] and body["data"][0]["resting_forms"] == [{"form_id": FORM, "title": "Melding om prøving", "owner_name": "SKATTEETATEN"}]
+    page = body["page"]
+    assert (page["sections"], page["laws"]["sections"], page["regulations"]["sections"]) == (3, 1, 2)
+    assert page["regulations"] == {"sections": 2, "documents": 1, "with_forms": 1, "with_service_types": None, "with_duty_candidates": None, "forms": 1,
+                                   "documents_with_no_section_listed": 2, "of_them_with_a_note_on_a_larger_part": 1}
+    assert {r["kind"] for r in get(api, "/v1/changed-sections", "kind=law")["data"]} == {"law"} and len(get(api, "/v1/changed-sections", "kind=forskrift&on=forms")["data"]) == 1
+    assert api.answer("GET", "/v1/changed-sections", "kind=x")[0] == 400
+    assert len(get(api, f"/v1/documents/{REG}/changed-sections")["data"]) == 2 and get(api, f"/v1/documents/{SILENT}/changed-sections")["data"] == []
+
+
+def test_a_section_or_regulation_that_is_gone_is_never_called_repealed(served):
+    api = Api(served)
+    assert api.answer("GET", f"/v1/documents/{GONE}/changed-sections", "")[0] == 404
+    body = get(api, "/v1/changed-sections")
+    assert GONE not in json.dumps(body)
+    said = body["caveats"][0] + body["caveats_nb"][0]
+    assert "can be gone from the pack and is then not listed" in said and "ikke dermed uendret" in said
+    page = (Path(__file__).resolve().parents[1] / "site" / "portal" / "src" / "storting.js").read_text("utf-8")
+    assert "At en paragraf eller en forskrift mangler, betyr ikke at den er opphevet." in page
+
+
+@needs_node
+def test_the_plain_files_answer_as_the_api_does(served, tmp_path):
+    export(served, tmp_path / "dist")
+    api, asked = Api(served), [("/changed-sections", {}), ("/changed-sections", {"kind": "forskrift"}), ("/changed-sections", {"kind": "law"}), ("/changed-sections", {"kind": "forskrift", "on": "forms"}), (f"/documents/{REG}/changed-sections", {})]
+    answers, _ = run_reader(tmp_path / "dist", asked)
+    for (route, params), answer in zip(asked, answers, strict=True):
+        body = get(api, "/v1" + route, "&".join(f"{k}={v}" for k, v in params.items()))
+        assert answer["ok"] and answer["body"]["data"] == body["data"] and answer["body"].get("page") == body.get("page"), route
+
+
+@needs_node
+def test_the_page_says_where_the_day_is_from_and_names_the_forms():
+    row = {"kind": "forskrift", "day_from": "header", "applies_from": "2026-06-26", "other_days": ["2028-01-01"], "forms": 5, "service_types": 0, "duty_candidates": 0,
+           "resting_forms": [{"form_id": f"f{n}", "title": f"Skjema {n}", "owner_name": "SKATTEETATEN"} for n in range(5)]}
+    said = text(render('(r => el("div", {}, dayWords(r), restsOn(r)))', row))
+    assert "Noten oppgir ingen dato, så datoen er fra hodet i forskriften." in said and "Deler av endringen har en annen dato: 1.1.2028." in said
+    assert "5 skjemaer oppgir paragrafen som lovhjemmel" in said and "Skjema 4 (SKATTEETATEN)" in said and "Vis 2 skjemaer til" in said
+    assert text(render('(r => el("div", {}, dayWords(r)))', {**row, "day_from": "note", "other_days": []})) == ""
+    assert "ingen dato for når endringen gjelder fra" in text(render('(r => el("div", {}, dayWords(r)))', {**row, "day_from": None, "applies_from": None, "other_days": []}))

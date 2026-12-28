@@ -378,7 +378,7 @@ async function section(id) {
           n.marked ? el("div", { class: "soft" }, el("span", { class: "tag" }, "Ikke i noten"), " Står ikke i noten; endringsloven sier selv at den endrer paragrafen.") : null,
           n.origin ? originLine(n.origin) : withOrigin && beforeOrigin(n.act) ? el("div", { class: "soft" }, "Kunngjort før " + ORIGIN_FROM + ": Stortingets vedtak er ikke i dataene.") : null))),
         noteWords ? el("details", {}, el("summary", {}, "Noten slik Lovdata skriver den"), el("p", { class: "soft" }, noteWords)) : null]
-        : el("p", { class: "soft" }, d.kind === "law" ? ["Paragrafen har ingen note om endringer i datagrunnlaget" + (markedFrom === undefined ? "" : ", og ingen lov sier selv at den endrer den") + ". Det betyr ikke at den aldri er endret. ", historyLimits] : "Notene i forskrifter er ikke lest, så historikken til paragrafer i forskrifter er ikke med.")),
+        : el("p", { class: "soft" }, d.kind === "law" ? ["Paragrafen har ingen note om endringer i datagrunnlaget" + (markedFrom === undefined ? "" : ", og ingen lov sier selv at den endrer den") + ". Det betyr ikke at den aldri er endret. ", historyLimits] : ["Historikken til paragrafer i forskrifter er ikke med. Nevner noten den siste endringen av forskriften, står paragrafen i ", link("changed-doc/" + enc(d.id), "listen over endrede paragrafer"), "."])),
     ut.length ? list("ut", ut, "") : null,
     notPlaced.length ? el("p", { class: "soft" }, number(notPlaced.length) + " henvisninger fra paragrafen er ikke plassert på et dokument i datagrunnlaget, for eksempel til avtaler og dokumenter utenfor de to datasettene.") : null,
     eu.length ? list("eu", eu, "") : null,

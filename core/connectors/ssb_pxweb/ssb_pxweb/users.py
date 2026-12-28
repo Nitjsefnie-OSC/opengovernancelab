@@ -43,6 +43,14 @@ def observation_id(table: str, contents: str, dimensions: Mapping[str, str], reg
     return f"ssb:table:{table}:{contents}:{cell_key(dimensions)}:{region}"
 
 
+def _selection(spec: Mapping[str, Any]) -> dict[str, Any]:
+    return {REGION: "*", **spec["select"], "ContentsCode": spec["contents"], "Tid": spec.get("tid", LATEST)}
+
+
+def questions(tables: Mapping[str, Mapping[str, Any]] = TABLES) -> list[tuple[str, dict[str, Any]]]:
+    return [(table, _selection(spec)) for table, spec in tables.items()]
+
+
 def build(
     kommuner: Sequence[Mapping[str, str]],
     tables: Mapping[str, Mapping[str, Any]] = TABLES,
@@ -61,9 +69,7 @@ def build(
     records: list[dict] = []
     facts: dict[str, Any] = {"kommuner": len(kommuner), "tables": {}}
     for table, spec in tables.items():
-        dataset = pxweb.fetch(
-            table, {REGION: "*", **spec["select"], "ContentsCode": spec["contents"], "Tid": spec.get("tid", LATEST)}, get
-        )
+        dataset = pxweb.fetch(table, _selection(spec), get)
         order = dataset["id"]
         years = pxweb.codes(dataset, "Tid")
         marks = pxweb.statuses(dataset)

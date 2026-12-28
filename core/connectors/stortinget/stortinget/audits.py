@@ -4,6 +4,9 @@ Riksrevisjonen sends its audits to Stortinget as ``Dokument 3:N``. The control c
 opens with Riksrevisjonen's own conclusions, its overall assessment and its recommendations, before the committee's remarks. Stortinget's
 open data gives that text as XML. riksrevisjonen.no answers programs with 403, and is not asked.
 
+**A point with a list of its own keeps it** (issue #707): its ``text`` is what leads the list, and ``items`` are the points under it, so that
+they are never read as one run of text. A list deeper down gives its points as items too. A grade or a ministry named anywhere in such a point is the point's.
+
 **Kept, word for word:** the conclusions, the sentences of the overall assessment where Riksrevisjonen gives one of its grades, and what it
 recommends. The committee's remarks, the minister's answer, one board member's own remark, the background and the earlier audit that a follow-up retells
 are left out. Nothing is summed up or put in other words. The words are the committee's rendering of the report, not read from the report itself.
@@ -107,8 +110,26 @@ def _words(element: Any) -> str:
     return " ".join("".join(element.itertext()).replace("\u00ad", "").split())
 
 
-def _walk(element: Any, headings: tuple[str, ...]) -> Iterator[tuple[tuple[str, ...], str, str]]:
-    """(headings, "item" or "paragraph", text), in the order of the document."""
+def _parts(element: Any) -> list[str]:
+    """The words of a paragraph or a point: what leads first, then each point of the list it holds, if it holds one."""
+    if element.find(".//Liste") is None:
+        return [text] if (text := _words(element)) else []
+    out: list[str] = []
+    lead: list[str] = []
+    for child in element:
+        if not isinstance(child.tag, str):
+            continue
+        if child.tag == "Liste" or child.find(".//Liste") is not None:
+            out += [" ".join(lead)] if lead else []
+            lead = []
+            out += [part for item in child if isinstance(item.tag, str) for part in _parts(item)] if child.tag == "Liste" else _parts(child)
+        elif text := _words(child):
+            lead.append(text)
+    return out + ([" ".join(lead)] if lead else [])
+
+
+def _walk(element: Any, headings: tuple[str, ...]) -> Iterator[tuple[tuple[str, ...], str, list[str]]]:
+    """(headings, "item" or "paragraph", parts), in the order of the document; ``parts`` as ``_parts`` gives them."""
     own = headings
     for child in element:
         if not isinstance(child.tag, str):
@@ -118,12 +139,12 @@ def _walk(element: Any, headings: tuple[str, ...]) -> Iterator[tuple[tuple[str, 
         elif child.tag in ("Startseksjon", "Sluttseksjon", "Fotnote", "Note"):
             continue
         elif child.tag in ("A", "Pkt"):
-            if text := _words(child):
-                yield own, "paragraph", text
+            if parts := _parts(child):
+                yield own, "paragraph", parts
         elif child.tag == "Liste":
             for item in child:
-                if isinstance(item.tag, str) and (text := _words(item)):
-                    yield own, "item", text
+                if isinstance(item.tag, str) and (parts := _parts(item)):
+                    yield own, "item", parts
         else:
             yield from _walk(child, own)
 
@@ -162,14 +183,20 @@ def _label(text: str) -> bool:
     return any((m := pattern.match(text)) and not text[m.end():].strip(" .:") for _, pattern in GRADES)
 
 
-def passages(blocks: list[tuple[tuple[str, ...], str, str]]) -> list[dict[str, Any]]:
+def passages(blocks: list[tuple[tuple[str, ...], str, list[str]]]) -> list[dict[str, Any]]:
     """The graded sentences, each as ``text`` and the ``items`` of the list it leads, with so much before it that a reader sees what is criticised.
 
     A sentence that points back, or whose paragraph has named the ministry before it, stands with its paragraph from the start. When it is the
-    first of its paragraph, the paragraph before it under the same heading comes along. One that needs more than there is, is left out."""
+    first of its paragraph, the paragraph before it under the same heading comes along. One that needs more than there is, is left out.
+    A point with a list of its own stands whole, its list as ``items``, when a grade is given anywhere in it."""
     out: list[dict[str, Any]] = []
-    for at, (headings, kind, text) in enumerate(blocks):
+    for at, (headings, kind, parts) in enumerate(blocks):
+        text = parts[0]
         if _label(text):
+            continue
+        if len(parts) > 1:
+            if any(given(s) for part in parts for s in _SENTENCE.split(part)):
+                out.append({"text": text, "items": parts[1:]})
             continue
         sentences = _SENTENCE.split(text)
         graded = [n for n, s in enumerate(sentences) if given(s)]
@@ -179,16 +206,16 @@ def passages(blocks: list[tuple[tuple[str, ...], str, str]]) -> list[dict[str, A
         back = [n for n in graded if _leans(sentences[n])]
         if back or any(not _ministries([sentences[n]]) and _ministries(sentences[:n]) for n in graded):
             if 0 in back:
-                if not at or blocks[at - 1][0] != headings or _label(blocks[at - 1][2]):
+                if not at or blocks[at - 1][0] != headings or len(blocks[at - 1][2]) > 1 or _label(blocks[at - 1][2][0]):
                     continue
-                before = blocks[at - 1][2] + " "
+                before = blocks[at - 1][2][0] + " "
             spoken = [before + " ".join(sentences[: graded[-1] + 1])]
         items: list[str] = []
         if kind == "paragraph" and graded[-1] == len(sentences) - 1 and not re.search(r"[.!?»]$", text):
             for following, its_kind, item in blocks[at + 1:]:
                 if following != headings or its_kind != "item":
                     break
-                items.append(item)
+                items += item
             if not items and re.search(r"(?:\bat|:)$", text):
                 spoken.pop()
         out += [{"text": s, "items": items if n == len(spoken) - 1 else []} for n, s in enumerate(spoken)]
@@ -207,7 +234,7 @@ def grades_of(ministries: list[str], grades: list[str], graded: list[dict[str, A
     if len(ministries) == 1 and not any(not names and _SEVERAL.search(" ".join(_whole(p))) for names, p in zip(named, graded, strict=True)):
         return [{"ministry": ministries[0], "grades": list(grades), "sentences": list(range(len(graded)))}]
     own = {m: [n for n, names in enumerate(named) if m in names] for m in ministries}
-    held = [{g for s in _SENTENCE.split(p["text"]) for g in given(s)} for p in graded]
+    held = [{g for s in _sentences(p) for g in given(s)} for p in graded]
     return [{"ministry": m, "grades": [name for name, _ in GRADES if any(name in held[n] for n in own[m])], "sentences": own[m]} for m in ministries]
 
 
@@ -260,36 +287,38 @@ def read(body: bytes, number: int, session: str) -> dict[str, Any]:
         raise NotRead(str(error)) from error
     if root.tag != "Innstilling":
         raise NotRead(f"the answer is a {root.tag}")
-    kept: dict[str, list[tuple[str, str]]] = {place: [] for place in _HEADING}
+    kept: dict[str, list[tuple[str, list[str]]]] = {place: [] for place in _HEADING}
     grade_headings: list[str] = []
-    assessment: list[tuple[tuple[str, ...], str, str]] = []
+    assessment: list[tuple[tuple[str, ...], str, list[str]]] = []
     elaboration: list[str] = []
     whole = list(_walk(root, ()))
     others_from: tuple[str, ...] | None = None   # the heading under which someone else has begun to speak
-    parts = {(int(m[1]), m[2]) for headings, _, _ in whole for h in headings[:2] if (m := _PART.search(h)) and not _COMMITTEE.search(h)}
-    for headings, kind, text in whole:
+    audits_here = {(int(m[1]), m[2]) for headings, _, _ in whole for h in headings[:2] if (m := _PART.search(h)) and not _COMMITTEE.search(h)}
+    for headings, kind, parts in whole:
+        text = " ".join(parts)
         of = next(((int(m[1]), m[2]) for h in headings if (m := _PART.search(h))), None)
-        if len(parts) > 1 and of != (number, session[:4]):
+        if len(audits_here) > 1 and of != (number, session[:4]):
             continue   # the other audit in the same recommendation, or what the committee says of both
         place = _place(headings)
         if _elaboration(headings) and not _FROM_HERE_OTHERS.search(text):
-            elaboration.append(text)
+            elaboration += parts
         if place and kind == "paragraph" and _FROM_HERE_OTHERS.search(text):
             others_from = headings
         if place and headings != others_from and not _OF_THE_CASE.search(text):
-            kept[place].append((kind, text))
+            kept[place].append((kind, parts))
             if place == "assessment":
-                assessment.append((headings, kind, text))
+                assessment.append((headings, kind, parts))
                 grade_headings += [h for h in (*headings, *([text] if _label(text) else [])) if given(h) and h not in grade_headings]
-    points = [text for kind, text in kept["conclusions"] if kind == "item"] or [text for _, text in kept["conclusions"]]
+    found_in = [parts for kind, parts in kept["conclusions"] if kind == "item"] or [parts for _, parts in kept["conclusions"]]
+    points = [{"text": parts[0], "items": parts[1:]} for parts in found_in]
     graded = passages(assessment) or [{"text": h, "items": []} for h in grade_headings]   # a grade that stands in the heading alone is shown as it stands there
-    found = {name for text in (*(s for p in graded for s in _SENTENCE.split(p["text"])), *grade_headings) for name in given(text)}
+    found = {name for text in (*(s for p in graded for s in _sentences(p)), *grade_headings) for name in given(text)}
     grades = [name for name, _ in GRADES if name in found]
-    advice = [{"kind": kind, "text": text} for kind, text in kept["advice"]]
-    named = _ministries([*(t for _, t in kept["assessment"]), *(a["text"] for a in advice)]) or _ministries(points)
+    advice = [{"kind": kind, "text": parts[0], "items": parts[1:]} for kind, parts in kept["advice"]]
+    named = _ministries([part for _, parts in (*kept["assessment"], *kept["advice"]) for part in parts]) or _ministries([part for parts in found_in for part in parts])
     source = "findings" if named else None
-    if not named and (named := _ministries([t for _, t in kept["scope"] if _SUBJECT.search(t)])):
+    if not named and (named := _ministries([t for t in (" ".join(parts) for _, parts in kept["scope"]) if _SUBJECT.search(t)])):
         source = "scope"
-    texts = [t for place in ("assessment", "scope", "conclusions") for _, t in kept[place]] + elaboration
+    texts = [part for place in ("assessment", "scope", "conclusions") for _, parts in kept[place] for part in parts] + elaboration
     headings = list(dict.fromkeys([*(h for hs, _, _ in assessment for h in hs), *grade_headings]))
     return {"conclusions": points, "overall": overall_of(named, headings, graded, texts), "grades": grades, "grades_of": grades_of(named, grades, graded), "graded_sentences": graded, "advice": advice, "ministries": named, "ministries_from": source}
