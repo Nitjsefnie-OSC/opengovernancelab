@@ -23,6 +23,7 @@ from ogl_publish.api import MINISTRIES_ARE, MINISTRY_DUTIES_ARE, ROUTES, Api, _l
 from ogl_publish.build import NOT_PROTECTED, OPEN_DOCUMENTS, PUBLIC_STATEMENTS, Build, BuildFailed, Input, licence_stated, publish
 from ogl_publish.portal import page as portal_page
 from ogl_publish.steps import (  # one to a line, in alphabetical order (issue #620)
+    appealrules,
     buildbasis,
     changedsections,
     changes,
@@ -650,6 +651,7 @@ def make_build(tmp_path: Path, graph: dict | None = None, drafts: list[dict] | N
     topics.run(build, {})
     regelidekommune.run(build, {})
     services.run(build, {})
+    appealrules.run(build, {})
     statemore.run(build, {})
     serviceproduction.run(build, {})
     regelide.run(build, {})
@@ -829,6 +831,7 @@ NO_SUCH_TABLE = (
     "/v1/sections/{id}/kostra-indicators",
     "/v1/service-ideas",
     "/v1/service-prototypes",
+    "/v1/service-types/{id}/appeal",
     "/v1/service-use",
     "/v1/simulator",
     "/v1/state-budget",

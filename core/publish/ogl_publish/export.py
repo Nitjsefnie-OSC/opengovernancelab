@@ -28,6 +28,7 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/service_production/<fylke>.json  the same for each kommune whose number starts with these two digits, by its number
     data/kommuner.json         every kommune beside the others: residents today and in 2040, and what each line of cost came to
     data/kommune/<code>.json   one kommune as a whole: SSB's key figures of its economy, its residents today and projected, and what other publishers say it should see coming
+    data/service_appeals.json  where to complain about a decision on each service, the time limit and who decides (read by a language model, unreviewed)
     data/build_basis.json      what the build has and misses for building each service, and known systems (an unreviewed AI draft)
     data/build_basis/{service}.json and .md   everything for building one service, and the same as a Markdown brief
     data/service_types.json    one draft list of the services of kommuner, each with its legal basis and the sources it comes from (unreviewed)
@@ -593,6 +594,10 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
     if used:
         writer.write("data/service_use.json", used)
 
+    # --- where to complain about a decision on each service (only when the build has the rules) ---
+    has_appeals = api._has_table(db, "service_type_appeal")
+    if has_appeals:
+        writer.write("data/service_appeals.json", api.appeals_of(db))
     # --- what the build has for building each service, and the brief for a team or an AI agent (only when the build has them) ---
     has_build_basis = api._has_table(db, "service_build_basis")
     if has_build_basis:
@@ -822,6 +827,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         **({"pending_bills": [api.PENDING_BILLS_ARE, api.PENDING_BILLS_READING]} if has_pending else {}),
         "service_types": [api.SERVICE_TYPES_ARE, api.CURRENT_LAW_ONLY], "service_type": [api.SERVICE_TYPES_ARE], "section_services": list(api.section_services_caveats(db)),
         "consequences": list(api.consequence_caveats()), "kommune_spending": [api.KOMMUNE_SPENDING_IS],
+        **({"service_appeal": [api.APPEALS_ARE, api.NOT_LEGAL_ADVICE]} if has_appeals else {}),
         "build_basis": [api.BUILD_BASIS_IS, api.SOLUTIONS_ARE, api.SERVICE_TYPES_ARE], "service_build_basis": [api.BUILD_BASIS_IS, api.SOLUTIONS_ARE, api.NOT_LEGAL_ADVICE], "catalogue_services": [api.CATALOGUE_IS],
         "kommune_service_forms": [api.FORMS_FOUND_ARE, api.REGELIDE_KOMMUNE_IS], "local_regulations": [api.LOCAL_REGULATIONS_ARE],
         "regelide_services": [api.REGELIDE_IS, api.CURRENT_LAW_ONLY], "regelide_section": [api.REGELIDE_IS],
@@ -897,6 +903,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                        **({"section_services": provenance(*api.section_services_tables(db)), "consequences": provenance(*consequence.tables(db))} if has_services else {}),
                        **({"kommune_spending": provenance(*api.KOMMUNE_SPENDING_TABLES)} if spending else {}),
                        "catalogue_services": provenance(*api.CATALOGUE_TABLES),
+                       **({"service_appeal": provenance(*api.APPEAL_TABLES)} if has_appeals else {}),
                        **({name: provenance(*buildbasis.tables(db)) for name in ("build_basis", "service_build_basis")} if has_build_basis else {}),
                        **({"kommune_service_forms": provenance(*api.REGELIDE_KOMMUNE_TABLES, *(("service_type_source",) if has_services else ()))} if has_regelide_kommune else {}),
                        **({"local_regulations": provenance(*api.LOCAL_REGULATION_TABLES)} if has_local else {}),
@@ -987,7 +994,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         "has_service_areas": has_service_areas,
         "has_services": has_services,
         "service_sources": api.service_sources_of(db) if has_services else None,  # how many entries each source of the one list has (issue #866)
-        "has_build_basis": has_build_basis,
+        "has_build_basis": has_build_basis, "has_service_appeals": has_appeals,
         "has_regelide": has_regelide, "has_regelide_kommune": has_regelide_kommune, "has_local_regulations": has_local,
         "has_decision_sheets": has_sheets,
         "has_who_can_change": has_power,
@@ -1091,6 +1098,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
             "section_kostra_indicators": api.KOSTRA_INDICATOR_STATEMENTS,
             "section_preparatory_works": api.FOUND_BY_ACT,
             "section_services": api.CURATED_TYPES,
+            "service_appeal": api.CURATED_TYPES,
             "service_area": api.CURATED,
             "service_area_kommune": api.FORECAST_STATEMENTS,
             "service_area_kommuner": api.COUNTED_FROM_SSB,

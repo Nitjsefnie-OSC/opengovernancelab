@@ -94,6 +94,7 @@ No proposal is told as decided.
 
 - **No figure is typed in.** SSB's stand as `{pop:80+:2040}` in the text and in that statement's `facts`. Everything else is told in words: "nær halvparten", "flere titalls millioner". Allowed digits: years, dates, ages, the number of an NOU. `{diff:…}`, `{omsorg:add:…}` and `{skole:add:…}` have no sign: say more or less yourself.
 - **Each own fact has 1 to 3 `quotes`**, each 20 to 700 letters, word for word, whole sentences or whole rows. A row carries the statement only with its unit and years, so quote the heading too when they are needed.
+- **The facts for all kommuner say where their words stand** (`find`, issue #669): `brief.py` puts it there, and the build looks the words up. A line written before 27 December 2026 has to be made again, since a fact without proof now stops the build.
 - **No private person is named**, nor the ordfører. Say the role.
 - **`fakta`** is what a source says. Anything you read out of it is **`analyse`**. Alternatives are always proposals.
 - A pattern rests on two different documents. A decision has alternatives from different fields, each with an honest `gives` and `costs`.
