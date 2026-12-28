@@ -146,6 +146,7 @@ NAMED: dict[tuple[str, str], str] = {
     ("demo/*/tests.json", "birth"): _INVENTED,
     ("demo/*/tests.json", "personal_income"): _INVENTED,
     ("demo/*/tests.json", "named_by_person"): _INVENTED,
+    ("tvilling/data.json", "names"): "groups of services that a kommune spends money on",
     ("feed/changes.xml", "author"): _PROJECT,
     ("feed/changes.xml", "name"): _PROJECT,
     ("feed/changes-with-forms.xml", "author"): _PROJECT,
@@ -157,6 +158,9 @@ INVENTED_TRAITS = {("demo/*/tests.json", field): _INVENTED for field in ("health
 # (file, field) whose value is a map from a value of the data to a count, so that its keys are not names of fields: a
 # rundskriv's slug may say "helse". The map's own name is still judged, and so is what stands under each key.
 KEYED_BY_DATA = {("data/build.json", field) for field in ("by_basis", "by_chain_level", "by_change", "by_issuer_level", "by_kind_of_duty", "by_level", "by_origin", "by_place_read", "by_reading", "by_relation", "by_role", "by_rundskriv", "by_status", "by_timing")}
+# /tvilling/ (issue #1153) has maps from an id to what is said of it: a figure's id (``m``, ``o``), a group of the budget (``ain``, ``g``), a ministry (``depadm``), a service (``cost``) and a demo (``demo``).
+TVILLING_MAPS = {("tvilling/data.json", "m"), ("tvilling/data.json", "ain"), ("tvilling/data.json", "depadm"), ("tvilling/km.json", "o"), ("tvilling/budsjett.json", "g"), ("tvilling/kom.json", "cost"), ("tvilling/win.json", "demo")}
+KEYED_BY_DATA |= TVILLING_MAPS
 # Where an e-mail address may stand: the words of an official text, kept as its publisher writes them. Regulations give the
 # mailboxes a report is to be sent to.
 _FORM = "the purpose of a form and what it asks for, as Oppgaveregisteret writes it"
@@ -196,6 +200,8 @@ ADDRESSES: dict[str, str] = {
     "table rundskriv_comment": "a directorate's published comments to a law",
     "table form": _FORM,
     "data/forms.json": _FORM,
+    "tvilling/t-*.json": _LAW,
+    "tvilling/six.json": _FORM,
     # The same official texts on the ordinary pages (plainpages.py), which are made from the files above and hold no other.
     "les/dokument/*.html": _LAW,
     "les/tjeneste/*.html": _LAW,
@@ -324,6 +330,8 @@ def place_of(relative: str) -> str:
             return f"{folder}*.html"
     if relative.startswith("les/utdaterte-henvisninger") and relative.endswith(".html"):
         return "les/utdaterte-henvisninger*.html"
+    if re.fullmatch(r"tvilling/t-\d+\.json", relative):
+        return "tvilling/t-*.json"
     if relative.startswith("demo/") and relative.endswith("/tests.json"):
         return "demo/*/tests.json"
     if relative.startswith("data/build_basis/"):

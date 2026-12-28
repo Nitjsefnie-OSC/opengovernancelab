@@ -585,6 +585,7 @@ What a build and an exported file may hold about people, readers and protected t
 | `data/building_checklists.json` | `name` | a point of the checklists for building permits, in the publisher's words |
 | `table checklist_point` | `owner_name` | the public body that owns a checklist point: DiBK, KOSTRA or a kommune |
 | `data/building_checklists.json` | `owner_name` | the public body that owns a checklist point: DiBK, KOSTRA or a kommune |
+| `tvilling/data.json` | `names` | groups of services that a kommune spends money on |
 | `demo/*/tests.json` | `birth` | a figure, a date or a yes or no in an invented test case of a demo, about nobody |
 | `demo/*/tests.json` | `personal_income` | a figure, a date or a yes or no in an invented test case of a demo, about nobody |
 | `demo/*/tests.json` | `named_by_person` | a figure, a date or a yes or no in an invented test case of a demo, about nobody |
@@ -629,6 +630,8 @@ An e-mail address stands only in these places, where it is part of an official t
 | `table rundskriv_comment` | a directorate's published comments to a law |
 | `table form` | the purpose of a form and what it asks for, as Oppgaveregisteret writes it |
 | `data/forms.json` | the purpose of a form and what it asks for, as Oppgaveregisteret writes it |
+| `tvilling/t-*.json` | the text of a law or a regulation, as Lovdata publishes it |
+| `tvilling/six.json` | the purpose of a form and what it asks for, as Oppgaveregisteret writes it |
 | `les/dokument/*.html` | the text of a law or a regulation, as Lovdata publishes it |
 | `les/tjeneste/*.html` | the text of a law or a regulation, as Lovdata publishes it |
 | `les/skjemaer/*.html` | the purpose of a form and what it asks for, as Oppgaveregisteret writes it |
@@ -641,7 +644,7 @@ An e-mail address stands only in these places, where it is part of an official t
 
 **Counts over groups.** Sex is a field about a person under point 1, so an official statistic split by sex can be published when the table above names its field; the row says whose statistic it is. The traits in point 3 have no such way in: a statistic split by one of them, official or not, needs the owner's decision and a change to this section.
 
-**Maps keyed by data.** In a map whose keys are values of the data and not names of fields (`by_rundskriv` in the build's notes is keyed by a directorate's own slugs), the keys are not judged as names. Such maps are listed in `KEYED_BY_DATA`; a new one is added there.
+**Maps keyed by data.** In a map whose keys are values of the data and not names of fields (`by_rundskriv` in the build's notes is keyed by a directorate's own slugs), the keys are not judged as names. Such maps are listed in `KEYED_BY_DATA`; a new one is added there. The files of `/tvilling/` have seven, keyed by the id of a figure, a budget group, a ministry, a service or a demo (`TVILLING_MAPS`).
 
 **Every file is read as text.** A file that is not UTF-8 text, for example a picture put in `site/portal`, stops the export until the check has been taught what to do with it.
 
