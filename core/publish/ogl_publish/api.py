@@ -1131,7 +1131,9 @@ CHANGED_SECTIONS_ARE = ("A changed section is a section of a law or a central re
                         "nor any change before the last, nor local regulations.")
 CHANGED_SECTIONS_DAY = ("The day is the one Lovdata's note under the section gives for the act, since parts of one act often apply from different days. Where the note gives "
                         "no day, it is the day in the document's header, and the row says so. Where the note says the day is not decided, or the header names several acts and does not say which its day is for, there is none. "
-                        "There is none either when a part of the change applies already and nothing gives its day; the days of the other parts are then in other_days.")
+                        "There is none either when a part of the change applies already and nothing gives its day; the days of the other parts are then in other_days. "
+                        "For a change without a day, at_once has the act's own sentence in Norsk Lovtidend when it says that it takes effect straks (at once), and announced has the day the act was announced there. "
+                        "Neither is a day the change applies from.")
 CHANGED_SECTIONS_REST = ("What rests on a changed section is counted from links in the build: the reporting forms that state the section as legal "
                          "basis, and, where the build has them, this project's own draft service types and candidates for duties on kommuner, which "
                          "no person has validated. A count says that something is tied to the section. It does not say that the change matters "
@@ -1141,7 +1143,7 @@ CHANGED_STATEMENTS = {"link_class": "asserted", "review_status": None,
                                  "this build, and those of service types and duty candidates count the project's unreviewed drafts"}
 CHANGED_ON = {"forms": "forms", "service-types": "service_types", "duties": "duty_candidates"}
 CHANGED_KINDS = {"law": "laws", "forskrift": "regulations"}
-CHANGED_ROW = ('SELECT x.document_id, x.kind, x.act_id, x.section_id, x.in_force, x.applies_from, x.day_from, x.other_days, x.roles, x.forms, x.service_types, x.duty_candidates, s.number, '
+CHANGED_ROW = ('SELECT x.document_id, x.kind, x.act_id, x.section_id, x.in_force, x.applies_from, x.day_from, x.other_days, x.announced, x.at_once, x.roles, x.forms, x.service_types, x.duty_candidates, s.number, '
                's.title AS section_title, d.title, d.short_title, (SELECT c.act_href FROM "document_change" AS c WHERE c.document_id = x.document_id '
                'AND c.act_id = x.act_id ORDER BY c.ordinal LIMIT 1) AS act_href FROM "changed_section" AS x JOIN "section" AS s ON s.id = x.section_id '
                'JOIN "document" AS d ON d.id = x.document_id')
@@ -5012,7 +5014,8 @@ NORWEGIAN: dict[str, str] = {
                            "står ikke her. Endringer før den siste og lokale forskrifter er heller ikke med."),
     CHANGED_SECTIONS_DAY: ("Datoen er den Lovdatas note under paragrafen oppgir, for deler av samme endring gjelder ofte fra ulike dager. Oppgir noten ingen dato, står datoen fra "
                            "hodet i loven eller forskriften, og det står ved paragrafen. Sier noten at datoen ikke er bestemt, eller nevner hodet flere endringer uten å si hvilken datoen gjelder, står det ingen dato. "
-                           "Det står heller ingen dato når en del av endringen er i kraft uten at vi kjenner dagen, selv om andre deler har en dato."),
+                           "Det står heller ingen dato når en del av endringen er i kraft uten at vi kjenner dagen, selv om andre deler har en dato. "
+                           "Sier endringen selv at den gjelder straks, viser vi den setningen og dagen den ble kunngjort i Norsk Lovtidend. Vi regner ikke ut noen dato fra det."),
     CHANGED_SECTIONS_REST: ("Det som hviler på en endret paragraf, er talt fra lenker i bygget: rapporteringsskjemaene som oppgir paragrafen som "
                             "lovhjemmel, og, der bygget har dem, prosjektets egne utkast til tjenestetyper og mulige kommuneplikter, som ingen person "
                             "har validert. Et tall sier at noe er knyttet til paragrafen. Det sier ikke at endringen betyr noe for det: den som "
