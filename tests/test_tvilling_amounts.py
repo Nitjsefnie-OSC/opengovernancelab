@@ -72,6 +72,8 @@ def test_nothing_that_is_there_is_left_out_for_being_small():
             code = _code(name)
             for place in places:
                 assert place in code, f"{name}: {place}"
+    if (SRC / "folk.js").is_file():
+        assert len(re.findall(r"\.filter\(\(x\) => x\.by\[k\] \* x\.v\.one > 0\)", _code("folk.js"))) == 2, "both lists of what each service costs"
     for path in SRC.glob("*.js"):   # rounded to a whole number first, a small one is nought before nf sees it
         if path.name != "flater.js":
             for found in re.findall(r"nf\( ?Math\.(?:round|floor)\([^;]{0,40}", _code(path.name)):
