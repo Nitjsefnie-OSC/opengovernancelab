@@ -78,6 +78,7 @@ def _build(args: argparse.Namespace) -> int:
         pendingbills,
         perspectives,
         publishedguidance,
+        referenceseries,
         regelide,
         regelidekommune,
         reporting,
@@ -442,6 +443,14 @@ def _build(args: argparse.Namespace) -> int:
         steps.append(appealrules.run)  # after the services and the references to law that is gone, which its words are held against
     if args.state_services:
         steps.append(serviceuse.run)  # who uses the services, by age: SSB's figures travel in the same file as the ministries'
+    if args.reference_series:
+        for held in referenceseries.sources_in(args.reference_series):   # one input for each publisher: each states its own terms, or none
+            terms = held["licence"]
+            inputs.append(Input(name=referenceseries.INPUT + held["source"], path=str(args.reference_series), source=referenceseries.own.INPUT_SOURCES.get(held["source"], held["source"]), licence=terms["claimed"], licence_verified=terms["verified"],
+                                reuse_basis=None if terms["claimed"] else OPEN_DOCUMENTS, attribution=held["attribution"], retrieved_at=held["read_on"],
+                                content_sha256=referenceseries.records_sha256(args.reference_series, held["source"]), sha256_covers=referenceseries.COVERS))
+    if args.reference_series or args.state_services:
+        steps.append(referenceseries.run)  # oil, gas and electricity year by year: SSB's part travels in the same file as the ministries' figures
     if args.duties:
         steps.append(moreduties.run)  # the word rules read the law graph; the sections a model found come with the drafts
     if args.duties and args.service_types:
@@ -608,6 +617,7 @@ def main(argv: list[str] | None = None) -> int:
     build.add_argument("--udir-guidance", type=Path, help="udir_guidance.jsonl from python -m udir guidance")
     build.add_argument("--nav-guides", type=Path, help="nav_guides.jsonl from python -m nav_no guides")
     build.add_argument("--nav-statements", type=Path, help="nav_statements.jsonl from python -m nav_no statements")
+    build.add_argument("--reference-series", type=Path, help="reference_series.jsonl from python -m reference_series: oil, gas and electricity year by year, with the publishers' own forecasts")
     build.add_argument("--kommune-outlook", type=Path, action="append", help="outlook_{source}.json from python -m kommune_outlook: what a kommune should see coming, such as its preparedness; needs --kommune-costs. May be given more than once")
     build.add_argument("--fact-words", type=Path, help="the file scripts/fact_words.py wrote: the sources' own words for the facts of the summaries that say where the words stand; needs --model-drafts")
     build.add_argument("--link-status", type=Path, help="link_status.jsonl from scripts/link_status.py: what each outside link answered when it was last asked")
