@@ -142,7 +142,7 @@ const twinTime = (() => {
     pyramidView.through(on ? { paint, money: show === "penger" } : null, playing && !still() ? .0025 : 0); drawLines();
   }
   function marks() {
-    $("tplay").replaceChildren(playing ? "Pause" : on && t > A && t < B - .5 ? "Fortsett" : on ? "Spill av" : "Spill av siste år"); $("toff").hidden = !on; const open = $("time").classList.contains("open"); $("tmore").setAttribute("aria-expanded", String(open)); $("tmore").textContent = open ? on ? "Skjul periodene" : "Skjul tidslinjen" : on ? "Periode" : "Vis tidslinjen";
+    $("tplay").replaceChildren(playing ? "Pause" : on && t > A && t < B - .5 ? "Fortsett" : "Spill av", playing || on ? "" : el("span", { class: "tlast" }, " siste år")); $("toff").hidden = !on; const open = $("time").classList.contains("open"); $("tmore").setAttribute("aria-expanded", String(open)); $("tmore").textContent = open ? on ? "Skjul periodene" : "Skjul tidslinjen" : on ? "Periode" : "Vis tidslinjen";
     for (const b of $("tshow").children) b.setAttribute("aria-pressed", String(on && b.dataset.show === show)); periods().forEach(([, a, b], i) => $("tperiods").children[i].setAttribute("aria-pressed", String(a === A && b === B)));
     for (const [id, value, low, high] of [["tday", at(), A, B], ["tfrom", A, 0, end - 30], ["tto", B, 30, end]]) { const r = $(id); r.min = low; r.max = high; r.value = value; r.setAttribute("aria-valuetext", inWords(value)); }
   }

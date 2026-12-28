@@ -121,7 +121,7 @@ const frame = document.createElement("iframe"); frame.style.cssText = "width:480
 const wait = ms => new Promise(done => setTimeout(done, ms));
 frame.addEventListener("load", async () => {
   await wait(1500); const d = frame.contentDocument, at = id => d.getElementById("xp-" + id), out = {};
-  const seen = () => ({ ...Object.fromEntries(["tplay", "tmore", "tshow", "tline", "tperiods"].map(id => [id, at(id).getClientRects().length > 0])), high: at("time").offsetHeight, says: [at("tplay").textContent, at("tmore").textContent, at("tmore").getAttribute("aria-expanded")] });
+  const seen = () => ({ ...Object.fromEntries(["tplay", "tmore", "tshow", "tline", "tperiods"].map(id => [id, at(id).getClientRects().length > 0])), high: at("time").offsetHeight, says: [at("tplay").innerText, at("tmore").textContent, at("tmore").getAttribute("aria-expanded")] });
   out.folded = seen(); at("tmore").click(); await wait(100); out.open = seen(); at("tmore").click(); await wait(100); out.again = seen();
   at("tplay").click(); await wait(300); at("tplay").click(); await wait(100); out.on = seen(); at("tmore").click(); await wait(100); out.period = seen(); at("tmore").click(); at("toff").click(); await wait(100); out.off = seen();
   frame.style.width = "1300px"; await wait(200); out.wide = seen();
@@ -157,6 +157,7 @@ def test_where_the_picture_is_narrow_the_line_of_time_is_one_row_until_it_is_ask
     assert shown("folded") == ["tplay", "tmore"] == shown("again") == shown("off") and out["folded"]["high"] < 80 and out["folded"]["says"] == ["Spill av siste år", "Vis tidslinjen", "false"]
     assert shown("open") == ["tplay", "tmore", "tshow", "tline", "tperiods"] == shown("period") and out["open"]["says"][1:] == ["Skjul tidslinjen", "true"]
     assert shown("on") == ["tplay", "tmore", "tshow", "tline"] and out["on"]["says"][1:] == ["Periode", "false"]   # while it plays, only the periods are folded
+    assert out["wide"]["says"][0] == "Spill av"   # the button names the year only where the line that shows it is folded
     assert shown("wide") == ["tplay", "tshow", "tline", "tperiods"]   # where there is room nothing is folded, and there is nothing to unfold
     # the period keeps its rows in the table, newest first, says so, and one press shows every row
     every = {"rows": 4, "told": None, "sort": "Står under", "column": False}
