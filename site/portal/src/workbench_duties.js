@@ -18,12 +18,14 @@ const dutyList = (() => {
   const markOf = words => { let h = 5381; for (const ch of words.join("|")) h = (h * 33 + ch.codePointAt(0)) >>> 0; return h.toString(36); };
   // What the page of the law says beside the find: a borderline case, only a ban, a board that is not the kommune's, or that the section never names the kommune.
   const remarksOf = (r, unnamed = UNNAMED) => [moreRemarks(r), otherBoards(r), r.levels ? null : unnamed].filter(Boolean).join("; ");
+  // A section whose words put the duty on the fylkeskommune alone stays in the list, for Oslo is both, but it says so and is counted apart (issue #1023).
+  const forCounty = r => r.levels === "fylkeskommune", COUNTY = "ser ut til å gjelde bare fylkeskommunen", noted = (r, remarks) => [forCounty(r) ? COUNTY : null, remarks].filter(Boolean).join("; ");
   const UNNAMED_IN_TEXT = "nevner verken kommunen eller fylkeskommunen";   // the text says once, above the tables, that it is AI's view that one of them has the duty
   // One row for each section that may put a duty on the kommune. `first` is the first program's list, `more` the sections it lacks, found by more word rules or by AI.
   function rowsOf(first, more, name) {
     const row = (r, words, by) => ({ id: r.section_id, name: name + " " + sectionLabel(r.section_number, sectionOwnTitle(r.section_number, r.section_title)), number: sectionHead(r.section_number), heading: sectionLabel(r.section_number, sectionOwnTitle(r.section_number, r.section_title)), chapter: r.chapter_title || "Uten kapittel", order: r.ordinal, words, mark: markOf(words), by, levels: r.levels });
-    return { program: [...first.map(r => ({ ...row(r, sentencesOf(r.statements).map(x => x.sentence), null), remarks: dutyRemarks(r) })), ...more.filter(r => !byModel(r)).map(r => ({ ...row(r, moreWords(r), null), remarks: remarksOf(r) }))].sort((a, b) => a.order - b.order),
-      ai: more.filter(byModel).map(r => ({ ...row(r, moreWords(r), sectionReport.makerOf(r)), source: r, remarks: remarksOf(r), told: remarksOf(r, UNNAMED_IN_TEXT), unnamed: !r.levels })).sort((a, b) => a.order - b.order) };
+    return { program: [...first.map(r => ({ ...row(r, sentencesOf(r.statements).map(x => x.sentence), null), remarks: noted(r, dutyRemarks(r)) })), ...more.filter(r => !byModel(r)).map(r => ({ ...row(r, moreWords(r), null), remarks: noted(r, remarksOf(r)) }))].sort((a, b) => a.order - b.order),
+      ai: more.filter(byModel).map(r => ({ ...row(r, moreWords(r), sectionReport.makerOf(r)), source: r, remarks: noted(r, remarksOf(r)), told: noted(r, remarksOf(r, UNNAMED_IN_TEXT)), unnamed: !r.levels })).sort((a, b) => a.order - b.order) };
   }
   // What the reader has said: strings with a tab between, since a draft holds only strings. A row that is not in the law's list any more is kept apart, and never dropped without a word.
   const split = list => list.map(x => x.split("\t")), marksOf = s => new Map(split(s.marks).filter(p => p.length === 4 && VERDICTS.some(v => v[0] === p[1])).map(([id, verdict, on, mark]) => [id, { verdict, on, mark }]));
@@ -59,6 +61,14 @@ const dutyList = (() => {
           : (one.length === 1 && own[0].applies_from ? when(own[0]) + " " : "") + "Lovdatas merknader sier ikke at den endret noen av paragrafene på listen.") };
     });
   }
+  // What the program found, with the fylkeskommune's own sections counted apart; `whom` is who a list of rows can put a duty on.
+  const whom = rows => rows.some(forCounty) ? "kommunen eller fylkeskommunen" : "kommunen";
+  function foundWords(rows, ai = []) {
+    const county = rows.filter(forCounty).length, own = rows.length - county, aiCounty = ai.filter(forCounty).length;
+    return (own ? "Et program har funnet " + count(own, "paragraf", "paragrafer") : "Et program har ikke funnet noen paragraf") + " som kan legge en plikt på kommunen." + (county ? " " + number(county) + (own ? " til " : county === 1 ? " paragraf " : " paragrafer ") + COUNTY + "." : "")
+      + (ai.length ? " KI har funnet " + number(ai.length) + " til" + (aiCounty ? ", og " + number(aiCounty) + " av dem " + COUNTY : "") + "." : "");
+  }
+  const candidateWords = r => { const county = r.candidates - r.naming_a_kommune; return (r.naming_a_kommune ? count(r.naming_a_kommune, "mulig plikt", "mulige plikter") + (county ? ", og " + number(county) + " bare for fylkeskommunen" : "") : count(county, "mulig plikt", "mulige plikter") + " bare for fylkeskommunen"); };
   const measured = m => ({ label: LABEL.sum, text: "I en test på paragrafer som nevner kommunen, fant programmet bak den første listen " + number(FOUND_IN_TEST[m.kind]) + " av 100 paragrafer med en plikt i " + (m.kind === "law" ? "lover" : "forskrifter") + ". Med flere ordregler ble det " + number(WITH_MORE_WORDS[m.kind]) + ". KI laget fasiten, og ingen jurist har kontrollert den.", refs: [TEST] });
   const checked = m => ({ label: LABEL.sum, text: "Vi har også kontrollert alle listene samlet mot merknadene i KF Delegeringsreglement. Da hadde de omtrent " + number(IN_REGISTER[m.kind]) + " av 100 paragrafer med en plikt i " + (m.kind === "law" ? "lover" : "de seks forskriftene registeret dekker") + ". KI avgjorde hva som er en plikt der listene manglet noe. Etterpå har vi lagt til flere paragrafer, og andelen er ikke regnet på nytt for alle.", refs: [REGISTER] });
   const LACKS = ["Listen er ikke komplett. En plikt kan stå i en paragraf som ikke nevner kommunen.", "Lokale forskrifter og de fleste rundskriv er ikke med.", "Listen viser ikke om kommunen følger loven."];
@@ -71,7 +81,7 @@ const dutyList = (() => {
     const next = ["Oppfølging", r => { const f = follow.get(r.id); return f && f.kind ? title(FOLLOW, f.kind) + (f.text.trim() ? ": " + f.text.trim() : "") : "Ikke fylt ut"; }];
     blocks.push({ kind: "kind", text: "PLIKTOVERSIKT (UTKAST)" }, { kind: "title", text: m.title, at: "saken" });
     made(today);
-    p("Dere har vurdert " + number(looked) + " av " + count(t.rows.length, "paragraf", "paragrafer") + " som kan legge en plikt på kommunen. Vurderingene er deres egne.", "saken");
+    p("Dere har vurdert " + number(looked) + " av " + count(t.rows.length, "paragraf", "paragrafer") + " som kan legge en plikt på " + whom(t.rows) + ". Vurderingene er deres egne.", "saken");
     p("«Ikke validert» betyr at ingen fagperson har kontrollert funnet før dere." + (t.rows.some(r => r.by) ? " Står det KI, har en språkmodell pekt på paragrafen. Hvor ofte KI har rett, er ikke målt." : ""), "saken");
     if (t.rows.some(r => r.unnamed)) p("Noen paragrafer nevner verken kommunen eller fylkeskommunen. Der er det KI som mener at en av dem har plikten.", "saken");
     for (const f of m.facts) say(f, "saken");
@@ -83,7 +93,7 @@ const dutyList = (() => {
     head("IKKE PLIKT, ELLER GJELDER IKKE OSS", "out");
     if (t.out.length) table(t.out, "out", [section, verdict, on, by, where]); else p("Ingen paragrafer er merket slik.", "out");
     head("IKKE VURDERT", "left");
-    if (t.left.length) { p("Disse kan legge en plikt på kommunen. Ingen har kontrollert dem.", "left"); table(t.left, "left", [section, by, where]); } else p("Alle paragrafene på listen er vurdert.", "left");
+    if (t.left.length) { p("Disse kan legge en plikt på " + whom(t.left) + ". Ingen har kontrollert dem.", "left"); table(t.left, "left", [section, by, where]); } else p("Alle paragrafene på listen er vurdert.", "left");
     head("DETTE VISER LISTEN IKKE");
     for (const x of LACKS) p(x);
     say(measured(m), null);
@@ -93,7 +103,7 @@ const dutyList = (() => {
     if (!m.hasMore) p("Flere mulige plikter, funnet med flere ordregler og av KI, er ikke med. Vi har ikke data om dem nå.");
     return list();
   }
-  return { VERDICTS, FOLLOW, FOUND_IN_TEST, WITH_MORE_WORDS, IN_REGISTER, LACKS, rowsOf, markOf, marksOf, followOf, put, changed, changesOf, tally, measured, checked, empty, missingOf, textOf };
+  return { VERDICTS, FOLLOW, FOUND_IN_TEST, WITH_MORE_WORDS, IN_REGISTER, LACKS, foundWords, candidateWords, whom, rowsOf, markOf, marksOf, followOf, put, changed, changesOf, tally, measured, checked, empty, missingOf, textOf };
 })();
 
 async function dutyHome(says) {
@@ -101,7 +111,7 @@ async function dutyHome(says) {
   const at = "arbeidsbenk/jurist/", saved = workbench.drafts("jurist"), [laws, regulations, areas] = await Promise.all([everyRow("/duties", { kind: "law" }).catch(notThere), everyRow("/duties", { kind: "forskrift" }).catch(notThere), api("/service-areas").catch(notThere)]);
   if (movedOn()) return;
   const named = new Set((areas ? areas.data : []).flatMap(a => a.laws.map(l => l.document_id))), name = r => docName(r.title, r.short_title);
-  const item = r => { const d = saved.find(x => x.matter === r.document_id), n = d ? dutyList.marksOf({ marks: d.marks || [] }).size : 0; return el("li", {}, link(at + enc(r.document_id), name(r)), el("div", { class: "soft" }, sectionReport.count(r.candidates, "mulig plikt", "mulige plikter") + (n ? ". Du har vurdert " + number(n) + "." : ""))); };
+  const item = r => { const d = saved.find(x => x.matter === r.document_id), n = d ? dutyList.marksOf({ marks: d.marks || [] }).size : 0; return el("li", {}, link(at + enc(r.document_id), name(r)), el("div", { class: "soft" }, dutyList.candidateWords(r) + (n ? ". Du har vurdert " + number(n) + "." : ""))); };
   const list = rows => el("ul", { class: "list" }, [...rows].sort((a, b) => name(a).localeCompare(name(b), "nb")).map(item)), first = laws ? laws.data.filter(r => named.has(r.document_id)) : [];
   if (!says) visit("Arbeidsbenk: plikter");   // an address that leads nowhere is not kept as a page the reader has seen
   show(el("p", { class: "overline" }, "Arbeidsbenk · Juss og internkontroll"), el("h1", { class: "small" }, "Hvilken lov vil du gå gjennom?"), says ? el("p", { class: "note" }, says) : null,
@@ -162,9 +172,9 @@ async function dutyBench(id) {
     ui.controls.push(() => { drawFollow(); told(); });
     const groups = [...new Set(rows.program.map(r => r.chapter))].map(c => [c, rows.program.filter(r => r.chapter === c)]), byAi = sectionReport.byMaker(rows.ai.map(r => ({ ...r.source, row: r })));
     return [
-      [el("p", {}, "Et program har funnet " + sectionReport.count(rows.program.length, "paragraf", "paragrafer") + " som kan legge en plikt på kommunen." + (rows.ai.length ? " KI har funnet " + number(rows.ai.length) + " til." : "") + " Ingen av dem er validert. Dere avgjør hvilke som er plikter for dere, og hvem som følger dem opp."), el("ul", { class: "wb-facts" }, [...news, ...m.facts.filter(f => !news.includes(f)), D.measured(m), D.checked(m)].map(f => statement(f))), affected, more ? null : el("p", { class: "note" }, "Vi har ikke data om det flere ordregler og KI har funnet. Listen er derfor kortere enn den kunne vært."), ownPart("merknad", field("Merknad til oversikten, for eksempel hvem den er laget for", () => ui.s.note, v => { ui.s.note = v; }, "saken"))],
+      [el("p", {}, D.foundWords(rows.program, rows.ai) + " Ingen av dem er validert. Dere avgjør hvilke som er plikter for dere, og hvem som følger dem opp."), el("ul", { class: "wb-facts" }, [...news, ...m.facts.filter(f => !news.includes(f)), D.measured(m), D.checked(m)].map(f => statement(f))), affected, more ? null : el("p", { class: "note" }, "Vi har ikke data om det flere ordregler og KI har funnet. Listen er derfor kortere enn den kunne vært."), ownPart("merknad", field("Merknad til oversikten, for eksempel hvem den er laget for", () => ui.s.note, v => { ui.s.note = v; }, "saken"))],
       [el("p", {}, "Gå gjennom paragrafene. Si hva hver av dem er for dere. Ingenting er valgt på forhånd."), progress, rows.program.length ? groups.map(([c, list], i) => several(list, c, !i)) : el("p", {}, "Programmet har ikke funnet noen mulige plikter her. Det betyr ikke at det ikke finnes noen."),
-        byAi.map(g => kiBlock("analysis", g.by, { about: "til flere mulige plikter" }, el("p", {}, "KI har lest paragrafene og mener at disse også kan legge en plikt på kommunen. En annen modell har lest dem for seg og er enig. Noen er grensetilfeller. Hvor ofte KI har rett, er ikke målt."), several(g.rows.map(x => x.row), "Funnet av KI", false)))],
+        byAi.map(g => kiBlock("analysis", g.by, { about: "til flere mulige plikter" }, el("p", {}, "KI har lest paragrafene og mener at disse også kan legge en plikt på " + D.whom(rows.ai) + ". En annen modell har lest dem for seg og er enig. Noen er grensetilfeller. Hvor ofte KI har rett, er ikke målt."), several(g.rows.map(x => x.row), "Funnet av KI", false)))],
       [el("p", {}, "Velg hvordan hver plikt skal følges opp. Skriv en rolle, ikke navnet på en person."), rule ? el("ul", { class: "wb-facts" }, statement(rule)) : null, el("p", { class: "note" }, "KI har ikke skrevet forslag til oppfølging. Det må dere bestemme."), followBox]];
   };
   return workbench.bench({ key: "jurist." + id, m, areas: [], first: D.empty, parts, textOf: D.textOf, missingOf: D.missingOf, into: "kvalitetssystemet eller et regneark", pick: "", nameOf: () => m.title, visited: "Plikter: " + short(name, 24), bodies: [first, more, doc].filter(Boolean),

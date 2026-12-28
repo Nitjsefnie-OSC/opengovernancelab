@@ -251,6 +251,45 @@ def with_forvaltningsloven(graph: dict) -> dict:
     return {**graph, "nodes": [*graph["nodes"], *nodes]}
 
 
+def bench_duties(levels: list[str], code: str, then: str) -> object:
+    """What the shared part of the workbenches makes of a law's rows, with the page's own functions (issue #1023)."""
+    source = PAGE[PAGE.index("  const OSLO = "):PAGE.index("  // A text is a list of blocks")] + PAGE[PAGE.index("  function writer(m) {"):PAGE.index("  // The matter's title:")]
+    rows = [{"section_id": f"section:x:{i}", "document_id": "law:x", "document_title": "Prøveloven", "levels": level} for i, level in enumerate(levels, 1)]
+    program = f"""const number = String, docName = t => t, andList = l => l.join(" og "), lines = t => [], LABEL = {{}}, LOST = "", dutyOf = d => ({{ label: "Mulig plikt", text: d.section_id, refs: [] }});
+      {source}
+      const m = {{ lawSource: {{}}, ...split({json.dumps(rows)}, {json.dumps(code)}) }};
+      const textWith = ids => {{ const w = writer(m); w.duties({{ duties: ids }}, lawNames(m), ""); return w.blocks.map(b => b.text); }};
+      process.stdout.write(JSON.stringify({then}));"""
+    return json.loads(subprocess.run([NODE, "-e", program], capture_output=True, text=True, check=True).stdout)
+
+
+MIXED = ["kommune", "fylkeskommune", "kommune", "fylkeskommune+kommune"]
+
+
+@needs_node
+def test_a_section_for_the_fylkeskommune_alone_is_not_counted_listed_or_copied_as_the_kommunes():
+    listed, lead, text_ = bench_duties(MIXED, "5037", '[m.duties.map(d => d.section_id), foundWords(m, lawNames(m)), textWith(["section:x:1", "section:x:2"])]')
+    assert listed == ["section:x:1", "section:x:3", "section:x:4"]
+    assert lead == "Et program har funnet 3 paragrafer i Prøveloven som kan legge en plikt på kommunen. 1 til ser ut til å gjelde bare fylkeskommunen, og er ikke med her."
+    assert text_[0] == "section:x:1" and "section:x:2" not in text_   # a draft from before can still hold the one that is left out
+    assert text_[1] == "Valgt er 1 av 3 paragrafer et program har funnet i Prøveloven. 1 til ser ut til å gjelde bare fylkeskommunen, og er ikke med her."
+    # The list, its count and the lead are all drawn from what `split` gives.
+    assert "split(found, m.code)" in PAGE and "total = m.duties.length" in PAGE and "foundWords(m, laws) +" in PAGE
+
+
+@needs_node
+def test_a_law_with_only_the_fylkeskommunes_sections_and_one_without_them_say_so():
+    assert bench_duties(["fylkeskommune"] * 2, "5037", '[foundWords(m, lawNames(m)), textWith([])[0]]') == [
+        "Et program har ikke funnet noen paragraf i Prøveloven som kan legge en plikt på kommunen. 2 paragrafer ser ut til å gjelde bare fylkeskommunen, og er ikke med her.",
+        "Et program har ikke funnet mulige plikter for kommunen i Prøveloven. Det betyr ikke at det ikke finnes noen. 2 paragrafer ser ut til å gjelde bare fylkeskommunen, og er ikke med her."]
+    assert bench_duties(["kommune"], "5037", "foundWords(m, lawNames(m))") == "Et program har funnet 1 paragraf i Prøveloven som kan legge en plikt på kommunen."
+
+
+@needs_node
+def test_oslo_is_a_fylkeskommune_too_so_every_section_stays_there():
+    assert bench_duties(MIXED, "0301", "[m.duties.length, m.county.length, foundWords(m, lawNames(m))]") == [4, 0, "Et program har funnet 4 paragrafer i Prøveloven som kan legge en plikt på kommunen."]
+
+
 def firm_form(n: int, title: str, **content) -> dict:
     return {**test_publish.FORMS[0], "id": f"service:brreg:9{n}", "form_number": f"PR-{n}", "title": title, "uri": f"https://data.brreg.no/oppgaveregisteret/api/skjema/9{n}",
             "content": {"asks_for": ["Kontaktinformasjon"], "occasions": [{"kind": "Periodisk rapportering", "times_per_year": 1.0, "deadlines": ["03-01"]}], "minutes_electronic": 20, "submissions_per_year": 100 * n, **content}}
@@ -493,7 +532,7 @@ def test_the_short_of_it_is_right_for_one_basis_and_for_several(links: list[dict
 
 @needs_node
 @pytest.mark.parametrize(("picked", "found", "says"), [
-    (0, 0, "Et program har ikke funnet mulige plikter i Prøveloven. Det betyr ikke at det ikke finnes noen."),
+    (0, 0, "Et program har ikke funnet mulige plikter for kommunen i Prøveloven. Det betyr ikke at det ikke finnes noen."),
     (0, 1, "Den ene mulige plikten et program har funnet i Prøveloven, er ikke valgt. Det betyr ikke at den ikke gjelder."),
     (1, 1, "Den ene paragrafen et program har funnet i Prøveloven, er valgt."),
     (0, 3, "Ingen av de 3 mulige pliktene et program har funnet i Prøveloven, er valgt. Det betyr ikke at ingen av dem gjelder."),
@@ -922,6 +961,21 @@ def test_a_section_that_never_names_the_kommune_says_so_in_the_text():
     rows = duties('table("IKKE VURDERT")', [], [{**other(1, "Skolen skal prøve.", "model"), "levels": None}, other(2, "Kommunen har ansvar.", "model")])
     assert rows[0][1].endswith("Merk: nevner verken kommunen eller fylkeskommunen") and "Merk" not in rows[1][1]
     assert "Der er det KI som mener at en av dem har plikten." in duties('D.textOf(d, s, "2026-12-24").map(b => b.text).join(" ")', [], [{**other(1, "Skolen skal prøve.", "model"), "levels": None}])
+
+
+@needs_node
+def test_the_jurists_list_marks_and_counts_apart_what_is_the_fylkeskommunes_alone():
+    rows = [{**possible(n, "Ordene."), "levels": level} for n, level in enumerate(MIXED, 1)]
+    found = [{**other(5, "Ordene.", "model"), "levels": "fylkeskommune"}]
+    assert duties("D.foundWords(d.rows.program)", rows) == "Et program har funnet 3 paragrafer som kan legge en plikt på kommunen. 1 til ser ut til å gjelde bare fylkeskommunen."
+    assert duties("D.foundWords(d.rows.program)", rows[1:2]) == "Et program har ikke funnet noen paragraf som kan legge en plikt på kommunen. 1 paragraf ser ut til å gjelde bare fylkeskommunen."
+    assert duties("D.foundWords(d.rows.program, d.rows.ai)", rows[:1], found) == "Et program har funnet 1 paragraf som kan legge en plikt på kommunen. KI har funnet 1 til, og 1 av dem ser ut til å gjelde bare fylkeskommunen."
+    marked = [r[0] for r in duties('table("IKKE VURDERT")', rows, found) if "bare fylkeskommunen" in r[1]]
+    assert len(marked) == 2 and "2" in marked[0] and "5" in marked[1]
+    told = 'D.textOf(d, s, "2026-12-24").map(b => b.text).join(" ")'
+    assert "av 4 paragrafer som kan legge en plikt på kommunen eller fylkeskommunen." in duties(told, rows) and "kommunen eller fylkeskommunen" not in duties(told, rows[:1])
+    assert duties("[[69, 48], [3, 3], [2, 0]].map(([candidates, naming_a_kommune]) => D.candidateWords({ candidates, naming_a_kommune }))") == [
+        "48 mulige plikter, og 21 bare for fylkeskommunen", "3 mulige plikter", "2 mulige plikter bare for fylkeskommunen"]
 
 
 @needs_node
