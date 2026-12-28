@@ -168,7 +168,7 @@ FAULTS = {
     "a status that does not say where it comes from": ('class: "fv-links" }, links.filter(Boolean)', 'class: "fv-links" }, []', "WB-V4", "each part of the status"),
     "a verdict on the paper": ('p("Teksten sier ikke om saken er godt nok utredet.', 'p("Saken er ikke godt nok utredet.', "WB-V2", "W-12 no score"),
     "the member's rights without the law's words": ('PROOF.law), ": ", quoted(x.quote)', 'PROOF.law), ": ", ""', "WB-V1", "what the member can do"),
-    "a finding cut short": ('fact("Riksrevisjonen fant: " + quote(c), at)', 'fact("Riksrevisjonen fant: " + quote(c.slice(3)), at)', "WB-D1", "the finding, the criticism and the advice"),
+    "a finding cut short": ('fact("Riksrevisjonen fant: " + words(c), at)', 'fact("Riksrevisjonen fant: " + words({ ...c, text: c.text.slice(3) }), at)', "WB-D1", "the finding, the criticism and the advice"),
     "an idea of AI's in the letter that the reader has not taken in": ('m.ideas.filter(x => s.ideas.includes(x.id))', 'm.ideas', "WB-D1", "W-04 no way is chosen beforehand"),
     "a letter that hides that we do not know what has been done": ('p("Dataene sier ikke hva departementet eller etaten har gjort etter rapporten. Kontroller det før teksten sendes.");', '', "WB-D1", "nothing says what the ministry has done"),
     "the reader's reasons sent to the agency": ('    if (!keep) { head("RAPPORTERING", "report");', '    mine("", s.why, "why"); if (!keep) { head("RAPPORTERING", "report");', "WB-D1", "W-08 what the reader wrote"),
@@ -831,8 +831,8 @@ def test_what_the_reader_writes_cannot_break_a_row_of_the_table():
 
 # --- the workbench for one who leads a ministry, on the plain functions ----------------------------------------------------
 
-FINDING = {"id": "storting:audit:dok3-2025-2026-7", "number": 7, "session": "2025-2026", "title": "Prøve", "yearly": False, "read": True, "ministries": [HOD], "overall": {"grade": "kritikkverdig", "passages": [{"text": "Samlet sett er dette kritikkverdig.", "items": []}], "responsible": "Departementet har ansvaret for køen."}, "conclusions": ["Køen er lang.", "Ingen har oversikt."],
-           "graded_sentences": [{"text": "Det er kritikkverdig at", "items": ["køen er lang"]}], "other_graded_sentences": [], "advice": [{"kind": "paragraph", "text": "Vi anbefaler departementet å:"}, {"kind": "item", "text": "følge med"}, {"kind": "item", "text": "måle"}],
+FINDING = {"id": "storting:audit:dok3-2025-2026-7", "number": 7, "session": "2025-2026", "title": "Prøve", "yearly": False, "read": True, "ministries": [HOD], "overall": {"grade": "kritikkverdig", "passages": [{"text": "Samlet sett er dette kritikkverdig.", "items": []}], "responsible": "Departementet har ansvaret for køen."}, "conclusions": [{"text": "Køen er lang.", "items": []}, {"text": "Ingen har oversikt:", "items": ["over køen"]}],
+           "graded_sentences": [{"text": "Det er kritikkverdig at", "items": ["køen er lang"]}], "other_graded_sentences": [], "advice": [{"kind": "paragraph", "text": "Vi anbefaler departementet å:", "items": []}, {"kind": "item", "text": "følge med", "items": []}, {"kind": "item", "text": "måle", "items": ["ventetiden"]}],
            "document_url": "https://www.stortinget.no/d", "case_url": "https://www.stortinget.no/s", "recommendation_url": "https://data.stortinget.no/i"}
 
 
@@ -876,7 +876,8 @@ def test_a_point_on_the_bench_is_ais_and_its_figures_are_the_sources_or_our_sum(
 @needs_node
 def test_advice_and_criticism_with_items_are_quoted_piece_by_piece():
     said = assignment("words()")
-    assert any("Riksrevisjonens anbefaling: «Vi anbefaler departementet å:» «følge med» «måle»" in x for x in said)
+    assert any("Riksrevisjonens anbefaling: «Vi anbefaler departementet å:» «følge med» «måle» «ventetiden»" in x for x in said)
+    assert any("Riksrevisjonen fant: «Ingen har oversikt:» «over køen»" in x for x in said)
     assert any("Slik gjengir kontrollkomiteen kritikken: «Det er kritikkverdig at» «køen er lang»" in x for x in said)
 
 

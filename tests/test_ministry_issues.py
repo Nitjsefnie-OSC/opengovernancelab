@@ -105,7 +105,7 @@ def _went(held: Evidence) -> tuple[str | None, str | None]:
 
 
 def test_an_audit_with_several_findings_gives_the_one_that_is_about_the_issue(base):
-    audits = [{**r, "conclusions": ["Noe annet.", "Køen vokser."]} if r["id"] == "storting:audit:7" else r for r in base.rows("ministry_audit")]
+    audits = [{**r, "conclusions": [{"text": "Noe annet.", "items": []}, {"text": "Køen", "items": ["vokser."]}]} if r["id"] == "storting:audit:7" else r for r in base.rows("ministry_audit")]
     held = Evidence(lambda name: audits if name == "ministry_audit" else base.rows(name), base.rows("document"), REQUESTS, PROPOSALS)
     assert shown(held, issue("sak", audits=["storting:audit:7"], findings={"storting:audit:7": "Køen"}))["sak"]["findings"] == {"storting:audit:7": 1}
 

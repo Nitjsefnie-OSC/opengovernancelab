@@ -119,8 +119,8 @@ const MINISTRY = "Helse- og omsorgsdepartementet";
 async function toFinding(go, page) {   // from the ministry to the first report the build has findings and advice from; what the build says of it is held against the page
   await go("arbeidsbenk/departement"); await page.locator("#view a", { hasText: new RegExp("^" + MINISTRY + "$") }).first().click(); await page.locator("#view a[href*='/dok3-'], #view a[href*='departement/']").first().waitFor();
   const held = await page.evaluate(async name => { const a = (await api("/ministries/" + encodeURIComponent(name))).data.audits.find(x => x.conclusions.length && x.advice.length && (x.overall || x.graded_sentences.length)), q = s => "«" + s + "»", advice = [];
-    for (const r of a.advice) if (r.kind === "item" && advice.length) advice[advice.length - 1] += " " + q(r.text); else advice.push(q(r.text));
-    return { title: a.title, quotes: [...(a.overall && a.overall.passages.length ? [a.overall.passages.map(s => [s.text, ...s.items].map(q).join(" ")).join(" ")] : []), ...a.graded_sentences.map(s => [s.text, ...s.items].map(q).join(" ")), ...a.conclusions.map(q), ...advice] }; }, MINISTRY);
+    for (const r of a.advice) if (r.kind === "item" && advice.length) advice[advice.length - 1] += " " + [r.text, ...r.items].map(q).join(" "); else advice.push([r.text, ...r.items].map(q).join(" "));
+    return { title: a.title, quotes: [...(a.overall && a.overall.passages.length ? [a.overall.passages.map(s => [s.text, ...s.items].map(q).join(" ")).join(" ")] : []), ...a.graded_sentences.map(s => [s.text, ...s.items].map(q).join(" ")), ...a.conclusions.map(c => [c.text, ...c.items].map(q).join(" ")), ...advice] }; }, MINISTRY);
   await page.locator("#view .list a").filter({ hasText: held.title }).first().click(); await ready(page); await page.evaluate(() => document.querySelectorAll("#wb-analysen details").forEach(d => { d.open = true; }));
   return held;
 }
@@ -445,7 +445,7 @@ Object.assign(WALKS, {
     const list = "arbeidsbenk/departement/" + encodeURIComponent(MINISTRY); await go(list); await page.locator("#view h1").waitFor();
     // An issue on the ministry's list, without an audit behind it where there is one, and what the build itself holds of it.
     const held = await page.evaluate(async name => { const d = (await api("/ministries/" + encodeURIComponent(name))).data, rows = (d.issues || []).filter(r => r.listed && r.task !== "kommunekrav"), row = rows.find(r => !r.audits.length) || rows[0], q = s => "«" + s + "»", of = r => ({ id: r.issue, title: r.title, why: r.why, signs: r.signs, ways: r.ways, model: r.generated_by.model,
-        quotes: [...d.audits.filter(a => r.audits.includes(a.id) && a.conclusions.length).map(a => q(a.conclusions[r.findings[a.id] || 0])), ...r.requests.map(x => q(x.text)), ...(r.priority ? [q(r.priority.quote)] : [])], chapters: d.budget.chapters.filter(c => r.chapters.includes(c.chapter)).map(c => c.chapter_title), lines: d.lines.filter(l => r.lines.some(x => x.id === l.id)).map(l => l.title) });
+        quotes: [...d.audits.filter(a => r.audits.includes(a.id) && a.conclusions.length).map(a => { const c = a.conclusions[r.findings[a.id] || 0]; return [c.text, ...c.items].map(q).join(" "); }), ...r.requests.map(x => q(x.text)), ...(r.priority ? [q(r.priority.quote)] : [])], chapters: d.budget.chapters.filter(c => r.chapters.includes(c.chapter)).map(c => c.chapter_title), lines: d.lines.filter(l => r.lines.some(x => x.id === l.id)).map(l => l.title) });
       return row ? { ...of(row), other: (rows.find(r => r.audits.length) || {}).title || null } : null; }, MINISTRY);
     if (!held) return [given("the build has an issue for the ministry", false, "none")];
     const item = title => page.locator(".di-list > li", { has: page.getByRole("heading", { name: title }) }).locator(".go a");

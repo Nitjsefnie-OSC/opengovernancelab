@@ -940,15 +940,37 @@ def _money(value: int) -> str:
     return number(round(value / 1e6))
 
 
-def _quoted(passage: dict[str, Any]) -> str:
-    return escape(passage["text"]) + (ul(map(escape, passage["items"])) if passage["items"] else "")
+def _point(point: dict[str, Any]) -> str:
+    """A point of Riksrevisjonen's, with the list of its own under it (issue #707)."""
+    return escape(point["text"]) + (ul(map(escape, point["items"])) if point["items"] else "")
+
+
+def _said(point: dict[str, Any]) -> str:
+    """The point as a quotation, as ministry.js says it: the marks open before what leads and close after the last point."""
+    if not point["items"]:
+        return f"«{escape(point['text'])}»"
+    *first, last = point["items"]
+    return f"«{escape(point['text'])}" + ul([*map(escape, first), f"{escape(last)}»"])
+
+
+def _advice(rows: list[dict[str, Any]]) -> list[str]:
+    """A paragraph leads the items that follow it, so they are drawn as its list, as ministry.js does."""
+    out: list[str] = []
+    listed: list[str] = []
+    for row in rows:
+        if row["kind"] == "item":
+            listed.append(_point(row))
+            continue
+        out += [ul(listed) if listed else "", p(escape(row["text"]))]
+        listed = list(map(escape, row["items"]))
+    return [*out, ul(listed) if listed else ""]
 
 
 def _overall(pages: _Pages, o: dict[str, Any] | None) -> list[str]:
     """The audit's overall grade, as ministry.js says it (issue #709): under its own name, with the sentence that names the ministry responsible."""
     if not o:
         return []
-    return [p(f"Riksrevisjonens samlede vurdering av undersøkelsen: {escape(o['grade'])}"), ul(map(_quoted, o["passages"])) if o["passages"] else "",
+    return [p(f"Riksrevisjonens samlede vurdering av undersøkelsen: {escape(o['grade'])}"), ul(map(_point, o["passages"])) if o["passages"] else "",
             "" if any(o["responsible"] in x["text"] for x in o["passages"]) else p(f"Om ansvaret står det: «{escape(o['responsible'])}»", *([" (", pages.web(o["report"]["url"], f"Riksrevisjonens rapport, side {o['report']['page']} i PDF-en"), ")"] if o["report"] else []))]
 
 
@@ -961,7 +983,7 @@ def _ministry_issues(pages: _Pages, name: str, m: dict[str, Any]) -> list[str]:
     audits, lines, chapters = {x["id"]: x for x in m["audits"] or []}, {x["id"]: x for x in m["lines"] or []}, {x["chapter"]: x for x in (m["budget"] or {}).get("chapters", [])}
 
     def facts(r: dict[str, Any]) -> list[str]:
-        out = [f"Riksrevisjonen fant: «{escape(x['conclusions'][r['findings'].get(i, 0)])}» (" + pages.web(x["recommendation_url"] or x["document_url"], x["title"]) + ")" for i in r["audits"] if (x := audits.get(i)) and x["conclusions"]]
+        out = [f"Riksrevisjonen fant: {_said(x['conclusions'][r['findings'].get(i, 0)])} (" + pages.web(x["recommendation_url"] or x["document_url"], x["title"]) + ")" for i in r["audits"] if (x := audits.get(i)) and x["conclusions"]]
         out += [f"Stortinget har bedt om: «{escape(x['text'])}» (" + pages.web(x["url"], f"vedtak {x['number']}, {day(x['decided'])}") + ")"
                 + (f". {escape(x['unfinished']['ministry'])} skriver at arbeidet ikke er ferdig (" + pages.web(x["unfinished"]["url"], f"{x['unfinished']['title']}, side {x['unfinished']['page']}") + ")" if x["unfinished"] else "") for x in r["requests"]]
         out += [f"Utgifter i {m['budget']['year']}: " + pages.web(x["url"], f"kapittel {int(x['chapter'])} {x['chapter_title']}") + f", {_money(x['now'])} millioner kroner. Kapittelet betaler også for annet." for c in r["chapters"] if (x := chapters.get(c))]
@@ -1020,10 +1042,10 @@ def _ministry(pages: _Pages, here: str, name: str, m: dict[str, Any]) -> list[st
             body += [f"<h3>{escape(r['title'])}</h3>",
                      p(f"Dokument 3:{r['number']} ({escape(r['session'])}). ", pages.web(r["recommendation_url"], "Stortingets behandling"), ", ", pages.web(r["document_url"], "hele rapporten"), "."),
                      *_overall(pages, r["overall"]),
-                     (p("Dette fant Riksrevisjonen:") + ul(map(escape, r["conclusions"]))) if r["conclusions"] else "",
-                     (p("Slik gjengir kontrollkomiteen kritikken:") + ul(map(_quoted, r["graded_sentences"]))) if r["graded_sentences"] else "",
-                     (p("Kritikk i rapporten som ikke navngir dette departementet:") + ul(map(_quoted, r["other_graded_sentences"]))) if r["other_graded_sentences"] else "",
-                     (p("Dette anbefaler Riksrevisjonen:") + ul(escape(x["text"]) for x in r["advice"])) if r["advice"] else ""]
+                     (p("Dette fant Riksrevisjonen:") + ul(map(_point, r["conclusions"]))) if r["conclusions"] else "",
+                     (p("Slik gjengir kontrollkomiteen kritikken:") + ul(map(_point, r["graded_sentences"]))) if r["graded_sentences"] else "",
+                     (p("Kritikk i rapporten som ikke navngir dette departementet:") + ul(map(_point, r["other_graded_sentences"]))) if r["other_graded_sentences"] else "",
+                     "".join([p("Dette anbefaler Riksrevisjonen:"), *_advice(r["advice"])]) if r["advice"] else ""]
     if m["lines"] is None:
         body += missing("brukere", "Hvem tjenestene er for, og hva som kommer", "tallene på brukere og innbyggere", "https://www.ssb.no/", "Se tallene hos SSB")
     elif m["lines"]:
