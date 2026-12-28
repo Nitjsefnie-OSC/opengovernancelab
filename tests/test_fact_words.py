@@ -60,6 +60,17 @@ def test_a_fragment_that_fits_two_places_proves_nothing():
     assert rows_with(lines, "3336") is None and rows_with(lines, "3336", every=True) == lines
 
 
+def test_what_a_long_report_says_again_is_the_same_sentence():
+    """Issue #1050: Riksrevisjonen's reports say each conclusion in a list, in a heading with a number and in the text."""
+    report = ["1.2 Oversikten er for dårlig ...................... 8", "Konklusjoner • Oversikten er for dårlig • Kravene er mange o Særlig for små kommuner", "5.1 Oversikten er for dårlig", "Oversikten er for dårlig."]
+    assert sentence_with(report, "Oversikten er") == "Oversikten er for dårlig.", "with its full stop, where one of the places has it"
+    assert sentence_with(["5.1 Oversikten er for dårlig", "Oversikten er for dårlig."], "er for dårlig") == "Oversikten er for dårlig."
+    assert sentence_with(report, "Kravene er") == "Kravene er mange", "a point in a list ends where the next begins"
+    assert sentence_with(report[:1], "Oversikten er") is None, "the list of contents says nothing"
+    assert sentence_with(["Vi ber om at staten", "Vi ber om at staten og kommunen"], "Vi ber om at staten") == "Vi ber om at staten", "the fragment alone comes first"
+    assert sentence_with(["Systemet ved St. Olavs hospital truet sikkerheten."], "Systemet ved") == "Systemet ved St. Olavs hospital truet sikkerheten."
+
+
 def test_a_line_of_a_table_is_shown_whole():
     assert rows_with(["Bø", "Bømlo"], "Bø") == ["Bø"], "a line that is the name and nothing more"
     assert rows_with(["Nr | Navn | Sone", " | | Rollag | 5 | "], "Rollag") == ["Rollag | 5"]
@@ -113,6 +124,13 @@ def test_a_law_that_has_come_into_force_takes_the_summary_out(figures):  # noqa:
     assert row is None and reasons == ["law_in_another_state: bygg"]
 
 
+def test_a_fact_that_is_true_in_force_or_not_stays_when_the_law_comes_into_force(figures):  # noqa: F811
+    now = {**TABLES, "document": [{**TABLES["document"][0], "in_force_state": "in_force"}]}
+    row, reasons = check(looking({**LAW, "in_force_state": "any"}), figures, words=Words(rows=lambda name: now.get(name, [])))
+    assert reasons == [] and bygg(row)["passages"] == ["Et organ kan bruke systemer."]
+    assert check(looking({**LAW, "in_force_state": "any", "section_id": "gone"}), figures, words=Words(rows=lambda name: now.get(name, [])))[0] is None
+
+
 # --- the hard check ---------------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("fact, wrong", [
@@ -140,10 +158,10 @@ def test_a_fact_without_proof_stops_the_build_and_the_note_counts_the_rest(tmp_p
 
 
 def test_every_fact_in_the_repositorys_summaries_has_its_proof():
-    """What the build holds hard, seen before a build. Two facts rest on a circular at regjeringen.no, which refuses programs."""
-    briefs = [d for line in DRAFTS.read_text("utf-8").splitlines() if (d := json.loads(line))["kind"] in ("kommune_brief", "country_brief")]
-    assert len(briefs) > 20 and [(b["id"], wrong) for b in briefs if (wrong := proof_faults(b))] == []
-    assert sorted(f"{b['id']} {n}" for b in briefs for n, f in b["facts"].items() if f.get("no_proof")) == ["country_brief-EAK budsjett", "kommune_brief-3212 budsjett27"]
+    """What the build holds hard, seen before a build. Two facts rest on a circular at regjeringen.no and one on a Danish newspaper; both sites refuse programs."""
+    briefs = [d for line in DRAFTS.read_text("utf-8").splitlines() if (d := json.loads(line))["kind"] in ("kommune_brief", "country_brief", "ministry_brief")]
+    assert len(briefs) > 36 and [(b["id"], wrong) for b in briefs if (wrong := proof_faults(b))] == []
+    assert sorted(f"{b['id']} {n}" for b in briefs for n, f in b["facts"].items() if f.get("no_proof")) == ["country_brief-EAK budsjett", "kommune_brief-3212 budsjett27", "ministry_brief-Landbruks- og matdepartementet dansk"]
 
 
 def test_every_fact_a_new_summary_may_name_says_where_its_words_stand():
@@ -175,6 +193,32 @@ def test_the_program_finds_the_sentence_and_the_row_and_asks_for_a_page_once():
 
 def test_only_the_places_outside_the_build_are_asked_for():
     assert places({"answers": ["dsb-ros"]}, {"consultation": "c1"}, LAW).keys() == {key(URL, PLACE)}
+
+
+def test_a_line_break_in_the_html_does_not_end_a_sentence():
+    """Stortinget's pages break the lines of the HTML in the middle of a sentence (issue #1050)."""
+    page = b"<html><h2>Vedtak</h2>\n<p>Kommunestyret vedtar\r\n et nytt\n bygg.</p><div>Neste<p>Saken er ferdig.</p></div></html>"
+    assert fact_words.text_of(URL, lambda _: page)[0] == ["Vedtak", "Kommunestyret vedtar et nytt bygg.", "Neste", "Saken er ferdig."]
+
+
+def test_the_wait_between_two_questions_is_as_long_as_the_site_asks_for(monkeypatch):
+    waits, asking = [], fact_words.asking
+    monkeypatch.setattr(fact_words.time, "sleep", waits.append)
+    monkeypatch.setattr(asking, "delay", lambda url: 5.0)
+    monkeypatch.setattr(asking, "get", lambda url: PAGE)
+    monkeypatch.setattr(fact_words.run, "__defaults__", (None, asking.get, fact_words.PAUSE))
+    monkeypatch.setattr(fact_words.text_of, "__defaults__", (asking.get,))
+    fact_words.run(places({"url": "https://example.no/to", "title": "To", "words": [SAID]}), date(2026, 12, 27))
+    assert waits == [5.0]
+
+
+def test_the_site_says_in_robots_txt_how_long_to_wait(monkeypatch):
+    import urllib.robotparser
+
+    rules = urllib.robotparser.RobotFileParser()
+    rules.parse(["User-agent: *", "Crawl-delay: 5"])
+    monkeypatch.setattr(fact_words.asking, "_rules", lambda root: ("", rules))
+    assert fact_words.asking.delay(URL) == 5.0 and fact_words.asking.delay("https://lovdata.no/x") == 0.0
 
 
 def _refuses(url: str) -> bytes:

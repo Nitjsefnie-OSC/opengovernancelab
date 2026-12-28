@@ -85,6 +85,13 @@ def refusal(url: str) -> str:
     return ""
 
 
+def delay(url: str) -> float:
+    """The seconds the site's robots.txt asks a program to wait between two questions, at most half a minute; 0 when it says nothing."""
+    parts = urllib.parse.urlsplit(url)
+    asked = "" if _closed(parts.hostname or "") else _rules(f"{parts.scheme}://{parts.netloc}")[1].crawl_delay(AGENT)
+    return min(float(asked or 0), 30.0)
+
+
 def get(url: str, timeout: int = 90) -> bytes:
     """The page, unpacked. Raises an OSError with the reason when it is not read."""
     if why := refusal(url):
