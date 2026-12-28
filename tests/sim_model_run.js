@@ -26,6 +26,11 @@ const everyEvent = Object.assign({}, ...(given.events || []).map(e => event(e, {
 for (const seed of [0, 1, 2]) for (const more of [{}, every, least]) paths.push(go(more, { events: everyEvent, heat: 2, oilPrice: 30 }, seed));
 const eventCode = "robots=2034_1_10,medicine=2035_1.5_12_1";
 const budgets = [course[0], course[1], course[20]].map(a => { const b = sim.budget(a); return { b, in: sum(INCOME.map(k => b[k])), out: sum(SPENDING.map(k => b[k])) }; });
+// What the fund gives, what is taken beyond the rule and what nobody can pay, in every year from 2027 of every path: also with an empty fund and with money to spare.
+const rich = go({ tax: 10, pension: 4, migration: 2, tech: 1, health: 1, aid: 0 }, { ai: 1.5 });   // takes in more than it spends in the last years
+const parts = [course, rich, go({}, { ret: 0, oilPrice: 30 }), ...paths].flatMap(p => p.slice(1).map(a => { const b = sim.budget(a), missing = b.over + b.unpaid, price = b.oil / a.cash || null;
+  return { y: a.y, fund: b.fund, over: b.over, unpaid: b.unpaid, empty: a.fund === 0, off: Math.abs(missing / (a.drives.gdp * b.oil / a.cash) * 100 - Math.max(0, a.gap)), above: price === null ? 0 : (b.fund + b.over) / price - a.fund - a.cash, sums: Math.abs(sum(INCOME.map(k => b[k])) - sum(SPENDING.map(k => b[k]))) }; }));
+const split = { years: parts.length, short: parts.filter(p => p.over > 0).length, unpaid: parts.filter(p => p.unpaid > 0).length, spare: parts.filter(p => p.fund < -1).length, noise: parts.filter(p => p.fund < 0 && p.fund > -.05).length, off: Math.max(...parts.map(p => p.off || 0)), above: Math.max(...parts.map(p => p.above)), sums: Math.max(...parts.map(p => p.sums)), least: Math.min(...parts.map(p => Math.min(p.over, p.unpaid))), course: parts.slice(0, YEARS).filter(p => p.over + p.unpaid > 0).map(p => p.y) };
 const nominal = [2027, 2060].map(sim.nominal), goals = sim.goals(course);   // before `asked` is read, so that the goals' weights are among them
 const fished = Object.fromEntries(["cod", "her"].map(k => [k, [.3, .5, .9, 1, 1.5, 2.5, 4].map(x => sim.allowed(x * given.fish[k].safe, given.fish[k]))]));
 console.log(JSON.stringify({
@@ -33,7 +38,7 @@ console.log(JSON.stringify({
   no_moves: go({ migration: 0 })[YEARS].pop, oil: Object.fromEntries([0, 1, 2].map(o => [o, at(go({ oil: o }), 2050).oil / oil2025])),
   work: Object.fromEntries(Object.entries(given.earlier).map(([y, ages]) => [y, work(ages)])), need: Object.fromEntries(Object.entries(given.earlier).map(([y, ages]) => [y, need(ages)])), need_2040: need(given.main_2040),
   asked: [...asked].filter(k => typeof k === "string"), missing, finite: paths.every(p => p.length === YEARS + 1 && p.every(a => numbers(a).every(Number.isFinite))), below_zero: paths.some(p => p.some(a => a.fund < 0 || a.pop <= 0 || a.cod < 0)),
-  same_seed: JSON.stringify(go({}, {}, 7)) === JSON.stringify(go({}, {}, 7)), other_seed: JSON.stringify(go({}, {}, 7)) === JSON.stringify(go({}, {}, 8)), budgets,
+  same_seed: JSON.stringify(go({}, {}, 7)) === JSON.stringify(go({}, {}, 7)), other_seed: JSON.stringify(go({}, {}, 7)) === JSON.stringify(go({}, {}, 8)), budgets, split,
   goals, fished, start: Object.keys(LEVERS).filter(k => !(sim.today[k] >= LEVERS[k].min && sim.today[k] <= LEVERS[k].max)),
   plans: given.plans.map(p => { const plan = sim.planOf(p.code); return { id: p.id, same: Boolean(plan) && sim.codeOf(plan) === p.code, end: plan && year(sim.run(plan, {}, 0)[YEARS]) }; }),
   codes: { none: sim.codeOf(sim.base()), back: sim.codeOf(sim.planOf("n1:")), bad: ["", "n1", "n2:oil=1", "n1:gull=1", "n1:oil=1_2", "n1:oil=x", "n1:oil=1e9"].map(sim.planOf), far: sim.codeOf(sim.planOf("n1:pension=99")) },
