@@ -803,6 +803,7 @@ ON_28_DEC_2026 = "const Real = Date; Date = class extends Real { constructor(...
 def duties(then: str, first=(), more=(), kind: str = "law"):
     report = re.search(r"const dutyList = .+?\n}\)\(\);\n", (ROOT / "site/portal/src/workbench_duties.js").read_text("utf-8"), re.S).group(0)
     days = ON_28_DEC_2026 + re.search(r"const dayUnknown = .+?(?=const sectionWords)", (ROOT / "site/portal/src/storting.js").read_text("utf-8"), re.S).group(0)
+    days += re.search(r"const NOT_IN_LOVTIDEND_FILES = .+?(?=const OUR_READING)", (ROOT / "site/portal/src/core.js").read_text("utf-8"), re.S).group(0)
     return section_report(f"""(() => {{ const changeWords = (kind, href) => href, moreWords = r => r.words, sentencesOf = list => list,  dutyRemarks = () => "", moreRemarks = () => "", byModel = r => r.found_by.includes("model"), otherBoards = () => null, UNNAMED = "som KI mener";
       {days}
       {report}
@@ -858,6 +859,29 @@ def test_a_change_that_applies_in_parts_says_each_day_and_where_a_day_is_read():
     said = last_change(change(1, others=("2028-07-01",)), change(2, applies=None, others=("2027-01-01",)), change(3, read="header"), then="news[0].days")
     assert said == ["For § 1 gjelder endringen fra 1.7.2026. Deler av endringen trer i kraft 1.7.2028.", "For § 3 gjelder endringen fra 1.7.2026. Noten oppgir ingen dato, så datoen er fra hodet i loven.",
                     "For § 2 er dagen ikke kjent. En del av endringen er i kraft, men noten oppgir ingen dato for den. Andre deler av endringen trer i kraft 1.1.2027."]
+
+
+@needs_node
+def test_an_act_that_says_straks_is_quoted_with_the_day_it_was_announced_and_gives_no_day():
+    """Barnevernsloven § 13-4 and § 5-1 (issue #1089)."""
+    words = "Endringene i barnevernsloven § 5-1 første ledd bokstav e og § 13-4 trer i kraft straks."
+    at_once = {"announced": "2026-06-19", "at_once": words}
+    rows = [{**change(1, applies=None), **at_once}, {**change(2, applies=None, others=("2027-01-01",)), **at_once}]
+    quoted = f"Endringen ble kunngjort 19.6.2026 med ordene «{words}»"
+    assert last_change(*rows, then="news[0].days") == [
+        f"For § 1 oppgir noten ingen dato. {quoted}",
+        f"For § 2 er dagen ikke kjent. En del av endringen er i kraft, men noten oppgir ingen dato for den. {quoted} Andre deler av endringen trer i kraft 1.1.2027."]
+    source = last_change(*rows, then="news[0].refs")
+    assert source == [{"publisher": "Norsk Lovtidend, hos Lovdata", "title": "Lov/2026-06-19-35", "url": "https://lovdata.no/dokument/LTI/lov/2026-06-19-35", "date": "Kunngjort 19.6.2026"}]
+    assert "gjelder endringen fra" not in last_change(*rows) and last_change(rows[0], then="[...news[0].of.values()]")[0].startswith("Endret ved ")
+
+
+@needs_node
+def test_a_change_whose_announcement_the_packs_lack_says_that_the_day_is_missing():
+    (day,) = last_change({**change(1, applies=None), "announced": None, "at_once": None}, then="news[0].days")
+    assert day == "For § 1 er dagen ikke kjent. Noten oppgir ingen dato for når endringen gjelder fra. Kunngjøringen er ikke i dataene våre, så datoen mangler."
+    (said,) = last_change({**change(1, applies=None), "announced": "2026-06-19", "at_once": None}, then="news[0].days")   # announced, and the reader found no "straks" in it
+    assert "Kunngjøringen" not in said and "kunngjort" not in said
 
 
 @needs_node

@@ -48,13 +48,14 @@ const dutyList = (() => {
   // each day, latest first and an unknown one last; `of` has the sentence for each section's card.
   function changesOf(rows, changes, refs) {
     const join = list => list.length > 1 ? list.slice(0, -1).join(", ") + " og " + list[list.length - 1] : list.join(""), few = list => join(list.length > 5 ? [...list.slice(0, 5), number(list.length - 5) + " til"] : list);
-    const grouped = (list, key) => [...new Set(list.map(key))].map(k => list.filter(x => key(x) === k)), more = c => (dayWords(c) ? " " + dayWords(c).trim() : ""), dayKey = c => [c.applies_from, c.day_from, ...c.other_days].join("|");
-    const when = (c, names) => (!c.applies_from ? (names ? "For " + names + " er dagen" : "Dagen er") + " ikke kjent."
+    const grouped = (list, key) => [...new Set(list.map(key))].map(k => list.filter(x => key(x) === k)), more = c => (dayWords(c) ? " " + dayWords(c).trim() : ""), dayKey = c => [c.applies_from, c.day_from, ...c.other_days, c.at_once].join("|");
+    const when = (c, names) => c.at_once && !dayUnknown(c) ? (names ? "For " + names + " oppgir noten" : "Noten oppgir") + " ingen dato. " + actSays(c).trim() : (!c.applies_from ? (names ? "For " + names + " er dagen" : "Dagen er") + " ikke kjent."
       : (names ? "For " + names + (notBegun(c.applies_from) ? " trer endringen i kraft " : " gjelder endringen fra ") : "Endringen" + (notBegun(c.applies_from) ? " trer i kraft " : " gjelder fra ")) + day(c.applies_from) + ".") + more(c);
     return grouped(changes, c => c.act_id).map(all => {
       const act = all[0].act_href ? changeWords("law", all[0].act_href) : "en annen lov", own = all.filter(c => c.roles.includes("amending_act")), hit = rows.flatMap(r => own.filter(c => c.section_id === r.id).map(c => ({ ...c, number: r.number })));
-      const days = grouped(hit, dayKey).sort((a, b) => (b[0].applies_from || "").localeCompare(a[0].applies_from || "")).map(g => when(g[0], few(g.map(c => c.number)))), one = grouped(own, dayKey);
-      return { days, of: new Map(hit.map(c => [c.section_id, (notBegun(c.applies_from) ? "Endres ved " : c.applies_from || dayUnknown(c) ? "Endret ved " : "Siste endring: ") + act + ". " + when(c)])), label: LABEL.fact, refs,
+      const days = grouped(hit, dayKey).sort((a, b) => (b[0].applies_from || "").localeCompare(a[0].applies_from || "")).map(g => when(g[0], few(g.map(c => c.number)))), one = grouped(own, dayKey), url = announcedAt(all[0].act_href), quoted = hit.find(c => c.at_once);
+      return { days, rows: new Map(hit.map(c => [c.section_id, c])), of: new Map(hit.map(c => [c.section_id, (notBegun(c.applies_from) ? "Endres ved " : c.applies_from || c.at_once || dayUnknown(c) ? "Endret ved " : "Siste endring: ") + act + ". " + when(c)])), label: LABEL.fact,
+        refs: quoted && url ? [...refs, { publisher: "Norsk Lovtidend, hos Lovdata", title: act.charAt(0).toUpperCase() + act.slice(1), url, date: "Kunngjort " + day(quoted.announced) }] : refs,
         text: "Loven ble sist endret ved " + act + ". " + (hit.length ? "Endringen gjelder " + count(hit.length, "paragraf", "paragrafer") + " på listen. " + days.join(" ")
           : (one.length === 1 && own[0].applies_from ? when(own[0]) + " " : "") + "Lovdatas merknader sier ikke at den endret noen av paragrafene på listen.") };
     });
@@ -146,7 +147,7 @@ async function dutyBench(id) {
       const whole = el("details", {}, el("summary", {}, "Les hele paragrafen"), text); let asked = false;
       whole.addEventListener("toggle", async () => { if (!whole.open || asked) return; asked = true; text.replaceChildren(el("p", { role: "status" }, "Henter teksten …")); try { text.replaceChildren(el("p", { style: "white-space:pre-line" }, (await api("/sections/" + enc(r.id))).data.text || "Teksten finnes ikke i dataene våre.")); } catch (error) { asked = false; text.replaceChildren(el("p", {}, "Vi fikk ikke hentet teksten. Lukk og åpne for å prøve igjen.")); } });
       ui.controls.push(draw);
-      return el("article", { class: "wb-alt" }, el("h3", {}, r.heading), statement({ label: r.by ? workbench.LABEL.analysis : workbench.LABEL.duty, text: r.words.map(x => "«" + x + "»").join(" "), refs: [{ publisher: "Lovdata", title: name + " " + r.number, url: at(r), date: stands }] }, "p"), r.remarks ? el("p", { class: "soft" }, "Merk: " + r.remarks + ".") : null, changeOf(r) ? el("p", { class: "note" }, changeOf(r)) : null, whole, stale,
+      return el("article", { class: "wb-alt" }, el("h3", {}, r.heading), statement({ label: r.by ? workbench.LABEL.analysis : workbench.LABEL.duty, text: r.words.map(x => "«" + x + "»").join(" "), refs: [{ publisher: "Lovdata", title: name + " " + r.number, url: at(r), date: stands }] }, "p"), r.remarks ? el("p", { class: "soft" }, "Merk: " + r.remarks + ".") : null, changeOf(r) ? el("p", { class: "note" }, changeOf(r), news.map(c => c.rows.get(r.id)).filter(Boolean).map(announcementLink)) : null, whole, stale,
         el("fieldset", { class: "wb-choice" }, el("legend", {}, "Hva er " + r.number + " for dere?"), box, none));
     };
     const several = (list, title, open) => { const says = el("span", { class: "soft" }); chapters.push(t => { says.textContent = " " + number(list.filter(r => t.said.has(r.id)).length) + " av " + number(list.length) + " vurdert"; });
