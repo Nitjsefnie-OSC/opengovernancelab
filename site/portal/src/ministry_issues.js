@@ -22,7 +22,7 @@ const ministryIssues = (() => {
   // What a source says, in its own words as the build found them there, or in plain words why they are missing (issue #1103).
   const wordsOf = said => said.passages.map(quote).join(" "), unread = said => NO_PROOF[said.no_proof] || "Vi mangler ordene fra kilden her.";
   const words = said => said.passages.length ? wordsOf(said) : [el("strong", {}, PROOF.none + ". "), unread(said)];
-  const TYPED = " KI leste ordene der. Programmet vårt henter ikke fra dette nettstedet, så de er ikke hentet på nytt.";
+  const TYPED = " KI leste ordene der. Programmet som henter kildenes ord, spør ikke regjeringen.no, så ordene er ikke hentet på nytt.";
   const readOn = said => said.passages.length && said.read_on ? " (lest " + day(said.read_on) + ")" : "";
   const NOT_DONE = " skriver at rapporteringen om vedtaket ikke er avsluttet: ", LAWS = "KI har valgt lovene. Vi viser ikke hvilken paragraf valget bygger på.";
   const session = s => s.replace("-", "–");

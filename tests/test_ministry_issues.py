@@ -459,6 +459,15 @@ def test_the_page_orders_by_the_same_rule_as_the_build(signs: list[str]):
     assert text(said).split() == [r["issue"] for r in order(rows, signs)]
 
 
+def test_the_plain_page_marks_what_ai_read_and_what_was_typed_in():
+    class Pages:
+        def web(self, url: str, words_: str) -> str:
+            return words_
+    read, typed = (Facts([r]).shown(r["id"]) for r in (CLOSED, {"id": "notat", "what": "Forslaget", "quote": "Det kan bli forbudt.", "typed_in": "not_asked", **AT_THE_MINISTRY}))
+    assert plainpages._fact_told(Pages(), read).startswith("Forsøket: [Gjengitt av KI] Dronene er raske. (Prøvemodell 1, 28.12.2026) [Ikke validert] Ikke vist med kildens ord. Nettstedet slipper ikke programmet vårt inn")
+    assert plainpages._fact_told(Pages(), typed) == "Forslaget: «Det kan bli forbudt.» (Prøvekilde, Prøverapport, side 3). KI leste ordene der. Programmet som henter kildenes ord, spør ikke regjeringen.no, så ordene er ikke hentet på nytt."
+
+
 @needs_node
 def test_the_page_says_in_words_what_it_could_not_show_and_marks_what_ai_read_there(served):
     data = answer(served[1], HOD)["data"]
@@ -466,7 +475,7 @@ def test_the_page_says_in_words_what_it_could_not_show_and_marks_what_ai_read_th
                                                                                                        {**data["issues"][0]["sources"][0], "typed_in": "not_asked"}]}
     row["requests"] = [{**row["requests"][0], "passages": [], "no_proof": "not_found"}]
     words_ = text(render("ministryIssues.draw", {"__args": [HOD, {**data, "issues": [row]}]}))
-    assert "Gjengitt av KI Dronene er raske. Prøvemodell 1, 28.12.2026 Ikke validert Ikke vist med kildens ord. Nettstedet slipper ikke programmet vårt inn" in words_ and "KI leste ordene der. Programmet vårt henter ikke fra dette nettstedet, så de er ikke hentet på nytt." in words_
+    assert "Gjengitt av KI Dronene er raske. Prøvemodell 1, 28.12.2026 Ikke validert Ikke vist med kildens ord. Nettstedet slipper ikke programmet vårt inn" in words_ and "KI leste ordene der. Programmet som henter kildenes ord, spør ikke regjeringen.no, så ordene er ikke hentet på nytt." in words_
     assert "Stortinget har bedt om: Ikke vist med kildens ord. Vi fant ikke igjen ordene i kilden da siden ble laget." in words_ and "(lest 28.12.2026)" in words_
     assert "Prøveloven. KI har valgt lovene. Vi viser ikke hvilken paragraf valget bygger på." in words_
 
@@ -511,7 +520,7 @@ def test_every_point_in_the_repository_rests_on_rows_that_hold_and_every_row_is_
 
 
 def test_every_tie_in_the_repository_says_where_its_words_stand_and_two_sources_are_closed():
-    """What the build holds hard, seen before a build. The closed ones are NRK and Naval News. Two quotes from regjeringen.no are typed in, since our program asks nothing there."""
+    """What the build holds hard, seen before a build. The closed ones are NRK and Naval News. Two quotes from regjeringen.no are typed in, since the program that reads the words asks nothing there."""
     rows = lines_of(step.FACTS_FILE)
     held = Evidence(lambda name: [], [], lines_of(step.REQUESTS_FILE), lines_of(step.PROPOSALS_FILE), Facts(rows))
     drafts = [d for d in lines_of(DRAFTS) if d["kind"] == KIND]
