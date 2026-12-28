@@ -796,9 +796,15 @@ def test_a_phone_hides_the_number_of_a_step_from_the_eye_only():
 
 # --- the workbench for a kommune's jurist, on the plain functions ----------------------------------------------------------
 
+# The page holds a day against the reader's own; here that is the day of the issue, so that the test says the same next year.
+ON_28_DEC_2026 = "const Real = Date; Date = class extends Real { constructor(...a) { super(...(a.length ? a : ['2026-12-28T12:00:00Z'])); } }; "
+
+
 def duties(then: str, first=(), more=(), kind: str = "law"):
     report = re.search(r"const dutyList = .+?\n}\)\(\);\n", (ROOT / "site/portal/src/workbench_duties.js").read_text("utf-8"), re.S).group(0)
+    days = ON_28_DEC_2026 + re.search(r"const dayUnknown = .+?(?=const sectionWords)", (ROOT / "site/portal/src/storting.js").read_text("utf-8"), re.S).group(0)
     return section_report(f"""(() => {{ const changeWords = (kind, href) => href, moreWords = r => r.words, sentencesOf = list => list,  dutyRemarks = () => "", moreRemarks = () => "", byModel = r => r.found_by.includes("model"), otherBoards = () => null, UNNAMED = "som KI mener";
+      {days}
       {report}
       const D = dutyList, d = {{ name: "Prøveloven", title: "Plikter i prøveloven", kind: {json.dumps(kind)}, rows: D.rowsOf({json.dumps(list(first))}, {json.dumps(list(more))}, "Prøveloven"), hasMore: true, address: r => "https://lovdata.no/lov/x/" + r.number, code: "", areas: [], facts: [] }};
       const s = D.empty(), mark = (id, verdict, words) => {{ s.marks = D.put(s.marks, id, verdict, "2026-12-24", D.markOf(words)); }};
@@ -813,19 +819,45 @@ def other(number: int, words: str, by: str = "words") -> dict:
     return {**possible(number), "words": [words], "found_by": [by], "generated_by": {"model": "Prøvemodell", "version": "1"}, "written_on": "2026-12-22"}
 
 
+def change(number: int, *roles: str, applies: str | None = "2026-07-01", header: str = "2026-07-01", read: str = "note", others: tuple[str, ...] = ()) -> dict:
+    """A row of /v1/documents/{id}/changed-sections, for an act whose day in the law's header is ``header``."""
+    return {"act_id": "law:2026-06-19-35", "act_href": "lov/2026-06-19-35", "kind": "law", "section_id": f"section:x:{number}", "in_force": header, "applies_from": applies, "day_from": read if applies else None,
+            "other_days": list(others), "roles": list(roles or ("amending_act",))}
+
+
+def last_change(*changes: dict, then: str = "news.map(c => c.text).join(' | ')"):
+    return duties(f"((news, rows) => {then})(D.changesOf([...d.rows.program], {json.dumps(changes)}, []), d.rows.program)", first=[possible(n, "Kommunen skal prøve.") for n in range(1, 9)])
+
+
 @needs_node
 def test_the_last_change_of_the_law_is_told_with_the_sections_on_the_list_and_never_guessed():
-    def change(number: int, *roles: str, day: str | None = "2026-12-21") -> dict:
-        return {"act_id": "law:2026-12-21-97", "act_href": "lov/2026-12-21-97", "section_id": f"section:x:{number}", "in_force": day, "roles": list(roles)}
+    assert last_change() == ""
+    assert last_change(change(2), change(99)) == "Loven ble sist endret ved lov/2026-06-19-35. Endringen gjelder 1 paragraf på listen. For § 2 gjelder endringen fra 1.7.2026."
+    none = "Lovdatas merknader sier ikke at den endret noen av paragrafene på listen."
+    assert last_change(change(2, "reference")) == "Loven ble sist endret ved lov/2026-06-19-35. " + none
+    assert last_change(change(99, applies="2027-01-01")) == "Loven ble sist endret ved lov/2026-06-19-35. Endringen trer i kraft 1.1.2027. " + none
+    assert last_change(change(98), change(99, applies="2027-01-01")) == "Loven ble sist endret ved lov/2026-06-19-35. " + none   # no one day for the whole act
+    assert "For § 1, § 2, § 3, § 4, § 5 og 2 til gjelder" in last_change(*(change(n) for n in range(1, 8)))
 
-    def told(*changes: dict) -> str:
-        return duties(f"D.changesOf([...d.rows.program], {json.dumps(changes)}, []).map(c => c.text).join(' | ')", first=[possible(n, "Kommunen skal prøve.") for n in range(1, 9)])
 
-    assert told() == ""
-    assert told(change(2, "amending_act"), change(99, "amending_act")).endswith("På listen gjelder endringen § 2.") and "med virkning fra" in told(change(2, "amending_act"))
-    assert "med virkning" not in told(change(2, "amending_act", day=None))
-    assert told(change(2, "reference")).endswith("Lovdatas merknader sier ikke at den endret noen av paragrafene på listen.")
-    assert told(*(change(n, "amending_act") for n in range(1, 8))).endswith("§ 1, § 2, § 3, § 4, § 5 og 2 til.")
+@needs_node
+def test_each_section_has_its_own_day_and_not_the_one_in_the_header():
+    """Barnevernsloven on 28 Dec 2026 (issue #1089): the header's day has passed, five sections change on 1.1.2027, and one note gives no day."""
+    changes = [change(1), change(2, applies="2027-01-01"), change(3, applies="2027-01-01"), change(4, applies=None)]
+    days = ["For § 2 og § 3 trer endringen i kraft 1.1.2027.", "For § 1 gjelder endringen fra 1.7.2026.", "For § 4 er dagen ikke kjent. Noten oppgir ingen dato for når endringen gjelder fra."]
+    assert last_change(*changes, then="news[0].days") == days   # what "Når" says
+    assert last_change(*changes) == "Loven ble sist endret ved lov/2026-06-19-35. Endringen gjelder 4 paragrafer på listen. " + " ".join(days)
+    assert last_change(*changes, then="[...news[0].of.values()]") == ["Endret ved lov/2026-06-19-35. Endringen gjelder fra 1.7.2026.", *["Endres ved lov/2026-06-19-35. Endringen trer i kraft 1.1.2027."] * 2,
+                                                                     "Siste endring: lov/2026-06-19-35. Dagen er ikke kjent. Noten oppgir ingen dato for når endringen gjelder fra."]
+    draft = last_change(*changes, then='(d.facts = news, D.textOf(d, s, "2026-12-28").map(b => b.text || "").join(" "))')
+    assert all(x in draft for x in days)
+
+
+@needs_node
+def test_a_change_that_applies_in_parts_says_each_day_and_where_a_day_is_read():
+    said = last_change(change(1, others=("2028-07-01",)), change(2, applies=None, others=("2027-01-01",)), change(3, read="header"), then="news[0].days")
+    assert said == ["For § 1 gjelder endringen fra 1.7.2026. Deler av endringen trer i kraft 1.7.2028.", "For § 3 gjelder endringen fra 1.7.2026. Noten oppgir ingen dato, så datoen er fra hodet i loven.",
+                    "For § 2 er dagen ikke kjent. En del av endringen er i kraft, men noten oppgir ingen dato for den. Andre deler av endringen trer i kraft 1.1.2027."]
 
 
 @needs_node
