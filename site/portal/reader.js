@@ -86,7 +86,8 @@ async function documentFile(id) {
   return documentFileByName(id);
 }
 // What rests on these sections together, each service, regulation, form and place counted once: the same rule as ogl_publish.consequence.answer_of.
-function restTogether(held, sections, places, known) {
+// `documents` are those the sections stand in. For a whole document what names it as a whole is counted with the rest; for sections it is told apart.
+function restTogether(held, sections, places, known, documents = [], whole = false) {
   const HOW = ["under", "basis", "refers"], duties = { kommune: 0, fylkeskommune: 0 }, direct = new Map(), further = new Map(), regulations = new Set(), forms = new Set(), order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   for (const id of sections) {
     const h = held[id] || {};
@@ -95,6 +96,9 @@ function restTogether(held, sections, places, known) {
     for (const r of h.regulations || []) regulations.add(r);
     for (const f of h.forms || []) forms.add(f);
   }
+  const named = kind => documents.flatMap(d => (held[d] || {})[kind] || []);
+  if (whole) { for (const r of named("regulations")) regulations.add(r); for (const f of named("forms")) forms.add(f); }
+  const apart = (kind, counted) => [...new Set(named(kind).filter(x => !counted.has(x)))].sort();
   for (const id of sections) for (const [service, how, links, through_document_id, through_section_id, model, version, written_on] of (held[id] || {}).further || []) {
     if (direct.has(service)) continue;
     const nearest = { how, through_document_id, through_section_id, generated_by: { model, version }, written_on, review_status: "unreviewed" }, row = further.get(service) || { links: 0, ...nearest };
@@ -105,7 +109,8 @@ function restTogether(held, sections, places, known) {
   for (const id of sections) places.delete(id);
   return { sections: sections.length, duties, services: [...direct].sort((x, y) => y[1].length - x[1].length || order(x[0], y[0])).map(([s, on]) => ({ ...known[s], sections: on })),
     further: [...further].sort((x, y) => HOW.indexOf(x[1].how) - HOW.indexOf(y[1].how) || y[1].links - x[1].links || order(x[0], y[0])).map(([s, row]) => ({ ...known[s], ...row })),
-    regulations: [...regulations].sort(), forms: [...forms].sort(), places: places.size };
+    regulations: [...regulations].sort(), forms: [...forms].sort(), places: places.size,
+    naming_the_whole: { documents: whole ? [] : [...documents].sort(), regulations: apart("regulations", regulations), forms: apart("forms", forms) } };
 }
 async function documentOfSection(id) {  // a section id names the date and number, not whether it is a law or a regulation
   const lov = id.split(":")[1], docs = await documents();
@@ -717,11 +722,12 @@ async function staticApi(path, params) {
   }
   if (parts[0] === "consequences") {  // what rests on some sections, or on a whole law or regulation, if it is changed (ogl_publish.consequence)
     if (Boolean(params.sections) === Boolean(params.document)) throw new Error("Oppgi enten paragrafer eller et dokument");
-    const known = (await file("section_services.json").catch(missing("Dette bygget har ingen tjenester ved paragrafene"))).services, held = {}, sections = [], places = new Set();
-    const take = (doc, ids) => { const mine = new Set(ids); Object.assign(held, doc.affected || {}); sections.push(...ids); for (const r of doc.referred_by) if (r[0] === "HENVISER_TIL" && mine.has(r[4])) places.add(r[2] || r[1]); };
+    const known = (await file("section_services.json").catch(missing("Dette bygget har ingen tjenester ved paragrafene"))).services, held = {}, sections = [], places = new Set(), documents = new Set(), whole = Boolean(params.document);
+    const take = (doc, ids) => { const mine = new Set(ids), own = doc.document.id; documents.add(own); Object.assign(held, doc.affected || {}); sections.push(...ids);
+      for (const r of doc.referred_by) if (r[0] === "HENVISER_TIL" && (whole ? r[1] !== own : mine.has(r[4]))) places.add(r[2] || r[1]); };
     if (params.document) { const doc = await documentFileByName(params.document); take(doc, doc.sections.map(s => s.id)); }
     else for (const id of new Set(params.sections.split(",").filter(Boolean))) take((await documentOfSection(id))[0], [id]);
-    return envelope(restTogether(held, sections, places, known), "consequences");
+    return envelope(restTogether(held, sections, places, known, [...documents], whole), "consequences");
   }
   if (parts[0] === "kommune-spending") {  // each kommune's net expenditure on some KOSTRA functions together
     const all = await file("kommune_spending.json").catch(missing("Dette bygget har ikke hver kommunes utgifter")), functions = [...new Set(String(params.functions || "").split(",").filter(Boolean))];

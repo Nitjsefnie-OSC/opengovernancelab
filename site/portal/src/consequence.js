@@ -60,7 +60,9 @@ const consequence = (() => {
 
     const further = f.further.length ? " " + count(f.further.length, "annen tjeneste", "andre tjenester") + " henger sammen med " + it + " gjennom en annen bestemmelse." : "";
     const rest = [f.regulations.length ? count(f.regulations.length, "forskrift", "forskrifter") + " gitt med hjemmel her" : null, f.forms.length ? count(f.forms.length, "skjema", "skjemaer") + " med hjemmel her" : null, f.places ? count(f.places, "sted", "steder") + " i regelverket som viser hit" : null].filter(Boolean);
-    const check = rest.length ? " Sjekk også " + listed(rest) + "." : "";
+    // Those that name the whole law are not counted with a section's own, but are said beside them: a change to the section can matter to them too (issue #1016).
+    const named = f.naming_the_whole || { documents: [], regulations: [], forms: [] }, kinds = new Set(named.documents.map(kindOfId)), act = kinds.size > 1 ? "loven eller forskriften" : kinds.has("law") ? "loven" : "forskriften", more = [named.regulations.length ? count(named.regulations.length, "forskrift", "forskrifter") : null, named.forms.length ? count(named.forms.length, "skjema", "skjemaer") : null].filter(Boolean);
+    const check = (rest.length ? " Sjekk også " + listed(rest) + "." : "") + (more.length ? " I tillegg oppgir " + listed(more) + " hele " + act + " som hjemmel, uten å nevne " + it + "." : "");
     if (f.services.length) add("services", count(f.services.length, "tjeneste", "tjenester") + " må sjekkes", few(f.services.map(s => quotes(s.label)), SHOWN) + ". Om " + (f.services.length === 1 ? "den" : "de") + " må oppdateres, avhenger av hva endringen går ut på." + further + check, [], readings(f));
     else add("services", f.further.length ? "Ingen direkte, men " + count(f.further.length, "tjeneste", "tjenester") + " kan være berørt" : "Vi har ikke koblet noen tjeneste hit", f.further.length ? "De henger sammen med " + it + " gjennom en annen bestemmelse: " + few(f.further.map(s => quotes(s.label)), SHOWN) + "." + check : "Listen over tjenester er ikke fullstendig, så det kan likevel finnes tjenester som må oppdateres." + check, [], f.further);
     return out;
