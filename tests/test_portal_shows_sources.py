@@ -39,6 +39,7 @@ NOT_NAMED = {
     **{(table, name): "a part of the grant the page gives whole; the change is the same" for table, name in (("state_grant_year", "proposed_innbyggertilskudd"), ("state_grant_year", "innbyggertilskudd"),
                                                                                                              ("state_grant_kommune", "proposed_innbyggertilskudd"), ("state_grant_kommune", "innbyggertilskudd"))},
     ("rule_power", "method_version"): _VERSION,
+    ("state_service_more", "none_kind"): "the same reason in one word, for counting; the page shows the reason in the model's own words (why_none)",
     ("service_type_description", "model_text_id"): _ID,
     ("service_type_appeal", "document_ids"): "the answer gives them with their titles as `documents`, which the page shows",
     **{("service_build_basis", name): _ANOTHER for name in ("section_ids", "regulation_ids")},

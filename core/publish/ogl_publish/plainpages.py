@@ -7,7 +7,7 @@ This module writes the same build as ordinary pages under ``les/``, linked from 
     les/index.html                 where to begin, and how an address after # is found here
     les/kommuner.html              every kommune with figures            les/kommune/<number>.html
     les/tjenester.html             the draft service types               les/tjeneste/<id>.html
-    les/tjenester-stat/<ministry>.html   the state's services that no section of law has been looked for
+    les/tjenester-stat/<ministry>.html   the state's services beside those with a page of their own, each with the sections found for it
     les/tjenesteomrader.html       service areas with cost and users     les/tjenesteomrade/<id>.html, les/kostnad/<line>.html
     les/drift.html                 what each service costs to run, apart from what is paid out
     les/lover.html                 laws by first letter                  les/lover-<letter>.html
@@ -123,7 +123,7 @@ TO_THE_PORTAL = ('"use strict";\n// Sends a browser from an ordinary page to the
                  f'if (/^#([a-z-]+\\/.|({"|".join(VIEWS)})$)/.test(location.hash)) location.replace(new URL("../", document.currentScript.src) + location.hash);\n')
 HEAD_MARK, MAIN_MARK = "<!-- plain pages: head -->", '<main id="view" class="wrap" tabindex="-1"></main>'
 STYLE = ("body{font:1rem/1.6 system-ui,sans-serif;max-width:60rem;margin:0 auto;padding:1rem;color-scheme:light dark}table{border-collapse:collapse}"
-         "th,td{border:1px solid;padding:.25rem .5rem;text-align:left;vertical-align:top}.wide{overflow-x:auto}a,p,li{overflow-wrap:anywhere}"
+         "th,td{border:1px solid;padding:.25rem .5rem;text-align:left;vertical-align:top}.wide{overflow-x:auto}a,p,li,h1{overflow-wrap:anywhere}"
          '@media screen{a[target="_blank"]::after{content:"\\00a0↗";content:"\\00a0↗" / " (åpnes i nytt vindu)"}}')
 
 
@@ -702,10 +702,12 @@ def _meetings(whole: dict[str, Any], name: str) -> list[str]:
 def _local(pages: _Pages, here: str, code: str, name: str) -> list[str]:
     """The forms Regel-IDE found at the kommune and what Norsk Lovtidend has announced of its regulations, as localservices.js shows them (issues #276, #866)."""
     build = pages.build
-    if not build.get("has_regelide_kommune") and not build.get("has_local_regulations"):
-        return []
-    own = pages.data(f"kommune_local/{code}.json", {"service_forms": [], "local_regulations": []})
-    services, rules, body = own["service_forms"], own["local_regulations"], []
+    own = pages.data(f"kommune_local/{code}.json", {"service_forms": [], "local_regulations": [], "service_pages": []})
+    services, rules, shown, body = own["service_forms"], own["local_regulations"], own.get("service_pages", []), []
+    if shown:
+        body += ['<h2 id="tjenester">Tjenester på kommunens nettsider</h2>',
+                 p(f"KI ({ai_wrote([dict(s, drafted=s['written_on']) for s in shown])}) har lest sidene og koblet dem til tjenestene {DRAFT}. Kommunen kan ha flere tjenester enn disse."),
+                 ul(f"{pages.to(here, 'tjeneste/' + slug(s['id']) + '.html', s['label'])}: " + ", ".join(pages.web(x["url"], x["title"]) for x in s["pages"]) for s in shown)]
     if build.get("has_regelide_kommune"):
         body += ['<h2 id="skjemaer">Skjemaer</h2>',
                  p(f'Skjemaer på kommunens egne nettsider, slik <a href="https://finnuro.github.io/regel-ide/kommunetjenester/">Regel-IDE</a> fant dem. KI har koblet hvert skjema til en tjeneste {DRAFT}. At et skjema ikke står her, betyr ikke at kommunen ikke har det.')
@@ -1288,7 +1290,7 @@ NO_MINISTRY = "Virksomheter uten departement i Enhetsregisteret"
 
 
 def _more_of_the_state(pages: _Pages, listing: str) -> list[str]:
-    """The state's services no section of law has been looked for: a page for each ministry, by body. Gives back the links to the pages."""
+    """The state's services beside those with a page of their own, each with the sections found for it: a page for each ministry, by body. Gives back the links to the pages."""
     rows, groups = pages.data("state_services.json", []), defaultdict(lambda: defaultdict(list))
     for r in rows:
         groups[r["ministry"] or NO_MINISTRY][r["body"]].append(r)
@@ -1297,10 +1299,13 @@ def _more_of_the_state(pages: _Pages, listing: str) -> list[str]:
         here, bodies = f"tjenester-stat/{body_slug(ministry)}.html", groups[ministry]
         held = [r for of_body in bodies.values() for r in of_body]
         body = [p(f"{number(len(held))} tjenester fra {number(len(bodies))} {'virksomhet' if len(bodies) == 1 else 'virksomheter'}. KI ({ai_wrote([dict(r, drafted=r['written_on']) for r in held])}) har skrevet dem ut fra virksomhetenes nettsider og offentlige registre. {DRAFT} "
-                  "Vi har ikke lett etter paragrafer for dem ennå. Tjenestene med paragrafer står i ", pages.to(here, listing, "tjenesteoversikten"), ".")]
+                  + (f"KI har også lett etter paragrafene, og fant dem for {number(sum(bool(r['legal_basis']) for r in held))} av dem. En annen KI-modell har kontrollert dem. At det ikke står noen, betyr ikke at tjenesten mangler hjemmel. " if any(r["basis_on"] for r in held) else "Vi har ikke lett etter paragrafer for dem ennå. ")
+                  + "De statlige tjenestene i vanlige livshendelser står i ", pages.to(here, listing, "tjenesteoversikten"), ".")]
         for name in sorted(bodies):
             body += [f"<h2>{escape(name)}</h2>", ul(
                 pages.web(r["sources"][0]["url"], r["label"]) + (f". For: {escape(r['recipients'].rstrip('.'))}" if r["recipients"] else "") + (f". {escape(r['result'].rstrip('.'))}" if r["result"] else "") + "."
+                + (" Bygger på " + "; ".join((pages.section(here, b["section_id"], _basis_name(b)) if b["in_build"] else escape(b["ref"])) + (f" (bare en del av tjenesten: {escape(b['fit_note'].rstrip('.'))})" if b["fit_note"] else "") for b in r["legal_basis"]) + "." if r["legal_basis"] else "")
+                + (f" Vi har ingen paragraf. KI skriver: «{escape(r['why_none'])}»" if r["why_none"] else "")
                 + (f" {READ_ONLY[r['read']]}." if r["read"] in READ_ONLY else "")
                 + (" Den er " + pages.to(here, f"tjeneste/{slug(r['service_type_id'])}.html", "samme tjeneste som en vi har fra før") + f". {DRAFT}" if r["service_type_id"] else "") for r in bodies[name])]
         pages.write(here, f"Flere statlige tjenester: {ministry}", body, ["state_services"], "service-types/stat" if ministry == NO_MINISTRY else "service-types/stat/" + quote(ministry, safe=""), ["state_services.json"])
@@ -1320,13 +1325,17 @@ def _service_types(pages: _Pages, areas: list[dict[str, Any]]) -> None:
     # Each figure says what it counts: only this project's own services are written from the text of the law.
     of_state = [t for t in types if t["state"]]
     own = [t for t in types if any(s["source"] == "own" for s in t["sources"])]
-    theirs, both = [t for t in types if t not in own and not t["state"]], sum(any(s["source"] == "regelide_kommune" for s in t["sources"]) for t in own)
+    new_here = [t for t in types if t["kommune_sites"] and t["kommune_sites"]["reading"] != "in"]
+    theirs, both = [t for t in types if t not in own and not t["state"] and t not in new_here], sum(any(s["source"] == "regelide_kommune" for s in t["sources"]) for t in own)
     link = lambda here, t: pages.to(here, f"tjeneste/{slug(t['id'])}.html", t["label"])  # noqa: E731
     made = [f"KI ({ai_wrote(own)}) har skrevet {number(len(own))} av dem ut fra lovteksten."] if own else []
     if theirs:
         made.append(f"{number(len(theirs))} kommer bare fra Regel-IDEs liste, som også er laget av KI ({ai_wrote(theirs)}).")
     if both:
         made.append(f"{number(both)} av dem som er skrevet ut fra lovteksten, står også i Regel-IDEs liste. KI har vurdert hvilke som er samme tjeneste.")
+    if new_here:
+        read = new_here[0]["kommune_sites"]["kommuner_read"]
+        made.append(f"{number(len(new_here))} har KI ({ai_wrote(new_here)}) funnet på nettsidene til {number(read)} kommuner. De andre kommunene er ikke lest.")
     body = [p(f"{number(len(types) - len(of_state))} tjenester som kommuner og fylkeskommuner yter{f', og {number(len(of_state))} som staten yter' if of_state else ''}. {' '.join(made)} Kildene står på siden til hver tjeneste. "
               f"Oversikten er et utkast {DRAFT} og er ikke fullstendig.")]
     if of_state:
@@ -1338,7 +1347,7 @@ def _service_types(pages: _Pages, areas: list[dict[str, Any]]) -> None:
         for label in sorted(fields, key=lambda g: (g == "Andre tjenester", g)):
             body += [f"<{head}>{escape(label)}</{head}>", ul(link(listing, t) + f" (ytes av {_provider(t)})" + (f", en del av {escape(t['part_of']['label'])}" if t["part_of"] else "") for t in fields[label])]
     if more := _more_of_the_state(pages, listing):
-        body += ["<h2>Flere statlige tjenester</h2>", p(f"KI har funnet disse på virksomhetenes nettsider og i offentlige registre. Vi har ikke lett etter paragrafer for dem ennå. {DRAFT}"), ul(more)]
+        body += ["<h2>Flere statlige tjenester</h2>", p(f"KI har funnet disse på virksomhetenes nettsider og i offentlige registre. Paragrafene den fant, står ved tjenesten. {DRAFT}"), ul(more)]
     pages.write(listing, "Tjenester med lovhjemler", body, ["service_types"], "service-types", ["service_types.json"])
     for t in types:
         here = f"tjeneste/{slug(t['id'])}.html"
@@ -1353,7 +1362,7 @@ def _service_types(pages: _Pages, areas: list[dict[str, Any]]) -> None:
         if t["state"] and t["state"]["ministry"]:
             body.append(p(f"{escape(t['state']['body'])} ligger under {escape(t['state']['ministry'])} ({pages.web(t['state']['ministry_source']['url'], 'Enhetsregisteret')})."))
         body += _appeal(pages, here, appeals[t["id"]]) if t["id"] in appeals else []
-        body.append("<h2>Paragrafene tjenesten bygger på, med lovens egen tekst</h2>" if t["legal_basis"] else p("Vi har ingen paragraf for tjenesten." + (f" KI skriver: {escape(t['state']['why_none'])} {DRAFT}" if t["state"] and t["state"]["why_none"] else "") + (" Den er med fordi kommuner har skjema for den." if t["kommuner_with_a_form"] else "")))
+        body.append("<h2>Paragrafene tjenesten bygger på, med lovens egen tekst</h2>" if t["legal_basis"] else p("Vi har ingen paragraf for tjenesten." + (f" KI skriver: {escape(why)} {DRAFT}" if (why := (t["state"] or t["kommune_sites"] or {}).get("why_none")) else "") + (" Den er med fordi kommuner har skjema for den." if t["kommuner_with_a_form"] else "")))
         for b in t["legal_basis"]:
             body.append(f"<h3>{pages.section(here, b['section_id'], _basis_name(b)) if b['in_build'] else escape(b['ref']) + ' (finnes ikke i dataene våre)'}</h3>")
             body.append(p(f"Regel-IDE oppgir paragrafen som hjemmel. {DRAFT}") if b["source"] == "regelide_kommune" else p(f"KI mener at paragrafen sier noe om dette: {'noe virksomheten kan gjøre' if t['state'] and b['role'] == 'may' else escape(ROLE.get(b['role'], b['role']))}. " + (f"Den gjelder bare en del av tjenesten: {escape(b['fit_note'])} " if b.get("fit_note") else "") + DRAFT))
@@ -1366,6 +1375,12 @@ def _service_types(pages: _Pages, areas: list[dict[str, Any]]) -> None:
                      ul(pages.web(r["catalogue_page"], r["title"]) + f", {escape(r['authority_name'] or 'uten navn på organet')}" for r in t["registered_services"])]
         if found := [s for s in t["sources"] if s["source"] in FOUND_AT]:
             body += ["<h2>Hvor KI fant tjenesten</h2>", ul(pages.web(s["url"], s["title"]) + f", {FOUND_AT[s['source']]}. KI ({escape(s['placed_by']['model'])} {escape(s['placed_by']['version'])}, {day(s['placed_on'])}) har koblet den hit. {DRAFT}" for s in found)]
+        if (sites := t["kommune_sites"]) and sites["pages"]:
+            by_kommune = defaultdict(list)
+            for x in pages.data(f"service_pages/{slug(t['id'])}.json"):
+                by_kommune[x["kommune"]].append(pages.web(x["url"], x["title"]))
+            body += ["<h2>Slik skriver kommunene om tjenesten</h2>", p(f"KI ({ai_wrote([dict(sites, drafted=sites['written_on'])])}) fant tjenesten på nettsidene til {number(sites['kommuner'])} av de {number(sites['kommuner_read'])} kommunene vi har lest. Flere kommuner kan ha den. {DRAFT}"),
+                     ul(f"{escape(name)}: " + ", ".join(links) for name, links in by_kommune.items())]
         if listed := [s for s in t["sources"] if s["source"] == "regelide_kommune"]:
             body += ["<h2>Hvor tjenesten kommer fra</h2>", ul([*([f"Lovteksten, lest av KI for oss ({ai_wrote([t])})"] if any(s["source"] == "own" for s in t["sources"]) else []),
                      *(f"{pages.web(s['url'], 'Regel-IDE')}: «{escape(s['title'])}». Laget av KI, datert {day(s['written_on'])}. De oppgir ikke hvilken modell. "

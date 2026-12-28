@@ -51,7 +51,7 @@ SERVICE_TYPE_SOURCE = Table(
     key=("service_type_id", "source", "source_id"), indexes=(("source_id", "service_type_id"),),
     columns=(
         Column("service_type_id", nullable=False), Column("ordinal", "integer", nullable=False),
-        Column("source", nullable=False, description="own (this project's reading of the law), regelide_kommune (Regel-IDE's list of kommune services), state (this project's reading of the state bodies' own pages) or where such a service was found: own_page (the body's page), catalogue_service (Felles datakatalog), form (Oppgaveregisteret), tilskudd_no or regelide (Regel-IDE's catalogue)"),
+        Column("source", nullable=False, description="own (this project's reading of the law), regelide_kommune (Regel-IDE's list of kommune services), state (this project's reading of the state bodies' own pages), kommune_page (its reading of the kommuner's own websites) or where such a service was found: own_page (the body's page), catalogue_service (Felles datakatalog), form (Oppgaveregisteret), tilskudd_no or regelide (Regel-IDE's catalogue)"),
         Column("source_id", nullable=False, description="the entry's id in the source"), Column("title", nullable=False, description="what the source calls the service"),
         Column("url", description="the source's own page, when it is not this project"),
         Column("reading", description="how a language model placed the entry: in (the same service as one of this project's), part (narrower than another service) or own (a service the list did not have). Null on this project's own"),
@@ -105,9 +105,9 @@ def _made(row: Mapping[str, Any]) -> list[Any]:
     return [row["generated_by"]] if row["source"] in (OWN, stateservices.STATE) else [row["placed_by"]] if row["source"] in stateservices.PLACES else [row["generated_by"], row["placed_by"]]
 
 
-def _add(build: Build, table: Table, rows: list[dict[str, Any]], state: list[dict[str, Any]]) -> None:
-    rows = [*rows, *state]
-    build.add(table, rows)
+def add(build: Build, rows: list[dict[str, Any]]) -> None:
+    """The table of sources, when every source has given its rows, with the check that holds the marks."""
+    build.add(SERVICE_TYPE_SOURCE if given(build) else replace(SERVICE_TYPE_SOURCE, sources=(DRAFTS,)), rows)
     build.check_none(MARKS_HELD_BY[KIND], [f"{r['service_type_id']} {r['source_id']}" for r in rows if r["review_status"] != "unreviewed" or not r["written_on"]
                                            or not all(by and by.get("model") and by.get("version") for by in _made(r))])
 
@@ -125,8 +125,8 @@ def _fields(build: Build, type_rows: list[dict[str, Any]]) -> None:
         build.check_none("services: every service is in one field", [r["id"] for r in type_rows if not r["field"]] + [s for s, fields in found.items() if len(fields) > 1])
 
 
-def merge(build: Build, type_rows: list[dict[str, Any]], basis_rows: list[dict[str, Any]], state: list[dict[str, Any]]) -> None:
-    """Add what the other sources have to the two lists, in place, and the table of sources with the checks that hold it. ``state``: the sources of the state's services."""
+def merge(build: Build, type_rows: list[dict[str, Any]], basis_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Add what Regel-IDE's list has to the two lists, in place, and give the sources of every service so far."""
     own = [{"service_type_id": r["id"], "ordinal": 1, "source": OWN, "source_id": r["id"], "title": r["label"], "url": None, "reading": None, "under_law": None, "area": None, "duty": None,
             "purpose": None, "result": None, "recipients": [r["recipients"]] if r["recipients"] else [], "legal_basis_text": None, "local_level": None, "local_regulation_basis": None,
             "local_discretion": None, "basis_unsure": None, "kommuner_with_a_form": None, "generated_by": r["generated_by"], "written_on": r["drafted"], "placed_by": None, "placed_on": None,
@@ -134,17 +134,15 @@ def merge(build: Build, type_rows: list[dict[str, Any]], basis_rows: list[dict[s
     for r in type_rows:
         r.update(part_of=None, purpose=None, result=None, kommuner_with_a_form=None)
     if not given(build):
-        _add(build, replace(SERVICE_TYPE_SOURCE, sources=(DRAFTS,)), own, state)
         _fields(build, type_rows)
-        return
+        return own
     lines, entries = drafts_of(build, KIND), {r["id"]: r for r in build.rows(regelidekommune.SERVICE.name)}
     types = {r["id"]: r for r in type_rows}
     faults = line_faults(lines, entries, set(types))
     build.check_none("services: every entry of another source is placed once, by a line of the drafts that says which model read it and when", faults)
     if faults:   # the build stops; the rest would only repeat it
-        _add(build, SERVICE_TYPE_SOURCE, own, state)
         _fields(build, type_rows)
-        return
+        return own
     as_of = json.loads(Path(build.input(REGELIDE).path).read_text("utf-8")).get("as_of")
     stated, forms = defaultdict(list), defaultdict(set)
     for b in sorted(build.rows(regelidekommune.BASIS.name), key=lambda b: (b["service_id"], b["ordinal"])):
@@ -179,10 +177,10 @@ def merge(build: Build, type_rows: list[dict[str, Any]], basis_rows: list[dict[s
     counts = Counter(b["service_type_id"] for b in basis_rows), Counter(b["service_type_id"] for b in basis_rows if b["in_build"])
     for r in type_rows:
         r.update(legal_bases=counts[0][r["id"]], legal_bases_in_build=counts[1][r["id"]], kommuner_with_a_form=len(with_a_form[r["id"]]) if r["id"] in with_a_form else None)
-    _add(build, SERVICE_TYPE_SOURCE, rows, state)
     _fields(build, type_rows)
     build.check_none("services: a part is part of a service that is no part itself", [r["id"] for r in type_rows if r["part_of"] and (r["part_of"] not in types or types[r["part_of"]]["part_of"])])
     build.notes["service_sources"] = {
         "services": len(type_rows), "by_reading": dict(sorted(Counter(x["reading"] for x in lines).items())), "parts": sum(bool(r["part_of"]) for r in type_rows),
         "services_with_two_sources": sum(len({r["source"] for r in rows if r["service_type_id"] == t}) > 1 for t in types), "services_with_a_form": sum(bool(k) for k in with_a_form.values()),
         "sections_only_another_source_names": sum(b["source"] == REGELIDE for b in basis_rows), "reviewed": 0}
+    return rows
