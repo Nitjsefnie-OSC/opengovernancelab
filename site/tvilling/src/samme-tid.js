@@ -6,10 +6,9 @@ async function buildMin(c) {
     } catch {
       KLINK = {};
     }
-  let L = [];
-  try {
-    L = (await getF("lok-" + c.slice(0, 2) + ".json"))[c] || [];
-  } catch {}
+  const own0 = await readLok(c),
+    L = own0 || [];
+  if (!own0) toast("Kommunens egne forskrifter kom ikke fram. De mangler i tabellen.");
   const i0 = komAt(c),
     nm = komName(c),
     T2 = KMD.t.map((_, k) => topic(k, c)),
@@ -75,7 +74,7 @@ async function buildMin(c) {
   const at = new Map(KOM.stid.map((s, j) => [s, j])),
     pg = new Set(KOM.page[i0]),
     fm = new Set(KOM.form[i0]),
-    none = !pg.size && !fm.size;
+    none = !svcOf(i0);
   V.rows.forEach((r, j) => {
     if (r.kind !== 0 && r.kind !== 2) return;
     const n = at.get(DATA.services[j][4]),
@@ -233,7 +232,7 @@ async function buildMin(c) {
     }),
     dy = (h, v, o = {}) => ({ h, g: G, t: "day", sv: 1, wd: 140, v, f: (r) => (v(r) == null ? "–" : say(v(r))), ...o }),
     fv = (x, r) => (r.fid ? fval(r.fid, x) : nf(x, 1)),
-    pc = (x) => (x >= 0 ? "+" : "−") + nf(Math.abs(x), 0) + " %",
+    pc = (x) => sg(x) + " %",
     off = { off: 1 };
   const cols = [
       { h: "Slags", g: G, role: "kind", v: (r) => MK[r.kind] },
