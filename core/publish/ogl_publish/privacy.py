@@ -38,7 +38,7 @@ from law_graph_agent.private_persons import ELEVEN_DIGITS, is_national_id
 from .people import without_people
 
 SMALLEST_CELL = 10
-FORMS_WORDS = ("table form_preview", "data/form_previews.json", "data/form_preview/*.json")  # the words of a form, which can say who to ask: read for names too
+FORMS_WORDS = ("table form_preview", "data/form_previews.json", "data/form_preview/*.json", "tvilling/skj-*.json")  # the words of a form, which can say who to ask: read for names too
 MANY_FILES = 1000  # a folder with fewer is read by one process
 SMALL = f"under {SMALLEST_CELL}"
 
@@ -152,6 +152,7 @@ NAMED: dict[tuple[str, str], str] = {
     ("demo/*/tests.json", "birth"): _INVENTED,
     ("demo/*/tests.json", "personal_income"): _INVENTED,
     ("demo/*/tests.json", "named_by_person"): _INVENTED,
+    ("tvilling/data.json", "names"): "groups of services that a kommune spends money on",
     ("feed/changes.xml", "author"): _PROJECT,
     ("feed/changes.xml", "name"): _PROJECT,
     ("feed/changes-with-forms.xml", "author"): _PROJECT,
@@ -163,6 +164,9 @@ INVENTED_TRAITS = {("demo/*/tests.json", field): _INVENTED for field in ("health
 # (file, field) whose value is a map from a value of the data to a count, so that its keys are not names of fields: a
 # rundskriv's slug may say "helse". The map's own name is still judged, and so is what stands under each key.
 KEYED_BY_DATA = {("data/build.json", field) for field in ("by_basis", "by_chain_level", "by_change", "by_issuer_level", "by_kind_of_duty", "by_level", "by_origin", "by_place_read", "by_reading", "by_relation", "by_role", "by_rundskriv", "by_status", "by_timing")}
+# /tvilling/ (issue #1153) has maps from an id to what is said of it: a figure's id (``m``, ``o``), a group of the budget (``ain``, ``g``), a ministry (``depadm``), a service (``cost``) and a demo (``demo``).
+TVILLING_MAPS = {("tvilling/data.json", "m"), ("tvilling/data.json", "ain"), ("tvilling/data.json", "depadm"), ("tvilling/km.json", "o"), ("tvilling/budsjett.json", "g"), ("tvilling/kom.json", "cost"), ("tvilling/win.json", "demo")}
+KEYED_BY_DATA |= TVILLING_MAPS
 # Where an e-mail address may stand: the words of an official text, kept as its publisher writes them. Regulations give the
 # mailboxes a report is to be sent to.
 _FORM = "the purpose of a form and what it asks for, as Oppgaveregisteret writes it"
@@ -202,6 +206,8 @@ ADDRESSES: dict[str, str] = {
     "table rundskriv_comment": "a directorate's published comments to a law",
     "table form": _FORM,
     "data/forms.json": _FORM,
+    "tvilling/t-*.json": _LAW,
+    "tvilling/six.json skjema": _FORM,
     # The same official texts on the ordinary pages (plainpages.py), which are made from the files above and hold no other.
     "les/dokument/*.html": _LAW,
     "les/tjeneste/*.html": _LAW,
@@ -214,6 +220,8 @@ ADDRESSES: dict[str, str] = {
 # 28 December 2026: "her er også kontakt info med min mail". Rule 3 of AGENTS.md lets a person choose to be named. Any other address in that
 # file, and this one in any other file, still stops the publication. A new row needs the word of the person it belongs to.
 OWN_ADDRESS = {"tvilling/index.html": "DanielsenDigital@gmail.com"}
+
+SIX_PURPOSE = 7  # the place of the purpose in a row of ``skjema`` in tvilling/six.json
 
 _FOLD = str.maketrans({"ø": "o", "æ": "ae", "å": "a"})
 _WORDS = re.compile(r"[a-z]+")
@@ -336,6 +344,10 @@ def place_of(relative: str) -> str:
             return f"{folder}*.html"
     if relative.startswith("les/utdaterte-henvisninger") and relative.endswith(".html"):
         return "les/utdaterte-henvisninger*.html"
+    if re.fullmatch(r"tvilling/t-\d+\.json", relative):
+        return "tvilling/t-*.json"
+    if re.fullmatch(r"tvilling/skj-\d+\.json", relative):
+        return "tvilling/skj-*.json"
     if relative.startswith("demo/") and relative.endswith("/tests.json"):
         return "demo/*/tests.json"
     if relative.startswith("data/build_basis/"):
@@ -351,7 +363,13 @@ def file_faults(path: Path, relative: str) -> Iterator[str]:
     except UnicodeDecodeError:
         yield f"{place}: is not text, so it cannot be checked"
         return
-    yield from _text_faults(place, text)
+    if relative == "tvilling/six.json":  # one of its lists has the purpose of a form (issue #1153): that column may give an official mailbox, and nothing else in the file
+        whole = json.loads(text)
+        purposes, whole["skjema"] = [row[SIX_PURPOSE] for row in whole["skjema"]], [row[:SIX_PURPOSE] + row[SIX_PURPOSE + 1:] for row in whole["skjema"]]
+        yield from _text_faults("tvilling/six.json skjema", "\n".join(p for p in purposes if p))
+        yield from _text_faults(place, json.dumps(whole, ensure_ascii=False))
+    else:
+        yield from _text_faults(place, text)
     if path.suffix == ".json":
         value = json.loads(text)
         # The word index: its names of fields are the words of the law, each with the numbers of the sections it stands in,
