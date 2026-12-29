@@ -535,6 +535,8 @@ def test_the_power_across_the_border_has_the_years_and_the_day_of_the_file():
         pytest.skip("comes with a later part")
     code = _code("om.js")
     assert 'if (!/^\\d{4}-01$/.test(raw.m0 || "")) throw new Error(' in code and "kY0 = () => +LAG.kabel.m0.slice(0, 4)," in code
+    assert 'LAG.kabel.by = raw.by || KBY; LAG.kabel.since = raw.since || null;' in code and 'out(LAG.kabel.by[1], LAG.kabel.by[0] + " (målt flyt)")' in code
+    assert 'const src = (k === "kabel" && LAG.kabel?.by) || src0;' in _code("kart-lag.js"), "the source under the map is the one the file names"
     assert '"Tilgjengelig for handel" + (l.av_y ? " i " + l.av_y : ""),' in code
     assert 'l.now == null ? "Ikke målt"' in code and "if (kNow() && l.now == null) return null;" in code, "a figure that did not come is not a cable that stands still"
 

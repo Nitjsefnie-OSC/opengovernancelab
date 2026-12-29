@@ -355,7 +355,8 @@ const lagFile = (k) =>
   };
 function lagInfo() {
   for (const [, L] of OVER)
-    for (const [k, , src, say, refs] of L) {
+    for (const [k, , src0, say, refs] of L) {
+      const src = (k === "kabel" && LAG.kabel?.by) || src0; // the cables have two sources, and the file says which one it is from
       const b = $("inf-" + k);
       if (!b) continue;
       b.hidden = !S.over.has(k);
@@ -378,7 +379,7 @@ function lagInfo() {
               refs.at(-1) === q ? el("div", {}, "Tallene: ", out(REF[q].src[1], REF[q].src[0])) : null,
             ]),
           ["oil", "wind", "farm"].includes(k) ? BUD() : null,
-          el("div", {}, "Kartet: ", ...((s) => [out(s[1], s[0])])((k === "kabel" && LAG.kabel?.by) || src), ". ", lagRead(k)),
+          el("div", {}, "Kartet: ", out(src[1], src[0]), ". ", lagRead(k)),
         ].filter(Boolean),
       );
     }
