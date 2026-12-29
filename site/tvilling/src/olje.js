@@ -461,7 +461,7 @@ function kommuneSurface() {
       facts: (r) => [
         [r.level === "k" ? "Fylke" : "By", r.fylke],
         ["Innbyggere", nf(r.people) + " i " + now],
-        ...(r.robek ? [["Økonomi", "Sto på ROBEK-listen " + rbOn() + ". " + ROBEKIS]] : []),
+        ...(r.robek ? [["Økonomi", el("span", {}, "Sto på ROBEK-listen " + rbOn() + ". " + ROBEKIS + " ", rbLink())]] : []),
         ...MEAS.filter((x) => x.level === r.level && x.part !== "Hva tjenestene koster" && x.part !== "fig")
           .map((x) => {
             const v = latest(r, x);
@@ -511,7 +511,9 @@ function kommuneSurface() {
             " kommuner hadde disposisjonsfond under 3 prosent av driftsinntektene i " +
             fund +
             ". " +
-            (L.some((r) => r.robek != null) ? nf(L.filter((r) => r.robek).length) + " av dem sto på ROBEK-listen " + rbOn() + "." : ""),
+            (L.some((r) => r.robek != null)
+              ? nf(L.filter((r) => r.robek).length) + " av dem sto på ROBEK-listen " + rbOn() + ". " + rbFrom()
+              : ""),
           read: "Med lite på bok kan én dårlig vinter eller én dyr sak gi kutt i tjenestene. Grensen på 3 prosent er KIs valg.",
           ask: "Se dem sammen med andelen eldre. Noen får begge problemene samtidig.",
         },

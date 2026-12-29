@@ -387,11 +387,11 @@ function deskDraw() {
           ? el(
               "ul",
               {},
-              el("li", {}, "Per innbygger: ", el("b", {}, nf(g[2]) + " kr")),
+              el("li", {}, "Delt på innbyggerne i " + KS.now + ": ", el("b", {}, nf((g[0] * 1000) / r.people) + " kr")),
               el(
                 "li",
                 {},
-                "Endret av Stortinget: ",
+                "Endret fra regjeringens forslag i oktober: ",
                 el("b", {}, g[1] == null ? "ikke oppgitt" : g[1] ? (g[1] > 0 ? "+" : "−") + krn(Math.abs(g[1]) * 1000) : "nei"),
               ),
               M.rb == null || !rbOn()
@@ -401,6 +401,8 @@ function deskDraw() {
                     {},
                     el("span", { title: ROBEKIS }, "ROBEK-listen per " + rbOn() + ": "),
                     el("b", {}, M.rb ? "sto på listen" : "sto ikke på listen"),
+                    " ",
+                    rbLink(),
                   ),
               M.b
                 ? el(
