@@ -352,7 +352,13 @@ function lagInfo() {
       const D = k === "oil" ? { L: [] } : LAG[k];
       b.replaceChildren(
         ...[
-          say ? (D && !D.wait ? say(D.L) + " " : NOLAG.has(k) ? "Dette laget mangler akkurat nå. " : "Henter … ") : null,
+          say
+            ? D && !D.wait
+              ? say(D.L) + " "
+              : NOLAG.has(k)
+                ? "Dette laget mangler akkurat nå. Vi fikk det ikke fra kilden da dataene ble hentet. "
+                : "Henter … "
+            : null,
           ...refs
             .filter((q) => REF?.[q])
             .flatMap((q) => [
