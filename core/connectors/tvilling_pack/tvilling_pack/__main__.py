@@ -136,7 +136,7 @@ def make(out: Path, before: Path | None, web: Web, today: date, only: list[str] 
         began, day = time.monotonic(), today.isoformat()
         try:
             made = job()
-        except (SourceError, ValueError, LookupError, TypeError, AttributeError, StopIteration, OSError) as error:  # an answer with another shape is a source that could not be read
+        except (SourceError, ValueError, KeyError, StopIteration, OSError) as error:  # an answer with another shape is a source that could not be read
             why = f"{type(error).__name__}: {without_question(str(error))[:300]}"
             say(f"{name} NOT READ: {why}")
             pack["not_read"].append({"job": name, "why": why})
