@@ -78,9 +78,9 @@ def write(out: Path, site: Path, portal_site: Path, pack_folder: Path | None = N
     topics.write_work_surface(files, every)
     missing = pack.missing()
     if not maps.write_map(files, source, bydeler.get("shapes", {})):
-        missing.append({"file": "map.json", "what": "Kartet: grensene til kommunene", "source": "Kartverket"})
+        missing.append({"file": "map.json", "what": "Kartet: grensene til kommunene", "source": "Kartverket", "why": None})
     if not source.has("farekart.json"):
-        missing.append({"file": "../data/farekart/*.json", "what": "Farekartet: flom, skred, kvikkleire og stormflo", "source": "NVE og Kartverket"})
+        missing.append({"file": "../data/farekart/*.json", "what": "Farekartet: flom, skred, kvikkleire og stormflo", "source": "NVE og Kartverket", "why": None})
     pack.copy(files, source)
     files.write("om.json", {"law_read_to": source.last_day.isoformat(), "outside_read_on": pack.read_on, "outside_files": pack.file_days, "read_on": read_on(source), "missing": missing, "sources": pack.sources, "ai": marks.of(source) + pack.ai, "read": sorted(source.seen)})
 

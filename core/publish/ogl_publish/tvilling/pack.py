@@ -73,6 +73,7 @@ class Pack:
         self.parts: dict[str, Any] = content.get("parts", {})
         self.sources: list[dict[str, Any]] = content.get("sources", [])
         self.ai: list[dict[str, Any]] = content.get("ai", [])
+        self.why = " ".join(row["why"] for row in content.get("not_read", []))
         # A source that failed keeps what it gave before. The one day the page has for all of it is therefore the oldest, never the day the pack was made.
         jobs = content.get("jobs", {}).values()
         self.read_on: str | None = min((job["read_on"] for job in jobs), default=content.get("read_on"))
@@ -92,6 +93,8 @@ class Pack:
                 files.put(name, data)
 
     def missing(self) -> list[dict[str, str | None]]:
-        """What the page must say is not there. ``file`` is None for a part of a file that is there."""
-        return ([{"file": known, "what": what, "source": source} for known, (what, source) in FILES.items() if not fnmatch.filter(self.names, known)]
-                + [{"file": "lag-folk.json" if part == "ages" else None, "what": what, "source": source} for part, (what, source) in PARTS.items() if not self.parts.get(part)])
+        """What the page must say is not there, and why when it is known: ``names_somebody`` was taken out of the pack, and ``not_read`` could not be fetched, which are the two ways a
+        pack comes to lack something. Without a pack no reason is given. ``file`` is None for a part of a file that is there."""
+        why = lambda name: None if self.folder is None else "names_somebody" if f"{name} named somebody" in self.why else "not_read"  # noqa: E731
+        return ([{"file": known, "what": what, "source": source, "why": why(known)} for known, (what, source) in FILES.items() if not fnmatch.filter(self.names, known)]
+                + [{"file": "lag-folk.json" if part == "ages" else None, "what": what, "source": source, "why": why(part)} for part, (what, source) in PARTS.items() if not self.parts.get(part)])
