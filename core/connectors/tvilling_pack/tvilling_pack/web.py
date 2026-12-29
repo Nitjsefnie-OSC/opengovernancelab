@@ -81,6 +81,7 @@ def patiently(address: str, headers: dict[str, str], patience: Patience) -> byte
 class Web:
     def __init__(self, cache: Path | None = None) -> None:
         self.cache = cache
+        self.notes: list[str] = []  # what one source could not give while another could
         self.pauses: dict[str, float] = {}  # seconds between two questions to a host whose robots.txt asks for it
 
     def bytes(self, address: str, timeout: float = 120.0, headers: dict[str, str] | None = None, patience: Patience | None = None) -> bytes:
@@ -109,6 +110,8 @@ class Web:
         rules = RobotFileParser()
         try:
             said = self.bytes(f"{site}/robots.txt", patience=Patience(until=time.monotonic() + 600, timeout=60, waits=(60.0, 300.0)))
+            if said.lstrip(b"\xef\xbb\xbf \t\r\n").startswith(b"<"):  # a page that asks who is there, or says that the site is closed, is no list of rules
+                raise SourceError(f"{site}/robots.txt is a web page")
             rules.parse(said.decode("utf-8", "replace").splitlines())
         except SourceError as error:
             if not isinstance(error.__cause__, HTTPError) or error.__cause__.code not in (404, 410):

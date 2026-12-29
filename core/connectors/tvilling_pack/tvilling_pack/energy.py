@@ -174,7 +174,7 @@ BORDERS = {"dk": {("NO2", "DK1")}, "nl": {("NO2", "NL")}, "de": {("NO2", "DE")},
 def _statnett(web: Web, today: date) -> dict[str, Any]:
     """The flow Statnett publishes for each border. MW, and out of the first area is positive. Some borders have one figure for each hour until 2025, and then one for each quarter.
     It is asked for everything updated since the first of January last year. On 29 December 2026 that was all it had, back to January 2024, 335 MB in seven minutes. Statnett calls
-    this question temporary."""
+    ``PhysicalFlowMap/GetTranFlow``, which asks the same table, temporary (driftsdata.statnett.no/restapi/swagger/docs/v1)."""
     start = datetime(today.year - 1, 1, 1, tzinfo=OSLO)
     web.robots(STATNETT_DATA, "/restapi/PhysicalFlow/GetTranFlowUpdatedSince")
     body = web.bytes(f"{STATNETT_DATA}/restapi/PhysicalFlow/GetTranFlowUpdatedSince?UpdatedSince={start.astimezone(timezone.utc):%Y-%m-%dT%H:%M:%SZ}",
@@ -211,8 +211,14 @@ def cables(web: Web, today: date) -> dict[str, Any]:
     try:
         return _energy_charts(web, today)
     except (SourceError, KeyError) as error:
-        print(f"Energy-Charts gave nothing to use ({type(error).__name__}: {str(error)[:200]}). Statnett is asked.", file=sys.stderr, flush=True)
-        return _statnett(web, today)
+        why = f"Energy-Charts: {type(error).__name__}: {str(error)[:200]}"
+        print(f"{why}. Statnett is asked.", file=sys.stderr, flush=True)
+        try:
+            layer = _statnett(web, today)
+        except (SourceError, ValueError, KeyError) as other:
+            raise SourceError(f"{why}. Statnett: {type(other).__name__}: {str(other)[:200]}") from other
+        web.notes.append(why)
+        return layer
 
 
 # --- a workbook, read without a library for it

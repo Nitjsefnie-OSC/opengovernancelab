@@ -374,6 +374,47 @@ def statnett(days: int = 40, leave_out: tuple[tuple[str, str], int] | None = Non
 UPDATED = "/restapi/PhysicalFlow/GetTranFlowUpdatedSince"
 
 
+@pytest.mark.parametrize(("said", "times"), [(401, 1), (403, 1), (429, 3), (500, 3), (503, 3), (None, 3), (b"<!DOCTYPE html><title>Just a moment...</title>", 1), (b"User-agent: *\nDisallow: /data", 1)])
+def test_a_robots_txt_that_cannot_be_read_or_says_no_closes_the_site(clock: Clock, monkeypatch: pytest.MonkeyPatch, said: Any, times: int):
+    with Fake({"/robots.txt": [said], UPDATED: [statnett()]}) as fake:
+        monkeypatch.setattr(energy, "STATNETT_DATA", fake.address)
+        with pytest.raises(SourceError):
+            Web().robots(fake.address, "/data")
+        assert fake.asked == ["/robots.txt"] * times
+        if said != b"User-agent: *\nDisallow: /data":
+            with pytest.raises(SourceError):
+                energy._statnett(Web(), date(2026, 3, 8))
+    assert set(fake.asked) == {"/robots.txt"}  # and nothing else was asked for
+
+
+def test_a_robots_txt_that_says_nothing_at_all_closes_the_site(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(web_module, "Patience", lambda until, timeout, waits: Patience(until=time.monotonic() + 0.4, timeout=0.2, waits=(1,)))
+    with Fake({"/robots.txt": [...]}) as fake, pytest.raises(SourceError, match="TimeoutError"):
+        Web().robots(fake.address, "/data")
+    assert fake.asked == ["/robots.txt"]
+
+
+@pytest.mark.parametrize("said", [404, 410, b"", b"User-agent: *\nCrawl-delay: 7\nDisallow: /other"])
+def test_a_site_without_rules_for_the_path_is_open(clock: Clock, said: Any):
+    with Fake({"/robots.txt": [said]}) as fake:
+        web = Web()
+        web.robots(fake.address, "/data")
+    assert fake.asked == ["/robots.txt"] and list(web.pauses.values()) == [7.0 if said and said not in (404, 410) else 0.0]
+
+
+def test_the_pack_says_when_the_first_source_gave_nothing(clock: Clock, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    with Fake({"/cbpf": [403], UPDATED: [statnett(), 403]}) as fake:
+        monkeypatch.setattr(energy, "FLOWS", f"{fake.address}/cbpf")
+        monkeypatch.setattr(energy, "STATNETT_DATA", fake.address)
+        for name in ("a", "b"):
+            program.make(tmp_path / name, tmp_path / "a" / "unpacked", Web(), date(2026, 3, 8), only=["cables"])
+    first, second = (json.loads((tmp_path / name / "unpacked" / "pack.json").read_text("utf-8")) for name in ("a", "b"))
+    assert [row["job"] for row in first["not_read"]] == ["cables, first source"] and "Energy-Charts" in first["not_read"][0]["why"]
+    (both,) = second["not_read"]
+    assert both["job"] == "cables" and "Energy-Charts" in both["why"] and "Statnett" in both["why"] and "?country" not in both["why"]
+    assert "Statnett" in {source["publisher"] for source in second["sources"]}  # what was read the last time, with its own source
+
+
 def test_statnett_is_asked_when_energy_charts_does_not_answer(clock: Clock, monkeypatch: pytest.MonkeyPatch):
     with Fake({"/cbpf": [503], UPDATED: [None, statnett()]}) as fake:
         monkeypatch.setattr(energy, "FLOWS", f"{fake.address}/cbpf")
@@ -429,9 +470,9 @@ def test_an_answer_from_statnett_that_is_no_flow_is_not_used(clock: Clock, monke
         energy._statnett(Web(), date(2026, 3, 8))
 
 
-@pytest.mark.parametrize(("by", "named"), [(energy.ENERGY_CHARTS, "Fraunhofer ISE"), (energy.STATNETT, "Statnett")])
-def test_only_the_source_that_gave_the_flow_is_named_as_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, by: list[str], named: str):
-    jobs(monkeypatch, cables=({"lag-kabel.json": {"by": by, "links": []}}, {}))
+@pytest.mark.parametrize(("by", "named"), [(energy.ENERGY_CHARTS, "Fraunhofer ISE"), (energy.STATNETT, "Statnett"), (None, "Fraunhofer ISE")])  # None: a pack from before the layer said it
+def test_only_the_source_that_gave_the_flow_is_named_as_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, by: list[str] | None, named: str):
+    jobs(monkeypatch, cables=({"lag-kabel.json": {**({"by": by} if by else {}), "links": []}}, {}))
     assert program.make(tmp_path / "a", None, Web(), TODAY) == 0
     names = {source["publisher"] for source in json.loads((tmp_path / "a" / "unpacked" / "pack.json").read_text("utf-8"))["sources"]}
     assert names & {"Fraunhofer ISE", "Statnett"} == {named} and "NVE-RME" in names

@@ -139,13 +139,15 @@ def make(out: Path, before: Path | None, web: Web, today: date, only: list[str] 
         try:
             made = job()
         except (SourceError, ValueError, KeyError, StopIteration, OSError) as error:  # an answer with another shape is a source that could not be read
-            why = f"{type(error).__name__}: {without_question(str(error))[:300]}"
+            why = f"{type(error).__name__}: {without_question(str(error))[:500]}"
             say(f"{name} NOT READ: {why}")
             pack["not_read"].append({"job": name, "why": why})
             if (kept := _from_before(name, before, today)) is None:
                 continue
             made, day = kept
             say(f"{name}: what was read on {day} is used again")
+        pack["not_read"] += [{"job": f"{name}, first source", "why": without_question(note)[:300]} for note in web.notes]
+        web.notes.clear()
         content, parts = made
         for file in [file for file, value in content.items() if file.startswith("lag-") and names_somebody(f"tvilling/{file}", value)]:  # the pack is public too, and not only the page
             say(f"{file} LEFT OUT: it names somebody")
