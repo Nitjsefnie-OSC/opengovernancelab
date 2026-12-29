@@ -20,6 +20,7 @@ import sqlite3
 import sys
 import threading
 import traceback
+from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date
@@ -3082,6 +3083,36 @@ def service_prototypes(request: Request) -> Answer:
     return Answer(service_prototypes_of(request.db), PROTOTYPE_TABLES, statements=PROTOTYPE_STATEMENTS, caveats=(PROTOTYPES_ARE,))
 
 
+LIFE_EVENT_TABLES = ("life_event", "life_event_service", "simplification_proposal", "life_event_count", "life_event_link", "service_type")
+LIFE_EVENTS_ARE = ("A language model chose the life events, wrote what one needs, read what each service asks of a person and proposed how each could be simpler. No professional has checked it, nobody has measured it, and not everyone meets "
+                   "every service. How many an event happens to is SSB's figure, and which figure belongs to which event is the model's choice. An event without a figure is one no figure was found for.")
+LIFE_EVENT_STATEMENTS = {"link_class": "suggested", "review_status": "unreviewed", "meaning": "life events, what they ask of people and proposals to make them simpler, by a language model; for people to judge"}
+
+
+def life_events_of(db: sqlite3.Connection) -> list[dict[str, Any]]:
+    """Every life event from birth to death, with the services one meets, SSB's count, the proposals with their prototypes, and all it reaches."""
+    read = lambda table, order, *columns: [dict(r, **{c: json.loads(r[c]) for c in columns if r[c] is not None}) for r in map(dict, db.execute(f'SELECT * FROM "{table}" ORDER BY {order}'))]  # noqa: E731
+    labels = dict(db.execute('SELECT id, label FROM "service_type"'))
+    services, proposals, links = defaultdict(list), defaultdict(list), defaultdict(lambda: defaultdict(list))
+    for r in read("life_event_service", "id", "information", "generated_by"):
+        services[r.pop("life_event_id")].append({**r, "label": labels[r["service_type_id"]], "usual": bool(r["usual"])})
+    for r in read("simplification_proposal", "id", "questions", "prototypes", "generated_by"):
+        proposals[r.pop("life_event_id")].append(r)
+    for r in read("life_event_link", "life_event_id, to_kind, to_id", "through", "by_section"):
+        if r["to_kind"] not in ("service_type", "simplification_proposal"):   # both stand in full beside the links
+            links[r["life_event_id"]][r["to_kind"]].append({"id": r["to_id"], "through": r["through"], "by_section": r["by_section"]})
+    counts = {r.pop("life_event_id"): r for r in read("life_event_count", "life_event_id", "generated_by")} if _has_table(db, "life_event_count") else {}
+    return [{**e, "count": counts.get(e["id"]), "services": services[e["id"]], "proposals": proposals[e["id"]], "links": links[e["id"]]}
+            for e in read("life_event", "typical_age, id", "needs", "priority_list", "generated_by")]
+
+
+def life_events(request: Request) -> Answer:
+    """What happens to people from the first day to the last, and all that is tied to it (the owner, 29 December 2026)."""
+    if not _has_table(request.db, "life_event"):
+        raise ApiError(404, "this build has no life events")
+    return Answer(life_events_of(request.db), LIFE_EVENT_TABLES, statements=LIFE_EVENT_STATEMENTS, caveats=(LIFE_EVENTS_ARE,))
+
+
 STATE_MORE_TABLES = ("state_service_more", "section", "document")
 STATE_MORE_STATEMENTS = {"link_class": "suggested", "review_status": "unreviewed", "meaning": "a language model found the service on the body's own page or in a public register, and wrote the name, the recipients and the result; it also chose the sections of law, and another model checked them; no person has reviewed it"}
 STATE_MORE_ARE = ("A language model wrote these from state bodies' own pages and from public registers; nobody has reviewed them, and the list is not complete. read says whether the model saw the page, only its title or only the "
@@ -4602,6 +4633,8 @@ NORWEGIAN: dict[str, str] = {
                      "oppføring i et register, og det står ved tjenesten. KI har også lett etter paragrafene. Der det ikke står noen, fant den ingen. Det betyr ikke at tjenesten mangler hjemmel."),
     FORM_PREVIEWS_ARE: ("En forhåndsvisning er tegnet ut fra definisjonen eieren av skjemaet har publisert i Altinn, slik den var den dagen den ble hentet. Den er ikke skjemaet og kan ikke sendes. Et felt som bare vises etter "
                         "visse svar, er merket, men regelen står ikke her. Lister skjemaet henter for den som er logget inn, er ikke med."),
+    LIFE_EVENTS_ARE: ("KI har valgt livshendelsene, skrevet hva man trenger, lest hva hver tjeneste ber om, og foreslått hvordan det kan bli enklere. Ingen fagperson har kontrollert det, ingen har målt det, og ikke alle møter alle tjenestene. "
+                      "Hvor mange en hendelse gjelder, er SSBs tall, og KI har valgt hvilket tall som hører til. En hendelse uten tall er en vi ikke har funnet tall for."),
     PROTOTYPES_ARE: ("En demo er bygd av KI fra byggegrunnlaget for en tjeneste, eller fra lov og veiledere, for å vise hva de er nok til. Sakene i den er oppdiktet, ingen fagperson har kontrollert reglene, "
                      "og ingen kan bruke den som en tjeneste. At den består testtilfellene, sier bare at den gir svarene som er skrevet ned for dem. De fleste av svarene har også KI skrevet."),
     WHO_CAN_CHANGE_IS: ("For en lov er svaret Stortinget, med Grunnlovens egne ord. For en forskrift er svaret det paragrafene den bygger på, selv sier: Et program finner setningene som lar noen gi forskrift, og gjengir dem ord for ord. "
@@ -5226,6 +5259,7 @@ NORWEGIAN_SHORT: dict[str, str] = {
     CHECKLIST_DOUBTS_ARE: "Der KI stiller spørsmål ved en hjemmel, er det en analyse fra KI som ingen har validert.",
     STATE_MORE_ARE: "KI har skrevet tjenestene, ingen har validert dem, og en tjeneste uten paragraf hos oss kan likevel ha hjemmel.",
     FORM_PREVIEWS_ARE: "Forhåndsvisningen er tegnet ut fra eierens egen definisjon i Altinn, og er ikke selve skjemaet.",
+    LIFE_EVENTS_ARE: "KI har valgt hendelsene og lest hva de krever. Tallene er SSBs. Ikke validert.",
     PROTOTYPES_ARE: "Demoene er bygd av KI, sakene er oppdiktet, og ingen fagperson har kontrollert reglene.",
     WHO_CAN_CHANGE_IS: "Setningene er lovens egne, funnet av et program og ikke validert, og makten kan være gitt videre til andre.",
     ROLE_BRIEFS_ARE: "Oppsummeringen er skrevet av KI og ikke validert, og ingen i rollen er intervjuet.",
@@ -5391,6 +5425,8 @@ ROUTES: tuple[Route, ...] = (
     Route("/v1/building-checklists", "DiBK's national checklists for building permits, each point with the places in the law it names as a language model read them, and the points where a language model "
           "finds that the place is about something else, unreviewed (issue #637)", building_checklists, (), CHECKLIST_TABLES),
     Route("/v1/sections/{id}/checklist-points", "The checklist points for building permits that name a section, read by a language model, unreviewed", section_checklist_points, (), CHECKLIST_TABLES),
+    Route("/v1/life-events", "Life events from birth to death, by a language model, unreviewed: the services one meets and what each asks, SSB's count, proposals to make them simpler with their prototypes, "
+          "and the sections, forms, solutions, demos and possible faults each reaches", life_events, (), LIFE_EVENT_TABLES),
     Route("/v1/service-prototypes", "Demos of services built by a language model, with invented cases: how many test cases each passes, what was missing and what a professional must settle (issue #638)",
           service_prototypes, (), PROTOTYPE_TABLES),
     Route("/v1/sections/{id}/change-alternatives", "What a language model says an alternative could be for this section, and what speaks for and against it, unreviewed, each claim with the sections it cites (issue #202)",

@@ -64,6 +64,7 @@ def _build(args: argparse.Namespace) -> int:
         lawcases,
         lawgraph,
         lawstack,
+        lifeevents,
         linkstatus,
         localregulations,
         markings,
@@ -470,6 +471,7 @@ def _build(args: argparse.Namespace) -> int:
         steps.append(ministryissue.run)  # after the ministries, whose figures and findings it ties each issue to
     if args.service_types:
         steps.append(buildbasis.run)  # after services, KOSTRA functions and rundskriv: it counts what each service has
+        steps.append(lifeevents.run)  # after the solutions, the demos, the faults and SSB's counts: a life event reaches them through its services
     if args.graph_accuracy:
         from .steps import accuracy
 
