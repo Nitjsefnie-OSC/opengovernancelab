@@ -10,7 +10,8 @@ from ogl_publish.privacy import OWN_ADDRESS
 
 SRC = Path(__file__).resolve().parents[1] / "site" / "tvilling" / "src"
 PARTS = {p.name: p.read_text("utf-8") for p in sorted(SRC.iterdir())}
-FRAMES = {"vindu-innhold.js": ['iframe", { class: "demo", title: d.t, srcdoc: h.h, sandbox: "allow-scripts allow-popups allow-forms allow-modals" }), el("p", { class: "so']}
+FRAMES = {"vindu-innhold.js": ['iframe", { class: "demo", title: d.t, srcdoc: h.h, sandbox: "allow-scripts allow-popups allow-forms allow-modals" })']}
+TAGS = {"vindu.js": {"h"}}  # a heading, h3 or h4
 CALLS = ("fetch", "import", "Worker", "EventSource", "WebSocket", "sendBeacon", "importScripts")
 
 
@@ -32,7 +33,9 @@ def test_what_a_part_fetches_is_named_where_it_is_fetched():
             assert ours or (name, call, first) in {("vindu.js", "fetch", "n"), ("vindu.js", "getF", "n"), ("samme-tid.js", "getF", "f")}, f"{name}: {call}({first}"
         assert not re.search(r"\.src ?=(?!=)|new (?:Image|Audio|Worker|XMLHttpRequest|EventSource|WebSocket)\b|\bel\( ?[\"'`](?:img|script|link|object|embed|video|audio|source|frame)[\"'`]", code, re.I), name
         # A demo stands in a frame with its own text, never with an address. The one frame there is stands here word for word.
-        assert [m[0] for m in re.finditer(r"iframe.{0,130}", code.replace('"IFRAME"', ""), re.I)] == FRAMES.get(name, []), name
+        assert [m[0] for m in re.finditer(r"iframe[^}]*(?:\}\))?", code.replace('"INPUT", "IFRAME", "svg"].includes(', ""), re.I)] == FRAMES.get(name, []), name
+        # A tag is named whole, in quotation marks, so that the search above sees it.
+        assert {tag for tag in re.findall(r"(?<!\w )\bel\( ?([^,)]+?) ?[,)]", code) if not re.fullmatch(r'"[\w-]+"', tag)} <= TAGS.get(name, set()), name
         # Everything drawn goes through ``el``: a tag made in another way, or HTML read from a text, would pass what is said above.
         assert set(re.findall(r"createElement\( ?([^)]*?) ?\)", code)) <= {'"canvas"', '"template"', '"div"'} | ({"t"} if name == "grunn.js" else set()), name
         assert len(re.findall(r"(?:inner|outer)HTML|insertAdjacentHTML|document\.write|DOMParser|createContextualFragment", code)) == {"tabell.js": 1, "tidslinje.js": 2}.get(name, 0), name
@@ -123,8 +126,10 @@ def test_what_is_kept_in_the_browser_can_be_deleted_from_the_privacy_page():
 
 def test_the_owners_address_is_the_only_one_in_the_parts():
     """The owner has chosen to be named (rule 3), with the address the privacy check knows. No other address stands here."""
+    # Compared before the assert, so that a failure does not print the address in the log.
     found = [(name, address) for name, text in PARTS.items() for address in re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", text)]
-    assert found == ([("rader.js", OWN_ADDRESS["tvilling/index.html"])] if "rader.js" in PARTS else [])
+    right = found == ([("rader.js", OWN_ADDRESS["tvilling/index.html"])] if "rader.js" in PARTS else [])
+    assert right, f"{len(found)} addresses in {sorted({name for name, _ in found})}"
 
 
 def test_what_is_said_of_the_smallest_areas_and_of_the_sources_is_so():
