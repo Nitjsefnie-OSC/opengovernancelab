@@ -164,7 +164,7 @@ const GONE = {
 function sources() {
   const first = A.src.match(/^.*?\.(?= |$)/)?.[0] || A.src,
     miss = ABOUT ? ABOUT.missing || [] : [{ what: "Opplysninger om når dataene ble hentet", why: "unread" }],
-    layers = miss.every((m) => /lag-|krets-|farekart/.test(m.file || ""));
+    layers = miss.every((m) => /lag-(?!ref|folk)|krets-|farekart/.test(m.file || ""));
   $("kfrom").textContent = (/ (er|bygger|har) |:/.test(first) ? "" : "Kilder: ") + first + " " + readOn(A.src);
   $("gone").hidden = !miss.length;
   // One line. What is missing, from whom and why stands under it when it is more than one thing.
