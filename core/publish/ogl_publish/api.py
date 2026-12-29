@@ -1133,7 +1133,8 @@ CHANGED_SECTIONS_DAY = ("The day is the one Lovdata's note under the section giv
                         "no day, it is the day in the document's header, and the row says so. Where the note says the day is not decided, or the header names several acts and does not say which its day is for, there is none. "
                         "There is none either when a part of the change applies already and nothing gives its day; the days of the other parts are then in other_days. "
                         "For a change without a day, at_once has the act's own sentence in Norsk Lovtidend when it says that it takes effect straks (at once), and announced has the day the act was announced there. "
-                        "Neither is a day the change applies from.")
+                        "Neither is a day the change applies from. "
+                        "The day the note says the change has effect from is given apart, in effect_from, or in the note's own words in effect_words.")
 CHANGED_SECTIONS_REST = ("What rests on a changed section is counted from links in the build: the reporting forms that state the section as legal "
                          "basis, and, where the build has them, this project's own draft service types and candidates for duties on kommuner, which "
                          "no person has validated. A count says that something is tied to the section. It does not say that the change matters "
@@ -1143,7 +1144,7 @@ CHANGED_STATEMENTS = {"link_class": "asserted", "review_status": None,
                                  "this build, and those of service types and duty candidates count the project's unreviewed drafts"}
 CHANGED_ON = {"forms": "forms", "service-types": "service_types", "duties": "duty_candidates"}
 CHANGED_KINDS = {"law": "laws", "forskrift": "regulations"}
-CHANGED_ROW = ('SELECT x.document_id, x.kind, x.act_id, x.section_id, x.in_force, x.applies_from, x.day_from, x.other_days, x.announced, x.at_once, x.roles, x.forms, x.service_types, x.duty_candidates, s.number, '
+CHANGED_ROW = ('SELECT x.document_id, x.kind, x.act_id, x.section_id, x.in_force, x.applies_from, x.day_from, x.other_days, x.effect_from, x.effect_words, x.announced, x.at_once, x.roles, x.forms, x.service_types, x.duty_candidates, s.number, '
                's.title AS section_title, d.title, d.short_title, (SELECT c.act_href FROM "document_change" AS c WHERE c.document_id = x.document_id '
                'AND c.act_id = x.act_id ORDER BY c.ordinal LIMIT 1) AS act_href FROM "changed_section" AS x JOIN "section" AS s ON s.id = x.section_id '
                'JOIN "document" AS d ON d.id = x.document_id')
@@ -1160,7 +1161,8 @@ def changed_sections_of(db: sqlite3.Connection, where: str = "", args: tuple[Any
         for section, *form in db.execute('SELECT DISTINCT l.to_id, f.id, f.title, f.owner_name FROM "form_link" AS l JOIN "form" AS f ON f.id = l.form_id '
                                          'WHERE l.to_id IN (SELECT section_id FROM "changed_section") ORDER BY f.title, f.id'):
             on.setdefault(section, []).append(dict(zip(("form_id", "title", "owner_name"), form, strict=True)))
-    return [dict(r, roles=json.loads(r["roles"]), other_days=json.loads(r["other_days"]), resting_forms=on.get(r["section_id"], []) if with_forms else None)
+    return [dict(r, roles=json.loads(r["roles"]), other_days=json.loads(r["other_days"]),
+                 effect_from=json.loads(r["effect_from"]), effect_words=json.loads(r["effect_words"]), resting_forms=on.get(r["section_id"], []) if with_forms else None)
             for r in map(dict, db.execute(f"{CHANGED_ROW} {where} ORDER BY x.applies_from IS NULL, x.applies_from DESC, x.document_id, x.act_id, s.ordinal", args))]
 
 
