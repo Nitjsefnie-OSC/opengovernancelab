@@ -186,6 +186,14 @@ def test_no_fact_about_loans_in_robek_rests_on_the_file_that_is_closed_to_progra
         assert [p.get("section_id") for p in fact["find"]] == [None, "section:2018-06-22-83:kapittel-8-kapittel-2-paragraf-3"]
 
 
+def test_the_nou_read_in_a_copy_names_the_copy_and_its_edition():
+    """AGENTS.md rule 2: regjeringen.no answers a program with a robot check, so NOU 2026: 12 is read in YS's copy. The file says which day it was handed over."""
+    drafts = [json.loads(line) for line in DRAFTS.read_text("utf-8").splitlines()]
+    told = json.loads((ROOT / "scripts" / "kommune_briefs" / "kommuner.json").read_text("utf-8"))
+    named = [s for d in [*drafts, told] if isinstance(d.get("sources"), dict) for s in d["sources"].values() if "NOU-2026-12" in s.get("url", "")]
+    assert len(named) > 7 and {(s["publisher"], s["title"]) for s in named} == {("Helsereformutvalget, i kopi hos YS", "NOU 2026: 12 Én helsetjeneste, avgitt 2. november 2026")}
+
+
 def test_every_fact_a_new_summary_may_name_says_where_its_words_stand():
     """The facts for all kommuner that scripts/kommune_briefs/brief.py puts into a line of the drafts: without a proof the build would stop on the line."""
     sys.path.insert(0, str(ROOT / "scripts" / "kommune_briefs"))
