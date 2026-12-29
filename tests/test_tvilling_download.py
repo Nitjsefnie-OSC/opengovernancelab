@@ -71,6 +71,38 @@ def test_each_thing_an_authority_wrote_says_whether_it_is_all_of_it():
 
 
 @needs_node
+def test_a_quote_that_is_not_cut_is_still_not_the_whole_document():
+    said = written("commentText(v[0])", comment(quote="En setning", quote_cut=False, document_kind="tolkningsuttalelse"))
+    assert said.startswith("**Tolkningsuttalelse: Om loven**") and "Et sitat. Hele dokumentet er ikke i dataene våre:\n> En setning" in said and "Hele kommentaren" not in said
+
+
+@needs_node
+def test_a_document_nothing_is_written_about_says_so():
+    none = "Vi har ingen rundskriv eller kommentarer til denne i dataene våre."
+    bare, noted = (written("docText(v[0], null, null, name)", document(section_comments=c)) for c in ({}, {FIRST: [comment(comment="x")]}))
+    assert none in bare["full"] and none not in bare["plain"] and none not in noted["full"]
+
+
+# Every field of the rows in data/doc and data/legal_sources, and the ones whose words may go into the file. A field with a mark of its own is not copied without it.
+COMMENT = {"binding_words", "chapter_heading", "cited_as", "comment", "document_id", "document_kind", "document_url", "heading", "id", "input", "issuer", "last_changed", "link_basis", "page_url", "publisher_notice",
+           "publisher_notice_read", "publisher_status", "quote_url", "review_status", "rundskriv", "rundskriv_title", "section_id", "section_url"}
+ASKS = {"asks", "difference", "elsewhere", "first_reading", "id", "law_document_id", "law_document_title", "law_quote", "law_section_id", "law_section_number", "law_today_why", "models_read_edition", "models_read_url",
+        "quote", "raised_by_ks", "read_from", "read_on", "second_reading", "section_document_id", "section_id", "settled_by", "strength", "under"}
+
+
+@needs_node
+def test_only_these_fields_are_written_and_a_later_reading_has_its_own_mark():
+    def copied(said: str) -> set[str]:
+        return set(re.findall(r"<(\w+)>", said))
+    assert copied(written("commentText(v[0])", {**{k: f"<{k}>" for k in COMMENT}, "link_class": "asserted"})) == {"document_kind", "rundskriv_title", "issuer", "last_changed", "comment", "publisher_notice", "section_url"}
+    row = {**{k: f"<{k}>" for k in ASKS}, "circular_id": "r", "stands_in": "law", "law_today": "changed"}
+    said = written("[askText(v[0]), askText(v[1])]", row, {**row, "later_reading": {"generated_by": {"model": "Claude", "version": "Opus 5.6"}, "read_on": "<later>", "stands_in": "<later_stands>"}})
+    allowed = {"read_on", "quote", "asks", "difference", "law_document_title", "law_section_number", "law_quote", "law_today_why", "read_from"}
+    assert copied(said[0]) == allowed and "ny lesning" not in said[0] and copied(said[1]) == allowed | {"later"}
+    assert "Det siste er fra en ny lesning av Claude Opus 5.6, en KI, dag <later>. Ikke validert." in said[1]
+
+
+@needs_node
 def test_a_requirement_ai_found_has_both_models_the_day_and_that_no_one_has_checked_it():
     asks = {"circulars": {"r1": {"circular_kind": "Rundskriv", "circular_number": "R-1", "generated_by": {"model": "Claude", "version": "Fable 5.2"}, "checked_by": {"model": "Claude", "version": "Opus 5.6"}}},
             "sections": {FIRST: [{"circular_id": "r1", "read_on": "2026-12-22", "quote": "Kommunen skal", "asks": "Gjøre det.", "stands_in": "circular", "difference": None, "law_quote": None, "law_today": None, "read_from": "https://a.no/r1"}] * 2}}
@@ -107,6 +139,8 @@ def test_the_file_says_what_it_is_and_what_is_not_in_it():
     assert [full.index(words) for words in order] == sorted(full.index(words) for words in order) and full.endswith("Slutt på filen.\n")
     for words in ("- Bort: https://forvaltningstvilling.no/les/dokument/law-3", "- Borte: https://forvaltningstvilling.no/les/dokument/forskrift-4", "- Noeforskriften: https://forvaltningstvilling.no/les/dokument/forskrift-2001-01-01-2"):
         assert words in full
+    assert "# Reglene radene bygger på\nHvilke regler en tjeneste, et skjema eller en feil hører til, kan være funnet av KI eller et program. Det er ikke validert.\n" in full
+    assert "# Rundskriv og veiledere om disse reglene\nHer er bare navn og lenke. Et program eller KI har koblet dem til reglene, og koblingen er ikke validert.\n" in full
     assert full.count("Finne tidstyver") == 2 and "/#" not in full
     assert "ikke med i filen" not in table and "paragraf" not in table and "Bygg bare på radene" in table
 

@@ -48,7 +48,7 @@ function commentText(c) {
   const day0 = c.last_changed || c.published;
   return [
     "**" +
-      ({ rundskriv: "Rundskriv", veileder: "Veileder" }[c.document_kind] || c.document_kind || "Kommentar fra myndighetene") +
+      ((c.document_kind || "").replace(/^\p{L}/u, (x) => x.toUpperCase()) || "Kommentar fra myndighetene") +
       ": " +
       (c.rundskriv_title || "Uten tittel") +
       "** (" +
@@ -81,6 +81,14 @@ const askText = (q, c) =>
     "Dokumentet sier: «" + q.quote + "»",
     "KI forstår det slik: " + q.asks,
     (STANDS[q.stands_in] || "KI har ikke sagt om det står i loven") + "." + (q.difference ? " " + q.difference : ""),
+    // Another reading, against more of the law. What stands above is then that one's, so its model and day stand here too.
+    q.later_reading
+      ? "Det siste er fra en ny lesning av " +
+        modelName(q.later_reading.generated_by) +
+        ", en KI, " +
+        dn(q.later_reading.read_on) +
+        ". Ikke validert."
+      : null,
     q.law_quote
       ? "Loven sier (" +
         [q.law_document_title, q.law_section_number && parN(q.law_section_number)].filter(Boolean).join(" ") +
@@ -173,6 +181,9 @@ function docText(d, asks, loose, name) {
     make = (all) =>
       [
         head,
+        all && !Object.values(d.section_comments || {}).some((c) => c.length) && !Object.keys(asks?.sections || {}).length
+          ? "Vi har ingen rundskriv eller kommentarer til denne i dataene våre."
+          : null,
         ...beside(0),
         ...(d.sections || []).flatMap((s, at) => {
           const gone = s.status === "repealed",
@@ -198,7 +209,9 @@ function docText(d, asks, loose, name) {
             .join("\n\n");
           return [words, ...beside(at + 1)];
         }),
-      ].join("\n\n");
+      ]
+        .filter(Boolean)
+        .join("\n\n");
   return { id: D.id, law, name: name(D.id) || D.short_title || D.title, plain: make(false), full: make(true), notes, found, refs };
 }
 /* The file: what the AI is asked to do, the rows, the documents, what is not there, and the reminder last, where a model reads best. */
@@ -292,11 +305,12 @@ const under1 = () => {
     for (const b of S0) for (const a of under1().down.get(b) || []) if (DATA.docs[a][1] === 1 && !S0.has(a) && !m.has(a)) m.set(a, b);
     return m;
   },
-  // Before the text is fetched its size is known from the number of words in it, at just under seven characters to a word.
+  // Before the text is fetched its size is known from the number of words in it, at between seven and eight characters to a word
+  // when the headings and the references are counted.
   // What the authorities have written is counted by the build (``nc``); data from before that says nothing, and then the page says so.
   roughly = (I, notes) => {
     roughly.m ||= new Map(DATA.nc || []);
-    return [...I].reduce((n, i) => n + (DATA.wc[i] || 0) * 6.7 + 400 + ((notes && roughly.m.get(i)) || 0), 0);
+    return [...I].reduce((n, i) => n + (DATA.wc[i] || 0) * 7.6 + 400 + ((notes && roughly.m.get(i)) || 0), 0);
   };
 /* The colour, with a shape and a word of its own for those who do not see it */
 const lamp = (f) => el("span", { class: "fit " + f[1] }, el("i", { "aria-hidden": "true" }), f[2]),
