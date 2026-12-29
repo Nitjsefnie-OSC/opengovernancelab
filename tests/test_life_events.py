@@ -107,7 +107,7 @@ def test_a_build_without_life_events_says_so(tmp_path: Path):
 
 def test_the_committed_events_are_whole():
     lines = {kind: [x for x in COMMITTED if x["kind"] == kind] for kind in lifeevents.KINDS}
-    assert not [(x["id"], f) for x in COMMITTED if x["kind"] in lifeevents.KINDS and (f := lifeevents.shape_faults(x))]
+    assert not [(x["id"], f) for x in COMMITTED if x["kind"] in lifeevents.KINDS and (f := [*lifeevents.marking_faults(x), *lifeevents.shape_faults(x)])]
     events = {lifeevents.event_id(x) for x in lines["life_event"]}
     assert len(events) >= 28 and {x["life_event"] for x in lines["life_event_service"]} == {x["life_event"] for x in lines["simplification_proposal"]} == events
     assert sum(x["priority_list"] is not None for x in lines["life_event"]) == 7, "Digdir's own list has seven"
