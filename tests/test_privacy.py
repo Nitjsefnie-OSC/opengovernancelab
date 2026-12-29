@@ -135,7 +135,14 @@ def test_every_map_by_a_value_in_the_notes_is_listed_as_keyed_by_data(tmp_path: 
                 yield ("data/build.json", key)
             yield from maps(inner)
     found = set(maps(make_build(tmp_path).notes))
-    assert len(found) >= 5 and found == privacy.KEYED_BY_DATA
+    assert len(found) >= 5 and found == privacy.KEYED_BY_DATA - privacy.TVILLING_MAPS
+
+
+def test_the_maps_of_tvilling_open_for_their_own_keys_and_nothing_else():
+    """A ministry's name and a figure's id are values of the data. The map's own name is judged, and so is what stands under each key, and every other file."""
+    assert list(privacy.value_faults("tvilling/data.json", {"depadm": {"Helse- og omsorgsdepartementet": [1]}, "kom": {"m": {"people": {"0301": 1}}}})) == []
+    assert len(list(privacy.value_faults("tvilling/data.json", {"m": {"people": {"religion": 1}}, "health": 1, "people": 1}))) == 3
+    assert len(list(privacy.value_faults("tvilling/org.json", {"depadm": {"Helse- og omsorgsdepartementet": [1]}}))) == 1
 
 
 def test_a_duty_sentence_may_hold_a_mailbox_and_the_european_union_is_no_trait():
@@ -211,6 +218,29 @@ def test_each_kind_of_file_is_read(tmp_path: Path, file: str, text: str | None, 
     assert any(fault in f for f in privacy.folder_faults(tmp_path)), privacy.folder_faults(tmp_path)
 
 
+def test_the_owners_own_address_stands_in_the_contact_window_and_nowhere_else(tmp_path: Path):
+    """The owner chose to give it (28 December 2026). The door is open for that address in that file, and for nothing beside it."""
+    [(file, own)] = privacy.OWN_ADDRESS.items()
+    assert file == "tvilling/index.html"
+
+    def faults(where: str, text: str) -> list[str]:
+        path = tmp_path / where
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, "utf-8")
+        found = privacy.folder_faults(tmp_path)
+        path.unlink()
+        return found
+
+    page = f'<a href="mailto:{own}">{own}</a>'
+    assert faults(file, page) == []
+    for other in ("kari@example.org", "x" + own, own + ".example.org", own.replace("@", "+a@"), "kari%40example.org"):
+        assert any("holds an e-mail address" in f for f in faults(file, page + " " + other)), other
+        assert any("holds an e-mail address" in f for f in faults(file, other)), other
+    for elsewhere in ("index.html", "tvilling/data.json", "data/documents.json", "les/index.html"):
+        text = f'["{own}"]' if elsewhere.endswith(".json") else page
+        assert any("holds an e-mail address" in f for f in faults(elsewhere, text)), elsewhere
+
+
 def test_a_large_folder_is_read_whole_by_several_processes(tmp_path: Path, monkeypatch):
     for n in range(80):
         (tmp_path / f"{n}.json").write_text('{"first_name": "x"}' if n in (3, 70) else '{"id": 1}', "utf-8")
@@ -264,4 +294,7 @@ def test_every_exception_is_used_by_a_table_or_a_file(database: Path, tmp_path: 
     for path in (Path(__file__).resolve().parents[1] / "site/portal/demo").glob("*/tests.json"):   # an export with a site copies these
         place, text = privacy.place_of(f"demo/{path.parent.name}/tests.json"), path.read_text("utf-8")
         there |= {(place, field) for (where, field) in privacy.NAMED if where == place and f'"{field}":' in text}
+    # A small build has no /tvilling/ (issue #1153): its fields are looked for in the program that writes them.
+    written = "".join(p.read_text("utf-8") for p in (Path(__file__).resolve().parents[1] / "core/publish/ogl_publish/tvilling").glob("*.py"))
+    there |= {(where, field) for (where, field) in privacy.NAMED if where.startswith("tvilling/") and f'"{field}":' in written}
     assert set(privacy.NAMED) <= there

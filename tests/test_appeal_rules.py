@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -124,7 +125,7 @@ def test_an_act_that_has_not_been_read_gives_no_answer(tmp_path: Path):
     build = built(tmp_path, LINES[:2])
     assert rule_of(build)["document_ids"] == [LAW] and {rule_of(build)[k]["reason"] for k in appealrules.PARTS} == {"not_read"}
     state_only = built(tmp_path / "state", (*LINES[:2], {**LINE, "rules": [{"levels": ["stat"], "body": BODY}]}))   # read for the state is not read for a kommune
-    assert rule_of(state_only)["body"]["reason"] == "not_read"
+    assert rule_of(state_only)["body"]["reason"] == "state_only"   # nor is it called unread (issue #1087)
 
 
 def test_words_that_cite_law_that_is_gone_are_not_shown():
@@ -248,6 +249,85 @@ def test_a_complaint_on_an_urgent_decision_in_child_welfare_goes_to_nemnda_and_t
     assert {r["body"]["answer_nb"] for n in ("4-2", "4-3", "4-4", "4-5", "4-6", "7-7", "5-5") for r in of("x", n)} == {"Barneverns- og helsenemnda."}
 
 
+def rows_of(line: dict, service: str, numbers: list[str]) -> list[dict]:
+    """The rules of one line for a service, as the check on the table sees them."""
+    return [{"service_type_id": service, "document_ids": [line["document"]], "about": r.get("about_nb")} for r in appealrules.rules_for(line, "kommune", service, numbers)]
+
+
+CONTROL = "service_type:kontroll-med-salg-og-skjenking-av-alkohol"
+
+
+def test_a_withdrawn_licence_goes_to_statsforvalteren_and_penalty_points_follow_the_general_rule():
+    """Alkoholloven § 1-16 names § 1-8 on withdrawal, and alkoholforskriften § 10-5 sends points to forvaltningsloven (issue #1086)."""
+    law, regulation = (committed()[f"appeal-{x}"] for x in ("lov-1989-06-02-27", "for-2005-06-08-538"))
+    withdrawn, points = appealrules.rules_for(law, "kommune", CONTROL, ["1-9"])
+    assert appealrules.rules_for(regulation, "kommune", CONTROL, ["9-1"]) == [withdrawn, points]   # the same words, so the page has them once
+    assert withdrawn["about_nb"] == "Når kommunen inndrar bevillingen" and withdrawn["body"]["answer_nb"] == "Statsforvalteren, som bare kan vurdere om vedtaket er lovlig."
+    assert [p["section"] for p in withdrawn["body"]["passages"]] == ["1-16", "1-16"] and "§ 1-8" in withdrawn["body"]["passages"][0]["quote"]
+    assert [p["section"] for p in withdrawn["also"]["passages"]] == ["10-5"] and "senere vedtak om inndragning" in withdrawn["also"]["passages"][0]["quote"]
+    assert points["about_nb"] == "Når kommunen gir prikker" and points["body"]["answer_nb"].startswith("Kommunestyret, eller en klagenemnd")
+    for part in appealrules.PARTS:   # each has the act's own words, so the page never says that there was no rule for the points
+        assert {p["document"] for p in points[part]["passages"]} == {"FOR-2005-06-08-538", "LOV-1967-02-10"}
+        assert "Vedtak etter annet ledd kan påklages etter forvaltningslovens regler." in {p["quote"] for p in points[part]["passages"]}
+
+
+def test_the_test_of_knowledge_keeps_the_general_rule_and_the_licences_statsforvalteren():
+    line = committed()["appeal-lov-1989-06-02-27"]
+    of = lambda service, *numbers: [(r.get("about_nb"), r.get("body", {}).get("answer_nb", "")[:16]) for r in appealrules.rules_for(line, "kommune", f"service_type:{service}", numbers)]  # noqa: E731
+    assert of("kunnskapsproeven-etter-alkoholloven", "1-7c") == [(None, "")] and of("skjenkebevilling", "1-7", "4-2", "4-5", "7-1") == [(None, "Statsforvalteren")]
+    manager, owner, premises = of("endring-av-bevilling", "1-7c", "1-10")
+    assert "skjenkelokalet eller skjenketiden (kapittel 4)" in premises[0] and premises[1] == "Statsforvalteren"
+    named = [r for r in line["rules"] if r.get("about_nb") == premises[0]]
+    assert [p["section"] for p in named[0]["body"]["passages"]] == ["1-16", "1-16", "4-2", "4-4"]
+    assert "styrer" in manager[0] and manager[1] == "" and "eierskifte" in owner[0] and owner[1] == "Statsforvalteren"
+
+
+@pytest.mark.parametrize("service", ["service_type:tilsyn-med-barnehager", "service_type:klage-paa-barnehagetilbudet"])
+def test_supervision_of_barnehager_has_one_answer_and_the_check_stops_two_that_look_alike(service: str):
+    """Barnehageloven § 12 names § 53, where the kommune gives orders after supervision, and does not name § 10 (issue #1086)."""
+    line = committed()["appeal-lov-2005-06-17-64"]
+    (rule,) = [r for r in appealrules.rules_for(line, "kommune", service, ["10", "53"]) if "§ 53)" in r["about_nb"]]
+    assert rule["body"]["answer_nb"] == "Statsforvalteren." and rule["body"]["passages"][0]["section"] == "12" and "§ 53" in rule["body"]["passages"][0]["quote"]
+    assert rule["about_nb"].endswith("(§ 53)") and appealrules.not_told_apart(rows_of(line, service, ["10", "53"])) == []
+    assert not any("10" in r.get("sections", ()) for r in line["rules"])
+    before = {**line, "rules": [r for r in line["rules"] if service not in r.get("services", ())]}   # as the line was
+    assert appealrules.not_told_apart(rows_of(before, service, ["10", "53"])) == [(service, line["document"], "")]
+
+
+def test_a_complaint_about_barnehage_has_a_path_for_the_place_for_support_and_for_supervision():
+    """Barnehageloven § 17 takes forvaltningsloven's rules on complaints out for admission, and § 12 names §§ 35 to 38 and § 53 (issue #1086)."""
+    line = committed()["appeal-lov-2005-06-17-64"]
+    place, support, supervision = appealrules.rules_for(line, "kommune", "service_type:klage-paa-barnehagetilbudet", ["53", "10"])
+    (own,) = appealrules.rules_for(line, "kommune", "service_type:barnehageplass", ["16", "10"])
+    assert "barnehageplass" in place["about_nb"] and {k: place[k] for k in (*appealrules.PARTS, "instead")} == {k: own[k] for k in (*appealrules.PARTS, "instead")}   # as on the page for the place itself
+    assert place["body"]["answer_nb"] == "Kommunens klageorgan." and {p["document"] for k in appealrules.PARTS for p in place[k]["passages"]} == {"FOR-2005-12-16-1477"}
+    for rule, sections in ((support, "§§ 35 til 38"), (supervision, "§ 53")):
+        assert f"({sections})" in rule["about_nb"] and rule["body"]["answer_nb"] == "Statsforvalteren."
+        assert [p["section"] for p in rule["body"]["passages"]] == ["12"] and sections in rule["body"]["passages"][0]["quote"]
+    assert [r["about_nb"] for r in appealrules.rules_for(line, "kommune", "service_type:tilsyn-med-barnehager", ["10", "53"])] == [supervision["about_nb"]]
+
+
+def test_a_rule_written_later_has_its_own_day_and_the_rest_of_the_line_keeps_the_lines(tmp_path: Path):
+    lines = committed()
+    for name in ("appeal-lov-1989-06-02-27", "appeal-for-2005-06-08-538", "appeal-lov-2005-06-17-64"):
+        assert lines[name]["written_on"] == "2026-12-27" and {r["written_on"] for r in lines[name]["rules"] if "written_on" in r} == {"2026-12-28"}
+    later = "2026-12-30"
+    of = lambda day: (*LINES[:2], {**LINE, "rules": [{"levels": ["kommune"], "body": BODY}, {"levels": ["kommune"], "body": BODY, "about_nb": "Gebyr", "written_on": day}]})  # noqa: E731
+    rows = [r for r in built(tmp_path, of(later)).rows("service_type_appeal") if r["service_type_id"] == TYPE]
+    assert {r["about"]: r["written_on"] for r in rows} == {None: MADE["written_on"], "Gebyr": later}
+    assert "a rule has a day that is not a day" in {f for _, f in appealrules.line_faults(of("i går"))}
+
+
+def test_two_rules_of_one_act_that_nothing_tells_apart_stop_the_build(tmp_path: Path):
+    other = says("Kommunen.", "3", BODY["passages"][0]["quote"], "LOV-2001-01-01-1")
+    of = lambda **more: (*LINES[:2], {**LINE, "rules": [{"levels": ["kommune"], "body": BODY}, {"levels": ["kommune"], "body": other, **more}]})  # noqa: E731
+    with pytest.raises(BuildFailed, match="two rules of one act for a service each say which decisions they are for"):
+        built(tmp_path, of()).write(tmp_path / "builds")
+    named = built(tmp_path, of(about_nb="Når det gjelder gebyr"))
+    named.write(tmp_path / "named")
+    assert sorted(r["about"] or "" for r in named.rows("service_type_appeal") if r["service_type_id"] == TYPE) == ["", "Når det gjelder gebyr"]
+
+
 def test_the_ministry_is_not_given_as_the_one_who_decides_under_opplaeringslova():
     bodies = [r["body"] for name in ("appeal-lov-2023-06-09-30", "appeal-for-2024-06-03-900") for r in committed()[name]["rules"] if "har gitt oppgaven videre" in r["body"]["answer_nb"]]
     assert len(bodies) == 2 and all(any(p.get("source", {}).get("publisher") == "Utdanningsdirektoratet" for p in b["passages"]) for b in bodies)
@@ -312,3 +392,69 @@ def test_a_decision_nobody_can_complain_about_says_only_that_and_two_acts_have_a
     no = {**RULE, "about": "Kommuneplanen", "no_appeal": {**RULE["body"], "text": "Du kan ikke klage."}, "body": None, "deadline": None, "send_to": None}
     block = render("appealNode", {**DATA, "rules": [no, RULE]})
     assert [text(h) for h in find(block, "h3")] == ["Kommuneplanen", "Andre vedtak etter Prøveloven"] and len(find(block, "dd")) == 3 and "Du kan ikke klage." in text(block)
+
+
+# ---- issue #1087: an act read for one level is never called unread for the other ----
+def test_why_no_rule_is_given_tells_an_act_read_for_the_other_level_from_one_nobody_read():
+    of = lambda *rules: {"rules": [{"levels": [level], **more} for level, more in rules]}  # noqa: E731
+    assert appealrules.why_none(None, "stat") == "not_read" and appealrules.why_none(None, "kommune") == "not_read"
+    assert appealrules.why_none(of(("kommune", {})), "stat") == "kommune_only" and appealrules.why_none(of(("stat", {})), "kommune") == "state_only"
+    assert appealrules.why_none(of(("kommune", {}), ("stat", {"services": ["a"]})), "stat") == "kommune_only"   # a rule for one named service is not the act read for the others
+    assert appealrules.why_none(of(("stat", {"sections": ["9"]})), "stat") == "not_read"   # nothing says it was read for the other level
+
+
+def test_a_service_whose_act_is_read_for_the_other_level_is_never_told_that_nobody_read_it(tmp_path: Path):
+    lines = (*LINES[:2], {**LINE, "rules": [{"levels": ["stat"], "body": BODY}]})
+    (rule,) = [r for r in built(tmp_path, lines).rows("service_type_appeal") if r["service_type_id"] == TYPE]
+    assert {rule[k]["reason"] for k in appealrules.PARTS} == {"state_only"} and not any(rule[k]["text"] for k in appealrules.PARTS)
+
+
+def test_a_rule_by_another_model_is_marked_with_that_model(tmp_path: Path):
+    model = {"model": "annen testmodell", "version": "2"}
+    of = lambda by: (*LINES[:2], {**LINE, "rules": [{"levels": ["kommune"], "body": BODY, "generated_by": by}]})  # noqa: E731
+    (rule,) = [r for r in built(tmp_path, of(model)).rows("service_type_appeal") if r["service_type_id"] == TYPE]
+    assert rule["generated_by"] == model
+    assert "a rule does not say which model wrote it" in {f for _, f in appealrules.line_faults(of({"model": "uten versjon"}))}
+
+
+@pytest.mark.parametrize("name, service, sections", [("appeal-for-2024-06-03-900", "service_type:stat-klage-paa-standpunktkarakter", ["10-4", "10-5", "10-6"]),
+                                                     ("appeal-for-2024-06-03-900", "service_type:stat-klage-paa-eksamen", ["10-7", "10-8"]),
+                                                     ("appeal-lov-2009-12-18-131", "service_type:stat-klage-paa-sosiale-tjenester-i-nav", ["47"])])
+def test_the_state_pages_for_grades_exams_and_social_services_have_their_own_rules(name: str, service: str, sections: list[str]):
+    rules = appealrules.rules_for(committed()[name], "stat", service, sections)
+    assert rules and all(r["body"]["answer_nb"].startswith(("Statsforvalteren.", "En klagenemnd som statsforvalteren")) for r in rules)
+    assert appealrules.not_told_apart([{"service_type_id": service, "document_ids": [name], "about": r.get("about_nb")} for r in rules]) == []
+    if "900" in name:   # the ten days of § 10-2, not the three weeks of forvaltningsloven
+        assert all("10 dager fra du fikk beskjed om" in r["deadline"]["answer_nb"] for r in rules)   # the length and when it starts
+        assert all({(x["document"][:3], x["section"]) for x in r["deadline"]["passages"]} == {("FOR", "10-2"), ("FOR", "10-1"), ("LOV", "29")} for r in rules)
+
+
+@needs_node
+def test_the_block_says_for_whose_decisions_the_act_is_read():
+    unread = {**UNREAD, "reason": "kommune_only"}
+    block = render("appealNode", {**DATA, "rules": [{**RULE, "body": unread, "deadline": unread, "send_to": unread}]})
+    assert "Vet ikke. KI har lest Prøveloven for kommunens vedtak, ikke for statens." in text(block) and "ikke lest hva" not in text(block)
+
+
+def test_the_two_cases_the_ten_days_do_not_name_are_given_as_advice_with_both_readings():
+    advised = [r for r in committed()["appeal-for-2024-06-03-900"]["rules"] if r.get("deadline", {}).get("advice")]
+    assert [r["about_nb"].split()[0] for r in advised] == ["Vedtak", "Feil"]
+    assert all("3 uker" in r["deadline"]["answer_nb"] and "10 dager" in r["deadline"]["answer_nb"] for r in advised)
+
+
+def test_advice_has_a_state_of_its_own_and_is_never_said_to_stand_in_the_act(tmp_path: Path):
+    of = lambda flag: (*LINES[:2], {**LINE, "rules": [{"levels": ["kommune"], "body": {**BODY, "advice": flag}}]})  # noqa: E731
+    (rule,) = [r for r in built(tmp_path, of(True)).rows("service_type_appeal") if r["service_type_id"] == TYPE]
+    assert rule["body"]["state"] == "advice" and appealrules.line_faults(of(True)) == []
+    assert "an answer has no sentence, or not the words it rests on" in {f for _, f in appealrules.line_faults(of("ja"))}
+    database = load(built(tmp_path / "page", of(True)).write(tmp_path / "builds"), tmp_path / "served")
+    export(database, tmp_path / "dist", ROOT / "site" / "portal")
+    (page,) = [t for t in (p.read_text("utf-8") for p in (tmp_path / "dist" / "les").rglob("*.html")) if "Vårt råd (KI), ikke lovens ord:" in t]
+    assert re.search(r"Vårt råd \(KI\), ikke lovens ord:</em> Statsforvalteren\. Rådet bygger på ", page)
+
+
+@needs_node
+def test_advice_on_the_portal_is_called_ours_and_not_the_laws():
+    block = render("appealNode", {**DATA, "rules": [{**RULE, "deadline": {"state": "advice", "text": "Klag innen 10 dager.", "reason": None, "passages": [PLACE]}}]})
+    said = text(find(block, "dd")[1])
+    assert said == "Vårt råd (KI), ikke lovens ord: Klag innen 10 dager.Rådet bygger på Prøveloven § 3." and "Står i" not in said

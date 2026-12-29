@@ -39,6 +39,7 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/pyramid.json          every law and regulation with what stands under it, by layer and ministry, for the pyramid in Utforsk
     data/pyramid_picture.json  the part of it the small pyramid on the front page draws
     data/state_budget.json     the state budget by chapter and post, spending and income, this year and the next; only when the build has it
+    data/reference_series.json  oil and gas, electricity, fish and minerals, year by year, with the publishers' own forecasts; only when the build has them
     data/service_use.json      the users of eleven public services by age, what one costs, and the hours worked since 1970; only when the build has them
     data/simulator.json        what SIM Norge starts from: figures with their sources, and every assumption an AI wrote; only when the build has it
     data/catalogue_services.json  the services registered in Felles datakatalog
@@ -68,7 +69,8 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/accuracy.json          how often the graph is right, counted on a drawn sample, with every row the figures are counted from
     data/kostra_functions.json  SSB's whole-country spending per KOSTRA function, each with the draft service types that name it; SSB's groups apart
     data/kostra_functions/<code>.json  what the spending on one of them is made of, what SSB counts inside it, and what it contains in the words of the ministry's guide
-    data/link_status.json      what each outside link answered when it was last asked, with the day and where the portal carries it
+    data/link_status/<n>.json  what each outside link answered when it was last asked, with the day and where the portal carries it
+    data/link_status.json      the parts of that list, each with its number of links, size and checksum (issue #1056)
     data/links_noted.json      those of them the portal says something of, dead or without a clear answer; the page reads this one
     data/section_kostra_indicators.json  figures from SSB's KOSTRA beside the section each bears on (unreviewed ties), whole and per kommune
     data/kommune_spending.json  what each kommune spent on each KOSTRA function a service names (SSB), and its residents
@@ -88,6 +90,7 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/search/outside.json, o-*.json, t-*.json  the same for the texts outside the sections, by the first letter (issue #619); none that is held back
     les/                       the main content as ordinary pages, for a reader that runs no script (plainpages.py)
     robots.txt, sitemap.xml    where those pages are; the map needs ``site_url``
+    tvilling/                  the new surfaces (issue #1153): a page and the files it asks for, made by ``tvilling`` from the files above
     404.html                   what a host shows for an address the folder does not have (issue #761)
     _redirects                 the earlier address forwards to the portal's own; only when ``site_url`` is that one
 
@@ -124,10 +127,12 @@ from . import (  # one to a line, in alphabetical order (issue #620)
     plainpages,
     privacy,
     pyramid,
+    referenceseries,
     sectionhistory,
     serviceuse,
     simulator,
     statebudget,
+    tvilling,
 )
 from .store import manifest_of, open_readonly
 
@@ -293,7 +298,7 @@ def _hazard_files(packed: Path, writer: Any) -> None:
         writer.write(f"data/farekart/{k['code']}.json", {**k, **{name: country[name] for name in ("read_on", "sources", "near_metres")}})
 
 
-def export(database: Path, out: Path, site: Path | None = None, site_url: str | None = None, section_history: Path | None = None, kommune_borders: Path | None = None, hazard_map: Path | None = None, earlier_law_versions: Path | None = None) -> dict[str, Any]:
+def export(database: Path, out: Path, site: Path | None = None, site_url: str | None = None, section_history: Path | None = None, kommune_borders: Path | None = None, hazard_map: Path | None = None, earlier_law_versions: Path | None = None, tvilling_pack: Path | None = None) -> dict[str, Any]:
     """Write the folder for one build. ``site`` is the portal's own files, copied to the top of the folder.
 
     ``kommune_borders`` is ``kommunegrenser.json`` from the connector ``kartverket``, copied as it is. It is no part of the build:
@@ -484,7 +489,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
             "last_change": last_change,
             **({"section_comments": comments} if has_comments else {}),  # section id -> the directorates' comments to it; only sections that have one
             **({"who_can_change": _law_power_once(api.who_can_change_of(db, dict(document)), law_power)} if has_power else {}),  # the body that can change it, with the law's sentence (issue #593)
-            **({"affected": rests.of(key)} if rests else {}),  # section id -> the services, duties, regulations and forms that rest on it (ogl_publish.consequence)
+            **({"affected": rests.of(key)} if rests else {}),  # section id -> the services, duties, regulations and forms that rest on it, and the document's id -> those that name it as a whole (ogl_publish.consequence)
             **({"legal_sources": sorted(legal)} if legal_sources else {}),  # what data/legal_sources has for this document
             **({"origins": {act: origins[act] for act in sorted(a for a in named_here if a in origins)}} if has_origin else {}),  # act id -> where it came from
         })
@@ -498,11 +503,12 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
     writer.write("data/eu_acts.json", acts)
 
     # --- reporting forms and the legal basis each states (only when the build has them) ---------------------------
+    repeal_tables, repeals_say = api.form_basis_says(db)
     has_forms = bool(_rows(db, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'form'"))
     forms_on: dict[str, int] = {}
     if has_forms:
         writer.write("data/forms.json", [api.form_of(r) for r in db.execute('SELECT * FROM "form" ORDER BY id')])
-        writer.write("data/form_links.json", [dict(r) for r in db.execute(api.FORM_LINK_ROW + " ORDER BY l.id")])
+        writer.write("data/form_links.json", api.with_repeals(db, db.execute(api.FORM_LINK_ROW + " ORDER BY l.id")))
         forms_on = {r[0]: r[1] for r in db.execute('SELECT to_document_id, COUNT(DISTINCT form_id) FROM "form_link" WHERE to_document_id IS NOT NULL GROUP BY to_document_id')}
 
     # --- law decisions from proposal to vote: each whole, newest first (only when the build has cases from Stortinget) ----
@@ -602,6 +608,9 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
     used = serviceuse.of(ministry.rows_of(db))
     if used:
         writer.write("data/service_use.json", used)
+    reference = referenceseries.of(ministry.rows_of(db))
+    if reference:
+        writer.write("data/reference_series.json", reference)
 
     # --- where to complain about a decision on each service (only when the build has the rules) ---
     has_appeals = api._has_table(db, "service_type_appeal")
@@ -718,7 +727,10 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
     # --- what the outside links answered when they were last asked (only when the build has the check) ----------------------
     has_links = api._has_table(db, "link_status")
     if has_links:
-        writer.write("data/link_status.json", api.link_status_of(db))
+        parts, texts = outsidelinks.in_parts(api.link_status_of(db), outsidelinks.STATUS_PARTS)
+        for name, text in texts.items():
+            writer.write_text(name, text)
+        writer.write(outsidelinks.STATUS_FILE, parts)
         writer.write("data/links_noted.json", api.link_status_of(db, "noted"))
 
     # --- how often the graph is right, counted on a drawn sample (only when the build has it) ----------------------------
@@ -891,15 +903,16 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         "link_status": ([api.LINKS_ARE] if has_links else []),
         "forms": [api.FORMS_ARE, api.FORMS_HOURS],
         "forms_list": [api.FORMS_ARE, api.FORMS_HOURS],
-        "form": [api.FORMS_ARE, api.FORMS_NOT_IN_PACK, api.FORMS_HOURS],
-        "forms_outside": [api.FORMS_NOT_IN_PACK, api.FORMS_ARE, api.FORMS_HOURS],
-        "form_links": [api.FORMS_ARE, api.FORMS_NOT_IN_PACK, api.FORMS_HOURS],
+        "form": [api.FORMS_ARE, api.FORMS_NOT_IN_PACK, *repeals_say, api.FORMS_HOURS],
+        "forms_outside": [api.FORMS_NOT_IN_PACK, api.FORMS_ARE, *repeals_say, api.FORMS_HOURS],
+        "form_links": [api.FORMS_ARE, api.FORMS_NOT_IN_PACK, *repeals_say, api.FORMS_HOURS],
         "explore": [api.EXPLORE_IS, api.SERVICE_TYPES_ARE, api.CURRENT_LAW_ONLY],
         **({"lab_cases": [api.LAB_CASES_ARE]} if api._has_table(db, "lab_case") else {}),
         **({"scenario_laws": [api.SCENARIO_LAWS_ARE]} if api._has_table(db, "scenario_choice") else {}),
         **({"budget_ties": [api.BUDGET_TIES_ARE]} if api._has_table(db, "budget_tie") else {}),
         **({"state_budget": [api.STATE_BUDGET_IS]} if budget else {}),
         **({"service_use": [api.SERVICE_USE_IS]} if used else {}),
+        **({"reference_series": [api.REFERENCE_IS]} if reference else {}),
         **({"simulator": [api.SIMULATOR_IS, api.STATE_BUDGET_IS]} if simulated else {}),
         "pyramid": [api.PYRAMID_IS, *([api.MINISTRY_BUDGET_IS] if "ministry_budget" in pyramid.tables(db) else []), *([api.STATE_BUDGET_IS] if budget else []), *([api.PYRAMID_GROUPS_ARE] if "group_tie" in pyramid.tables(db) else []), *([api.PERSPECTIVES_ARE] if "perspective_figure" in pyramid.tables(db) else []), api.SERVICE_TYPES_ARE, api.CURRENT_LAW_ONLY],
         "section_comments": ([*api.comments_say(db)[1], *comments_not_read] if has_comments else []),
@@ -973,11 +986,12 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                        **({"outdated_references": provenance(*api.outdated_tables(db))} if has_outdated else {}),
                        **({"supervision_powers": provenance("supervision_power", "section")} if has_supervision else {}),
                        "screening": provenance("document_indicator", "document"), "document_screening": provenance("section_indicator", "section"), "forms_list": provenance("form"),
-                       "forms": provenance("form_link", "form"), "form": provenance("form", "form_link"), "forms_outside": provenance("form_link", "form"), "form_links": provenance("form_link", "form"),
+                       "forms": provenance("form_link", "form"), "form": provenance("form", "form_link", *repeal_tables), "forms_outside": provenance("form_link", "form", *repeal_tables), "form_links": provenance("form_link", "form", *repeal_tables),
                        "explore": provenance(*api.EXPLORE_TABLES),
                        "pyramid": provenance(*pyramid.tables(db)),
                        **({"state_budget": provenance(statebudget.TABLE)} if budget else {}),
                        **({"service_use": provenance(*api.SERVICE_USE_TABLES)} if used else {}),
+                       **({"reference_series": provenance(*api.REFERENCE_TABLES)} if reference else {}),
                        **({"simulator": provenance(*api.SIMULATOR_TABLES)} if simulated else {}),
                        **({"lab_cases": provenance("lab_case", "lab_case_section", "section", "document")} if api._has_table(db, "lab_case") else {}),
                        **({"scenario_laws": provenance("scenario_choice", "scenario_law", "section", "document")} if api._has_table(db, "scenario_choice") else {}),
@@ -1101,6 +1115,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
             "notice_texts": api.NOTICE_TEXTS_SAY,
             "outdated_references": api.OUTDATED_SUGGESTED,
             "pyramid": api.PYRAMID_STATEMENTS,
+            "reference_series": api.REFERENCE_STATEMENTS,
             "references": api.ASSERTED,
             "regelide_section": api.REGELIDE_STATEMENTS,
             "regelide_services": api.REGELIDE_STATEMENTS,
@@ -1180,6 +1195,11 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
             (out / name).parent.mkdir(exist_ok=True)
             (out / name).write_text(text, "utf-8")
     db.close()
+    new_surfaces: dict[str, Any] = {}
+    if site is not None and tvilling.has_page(site.parent / tvilling.FOLDER):  # the new surfaces at /tvilling/ (issue #1153), made from the files above
+        new_surfaces = {tvilling.FOLDER: tvilling.write(out, site.parent / tvilling.FOLDER, site, tvilling_pack)}
+        if writer.files + plain + new_surfaces[tvilling.FOLDER].get("files", 0) > MAX_FILES:
+            raise ExportError(f"the folder would hold more than {MAX_FILES} files")
     links = outsidelinks.rows(outsidelinks.collect(out))  # after the site's own files, whose links count too
     parts, texts = outsidelinks.in_parts(links)
     for name, text in texts.items():
@@ -1193,4 +1213,4 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         raise ExportError(f"{len(found)} privacy fault(s) in the folder, which is not to be published: " + "; ".join(found[:20]))
     return {"build": manifest["build_id"], "folder": str(out), "files": writer.files, "bytes": writer.bytes, "documents": len(documents),
             "sections": len(catalogue), "feeds": feeds, "plain_pages": plain, "outside_links": len(links), "words": len(postings), "words_too_common": len(too_common), "word_files": sum(1 for v in word_files.values() if v),
-            "largest_document_file": {"document": largest[0], "bytes": largest[1]}}
+            "largest_document_file": {"document": largest[0], "bytes": largest[1]}, **new_surfaces}

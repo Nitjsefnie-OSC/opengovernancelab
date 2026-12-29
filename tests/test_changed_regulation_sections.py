@@ -10,7 +10,7 @@ from ogl_publish.api import Api
 from ogl_publish.build import Build, Input
 from ogl_publish.export import export
 from ogl_publish.steps import changedsections, changes, euacts, forms, lawgraph
-from ogl_publish.steps.changedsections import day_of
+from ogl_publish.steps.changedsections import day_of, effect_of
 from ogl_publish.store import load
 from test_publish import FORM, LAW, LAW_FILE, R1, REG, document_file, get, legal_article, pack, small_graph
 from test_portal_reader import run_reader
@@ -59,7 +59,7 @@ def graph() -> dict:
     return whole
 
 
-def made(tmp: Path) -> Build:
+def made(tmp: Path, announcements: list[dict] | None = None, fewest: int = 0) -> Build:
     path = tmp / "graph.json"
     path.write_text(json.dumps(graph()), "utf-8")
     lovdata = dict(source="lovdata", licence="NLOD-2.0", licence_verified=True, attribution="Lovdata, NLOD 2.0")
@@ -68,13 +68,17 @@ def made(tmp: Path) -> Build:
                    Input(name="regulations_pack", path=str(pack(tmp / "regs.tar.bz2", {f"sf/sf-{n}.xml": f for n, f in enumerate(FILES.values())})), **lovdata),
                    Input(name="forms", path=str(path), source="brreg", licence="none", licence_verified=False, attribution="Brønnøysundregistrene"),
                    Input(name="form_links", path=str(path), source="brreg", licence="none", licence_verified=False, attribution="Brønnøysundregistrene")])
+    if announcements is not None:
+        said = tmp / "announcements.jsonl"
+        said.write_text("".join(json.dumps(r) + "\n" for r in announcements), "utf-8")
+        build = Build([*build.inputs, Input(name=changedsections.ANNOUNCEMENTS, path=str(said), source="lovdata-lovtidend", licence="none", licence_verified=False, attribution="Lovdata, Norsk Lovtidend")])
     for step in (lawgraph.run, euacts.run, changes.run):
         step(build, {})
     empty = {c.name: None for c in forms.FORM.columns}
     build.add(forms.FORM, [{**empty, **{c.name: [] if c.type == "json" else False if c.type == "boolean" else 0 if c.type == "integer" else "x" for c in forms.FORM.columns if not c.nullable}, "id": FORM, "title": "Melding om prøving", "owner_name": "SKATTEETATEN"}])
     link = {"form_id": FORM, "to_kind": "section", "in_build": True, "target_status": "current", "may_be_a_span": False, "section_number": "1", "reference_as_written": None, "title_as_written": None, "target_url": None}
     build.add(forms.FORM_LINK, [{**link, "id": "l1", "to_id": R1, "to_document_id": REG}, {**link, "id": "l2", "to_id": R3, "to_document_id": REG}])
-    changedsections.run(build, {})
+    changedsections.run(build, {"fewest_announcements": fewest})
     return build
 
 
@@ -110,6 +114,47 @@ def test_a_day_in_the_header_is_not_given_to_an_act_when_the_header_may_mean_ano
     assert (rows[R2]["applies_from"], rows[R2]["day_from"], rows[R2]["in_force"]) == (None, None, "2026-06-26") and rows[R1]["applies_from"] == "2027-07-01"
 
 
+def test_an_act_that_says_straks_is_quoted_where_no_day_is_known_and_never_becomes_a_day(tmp_path, monkeypatch):
+    """Issue #1089. R2's note gives no day and the header may mean another act; R1's note has a day."""
+    two = FILES[REG].replace('<dd class="lastChangedBy">', '<dd class="lastChangedBy"><a href="forskrift/2026-05-05-900">forskrift/2026-05-05-900</a> fra 2026-06-26, ')
+    monkeypatch.setitem(FILES, REG, two)
+    words = "Forskriften trer i kraft straks."
+    said = {"type": "announcement", "act": ACT, "announced": "2026-06-23", "at_once": [{"words": words, "law": None, "sections": None}]}
+    for name, records, announced, at_once in (("said", [said], "2026-06-23", words), ("silent", [{**said, "at_once": []}], "2026-06-23", None), ("lacking", [], None, None)):
+        (tmp_path / name).mkdir()
+        build = made(tmp_path / name, records)
+        rows = of(build, REG)
+        assert (rows[R2]["applies_from"], rows[R2]["day_from"], rows[R2]["announced"], rows[R2]["at_once"]) == (None, None, announced, at_once)
+        assert (rows[R1]["applies_from"], rows[R1]["announced"], rows[R1]["at_once"]) == ("2027-07-01", None, None)
+        assert changedsections.ANNOUNCEMENTS in build.tables["changed_section"].sources and [c["check"] for c in build.checks if not c["passed"]] == []
+
+
+SAYS_STRAKS = {"type": "announcement", "act": ACT, "announced": "2026-06-23", "at_once": [{"words": "Forskriften trer i kraft straks.", "law": None, "sections": None}]}
+
+
+@pytest.mark.parametrize("note", [
+    f"Endret ved forskrift {ACT_LINK} (i kraft fra den tid Kongen bestemmer).",   # the note says the day is not decided
+    f"Endres ved forskrift {ACT_LINK}.",   # the change is still to come
+    f'Endret ved forskrift <a href="forskrift/2010-05-05-500">5 mai 2010 nr. 500</a> (endret ved forskrift {ACT_LINK}).',   # the act changed the act that changes the section
+    f'Endret ved forskrift <a href="forskrift/2010-05-05-500">5 mai 2010 nr. 500</a>, jf. forskrift {ACT_LINK}.',   # the note only points to the act
+])
+def test_the_sentence_is_not_used_where_the_note_says_something_else(note, tmp_path, monkeypatch):
+    two = FILES[REG].replace('<dd class="lastChangedBy">', '<dd class="lastChangedBy"><a href="forskrift/2026-05-05-900">forskrift/2026-05-05-900</a> fra 2026-06-26, ')
+    monkeypatch.setitem(FILES, REG, two.replace(f"Tilføyd ved forskrift {ACT_LINK}.", note))
+    row = of(made(tmp_path, [SAYS_STRAKS]), REG)[R2]
+    assert (row["applies_from"], row["announced"], row["at_once"]) == (None, "2026-06-23", None), row
+
+
+def test_packs_that_were_not_read_whole_and_words_that_do_not_say_straks_stop_the_build(tmp_path, monkeypatch):
+    two = FILES[REG].replace('<dd class="lastChangedBy">', '<dd class="lastChangedBy"><a href="forskrift/2026-05-05-900">forskrift/2026-05-05-900</a> fra 2026-06-26, ')
+    monkeypatch.setitem(FILES, REG, two)
+    failed = lambda b: [c["check"] for c in b.checks if not c["passed"]]
+    (tmp_path / "few").mkdir(), (tmp_path / "wrong").mkdir()
+    assert failed(made(tmp_path / "few", [SAYS_STRAKS], fewest=2)) == ["changed sections: the packs of Lovtidend were read whole"]
+    (wrong,) = failed(made(tmp_path / "wrong", [{**SAYS_STRAKS, "at_once": [{"words": "Forskriften trer i kraft 1. juli 2026.", "law": None, "sections": None}]}]))
+    assert wrong.startswith("changed sections: what an act says of")
+
+
 def test_a_note_on_a_chapter_is_read_and_gives_no_section_a_row(build):
     (note,) = [r for r in build.rows("regulation_change_note") if r["document_id"] == CHAPTER]
     assert (note["stands_under"], note["anchor"], note["section_id"], note["act_id"]) == ("chapter", "kapittel-1", None, ACT)
@@ -123,6 +168,21 @@ def test_a_regulation_whose_header_names_a_change_that_no_note_names_is_counted_
     assert (noted["forskrift"]["rows"], noted["forskrift"]["documents_whose_last_change_names_no_section"], noted["forskrift"]["of_them_named_in_a_note_elsewhere_in_the_document"]) == (2, 2, 1)
     assert noted["law"]["rows"] == 1 and noted["forskrift"]["day_from"] == {"note": 1, "header": 1}
     assert [c["check"] for c in build.checks if not c["passed"]] == []
+
+
+def test_a_last_change_that_only_the_note_on_the_laws_title_names_is_in_the_history_with_no_section(tmp_path, monkeypatch):
+    new = LAW_FILE.replace("lov/2020-06-19-77\">lov/2020-06-19-77</a> fra 2021-01-01</dd>", "lov/2025-06-20-82\">lov/2025-06-20-82</a></dd>"
+                           '<dt class="miscInformation">Diverse</dt><dd class="miscInformation">Jf. lov <a href="lov/1999-01-01-1">1 jan 1999 nr. 1</a>. Lovens tittel endret ved lov '
+                           '<a href="lov/2025-06-20-82">20 juni 2025 nr. 82</a> (i kraft 1 okt 2026).</dd>')
+    monkeypatch.setitem(globals(), "LAW_FILE", new)
+    build = made(tmp_path)
+    (row,) = [r for r in build.rows("section_change") if r["stands_under"] == "title"]
+    assert (row["document_id"], row["section_id"], row["anchor"], row["act_id"], row["role"]) == (LAW, None, None, "law:2025-06-20-82", "amending_act")
+    assert row["note"] == "Lovens tittel endret ved lov 20 juni 2025 nr. 82 (i kraft 1 okt 2026)."
+    assert build.notes["changes"]["notes_on_a_title"] == build.notes["changes"]["laws_with_a_note_on_the_title"] == 1
+    noted = build.notes["changed_sections"]["law"]   # the note says nothing of the law's sections, so it is not one on a larger part of the law
+    assert of(build, LAW) == {} and (noted["documents_whose_last_change_names_no_section"], noted["of_them_named_in_a_note_elsewhere_in_the_document"]) == (1, 0)
+    assert [c["check"] for c in build.checks if not c["passed"]] == ["changed sections: the laws are not without a changed section"]   # the only law here
 
 
 def test_the_history_of_laws_has_nothing_from_the_notes_under_regulations(build):
@@ -317,3 +377,74 @@ def test_the_day_of_bokforingsforskriften_5_2_1_is_the_one_still_to_come():
 def test_the_page_marks_a_change_that_has_not_begun(row, said):
     view = "(r => { " + ON_28_DEC_2026 + 'return el("div", {}, el("span", {}, dayTag(r)), " ", dayWords(r)); })'
     assert text(render(view, {"kind": "forskrift", **row})) == said
+
+
+# The day of effect (issue #1091): the notes from Lovdata's packs of 28 Dec 2026, word for word. Yrkessykdomsforskriften § 1 (forskrift 1997-03-11-220),
+# and the wording of the suppleringsskatt notes (forskrift 2024-03-26-541).
+YRKESSYKDOM = ("Endret ved forskrifter 28 juli 1997 nr. 902, 7 april 2020 nr. 726 (med virkning fra 1 mars 2020), "
+               "21 des 2026 nr. 3144 (med virkning fra 1 jan 2027).")
+STRAKS = "Endret ved forskrift 21 des 2026 nr. 3194 (i kraft straks med virkning fra 1 jan 2027)."
+INCOME_YEAR = ("Endret ved forskrift 21 des 2026 nr. 3194 (i kraft straks med virkning fra og med inntektsåret 2025, "
+               "for regnskapsår som begynner etter 31 des 2024).")
+YRKE_ACT, SKATT_ACT = "forskrift:2026-12-21-3144", "forskrift:2026-12-21-3194"
+
+
+@pytest.mark.parametrize(("note", "act", "effect"), [
+    (YRKESSYKDOM, YRKE_ACT, (["2027-01-01"], [])),
+    (STRAKS, SKATT_ACT, (["2027-01-01"], [])),
+    (INCOME_YEAR, SKATT_ACT, ([], ["i kraft straks med virkning fra og med inntektsåret 2025, for regnskapsår som begynner etter 31 des 2024"])),
+    (f"Tilføyd ved forskrift {ACT_LINK.split('>')[1].split('<')[0]}.", ACT, ([], [])),
+    ("Endret ved forskrift 23 juni 2026 nr. 1239 (i kraft 1 sep 2026 med virkning fra 1 mai 2026 og 1 jan 2027).", "forskrift:2026-06-23-1239", (["2026-05-01", "2027-01-01"], [])),
+])
+def test_the_day_of_effect_is_read_apart_from_the_day_of_entry_into_force(note, act, effect):
+    assert effect_of([note], act) == effect
+    assert day_of([note], act, "2026-12-21", "2026-12-28")[:2] in (("2026-12-21", "header"), ("2026-09-01", "note"))   # the effect moves no day
+
+
+@needs_node
+@pytest.mark.parametrize(("note", "act", "said"), [
+    (YRKESSYKDOM, YRKE_ACT, "Noten sier at endringen har virkning fra 1.1.2027. Datoen 21.12.2026 er fra hodet i forskriften. "),
+    (STRAKS, SKATT_ACT, "Noten sier at endringen har virkning fra 1.1.2027. Datoen 21.12.2026 er fra hodet i forskriften. "),
+    (INCOME_YEAR, SKATT_ACT, "Noten sier om virkningen: «i kraft straks med virkning fra og med inntektsåret 2025, for regnskapsår som begynner etter 31 des 2024». "
+                             "Datoen 21.12.2026 er fra hodet i forskriften. "),
+    ("Endret ved forskrift 21 des 2026 nr. 3144.", YRKE_ACT, "Noten oppgir ingen dato, så datoen er fra hodet i forskriften. "),
+])
+def test_the_page_never_says_no_date_where_the_note_gives_a_day_of_effect(note, act, said):
+    effect_from, effect_words = effect_of([note], act)
+    row = {"kind": "forskrift", "applies_from": "2026-12-21", "day_from": "header", "other_days": [], "effect_from": effect_from, "effect_words": effect_words}
+    assert text(render("(r => el(\"div\", {}, dayWords(r)))", row)) == said
+
+
+@needs_node
+def test_the_list_quotes_straks_with_the_day_it_was_announced_and_leads_to_the_announcement():
+    """Issue #1089. The day of the announcement is never told as the day the change applies from, and a row with none has no tag."""
+    row = {"kind": "law", "act_href": "lov/2026-06-19-35", "applies_from": None, "day_from": None, "other_days": [], "announced": "2026-06-19", "at_once": "Endringen i barnevernsloven § 13-4 trer i kraft straks."}
+    view = 'r => el("div", {}, dayTag(r), dayWords(r), announcementLink(r))'
+    shown = render(f"({view})", row)
+    assert text(shown) == ("Noten oppgir ingen dato for når endringen gjelder fra. Endringen ble kunngjort 19.6.2026 med ordene «Endringen i barnevernsloven § 13-4 trer i kraft straks.» "
+                           " Les kunngjøringen i Norsk Lovtidend.")
+    assert "https://lovdata.no/dokument/LTI/lov/2026-06-19-35" in json.dumps(shown)
+    assert text(render(f"({view})", {**row, "announced": None, "at_once": None})).endswith("Kunngjøringen er ikke i dataene våre, så datoen mangler. ")
+
+
+@needs_node
+def test_a_day_of_effect_and_an_act_that_says_straks_stand_together_without_saying_no_date():
+    """Issues #1091 and #1089 on one row: the note's day of effect, then the act's own sentence. Neither becomes the day of entry into force."""
+    row = {"kind": "law", "applies_from": None, "day_from": None, "other_days": [], "effect_from": ["2027-01-01"], "effect_words": [],
+           "announced": "2026-12-21", "at_once": "Loven trer i kraft straks."}
+    view = "(r => el(\"div\", {}, dayWords(r)))"
+    assert text(render(view, row)) == "Noten sier at endringen har virkning fra 1.1.2027. Endringen ble kunngjort 21.12.2026 med ordene «Loven trer i kraft straks.» "
+    assert text(render(view, {**row, "announced": None, "at_once": None})) == "Noten sier at endringen har virkning fra 1.1.2027. Vi vet ikke når endringen trer i kraft. "
+
+
+# Short forms that give no "virkning" (QA on #1176), each bracket as the packs of 28 Dec 2026 have it for the last act.
+@pytest.mark.parametrize("said", ["gjeld berre medhjelparoppdrag gitt etter 9 april 2010", "fra vårsemesteret 2011", "fom inntektsåret 2015", "f o m inntektsåret 2015",
+                                  "fra inntektsåret 2025"])
+def test_a_short_form_of_when_it_has_effect_is_quoted(said):
+    assert effect_of([f"Endret ved forskrift {ACT_LINK.split('>')[1].split('<')[0]} ({said})."], ACT) == ([], [said])
+
+
+@pytest.mark.parametrize("said", ["fra den tid Kongen bestemmer", "i kraft fra den tid Kongen bestemmer", "tidligere § 4", "fra 1 jan 2020", "fra og med 1 jan 2020", "fom 1 jan 2007",
+                                  "f o m 6 okt 2011"])
+def test_a_day_that_is_not_decided_and_a_bracket_about_something_else_are_no_effect(said):
+    assert effect_of([f"Endret ved forskrift {ACT_LINK.split('>')[1].split('<')[0]} ({said})."], ACT) == ([], [])
