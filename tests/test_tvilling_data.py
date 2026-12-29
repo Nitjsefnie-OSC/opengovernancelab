@@ -173,7 +173,7 @@ def test_a_publisher_has_a_day_only_when_every_input_has_one(tmp_path: Path):
 
 def test_without_a_pack_everything_it_brings_is_named_as_missing():
     missing = Pack(None).missing()
-    assert len(missing) == len(FILES) + len(PARTS) and all(row["what"] and row["source"] for row in missing)
+    assert len(missing) == len(FILES) + len(PARTS) and all(row["what"] and row["source"] and row["why"] is None for row in missing)
     assert {row["file"] for row in missing if row["file"]} == {*FILES, "lag-folk.json"}
 
 
@@ -183,6 +183,14 @@ def test_a_pack_is_copied_and_only_what_it_lacks_is_missing(tmp_path: Path):
     pack, files = Pack(tmp_path / "pack"), Files(tmp_path / "t")
     pack.copy(files, Source(tmp_path))
     assert list(files.written) == ["krets-03.json"] and "krets-*.json" not in {row["file"] for row in pack.missing()} and len(pack.missing()) == len(FILES) + len(PARTS) - 2
+
+
+def test_a_missing_part_says_why_only_when_the_pack_does(tmp_path: Path):
+    put(tmp_path, "pack.json", {"read_on": "2026-12-28", "not_read": [{"job": "cables", "why": "TimeoutError"}, {"job": "places", "why": "lag-bhg.json named somebody and was left out"}]})
+    why = {row["file"]: row["why"] for row in Pack(tmp_path).missing()}
+    assert (why["lag-kabel.json"], why["lag-bhg.json"], why["lag-skole.json"]) == ("not_read", "names_somebody", "not_read")
+    said = (Path(__file__).resolve().parents[1] / "site" / "tvilling" / "src" / "tilstand.js").read_text("utf-8")
+    assert all(f"  {word}: " in said for word in ("not_read", "names_somebody"))   # the page has a sentence for each
 
 
 @pytest.mark.parametrize(("name", "content"), [("strange.json", {}), ("pack.json", {"parts": {"strange": 1}})])
