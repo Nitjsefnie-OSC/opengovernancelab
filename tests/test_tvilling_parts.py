@@ -6,8 +6,12 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from ogl_publish.privacy import OWN_ADDRESS
+
 SRC = Path(__file__).resolve().parents[1] / "site" / "tvilling" / "src"
 PARTS = {p.name: p.read_text("utf-8") for p in sorted(SRC.iterdir())}
+FRAMES = {"vindu-innhold.js": ['iframe", { class: "demo", title: d.t, srcdoc: h.h, sandbox: "allow-scripts allow-popups allow-forms allow-modals" })']}
+TAGS = {"vindu.js": {"h"}}  # a heading, h3 or h4
 CALLS = ("fetch", "import", "Worker", "EventSource", "WebSocket", "sendBeacon", "importScripts")
 
 
@@ -27,7 +31,15 @@ def test_what_a_part_fetches_is_named_where_it_is_fetched():
         for call, first in re.findall(r"\b(fetch|getF)\( ?([^\s,)]+)", code):
             ours = re.match(r'"(?!\w+:|//)[\w./-]+"?', first)
             assert ours or (name, call, first) in {("vindu.js", "fetch", "n"), ("vindu.js", "getF", "n"), ("samme-tid.js", "getF", "f")}, f"{name}: {call}({first}"
-        assert not re.search(r"\.src ?=(?!=)|new (?:Image|Audio|Worker|XMLHttpRequest|EventSource|WebSocket)\b|\bel\( ?\"(?:img|script|link|object|embed|video|audio|source)\"", code), name
+        assert not re.search(r"\.src ?=(?!=)|new (?:Image|Audio|Worker|XMLHttpRequest|EventSource|WebSocket)\b|\bel\( ?[\"'`](?:img|script|link|object|embed|video|audio|source|frame)[\"'`]", code, re.I), name
+        # A demo stands in a frame with its own text, never with an address. The one frame there is stands here word for word.
+        assert [m[0] for m in re.finditer(r"iframe[^}]*(?:\}\))?", code.replace('"INPUT", "IFRAME", "svg"].includes(', ""), re.I)] == FRAMES.get(name, []), name
+        # A tag is named whole, in quotation marks, so that the search above sees it.
+        assert {tag for tag in re.findall(r"(?<!\w )\bel\( ?([^,)]+?) ?[,)]", code) if not re.fullmatch(r'"[\w-]+"', tag)} <= TAGS.get(name, set()), name
+        # Everything drawn goes through ``el``: a tag made in another way, or HTML read from a text, would pass what is said above.
+        assert set(re.findall(r"createElement\( ?([^)]*?) ?\)", code)) <= {'"canvas"', '"template"', '"div"'} | ({"t"} if name == "grunn.js" else set()), name
+        assert len(re.findall(r"(?:inner|outer)HTML|insertAdjacentHTML|document\.write|DOMParser|createContextualFragment", code)) == {"tabell.js": 1, "tidslinje.js": 2}.get(name, 0), name
+        assert not re.search(r"\[ ?[\"'`](?:src|srcset)[\"'`] ?\]|[\"'`](?:src|srcset)[\"'`] ?:", code), name
         assert not re.search(r'setAttribute\( ?"(?:src|href)",(?! ?"#)', code), name
 
 
@@ -82,7 +94,8 @@ def test_a_column_ai_filled_keeps_its_mark_on_every_surface():
         code = _squeezed(_code(name))
         assert not re.search(r"\b(?:ki|pr): (?:undefined|null|0|false)\b", code), name
         for tip in re.finditer(r'tip: (?:"[^"]*"|[\w.()=>!]+(?: [\w.()=>!]+)*)(?: \+ (?:"[^"]*"|[\w.()=>!]+(?: [\w.()=>!]+)*))*', code):
-            mark = "ki: 1" if "KI har" in tip[0] else "pr: 1" if "et program har funnet" in tip[0] else ""
+            words = tip[0]
+            mark = "ki: 1" if re.search(r"\bKIs?\b", words) else "pr: 1" if re.search(r"\b[Ee]t program\b", words) else ""
             # The mark stands in the same braces as the explanation.
             own = code[code.rfind("{", 0, tip.start()) : code.find("}", tip.end())]
             assert mark in own, f"{name}: {tip[0][:90]}"
@@ -109,3 +122,22 @@ def test_what_is_kept_in_the_browser_can_be_deleted_from_the_privacy_page():
         constants = dict(re.findall(r'\b([A-Za-z_]+) ?= ?"([^"]*)"', text))
         for word, constant in re.findall(r'(?:local|session)Storage\.setItem\(\s*(?:"([^"]+)"|(\w+))', text):
             assert (word or constants[constant]).startswith("lovgraf."), name
+
+
+def test_the_owners_address_is_the_only_one_in_the_parts():
+    """The owner has chosen to be named (rule 3), with the address the privacy check knows. No other address stands here."""
+    # Compared before the assert, so that a failure does not print the address in the log.
+    found = [(name, address) for name, text in PARTS.items() for address in re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", text)]
+    right = found == ([("rader.js", OWN_ADDRESS["tvilling/index.html"])] if "rader.js" in PARTS else [])
+    assert right, f"{len(found)} addresses in {sorted({name for name, _ in found})}"
+
+
+def test_what_is_said_of_the_smallest_areas_and_of_the_sources_is_so():
+    if "kart-filter.js" not in PARTS:
+        return
+    code, sources = _squeezed(_code("kart-filter.js")), _squeezed(_code("rader.js"))
+    # A share is not coloured where fewer than 30 live. How many live there is, whatever the number.
+    assert 'krV = (q, k) => (!q[2] ? null : k === "kpop" ? q[2][0] : q[2][0] < 30 ? null : ' in code
+    assert code.count("Kretser med under 30") == 1 and '(k === "kpop" ? "" : " Kretser med under 30 innbyggere har ikke farge.")' in code
+    assert '["Helsedirektoratet", "https://statistikk.fhi.no/nokkel", "Folkehelse i kommunene, fra Folkehelsestatistikk"]' in sources
+    assert not [name for name, text in PARTS.items() if re.search(r"[Dd]e fleste er små", text)]

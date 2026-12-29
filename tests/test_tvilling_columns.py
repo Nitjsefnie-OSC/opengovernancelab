@@ -16,10 +16,14 @@ SRC = Path(__file__).resolve().parents[1] / "site" / "tvilling" / "src"
 AI = {
     "flater.js": {'bY("Kroner i {Y}")': 1, '"Tjenester"': 1},
     "temaer.js": {'"Største brukergruppe"': 2, '"Brukere til 2040"': 2, '"Området koster"': 1, '"Regnskapsområde"': 1, '"Tjenester på nettsiden"': 1, "s": 1},
-    "samme-tid.js": {'"Tjenester bak"': 1},
+    "samme-tid.js": {'"Tjenester bak"': 1, '"KI spør"': 1},
     "strommer.js": {'"Tjenester"': 1},
+    # PCOL is "Hos valgt kommune" and OCOL "Rollen til valgt organ" (hvem-hvor.js)
+    "rader.js": {'"Tema"': 1, "PCOL": 1},
+    "hvem-hvor.js": {"OCOL": 1, '"Offentlige organer"': 1, '"Tema"': 1, "PCOL": 1},
 }
-FOUND = {"temaer.js": {'"Mulige plikter for kommuner"': 2}, "samme-tid.js": {'"Mulige plikter"': 1}}
+FOUND = {"temaer.js": {'"Mulige plikter for kommuner"': 2}, "samme-tid.js": {'"Mulige plikter"': 1},
+         "rader.js": {'"Endrer"': 1, '"Kan angå kommuner"': 1}, "hvem-hvor.js": {'"Brukergrupper"': 1}}
 
 
 def _code(name: str) -> str:
@@ -115,12 +119,23 @@ YEARS = {
         '"2040"', '"Innbyggere 2026"', '"80 år og eldre i 2040"', '" kommuner får minst 12 % over 80 år i 2040"',
         '" kommuner blir minst 12 prosent av innbyggerne 80 år eller eldre i 2040, i SSBs hovedalternativ. I dag gjelder det "',
     },
+    "rader.js": set(),
+    "trykk.js": {
+        '"desember 2026"',   # when AI tied the services to the laws
+    },
+    "hvem-hvor.js": set(),
+    "vindu-ramme.js": set(),
+    "folk.js": set(),
+    # the laws that hold for each service, by their numbers
+    "flere-bilder.js": {f'"{number}"' for number in (
+        "2005-06-17-64", "2023-06-09-30", "2003-07-04-84", "2024-03-08-9", "2021-06-18-97", "2011-06-24-30", "1999-07-02-63", "1999-07-02-61", "1999-07-02-62")},
+    "kart-filter.js": set(),
     # the same column names, and the day AI wrote the questions
     "sporsmal.js": {
         '"18–66 år i 2040"', '"28. desember 2026"', '"80+ i 2026"', '"80+ i 2040"', '"Brukere til 2040"', '"EU-regler fra 2024 til nå som ingen norsk regel viser til ennå. Noen kan være uten betydning for Norge."', '"Folketall til 2040"', '"Innbyggere 2026"', '"Under 18 år i 2026"', '"Under 18 år i 2040"',
     },
 }
-NUMBERS = {"flater.js": ["2023", "2025"], "temaer.js": ["2026", "2040"], "olje.js": ["1996"], "grunn.js": ["2014"]}   # the number of the petroleum law, and where days are counted from
+NUMBERS = {"flere-bilder.js": ["2030", "2035", "2050"], "flater.js": ["2023", "2025"], "temaer.js": ["2026", "2040"], "olje.js": ["1996"], "grunn.js": ["2014"]}   # the years of the goals in the climate act, the number of the petroleum law and where days are counted from
 STRING = r"\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`"
 BY = 'const bY = (text) => text.replaceAll("{Y}", DATA.money.years.at(-1)).replaceAll("{Y-1}", DATA.money.years.at(-1) - 1);'
 
@@ -192,3 +207,109 @@ def test_a_layer_on_the_map_says_when_it_was_read():
     assert 'dayRead = (d) => (d ? "Lest " + say(num(d)) + "." : "Vi mangler dato for når det ble lest.")' in layers
     assert 'el("div", {}, "Kartet: ", out(src[1], src[0]), ". ", lagRead(k))' in layers and "lagRead(o.k)" in layers
     assert "dayRead(fare[code]?.read || MAP.read)" in page and 'lagRead("flood")' in page
+    # where the days come from, and what is said when a layer did not come
+    assert 'lagRead = (k) => dayRead(HAZ4.includes(k) ? MAP?.read : ABOUT?.outside_read_on);' in layers and "read: m.read," in page
+    assert 'NOLAG.has(k) ? "Dette laget mangler akkurat nå. " : "Henter … "' in layers and "NOLAG.add(k);" in layers
+    assert "mx = wide ? most(\"k\") : lev === \"b\" ? most(\"b\")" in page, "the size of a sign follows the largest kommune in the data"
+
+
+# Every window with details that holds what AI made ("ki") or what a program found ("pr"), so that what is downloaded from it says so too.
+WINDOWS = {
+    "trykk.js": {"money": "ki", "wait": "pr", "dept": "ki"},
+    "hvem-hvor.js": {"org": "ki"},
+}
+
+
+def _windows(name: str) -> dict[str, str]:
+    """What each window is made from: from its name to the next one's."""
+    code = _code(name)
+    starts = [(m.start(), m[1] or m[2]) for m in re.finditer(r"\bWT2\.(\w+) = async \(|(?<=[{,] )async (\w+)\(\w*\) \{", code)] if "WT2" in code else []
+    return {window: code[at:end] for (at, window), (end, _) in zip(starts, [*starts[1:], (len(code), "")], strict=False)}
+
+
+def test_what_is_downloaded_from_a_window_says_what_ai_made():
+    """Rows copied out of a window lose the sign that stood beside them, so the window itself says it (rule 4)."""
+    for path in sorted(SRC.glob("*.js")):
+        windows = _windows(path.name)
+        assert set(windows) == set(WINDOWS.get(path.name, {})), f"{path.name}: {sorted(windows)}"
+        for window, code in windows.items():
+            by_ai = WINDOWS[path.name][window] == "ki"
+            assert bool(re.search(r'\bname: [^{}]{1,60}, ai: \[ ?"", (?:r\.side === "out" \? )?"[^"]{30,}', code)) == by_ai, f"{path.name}: {window}"
+            assert by_ai or (code.count('norske_regler_koblet_av: "Et program. Ikke validert."') == 1 and code.count("Et program har funnet hvilke norske regler de berører. Ikke validert.") == 1)
+            assert by_ai or "kib(" not in code, f"{path.name}: {window}"
+    if (SRC / "vindu-ramme.js").is_file():
+        frame = _code("vindu-ramme.js")
+        words = 'v.ai[1] + " " + kiWords(v.ai[2] || undefined, v.ai[3])'
+        assert f"laget_av_ki: !!v.ai, ...(v.ai ? {{ ki: {words} }} : {{}})," in frame
+        assert f'(v.ai ? "\\n\\n" + {words} + "." : "") +' in frame
+        assert 'v.ai ? kib(v.ai[1], v.ai[2] || undefined, v.ai[3]) : null, el("h2", {}, v.name)' in frame
+
+
+def test_the_rows_and_lists_ai_made_keep_their_mark_in_the_table_and_the_window():
+    if not (SRC / "rader.js").is_file():
+        pytest.skip("comes with a later part")
+    rows, money = _code("rader.js"), _code("trykk.js")
+    assert 'put(o, "feil", 7, { ai: 1, ' in rows, "the faults are AI's findings"
+    assert '"Les om skjemaet" + (own.includes("skatteetaten.no/") ? " hos Skatteetaten" : "")' in _code("hvem-hvor.js"), "the publisher is named when the address is theirs"
+    assert "if (org0) cols.push({ ...org0, off: 1, v: (r) => org0.v(r) });" in rows, "the whole column is copied, with its mark"
+    assert 'kib("KI har koblet lovene til postene. Ikke kontrollert."), el("h3", {}, "Lover KI har koblet til postene")' in money
+
+
+def test_the_years_of_the_bydeler_come_with_their_figures():
+    if not (SRC / "kart-filter.js").is_file():
+        pytest.skip("comes with a later part")
+    code = _code("kart-filter.js")
+    assert "if (b2?.years) [" in code and "v[j].map((x, y) => [b2.years[y], x])" in code and "Object.entries(b2.of)" in code
+    assert "euFrom = () => yearOf(DATA.eu.reduce((m, e) => (e[2] != null && e[2] < m ? e[2] : m), TODAY));" in _code("trykk.js")
+
+
+def test_the_pictures_of_people_and_services_say_that_ai_chose_the_reckoning():
+    """What each age uses and costs is SSB's; that it stays so, and which law stands behind a service, is AI's choice (rule 4). The words stand under
+    the picture's heading, on a small screen too."""
+    if not (SRC / "flere-bilder.js").is_file():
+        pytest.skip("comes with a later part")
+    more, folk = _code("flere-bilder.js"), _code("folk.js")
+    assert 'sayMark = (what, how) => el("span", { class: "saym" }, kib(what), how ? el("small", { class: "kiw how" }, how) : null),' in more
+    assert 'folkMark = () => (A.sim ? "" : sayMark("KI har valgt regnemåten. Tallene er SSBs.", HOW));' in more, "in SIM Norge the surface itself says it"
+    assert 'HOW = "KI har valgt regnemåten: hver alder bruker det samme som i hele landet i dag.",' in more, "what AI chose, in the words one sees"
+    said = {name: code[code.index(f"function {name}()"):] for name, code in (("drawCalc", more), ("drawCross", more), ("drawWeave", more), ("drawWork", more), ("folkLayout", folk))}
+    marks = {"drawWeave": 'sayMark( "KI har koblet tjenestene til lovene og valgt regnemåten. Tallene er SSBs, og lovene er Lovdatas.", "KI har koblet lovene til tjenestene og valgt regnemåten.", ), );',
+             "drawWork": 'sayMark( "KI har valgt regnemåten for årene etter " + last + ". Tallene fram til " + last + " er SSBs.", "KI har valgt regnemåten etter " + last + ".", )'}
+    for name, code in said.items():
+        own = code[: code.find(" function ", 10)]
+        assert marks.get(name, "folkMark(),") in own, name
+
+
+def test_the_years_of_the_people_and_the_work_come_with_their_figures():
+    if not (SRC / "flere-bilder.js").is_file():
+        pytest.skip("comes with a later part")
+    more, folk = _code("flere-bilder.js"), _code("folk.js")
+    assert "folkY = () => (FOLK && !FOLK.wait ? FOLK.y : yearOf(TODAY))," in more and "return { y: y0 + i, b," in folk and "function pathOf(code, y0 = FOLK.y)" in folk and 'pathOf("§", path[0].y)' in folk and "y: +d.y," in folk
+    assert "years2(folkY(), folkY() + 24)" in more and "years2(+SIX.hours.from, folkY() + 24)" in more and "newClock();" in folk
+    assert "perYear = (add(Object.values(T.hours)) / add(Object.values(T.fte))) * 1000," in more and "* 52 * o.pop) / perYear : 0)" in more
+    # Without what each age pays and gets, "Ingen" would stand where the figure is missing: the picture says that it did not come.
+    assert "if (!d.tax?.rate || !d.pen?.rate) throw new Error(" in folk and 'say: "Tallene om folk og tjenester kom ikke fram."' in folk
+
+
+def test_the_goals_for_emissions_are_the_climate_acts_least():
+    """Klimaloven §§ 3, 4 and 5 (lov/2017-06-16-60), read in Lovdata's pack: at least 55 percent, at least 70–75 and in the order of 90 to 95."""
+    if not (SRC / "flere-bilder.js").is_file():
+        pytest.skip("comes with a later part")
+    code = _code("flere-bilder.js")
+    assert "GOALS = [ [2030, 55], [2035, 70], [2050, 90], ]," in code
+    # The act says nothing of the years between, so the line there is never called what the act asks for.
+    assert '"prosentpoeng over linjen mot klimalovens mål"' in code and not re.search(r"klimaloven krever", code)
+    assert '"Klimaloven §§ 3–5 har mål for " + GOALS' in code and '". Linjen mellom dem har KI trukket."' in code
+
+
+def test_no_one_is_said_to_pay_nothing_who_pays_something():
+    """For a small kommune the tax of its oldest is a few million kroner. "Ingen" is said of nothing at all, and what is drawn is what the sum holds."""
+    if not (SRC / "folk.js").is_file():
+        pytest.skip("comes with a later part")
+    code = _code("folk.js")
+    assert 'tw = T > 0 ? money(T) : "Ingen", e1 = T > 0 ? each2(T, ppl) : "",' in code
+    assert "if (G2 > 0) parts.push(" in code and "...(G2 > 0 ? [[" in code and "1e8" not in code
+    assert 'nf(n / 1e6, n < 1e7 ? 1 : 0) + " mill. kr"' in code, "a small sum is not rounded to 0"
+    assert "[unit1, sum1] = sums(now.kr)," in code and "[unit1, sum1] = sums(add(L, (q) => q.n * q.v.one))," in _code("flere-bilder.js"), "nor are the sums beside each other"
+    assert not re.search(r"nf\((?!n / 1e9)[^,()]*(?:\([^()]*\))?[^,()]* / 1e9", code), "a sum in billions is written by money or sums"
+    assert "add(h, (id) => use.get(id)[k])" in code, "each is counted in the layer of their own age"
