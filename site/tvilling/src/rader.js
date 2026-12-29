@@ -800,6 +800,7 @@ const SRC2 = [
   ["Kartverket og Geonorge", "https://www.geonorge.no/", "Kart, grenser og grunnkretser"],
   ["NVE", "https://www.nve.no/", "Flom, skred, kvikkleire og kraft"],
   ["Energy-Charts", "https://www.energy-charts.info/", "Målt strøm til og fra utlandet, samlet av Fraunhofer ISE fra ENTSO-E"],
+  ["Statnett", "https://www.statnett.no/", "Målt strøm til og fra utlandet når Energy-Charts ikke svarer"],
   ["DSB", "https://www.dsb.no/", "Brannstasjoner, tilfluktsrom og kommunenes svar om beredskap"],
   ["Utdanningsdirektoratet", "https://www.udir.no/", "Skoler og barnehager"],
   ["Helsedirektoratet", "https://statistikk.fhi.no/nokkel", "Folkehelse i kommunene, fra Folkehelsestatistikk"],

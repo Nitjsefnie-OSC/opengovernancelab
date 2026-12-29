@@ -378,7 +378,7 @@ function lagInfo() {
               refs.at(-1) === q ? el("div", {}, "Tallene: ", out(REF[q].src[1], REF[q].src[0])) : null,
             ]),
           ["oil", "wind", "farm"].includes(k) ? BUD() : null,
-          el("div", {}, "Kartet: ", out(src[1], src[0]), ". ", lagRead(k)),
+          el("div", {}, "Kartet: ", ...((s) => [out(s[1], s[0])])((k === "kabel" && LAG.kabel?.by) || src), ". ", lagRead(k)),
         ].filter(Boolean),
       );
     }
