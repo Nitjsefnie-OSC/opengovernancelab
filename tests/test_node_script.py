@@ -6,10 +6,8 @@ from pathlib import Path
 
 # Short scripts with no code of the portal pasted in: they read the file they test from its path, or only ask whether Playwright is there.
 SHORT = {"test_accessibility_check.py", "test_demos.py", "test_open_every_page.py", "test_portal_failed_fetch.py", "test_portal_law_not_in_build.py"}
-# These two are changed to run_node in pull request 1129.
-ON_THE_WAY = {"test_citizen_deadlines.py", "test_persona_workbenches.py"}
 
 
 def test_no_other_test_gives_node_its_script_as_an_argument():
     found = {p.name for p in Path(__file__).parent.glob("test_*.py") if p.name != Path(__file__).name and '"-e"' in p.read_text("utf-8")}
-    assert found - SHORT - ON_THE_WAY == set(), "use run_node from node_script.py"
+    assert found - SHORT == set(), "use run_node from node_script.py"
