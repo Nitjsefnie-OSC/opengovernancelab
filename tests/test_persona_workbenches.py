@@ -662,6 +662,109 @@ def test_the_short_of_it_is_right_for_one_basis_and_for_several(links: list[dict
     assert form_matter(links)["short"]["text"] == says
 
 
+# From service_areas.json and service_area_forecasts.json on the portal (build b91180969adcbcf40, issue #1010).
+NURSERY = {"id": "service_area:barnehage", "label": "Barnehage", "links": [{"group_id": "group:age:1-5", "basis": "age_in_law"}]}
+CARE = {"id": "service_area:omsorgstjenester", "label": "Helse- og omsorgstjenester i hjemmet og i institusjon",
+        "links": [{"group_id": "group:age:80+", "basis": "not_age_limited"}, {"group_id": "group:age:67+", "basis": "not_age_limited"}]}
+
+
+def service_line(group: str, residents: int, net: int, *rows) -> dict:
+    return {"group_id": "group:age:" + group, "residents_year": "2026", "residents": residents, "year": "2025", "net": net,
+            "forecast": [{"alternative": alt, "year": year, "residents": people, "net_change": change} for alt, year, people, change in rows]}
+
+
+def care_lines() -> list[dict]:
+    return [service_line("80+", 337, net, ("MMMM", "2030", 414, first), ("MMMM", "2040", 620, last))
+            for net, first, last in [(14831, 3389, 12455), (86535, 19772, 72669), (78659, 17973, 66055)]]
+
+
+def kommune_texts(area: dict, lines: list[dict], name: str = "Tynset", *, omit_same: bool = False) -> list[str]:
+    """The two texts as copied from the workbench, with the same area selected."""
+    meeting = (ROOT / "site/portal/src/workbench_case.js").read_text("utf-8")
+    node = render("((area, lines, name, out) => {" + PAGE + meeting + """
+      const m = { name, title: area.label, areas: [area], options: [], steps: [], figures: workbench.figuresOf(area, lines, name) };
+      const paper = { area: area.id, title: "", when: "", out, ideas: [], same: {}, own: { title: "" } };
+      const check = { ...caseCheck.empty(), area: area.id };
+      return [workbench.textOf(m, paper, "2026-12-27"), caseCheck.textOf(m, check, "2026-12-27")].map(workbench.plainOf);
+    })""", {"__args": [area, lines, name, ["same"] if omit_same else []]})
+    assert len(node["children"]) == 2
+    return node["children"]
+
+
+@needs_node
+def test_the_case_and_meeting_texts_give_the_peak_in_the_four_year_plan():
+    nursery = service_line("1-5", 294, 77863, ("MMMM", "2030", 343, 12977), ("MMMM", "2040", 299, 1324),
+                           ("LLML", "2030", 321, 7151), ("HHMH", "2030", 360, 17479), ("LLML", "2040", 209, -22511), ("HHMH", "2040", 362, 18009))
+    for words in kommune_texts(NURSERY, [nursery]):
+        assert "294 i 2026" in words and "343 i 2030 (321 med lav vekst, 360 med høy) og 299 i 2040 (209 med lav vekst, 362 med høy)" in words
+        assert "13 mill. kr høyere i 2030 og 1,3 mill. kr høyere i 2040" in words
+        assert "ikke en budsjettprognose" in words and "også yngre mottar tjenestene" not in words
+
+
+@needs_node
+def test_the_care_costs_add_all_three_lines_and_keep_the_caution_beside_the_sum():
+    paper, meeting = kommune_texts(CARE, care_lines())
+    for words in (paper, meeting):
+        assert words.count("Innbyggere 80 år og eldre") == 1 and "414 i 2030 og 620 i 2040" in words
+        assert "41,1 mill. kr høyere i 2030 og 151,2 mill. kr høyere i 2040. Loven setter ingen aldersgrense" in words
+        assert "80 år og eldre er prosjektets eget valg av planleggingsgruppe" in words
+        assert "også yngre mottar tjenestene, og kostnaden gjelder brukere i alle aldre" in words
+    assert "620 i 2040. Loven setter ingen aldersgrense" in paper   # the counts are in a different section
+    assert meeting.count("også yngre mottar tjenestene") == 1   # the counts and costs stand together
+
+
+@needs_node
+def test_the_care_count_keeps_the_caution_when_the_reader_leaves_out_the_alternative():
+    paper, _ = kommune_texts(CARE, care_lines(), omit_same=True)
+    assert "Fortsette som i dag" not in paper and "Med samme beløp" not in paper
+    assert "620 i 2040. Loven setter ingen aldersgrense" in paper and "også yngre mottar tjenestene" in paper
+
+
+@needs_node
+def test_the_care_count_keeps_the_caution_without_a_total_cost():
+    lines = care_lines()
+    lines[1]["net"] = None
+    for words in kommune_texts(CARE, lines):
+        assert "SSB har ikke et samlet tall" in words and "Med samme beløp" not in words
+        assert "620 i 2040. Loven setter ingen aldersgrense" in words and words.count("også yngre mottar tjenestene") == 1
+
+
+@needs_node
+@pytest.mark.parametrize(("missing", "kept"), [("2030", "151,2 mill. kr høyere i 2040"), ("2040", "41,1 mill. kr høyere i 2030")])
+def test_one_missing_care_amount_rules_out_the_total_for_that_year_only(missing: str, kept: str):
+    lines = care_lines()
+    if missing == "2030":
+        lines[1]["forecast"].pop(0)
+    else:
+        lines[1]["forecast"][1]["net_change"] = None
+    for words in kommune_texts(CARE, lines):
+        assert "414 i 2030 og 620 i 2040" in words
+        assert "er utgiften " + kept + ". Loven setter ingen aldersgrense" in words
+
+
+@needs_node
+def test_a_fall_in_2030_and_a_rise_in_2040_are_both_told():
+    school = {"id": "service_area:grunnskole", "label": "Grunnskole", "links": [{"group_id": "group:age:6-15", "basis": "age_from_grade"}]}
+    for words in kommune_texts(school, [service_line("6-15", 618, 116042, ("MMMM", "2030", 576, -7886), ("MMMM", "2040", 694, 14271))]):
+        assert "7,9 mill. kr lavere i 2030 og 14,3 mill. kr høyere i 2040" in words and "ikke en innsparing" in words
+
+
+@needs_node
+def test_a_lower_net_amount_does_not_always_mean_fewer_residents():
+    area = {"id": "service_area:helsestasjon-skolehelse", "label": "Helsestasjons- og skolehelsetjeneste", "links": [{"group_id": "group:age:0-20", "basis": "age_in_law"}]}
+    line = service_line("0-20", 166, -820, ("MMMM", "2030", 192, -128), ("MMMM", "2040", 198, -158))
+    for words in kommune_texts(area, [line], "Gamvik"):
+        assert "166 i 2026" in words and "192 i 2030 og 198 i 2040" in words
+        assert "0,1 mill. kr lavere i 2030 og 0,2 mill. kr lavere i 2040" in words
+        assert "færre innbyggere" not in words and words.count("ikke en innsparing") == 1
+
+
+@needs_node
+def test_a_zero_change_is_not_a_missing_figure():
+    for words in kommune_texts(NURSERY, [service_line("1-5", 632, 163453, ("MMMM", "2030", 632, 0), ("MMMM", "2040", 595, -9569))], "Vefsn"):
+        assert "om lag den samme i 2030 og 9,6 mill. kr lavere i 2040" in words and "ikke en innsparing" in words
+
+
 @needs_node
 @pytest.mark.parametrize(("picked", "found", "says"), [
     (0, 0, "Et program har ikke funnet mulige plikter for kommunen i Prøveloven. Det betyr ikke at det ikke finnes noen."),
