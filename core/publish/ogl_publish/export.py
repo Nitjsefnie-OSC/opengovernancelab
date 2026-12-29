@@ -42,6 +42,7 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/reference_series.json  oil and gas, electricity, fish and minerals, year by year, with the publishers' own forecasts; only when the build has them
     data/service_use.json      the users of eleven public services by age, what one costs, and the hours worked since 1970; only when the build has them
     data/simulator.json        what SIM Norge starts from: figures with their sources, and every assumption an AI wrote; only when the build has it
+    data/simulator_map.json    the challenges and the happenings in SIM Norge on the map, an AI model's, with the sources of what is known; only when the build has them
     data/catalogue_services.json  the services registered in Felles datakatalog
     data/kommune_local/<code>.json  one kommune's forms by service, as Regel-IDE found them, its regulations as Norsk Lovtidend announced them, and the pages where a model found a service
     data/service_pages/<slug>.json  the pages on the kommuner's own websites a model found one service on; only for those that have any
@@ -57,6 +58,7 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/state_services.json   the state's services beside those in service_types.json, by body, each with the sections found for it; only when the build has them
     data/section_state/<year>.json  for each section of the documents of a year: which of those services rest on it
     data/form_previews.json    forms in Altinn with a preview, and the service and the register's form each is; data/form_preview/<app>.json is one as pages with fields
+    data/life_events.json      life events with their services, SSB's count, proposals and prototypes, and the sections, forms, solutions, demos and possible faults each reaches (unreviewed)
     data/service_prototypes.json  demos of services built by a language model; each is a folder under demo/, copied from the site's own files
     data/rule_faults.json      possible faults in laws, regulations, circulars and registers, each with its proof and a proposed correction (unreviewed)
     data/change_alternatives.json  what a language model says for and against each kind of alternative to a change in the law (unreviewed)
@@ -605,6 +607,9 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
     simulated = simulator.of(ministry.rows_of(db), budget)
     if simulated:
         writer.write("data/simulator.json", simulated)
+    on_map = simulator.map_of(ministry.rows_of(db))
+    if on_map:
+        writer.write("data/simulator_map.json", on_map)
     used = serviceuse.of(ministry.rows_of(db))
     if used:
         writer.write("data/service_use.json", used)
@@ -699,6 +704,9 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
     has_checklists = api._has_table(db, "checklist_point")
     if has_checklists:
         writer.write("data/building_checklists.json", api.building_checklists_of(db))
+    has_life_events = api._has_table(db, "life_event")
+    if has_life_events:
+        writer.write("data/life_events.json", api.life_events_of(db))
     has_prototypes = api._has_table(db, "service_prototype")
     if has_prototypes:
         prototypes = api.service_prototypes_of(db)
@@ -867,6 +875,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         "role_briefs": ([api.ROLE_BRIEFS_ARE] if has_role_briefs else []),
         "service_ideas": ([api.SERVICE_IDEAS_ARE] if has_ideas else []),
         **({name: [api.CHECKLIST_POINTS_ARE, api.CHECKLIST_READINGS_ARE, api.CHECKLIST_DOUBTS_ARE] for name in ("building_checklists", "section_checklist_points")} if has_checklists else {}),
+        **({"life_events": [api.LIFE_EVENTS_ARE]} if has_life_events else {}),
         **({"service_prototypes": [api.PROTOTYPES_ARE]} if has_prototypes else {}),
         **({"form_previews": [api.FORM_PREVIEWS_ARE]} if has_previews else {}),
         **({"state_services": [api.STATE_MORE_ARE]} if has_state_more else {}),
@@ -914,6 +923,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         **({"service_use": [api.SERVICE_USE_IS]} if used else {}),
         **({"reference_series": [api.REFERENCE_IS]} if reference else {}),
         **({"simulator": [api.SIMULATOR_IS, api.STATE_BUDGET_IS]} if simulated else {}),
+        **({"simulator_map": [api.SIMULATOR_MAP_IS]} if on_map else {}),
         "pyramid": [api.PYRAMID_IS, *([api.MINISTRY_BUDGET_IS] if "ministry_budget" in pyramid.tables(db) else []), *([api.STATE_BUDGET_IS] if budget else []), *([api.PYRAMID_GROUPS_ARE] if "group_tie" in pyramid.tables(db) else []), *([api.PERSPECTIVES_ARE] if "perspective_figure" in pyramid.tables(db) else []), api.SERVICE_TYPES_ARE, api.CURRENT_LAW_ONLY],
         "section_comments": ([*api.comments_say(db)[1], *comments_not_read] if has_comments else []),
         **({"section_court_decisions": [api.RULINGS_ARE]} if "court_decisions" in legal_sources else {}),
@@ -947,6 +957,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                        **({"service_ideas": provenance(*api.SERVICE_IDEA_TABLES)} if has_ideas else {}),
                        **({"rule_faults": provenance(*api.RULE_FAULT_TABLES)} if has_rule_faults else {}),
                        **({name: provenance(*api.CHECKLIST_TABLES) for name in ("building_checklists", "section_checklist_points")} if has_checklists else {}),
+                       **({"life_events": provenance(*[t for t in api.LIFE_EVENT_TABLES if api._has_table(db, t)])} if has_life_events else {}),
                        **({"service_prototypes": provenance(*api.PROTOTYPE_TABLES)} if has_prototypes else {}),
                        **({"form_previews": provenance(*api.FORM_PREVIEW_TABLES)} if has_previews else {}),
                        **({"state_services": provenance(*api.STATE_MORE_TABLES)} if has_state_more else {}),
@@ -993,6 +1004,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                        **({"service_use": provenance(*api.SERVICE_USE_TABLES)} if used else {}),
                        **({"reference_series": provenance(*api.REFERENCE_TABLES)} if reference else {}),
                        **({"simulator": provenance(*api.SIMULATOR_TABLES)} if simulated else {}),
+                       **({"simulator_map": provenance(simulator.MAP)} if on_map else {}),
                        **({"lab_cases": provenance("lab_case", "lab_case_section", "section", "document")} if api._has_table(db, "lab_case") else {}),
                        **({"scenario_laws": provenance("scenario_choice", "scenario_law", "section", "document")} if api._has_table(db, "scenario_choice") else {}),
                        **({"budget_ties": provenance("budget_tie")} if api._has_table(db, "budget_tie") else {}),
@@ -1106,6 +1118,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
             "lab_cases": api.LAB_CASE_STATEMENTS,
             "law_decision": api.ASSERTED,
             "law_decisions": api.ASSERTED,
+            "life_events": api.LIFE_EVENT_STATEMENTS,
             "link_status": api.LINKS_STATEMENTS,
             "local_regulations": api.ASSERTED,
             "meeting_steps": api.MEETING_STEPS_SAY,
@@ -1147,6 +1160,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
             "service_types": api.CURATED_TYPES,
             "service_use": api.SERVICE_USE_STATEMENTS,
             "simulator": api.SIMULATOR_STATEMENTS,
+            "simulator_map": api.SIMULATOR_STATEMENTS,
             "state_budget": api.STATE_BUDGET_STATEMENTS,
             "state_services": api.STATE_MORE_STATEMENTS,
             "supervision_powers": api.SUPERVISION_SUGGESTED,
@@ -1198,6 +1212,8 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
     new_surfaces: dict[str, Any] = {}
     if site is not None and tvilling.has_page(site.parent / tvilling.FOLDER):  # the new surfaces at /tvilling/ (issue #1153), made from the files above
         new_surfaces = {tvilling.FOLDER: tvilling.write(out, site.parent / tvilling.FOLDER, site, tvilling_pack)}
+        if "files" in new_surfaces[tvilling.FOLDER]:
+            (out / "index.html").write_text(tvilling.lead_front_here((out / "index.html").read_text("utf-8")), "utf-8")
         if writer.files + plain + new_surfaces[tvilling.FOLDER].get("files", 0) > MAX_FILES:
             raise ExportError(f"the folder would hold more than {MAX_FILES} files")
     links = outsidelinks.rows(outsidelinks.collect(out))  # after the site's own files, whose links count too
