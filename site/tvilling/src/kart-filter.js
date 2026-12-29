@@ -274,7 +274,9 @@ OVER.unshift(
         "bhg",
         "Barnehager",
         UDIR,
-        (L) => nf(L.length) + " barnehager i landet. Sirklene er antall barn. Familiebarnehager vises uten navn og omtrent der de er.",
+        (L) =>
+          nf(L.length) +
+          " barnehager i landet. Sirklene er antall barn. Familiebarnehager og barnehager som én person eier, vises uten navn og omtrent der de er.",
         [],
       ],
       ["brann", "Brannstasjoner", DSBK, (L) => nf(L.length) + " stasjoner i landet.", []],
