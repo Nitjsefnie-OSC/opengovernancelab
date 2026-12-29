@@ -509,7 +509,7 @@ def test_the_marks_get_their_models_and_dates_from_the_data():
     assert start.index("ABOUT = await aboutFile; if (ABOUT?.law_read_to) setToday(ABOUT.law_read_to);") < read < years < surfaces, "the day, the marks and the years are there before the first surface"
     asked = {part for path in SRC.glob("*.js") for part in re.findall(r'madeBy\( ?"([^"]+)"', _code(path.name))}
     assert asked == {"data.json services", "six.json feil", "six.json lab.laws", "six.json sim.assumptions", "six.json sol", "win.json tj.app", "lag-kabel.json links"}
-    if not (node := shutil.which("node")):
+    if not shutil.which("node"):
         pytest.skip("no node")
     source = (SRC / "forslag.js").read_text("utf-8")
     program = ("let ABOUT = null; const say = (d) => 'dag ' + d, num = (s) => s;\n" + source[source.index("const madeBy ="): source.index("/* ---- What to look at first")] + """
@@ -518,7 +518,7 @@ ABOUT = {ai: [{file: 'a.json', part: 'x', written_on: '2027-01-02', generated_by
               {file: 'a.json', part: 'x', written_on: '2027-02-03T10:00', generated_by: [{model: 'Claude Opus', version: '5.6'}, {model: 'program', version: '1'}]},
               {file: 'a.json', part: 'y', written_on: null, generated_by: [{model: 'program', version: '1'}]}]};
 console.log(JSON.stringify([before, madeBy('a.json x', 'da', 'M'), madeBy('a.json y', 'da')]));""")
-    done = subprocess.run([node, "-e", program], capture_output=True, text=True, timeout=30)
+    done = run_node(program, timeout=30)
     assert done.returncode == 0, done.stderr[-800:]
     assert json.loads(done.stdout) == [["da", "M"], ["dag 2027-02-03", "Claude Fable 5.2 og Claude Opus 5.6"], ["da", None]]
 
