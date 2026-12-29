@@ -16,12 +16,13 @@ AI = {
     "flater.js": {'bY("Kroner i {Y}")': 1, '"Tjenester"': 1},
     "temaer.js": {'"Største brukergruppe"': 2, '"Brukere til 2040"': 2, '"Området koster"': 1, '"Regnskapsområde"': 1, '"Tjenester på nettsiden"': 1, "s": 1},
     "samme-tid.js": {'"Tjenester bak"': 1, '"KI spør"': 1},
-    "strommer.js": {'"Tjenester"': 1},
+    "strommer.js": {'"Tjenester"': 1, '"Feil funnet av KI"': 1},
+    "roller.js": {"h": 1},   # the four roles
     # PCOL is "Hos valgt kommune" and OCOL "Rollen til valgt organ" (hvem-hvor.js)
     "rader.js": {'"Tema"': 1, "PCOL": 1},
     "hvem-hvor.js": {"OCOL": 1, '"Offentlige organer"': 1, '"Tema"': 1, "PCOL": 1},
 }
-FOUND = {"temaer.js": {'"Mulige plikter for kommuner"': 2}, "samme-tid.js": {'"Mulige plikter"': 1},
+FOUND = {"strommer.js": {'"Kan angå kommuner"': 1}, "temaer.js": {'"Mulige plikter for kommuner"': 2}, "samme-tid.js": {'"Mulige plikter"': 1},
          "rader.js": {'"Endrer"': 1, '"Kan angå kommuner"': 1}, "hvem-hvor.js": {'"Brukergrupper"': 1}}
 
 
@@ -62,7 +63,7 @@ def test_a_column_copied_to_another_surface_keeps_what_it_says_of_itself():
         "v: (r) => { const d = R(r); return d ? c.v(d) : null; }, "
         'f: (r) => { const d = R(r); return d ? (c.f ? c.f(d) : c.v(d) == null ? "–" : nf(c.v(d))) : "–"; }, }); ')
     if (SRC / "rader.js").is_file():
-        assert "ki: c.ki, pr: c.pr," in _code("rader.js")
+        assert _code("rader.js").count("ki: c.ki, pr: c.pr,") == 2
 
 
 # Every year that stands in the text of the parts below, and why it may. A year of the state's money is never one of them.
@@ -126,6 +127,9 @@ YEARS = {
     "vindu-ramme.js": set(),
     "folk.js": set(),
     "pyramide.js": {'"desember 2026"'},   # when AI filled the columns
+    # the days AI found the faults, wrote the drafts and made the assumptions, and the year the climate act counts cuts in emissions from
+    "strommer.js": {'"Kutt i utslipp siden 1990"', '"25. til 27. desember 2026"', '"27. desember 2026"'},
+    "flere-valg.js": set(), "roller.js": set(),
     "lovstabel.js": {'"http://www.w3.org/2000/svg"'},
     # the laws that hold for each service, by their numbers
     "flere-bilder.js": {f'"{number}"' for number in (
@@ -349,3 +353,35 @@ def test_the_years_of_the_stack_of_laws_come_from_the_data():
     code = _code("lovstabel.js")
     assert "stackY0 = () => DATA.money.years[0] - 1;" in code and "y0 = B.years[0] - 1," in _code("flater.js")
     assert "clamp(yearOf(S.t) - stackY0(), 0, DATA.stack[0][2].length - 1)" in code
+
+
+def test_the_model_says_which_years_it_has():
+    """SIM Norge begins and ends where the model does (``sim_model.js``), and no count of years is typed in beside it."""
+    if not (SRC / "strommer.js").is_file():
+        pytest.skip("comes with a later part")
+    code = _code("strommer.js")
+    for said in ("KI har funnet feilene og skrevet forslagene. Ingen jurist har sett på dem.", "KI har skrevet forslagene. Ingen jurist har lest dem.", "boenheter én gang, mener KI"):
+        assert code.count(said) == 1
+    assert "const { START, END, YEARS } = simModel," in code and "length: YEARS + 1 }" in code
+    for name in ("strommer.js", "flere-valg.js"):
+        assert not re.search(r"(?<![\w.])34(?![\w.])|\blength: 35\b", re.sub(STRING, "", _code(name))), name
+    assert '"Den tynne streken er 2027' not in code and 'Den tynne streken er " + (START + 1) + "."' in code
+
+
+def test_the_roles_say_that_ai_and_a_program_read_them():
+    if not (SRC / "roller.js").is_file():
+        pytest.skip("comes with a later part")
+    code = _code("roller.js")
+    parts = {name: code[code.index(f"function {name}("):] for name in ("rolesTab", "lawRoles", "deptRoles")}
+    for name, text in parts.items():
+        own = text[: text.find(" function ", 10)] if " function " in text[10:] else text
+        assert len(re.findall(r'\{ class: "aih" \}, kib\( ?"KI har [^"]+ Et program har funnet [^"]+"', own)) == 1, name
+    assert 'sayMark( "KI har lest klagereglene og koblet tjenestene til lovene. Et program' in code
+    assert '" av de " + nf(V.length) + " tjenestene"' in code
+
+
+def test_a_layer_belongs_to_a_ministry_by_its_name():
+    """The number of a ministry is its place in the data, and changes when one comes to or goes."""
+    if not (SRC / "strommer.js").is_file():
+        pytest.skip("comes with a later part")
+    assert "over: LAYDEP[DATA.dep[m.d]] || []," in _code("strommer.js")
