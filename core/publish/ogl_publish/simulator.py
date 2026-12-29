@@ -422,6 +422,20 @@ def numbers_in(*texts: Any) -> set[str]:
     return {n.replace("\u00a0", " ") for text in texts for n in _NUMBER.findall(str(text or ""))}
 
 
+def _figures_not_said(text: Any, passages: list[str]) -> set[str]:
+    """The figures in a text, years left out, that none of the passages has. Norwegian and English writing are one: 300 000 and 300,000, 239,2 and 239.2."""
+    plain = re.sub(r"(?<=\d)[ \u00a0](?=\d{3}(?!\d))", "", str(text or ""))
+    figures = {n for n in re.findall(r"\d+(?:,\d+)?", plain) if not re.fullmatch(r"(?:19|20)\d\d|2100", n)}
+    said = " | ".join(str(p) for p in passages)
+
+    def written(figure: str) -> str:
+        whole, _, part = figure.partition(",")
+        groups = [whole[: len(whole) % 3 or 3], *re.findall(r"\d{3}", whole[len(whole) % 3 or 3:])]
+        return r"(?<![\d.,])" + r"[ \u00a0,.]?".join(groups) + (rf"[.,]{part}" if part else "") + r"(?![.,]?\d)"
+
+    return {n for n in figures if not re.search(written(n), said)}
+
+
 def _map_words(line: Mapping[str, Any]) -> list[Any]:
     """Every sentence of a row that is the model's own: what it says must rest on what is known, or say how it came to it."""
     shape = line["shape"]
@@ -467,6 +481,8 @@ def map_faults(lines: Iterable[Mapping[str, Any]]) -> list[str]:
         found += [f"{name}: a law without its place, its words or why it matters" for law in line.get("laws", []) if not (all(law.get(k) for k in ("place", "quote", "title", "why")) and str(law.get("document_id")).startswith(("law:", "forskrift:")))]
         said = shape.get("numbers") or []
         found += [f"{name}: {n.get('number')} does not say what it rests on" for n in said if n.get("rests_on") not in RESTS_ON or not n.get("how")]
+        named = [str(n.get("number")) for n in said]
+        found += [f"{name}: {n} is said to be known, but the source's words do not have it" for k in line.get("known", []) for n in sorted(_figures_not_said(k.get("text"), [*k.get("passages", []), *named]))]
         traced = numbers_in(*(k.get("text") for k in line.get("known", [])), *(d.get("text") for d in shape.get("dates", [])), *(d.get("year") for d in shape.get("dates", []))) | {n.get("number") for n in said}
         found += [f"{name}: {n} has neither a source nor a way it was reckoned" for n in sorted(numbers_in(*_map_words(line)) - traced)]
     return found

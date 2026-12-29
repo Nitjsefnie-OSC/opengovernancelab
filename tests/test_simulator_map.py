@@ -10,6 +10,8 @@ import pytest
 from ogl_publish import simulator
 from ogl_publish.api import Api
 from ogl_publish.export import export
+from ogl_publish.steps import simulator as step
+from ogl_publish.steps.pastyear import CONSTITUTION
 from ogl_publish.store import load
 
 from test_bill_remarks import failed
@@ -106,3 +108,46 @@ def test_a_build_without_the_rows_still_has_the_simulator(tmp_path):
     assert get(Api(store), "/v1/simulator")["data"]["figures"]
     export(store, tmp_path / "dist")
     assert not (tmp_path / "dist" / "data" / "simulator_map.json").exists()
+
+
+@pytest.mark.parametrize("text, passages, missing", [
+    ("Rundt 300 000 flere soldater.", ["Europe could need 300,000 more troops"], set()),
+    ("Produksjonen var 239,2 millioner.", ["Norway produced 239.2 million"], set()),
+    ("SSB sier 369 544 i 2040 og 361 455 i 2060.", ["369 544 361 455"], set()),
+    ("Produksjonen er 159 millioner i 2035, 34 prosent mindre.", ["Norway produced 239.2 million"], {"159", "34"}),
+    ("Det er 15 prosent.", ["Det er 115 prosent, eller 15,5."], {"15"}),
+])
+def test_a_figure_said_to_be_known_stands_in_the_words_of_the_source(text, passages, missing):
+    rows = copy.deepcopy(ROWS)
+    row = _first(rows, "challenge")
+    row["known"].append({**row["known"][0], "text": text, "passages": passages})
+    row["shape"]["numbers"] = [n for n in row["shape"]["numbers"] if n["number"] not in ("159", "34", "15")]
+    assert {f.split(": ")[1].split(" ")[0] for f in simulator.map_faults(rows) if "is said to be known" in f} == missing
+
+
+class Whole:
+    """The two tables the laws are looked up in, with the Constitution as every whole build has it."""
+
+    def __init__(self, words: dict[str, str], ids: tuple[str, ...] = (CONSTITUTION,)):
+        self.tables = {"document": [{"id": i} for i in ids], "section": [{"id": f"s{place}", "document_id": CONSTITUTION, "number": place, "text": text} for place, text in words.items()]}
+
+    def rows(self, name: str) -> list[dict]:
+        return self.tables[name]
+
+
+def test_the_constitutions_words_are_looked_up_and_an_act_a_whole_build_lacks_is_left_out():
+    grounded = [{"id": r["key"], "laws": [law for law in r["laws"] if law["document_id"] == CONSTITUTION]} for r in ROWS]
+    grounded = [r for r in grounded if r["laws"]]
+    words = {law["place"]: law["quote"] for r in grounded for law in r["laws"]}
+    assert len(grounded) == 2 and not [law for r in ROWS for law in r["laws"] if law["document_id"] == "law:1814-05-17"]
+
+    kept, changed = step._laws(Whole(words), grounded, every=True)
+    assert changed == [] and all(law["section_id"] for laws in kept.values() for law in laws)
+    assert {law["url"] for laws in kept.values() for law in laws} == {"https://lovdata.no/lov/1814-05-17/§26", "https://lovdata.no/lov/1814-05-17/§112"}
+
+    kept, changed = step._laws(Whole(dict.fromkeys(words, "Andre ord.")), grounded, every=True)
+    assert len(changed) == 2 and not any(kept.values())
+
+    short = [{"id": "usa", "laws": [{**grounded[0]["laws"][0], "document_id": "law:1814-05-17"}]}]
+    assert step._laws(Whole(words), short, every=True) == ({"usa": []}, [short[0]["laws"][0]["title"]])
+    assert step._laws(Whole(words, ids=("law:2001-01-01-1",)), short, every=True)[1] == []      # a small build cannot tell
