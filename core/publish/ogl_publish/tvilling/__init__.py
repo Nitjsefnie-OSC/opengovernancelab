@@ -35,20 +35,8 @@ INPUTS = {
 def read_on(source: Source) -> dict[str, str]:
     """The day each publisher was read, the oldest where there are several inputs. A publisher with an input whose day the build does not know is left out: the page then says so.
     The day a register was last changed (``as_of``) is another day, and is not used."""
-    days: dict[str, str | None] = {}
-
-    def look(value: Any) -> None:
-        if isinstance(value, dict):
-            if isinstance(value.get("input"), str) and "retrieved_at" in value:
-                days[value["input"]] = value["retrieved_at"]
-            for inner in value.values():
-                look(inner)
-        elif isinstance(value, list):
-            for inner in value:
-                look(inner)
-
-    look(source.read("build.json").get("provenance"))
-    return {name: min(days[i][:10] for i in inputs) for name, inputs in INPUTS.items() if all(days.get(i) for i in inputs)}  # type: ignore[index]
+    days = source.days_read()
+    return {name: min(days[i] for i in inputs) for name, inputs in INPUTS.items() if all(days.get(i) for i in inputs)}  # type: ignore[index]
 
 
 def has_page(site: Path) -> bool:

@@ -313,7 +313,7 @@ def test_a_note_by_the_ai_that_checked_a_row_is_named(tmp_path: Path):
 def test_the_builds_own_account_of_its_tables_gives_days_and_no_words(tmp_path: Path):
     put(tmp_path / "data", "build.json", {"statements": {"accuracy": MARK}, "provenance": {"a": [{"input": "state_budget", "retrieved_at": "2026-12-28", "note": "words"}]}})
     source = Source(tmp_path)
-    assert tvilling.read_on(source) == {"dfo": "2026-12-28"}
+    assert tvilling.read_on(source) == {"dfo": "2026-12-28"} and source.seen == set()
     assert marks.faults(tmp_path / "data", {"ai": marks.of(source), "read": sorted(source.seen)}) == []
 
 
@@ -322,15 +322,19 @@ def test_an_om_json_that_does_not_say_what_was_read_is_a_fault(tmp_path: Path):
     assert "which files of data/ were read" in found
 
 
-# Where a file may be opened without ``Source``, and what is read there.
-OPENED = {"common.py": "Source itself", "marks.py": "looks for the marks", "check.py": "reads what is written", "pack.py": "the pack, whose marks are in pack.json", "texts.py": "the pages of the demos, twice"}
+# Where a file may be opened without ``Source.read``, how many times, and what is read there. One more is a line to look at, and to add here when it reads no words of ``data/``.
+OPENED = {"common.py": 3,  # ``read``, ``each``, and ``days_read``, which lets only days out
+          "marks.py": 2,  # looks for the marks
+          "check.py": 3,  # what is written, and how many laws there are
+          "pack.py": 2,  # the pack, whose marks are in pack.json
+          "texts.py": 2}  # the pages of the demos
 
 
 def test_nothing_reads_data_past_the_note_of_what_was_read():
     """QA's third mutant: a file read without ``Source`` is not in ``read``, and no mark in it would be seen."""
     opens = re.compile(r"\bread_text\(|\bread_bytes\(|\bopen\(|\bjson\.load\(")
     found = {path.name: len(opens.findall(path.read_text("utf-8"))) for path in Path(marks.__file__).parent.glob("*.py")}
-    assert {name for name, count in found.items() if count} <= set(OPENED) and found["texts.py"] == 2
+    assert {name: count for name, count in found.items() if count} == OPENED
 
 
 # --- nobody named, and no wider door than needed (rule 3)

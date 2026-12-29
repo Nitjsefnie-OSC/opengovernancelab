@@ -86,8 +86,6 @@ PLACES: dict[tuple[str, str], tuple[str, ...]] = {
 }
 # What this package itself reads out of the words of the sources, with word lists that AI wrote.
 READ_HERE = ("win.json sup", "win.json tj.ro.t", "win.json tj.ro.kn", "six.json ro", "org.json d", "org.json s", "org.json a", "data.json geo.named")
-# What the build says of its tables, marks included. The step takes the days its sources were read from here, and no words (``read_on``).
-ONLY_DAYS = ("build.json",)
 PROGRAM = {"model": "program", "version": "ogl_publish"}
 _NAME = re.compile(r"[a-z][a-z_]*")
 
@@ -107,7 +105,7 @@ def marked(value: Any, place: str = "") -> Iterator[tuple[str, Mapping[str, Any]
 
 def _files(data: Path, names: Iterable[str] = ()) -> Iterator[tuple[str, str]]:
     """The files that ``PLACES`` or ``names`` names and are there: the name of the file or its folder, and the file."""
-    for name in dict.fromkeys([*(name for name, _ in PLACES), *(name for name in names if name not in ONLY_DAYS)]):
+    for name in dict.fromkeys([*(name for name, _ in PLACES), *names]):
         paths = sorted((data / name).glob("*.json")) if name.endswith("/") else [data / name]
         yield from ((name, path.relative_to(data).as_posix()) for path in paths if path.is_file())
 

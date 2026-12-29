@@ -61,7 +61,7 @@ SOURCES: dict[str, list[dict[str, Any]]] = {
     "names": [_source("SSB", "Standard for kommuneinndeling", "https://www.ssb.no/klass/klassifikasjoner/131", "CC BY 4.0")],
     "kretser": [_source("Kartverket", "Statistiske enheter grunnkretser", GEONORGE + "Basisdata/", "CC BY 4.0"), *_ssb("04362", "10826", "05854")],
     "base": [_source("Kartverket", "N1000 Kartdata", GEONORGE + "Basisdata/N1000Kartdata/", "CC BY 4.0"), _source("Natural Earth", "Land i 1:10 millioner (world-atlas 2.0.2)", "https://www.naturalearthdata.com/", "Public domain")],
-    "places": [_source("Utdanningsdirektoratet", "Grunnskoler, videregående skoler og barnehager", GEONORGE + "Befolkning/"), _source("DSB", "Brannstasjoner og offentlige tilfluktsrom", GEONORGE + "Samfunnssikkerhet/")],
+    "places": [_source("Utdanningsdirektoratet", "Grunnskoler, videregående skoler og barnehager", GEONORGE + "Befolkning/"), _source("Brønnøysundregistrene", "Enhetsregisteret", places.REGISTER), _source("DSB", "Brannstasjoner og offentlige tilfluktsrom", GEONORGE + "Samfunnssikkerhet/")],
     "nve": [_source("NVE", "Vannkraft, vindkraft og nettanlegg", nature.NVE, "NLOD")],
     "series": [*_ssb("08307", "14489", "07326"), _source("Sokkeldirektoratet", "Produksjon på norsk sokkel", "https://factpages.sodir.no/", "NLOD")],
     "areas": [*_ssb("14092", "14093"), _source("NVE", "Nettområder", f"{nature.NVE}/Nettomraader/MapServer", "NLOD")],
@@ -106,6 +106,9 @@ def jobs(web: Web, today: date) -> dict[str, Callable[[], Made]]:
 
 def say(words: str) -> None:
     print(f"[{time.strftime('%H:%M:%S')}] {words}", file=sys.stderr, flush=True)
+
+
+READ_SECONDS = 20.0  # a build waits this long for the next bytes of the pack, four times at most, and goes out without it then
 
 
 def _compact(value: Any) -> bytes:
@@ -192,7 +195,7 @@ def unpack(packed: bytes, out: Path) -> dict[str, Any]:
     return pack
 
 
-def read(address: str, out: Path, today: date, fetch: Callable[[str], bytes] = asked.fetch) -> int:
+def read(address: str, out: Path, today: date, fetch: Callable[[str], bytes] = lambda address: asked.fetch(address, timeout=READ_SECONDS)) -> int:
     for old in out.glob("*.json"):
         old.unlink()
     try:

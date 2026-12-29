@@ -17,6 +17,8 @@ from urllib.error import HTTPError
 import pytest
 import yaml
 
+from ogl_publish import privacy
+from ogl_publish.tvilling import named
 from ogl_publish.tvilling.common import Files, Source
 from ogl_publish.tvilling.pack import FILES, PARTS, Pack
 from tvilling_pack import __main__ as program
@@ -134,18 +136,58 @@ def test_an_old_name_leads_to_the_kommuner_of_today_through_every_change():
     assert statistics.earlier_names(Answers({"changes": {"codeChanges": changes}}), ["5054"], 2026) == {"Rissa": ["5054"]}
 
 
-def kindergarten(name: str, kind: str = "OrdinærBarnehage") -> list[Any]:
-    fields = {"barnehagenavn": name, "barnehagetype": kind, "kommunenummer": "0301", "antallBarn": "4", "antallAnsatte": "1", "eierforhold": "Privat"}
-    return places._kindergarten("".join(f"<app:{k}>{v}</app:{k}>" for k, v in fields.items()), 1234, 5678)
+def kindergarten(name: str, kind: str = "OrdinærBarnehage", owner: str = "Privat", number: str = "2") -> list[Any]:
+    """Number 1 is one person's, number 2 a company's. The names are made up."""
+    fields = {"barnehagenavn": name, "barnehagetype": kind, "kommunenummer": "0301", "antallBarn": "4", "antallAnsatte": "1", "eierforhold": owner, "organisasjonsnummer": number}
+    return places._kindergarten("".join(f"<app:{k}>{v}</app:{k}>" for k, v in fields.items()), 1234, 5678, {"2"})
 
 
-@pytest.mark.parametrize("row", [kindergarten("Kari Hansens familiebarnehage", "Familiebarnehage"), kindergarten("Solstua v/ Kari Hansen"), kindergarten("Kari Hansen ENK")])
-def test_somebodys_home_has_no_name_and_no_count_and_no_exact_place(row: list[Any]):
-    assert row == ["Familiebarnehage", 1200, 5700, "0301", None, None, "Familiebarnehage", "Privat"]
+FAMILY, HIDDEN = "Familiebarnehage", ["Barnehage", 1200, 5700, "0301", None, None, "Barnehage", "Privat"]
 
 
-def test_an_ordinary_barnehage_keeps_its_name():
-    assert kindergarten("Barnas Have V/ Færder kommune")[:6] == ["Barnas Have V/ Færder kommune", 1234, 5678, "0301", 4, 1]
+@pytest.mark.parametrize("row", [kindergarten("Kari Hansens familiebarnehage", FAMILY), kindergarten("Solstua familiebarnehage")])
+def test_a_family_barnehage_has_no_name_and_no_count_and_no_exact_place(row: list[Any]):
+    assert row == [FAMILY, 1200, 5700, "0301", None, None, FAMILY, "Privat"]
+
+
+@pytest.mark.parametrize("row", [
+    kindergarten("Solstua v/ Kari Hansen"), kindergarten("Kari Hansen ENK"), kindergarten("Solstua barnehage Kari Hansen"), kindergarten("Lille natur og gårdsbarnehage Kari Marie Hansen"),
+    kindergarten("Solstua barnehage Kari Hansen AS"), kindergarten("Kari Hansen"),  # by the words
+    kindergarten("Solstua barnehage", number="1"), kindergarten("Solstua barnehage Zxyra Qvalle", number="1"),  # by the register, whatever the words are
+    kindergarten("Solstua barnehage", number="9")])  # the register does not know it
+def test_a_barnehage_one_person_owns_is_shown_without_name_count_and_exact_place(row: list[Any]):
+    """QA, 29 December 2026: the register writes the owner's name after the barnehage's. The names are made up."""
+    assert row == HIDDEN
+
+
+@pytest.mark.parametrize("row", [kindergarten("Barnas Have V/ Færder kommune"), kindergarten("Ole Brumm barnehage AS"), kindergarten("Ole Brumm barnehage", owner="Offentlig", number="9"), kindergarten("Preg barnehager Tau AS")])
+def test_an_ordinary_barnehage_keeps_its_name(row: list[Any]):
+    assert row[1:3] == [1234, 5678] and row[4:6] == [4, 1] and row[0] != "Barnehage"
+
+
+def test_who_owns_a_barnehage_is_asked_of_the_register():
+    units = [{"organisasjonsnummer": "11", "overordnetEnhet": "21"}, {"organisasjonsnummer": "12", "overordnetEnhet": "22"}, {"organisasjonsnummer": "13", "overordnetEnhet": "23"}]
+    owners = [{"organisasjonsnummer": n, "organisasjonsform": {"kode": k}} for n, k in (("21", "ENK"), ("22", "AS"), ("14", "SA"))]
+    web = Answers({"/underenheter": {"_embedded": {"underenheter": units}, "page": {}}, "/enheter": {"_embedded": {"enheter": owners}, "page": {}}})
+    assert places.owned_by_a_company(web, {"11", "12", "13", "14", "15"}) == {"12", "14"}  # 13: an owner the register does not know. 15: not in it at all
+    with pytest.raises(SourceError, match="something else"):
+        places.owned_by_a_company(Answers({"enhet": {"feil": "x"}}), {"11"})
+
+
+@pytest.mark.parametrize(("text", "said"), [("Kari Hansen/ Solveien 92", "[navn utelatt]/ Solveien 92"), ("Ole Bulls plass 1", "Ole Bulls plass 1"), ("Skolen /Kari Hansens gate 4", "Skolen /Kari Hansens gate 4"), ("Tilfluktsrom", "Tilfluktsrom")])
+def test_an_address_keeps_the_street_and_not_who_is_there(text: str, said: str):
+    assert named.address(text) == said
+
+
+@pytest.mark.parametrize(("name", "layer", "stopped"), [
+    ("lag-bhg.json", [["Solstua barnehage Kari Hansen", 1, 1, "0301", 4, 1, "Barnehage", "Privat"]], True), ("lag-bhg.json", [["Ole Brumm barnehage AS", 1, 1, "0301", 4, 1, "Barnehage", "Privat"]], False),
+    ("lag-tilf.json", [["Kari Hansen/ Solveien 92", 1, 1, 50]], True), ("lag-tilf.json", [["Ole Bulls plass 1", 1, 1, 50]], False),
+    ("lag-farm.json", [["Solvika", 1, 1, "Kari Hansen"]], True), ("lag-kabel.json", {"links": [{"note": "saksbehandler Kari Hansen"}]}, True), ("lag-skole.json", [["Ole Vig videregående skole", 1, 1]], False)])
+def test_a_layer_that_names_somebody_is_stopped_before_it_is_published(tmp_path: Path, name: str, layer: Any, stopped: bool):
+    path = tmp_path / name
+    path.write_text(json.dumps(layer), "utf-8")
+    found = [fault for fault in privacy.file_faults(path, f"tvilling/{name}") if "somebody's name" in fault]
+    assert len(found) == stopped and not any("Hansen" in fault for fault in found)
 
 
 def test_the_species_are_read_however_the_field_is_spelled():
