@@ -37,6 +37,7 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/scenario_laws.json    the choices in the simulator with the sections each touches, an AI model's ties, for the scenarios in Lovlab
     data/budget_ties.json      which posts of the state budget pay for what a law or a section is about, an AI model's pairs, for the money in Lovlab
     data/pyramid.json          every law and regulation with what stands under it, by layer and ministry, for the pyramid in Utforsk
+    data/pyramid_picture.json  the part of it the small pyramid on the front page draws
     data/state_budget.json     the state budget by chapter and post, spending and income, this year and the next; only when the build has it
     data/reference_series.json  oil and gas, electricity, fish and minerals, year by year, with the publishers' own forecasts; only when the build has them
     data/service_use.json      the users of eleven public services by age, what one costs, and the hours worked since 1970; only when the build has them
@@ -68,7 +69,8 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/accuracy.json          how often the graph is right, counted on a drawn sample, with every row the figures are counted from
     data/kostra_functions.json  SSB's whole-country spending per KOSTRA function, each with the draft service types that name it; SSB's groups apart
     data/kostra_functions/<code>.json  what the spending on one of them is made of, what SSB counts inside it, and what it contains in the words of the ministry's guide
-    data/link_status.json      what each outside link answered when it was last asked, with the day and where the portal carries it
+    data/link_status/<n>.json  what each outside link answered when it was last asked, with the day and where the portal carries it
+    data/link_status.json      the parts of that list, each with its number of links, size and checksum (issue #1056)
     data/links_noted.json      those of them the portal says something of, dead or without a clear answer; the page reads this one
     data/section_kostra_indicators.json  figures from SSB's KOSTRA beside the section each bears on (unreviewed ties), whole and per kommune
     data/kommune_spending.json  what each kommune spent on each KOSTRA function a service names (SSB), and its residents
@@ -88,6 +90,7 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/search/outside.json, o-*.json, t-*.json  the same for the texts outside the sections, by the first letter (issue #619); none that is held back
     les/                       the main content as ordinary pages, for a reader that runs no script (plainpages.py)
     robots.txt, sitemap.xml    where those pages are; the map needs ``site_url``
+    tvilling/                  the new surfaces (issue #1153): a page and the files it asks for, made by ``tvilling`` from the files above
     404.html                   what a host shows for an address the folder does not have (issue #761)
     _redirects                 the earlier address forwards to the portal's own; only when ``site_url`` is that one
 
@@ -129,6 +132,7 @@ from . import (  # one to a line, in alphabetical order (issue #620)
     serviceuse,
     simulator,
     statebudget,
+    tvilling,
 )
 from .store import manifest_of, open_readonly
 
@@ -148,6 +152,8 @@ HEADERS = """/*
 /data/*
   Cache-Control: public, max-age=300
   Access-Control-Allow-Origin: *
+/parts/*
+  Cache-Control: public, max-age=31536000, immutable
 /feed/*
   Content-Type: application/atom+xml; charset=utf-8
   Cache-Control: public, max-age=300
@@ -292,7 +298,7 @@ def _hazard_files(packed: Path, writer: Any) -> None:
         writer.write(f"data/farekart/{k['code']}.json", {**k, **{name: country[name] for name in ("read_on", "sources", "near_metres")}})
 
 
-def export(database: Path, out: Path, site: Path | None = None, site_url: str | None = None, section_history: Path | None = None, kommune_borders: Path | None = None, hazard_map: Path | None = None, earlier_law_versions: Path | None = None) -> dict[str, Any]:
+def export(database: Path, out: Path, site: Path | None = None, site_url: str | None = None, section_history: Path | None = None, kommune_borders: Path | None = None, hazard_map: Path | None = None, earlier_law_versions: Path | None = None, tvilling_pack: Path | None = None) -> dict[str, Any]:
     """Write the folder for one build. ``site`` is the portal's own files, copied to the top of the folder.
 
     ``kommune_borders`` is ``kommunegrenser.json`` from the connector ``kartverket``, copied as it is. It is no part of the build:
@@ -483,7 +489,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
             "last_change": last_change,
             **({"section_comments": comments} if has_comments else {}),  # section id -> the directorates' comments to it; only sections that have one
             **({"who_can_change": _law_power_once(api.who_can_change_of(db, dict(document)), law_power)} if has_power else {}),  # the body that can change it, with the law's sentence (issue #593)
-            **({"affected": rests.of(key)} if rests else {}),  # section id -> the services, duties, regulations and forms that rest on it (ogl_publish.consequence)
+            **({"affected": rests.of(key)} if rests else {}),  # section id -> the services, duties, regulations and forms that rest on it, and the document's id -> those that name it as a whole (ogl_publish.consequence)
             **({"legal_sources": sorted(legal)} if legal_sources else {}),  # what data/legal_sources has for this document
             **({"origins": {act: origins[act] for act in sorted(a for a in named_here if a in origins)}} if has_origin else {}),  # act id -> where it came from
         })
@@ -587,7 +593,10 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
     if api._has_table(db, "budget_tie"):  # the money in Lovlab: law and state budget, an AI model's pairs
         writer.write("data/budget_ties.json", api.budget_ties_of(db))
     # What the pyramid in Utforsk draws (issue #497): a file of its own, asked for only when a reader opens it.
-    writer.write("data/pyramid.json", {"build": manifest["build_id"], **pyramid.of(db, api.decrees_in_force(db))})
+    whole = pyramid.of(db, api.decrees_in_force(db))
+    writer.write("data/pyramid.json", {"build": manifest["build_id"], **whole})
+    # The small one on the front page (issue #1072): fetched on every first visit, so it holds only what that picture draws.
+    writer.write("data/pyramid_picture.json", {"build": manifest["build_id"], **pyramid.picture(whole)})
     # The shared figures of the state budget: asked for by the budget view in Utforsk, Lovlab and the simulators.
     budget = statebudget.of(ministry.rows_of(db)(statebudget.TABLE))
     if budget:
@@ -717,7 +726,10 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
     # --- what the outside links answered when they were last asked (only when the build has the check) ----------------------
     has_links = api._has_table(db, "link_status")
     if has_links:
-        writer.write("data/link_status.json", api.link_status_of(db))
+        parts, texts = outsidelinks.in_parts(api.link_status_of(db), outsidelinks.STATUS_PARTS)
+        for name, text in texts.items():
+            writer.write_text(name, text)
+        writer.write(outsidelinks.STATUS_FILE, parts)
         writer.write("data/links_noted.json", api.link_status_of(db, "noted"))
 
     # --- how often the graph is right, counted on a drawn sample (only when the build has it) ----------------------------
@@ -1168,7 +1180,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
     if forward := address.redirects(site_url):
         (out / "_redirects").write_text(forward, "utf-8")
     if site is not None:
-        from .portal import page
+        from .portal import served
         for path in sorted(site.iterdir()):
             if path.is_file():
                 shutil.copy2(path, out / path.name)
@@ -1176,8 +1188,17 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
             if path.is_file() and path.suffix in (".html", ".js", ".css", ".json"):
                 (out / "demo" / path.parent.name).mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, out / "demo" / path.parent.name / path.name)
-        (out / "index.html").write_text(plainpages.front(page(site)), "utf-8")  # joined from site/src when the parts are there (issue #179)
+        front, later = served(site)  # joined from site/src when the parts are there (issue #179); the large ones as files of their own (issue #1072)
+        (out / "index.html").write_text(plainpages.front(front), "utf-8")
+        for name, text in later.items():
+            (out / name).parent.mkdir(exist_ok=True)
+            (out / name).write_text(text, "utf-8")
     db.close()
+    new_surfaces: dict[str, Any] = {}
+    if site is not None and tvilling.has_page(site.parent / tvilling.FOLDER):  # the new surfaces at /tvilling/ (issue #1153), made from the files above
+        new_surfaces = {tvilling.FOLDER: tvilling.write(out, site.parent / tvilling.FOLDER, site, tvilling_pack)}
+        if writer.files + plain + new_surfaces[tvilling.FOLDER].get("files", 0) > MAX_FILES:
+            raise ExportError(f"the folder would hold more than {MAX_FILES} files")
     links = outsidelinks.rows(outsidelinks.collect(out))  # after the site's own files, whose links count too
     parts, texts = outsidelinks.in_parts(links)
     for name, text in texts.items():
@@ -1191,4 +1212,4 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         raise ExportError(f"{len(found)} privacy fault(s) in the folder, which is not to be published: " + "; ".join(found[:20]))
     return {"build": manifest["build_id"], "folder": str(out), "files": writer.files, "bytes": writer.bytes, "documents": len(documents),
             "sections": len(catalogue), "feeds": feeds, "plain_pages": plain, "outside_links": len(links), "words": len(postings), "words_too_common": len(too_common), "word_files": sum(1 for v in word_files.values() if v),
-            "largest_document_file": {"document": largest[0], "bytes": largest[1]}}
+            "largest_document_file": {"document": largest[0], "bytes": largest[1]}, **new_surfaces}

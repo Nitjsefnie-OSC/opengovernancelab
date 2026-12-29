@@ -28,7 +28,7 @@ from test_rundskriv_comments_portal import needs_node
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = {"care": "service-area-kommune/service_area:proving/0301", "kommune": "kommune/0301", "kommuner": "kommune/alle", "area": "service-area/service_area:proving",
          "section": "section/section:2001-01-01-1:paragraf-1", "lab": "lab/section:2001-01-01-1:paragraf-1", "type": "service-type/service_type:proving",
-         "duties": "duties-doc/law:2001-01-01-1", "forms": "forms", "changes": "changes", "kinds": "duties", "decisions": "law-decisions", "form": "form/service:brreg:101", "role": "for/utreder"}
+         "duties": "duties-doc/law:2001-01-01-1", "forms": "forms", "departments": "departementer", "changes": "changes", "kinds": "duties", "decisions": "law-decisions", "form": "form/service:brreg:101", "role": "for/utreder"}
 
 
 def run_in_chrome(tmp: Path, script: str, address: str = "", build=None) -> dict:
@@ -208,6 +208,20 @@ def test_a_heading_of_an_ai_block_without_text_in_the_note_gives_way_to_the_next
 
 
 @needs_chrome
+def test_a_heading_in_a_part_of_its_own_does_not_take_the_page_out_of_the_note(notes):
+    """Issue #1098: the whole part round the heading was left out, and the note held only the heading and the sources."""
+    lines = [line for line in notes["parts"]["wrapped"]["short"].split("\n") if line]
+    assert lines[:4] == ["# Tittel", "Ingressen.", "Under delen.", "Les dette først: Forbeholdet."] and "Over tittelen." not in lines
+
+
+@needs_chrome
+def test_a_note_with_nothing_from_the_page_does_not_say_it_holds_the_most_important(notes):
+    bare = notes["parts"]["bare"]
+    assert bare["short"].startswith("# Bare tittel\n\nKilde: SSB.")
+    assert "det viktigste først" not in bare["said"] and "bare overskriften og kilden" in bare["said"]
+
+
+@needs_chrome
 def test_the_whole_page_is_still_there_as_the_second_choice(notes):
     assert all(len(notes[page]["all"]) > len(notes[page]["short"]) for page in PAGES)
     assert "Om dataene:" in notes["care"]["all"] and "data-short" not in notes["care"]["allHtml"]
@@ -241,3 +255,13 @@ const view = { querySelector: s => s === "h1" ? h1 : null, querySelectorAll: () 
     done = subprocess.run(["node", "-e", stand_ins + note.replace("const headOf", "headOf") + once], capture_output=True, text=True, check=True)
     assert len(json.loads(done.stdout)[1]) == 1
     assert last == [f"Og {900 - kept} til.", "Tabellen «Nivå» (3 rader) står på siden.", "Grensen.", "Resten står på siden.", "Kilde."]
+
+
+@needs_chrome
+def test_the_regulation_workbench_never_says_no_service_where_its_top_names_one(tmp_path):
+    """Issue #1028: in the small build the service is tied to the regulation as a whole, not to its section."""
+    section = "section:2002-02-02-2:paragraf-1"
+    found = run_in_chrome(tmp_path, "portal_section_bench_run.html", "#" + quote(json.dumps([section])))[section]
+    assert "1 tjeneste må sjekkes" in found["top"][3] and "ikke koblet noen tjeneste" not in found["all"]
+    (layer,) = [words for words in found["layers"] if words.startswith("1 tjeneste KI har koblet til kapitlet eller forskriften")]
+    assert "KI har koblet 1 tjeneste til hele forskriften, ikke til paragrafen selv: Prøving for barn." in layer

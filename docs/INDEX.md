@@ -18,6 +18,7 @@ Path, type, status, date, and related issues and pull requests. The convention i
 | [docs/design/2026-12-25-faults-in-the-rules.md](design/2026-12-25-faults-in-the-rules.md) | design | proposed | 2026-12-25 | issues #554, #559, #697 |
 | [docs/design/2026-12-26-triage-of-reports.md](design/2026-12-26-triage-of-reports.md) | design | proposed | 2026-12-26 | issues #131, #536, #605, #609, #773 |
 | [docs/design/2026-12-26-lovlab-as-a-laboratory.md](design/2026-12-26-lovlab-as-a-laboratory.md) | design | proposed | 2026-12-26 | issues #18, #161, #165, #306, #460 |
+| [docs/design/2026-12-28-code-from-outside.md](design/2026-12-28-code-from-outside.md) | design | proposed | 2026-12-28 | issue #1163; PR #1166 |
 | [docs/research/2026-12-18-service-law-mapping-international.md](research/2026-12-18-service-law-mapping-international.md) | research | proposed | 2026-12-18 | issues #6, #8, #9, #23; PR #21 |
 | [docs/research/2026-12-19-linking-services-to-forskrifter.md](research/2026-12-19-linking-services-to-forskrifter.md) | research | proposed | 2026-12-19 | issues #8, #23; PR #38 |
 | [docs/research/2026-12-21-hjemmel-i-in-running-text.md](research/2026-12-21-hjemmel-i-in-running-text.md) | research | proposed | 2026-12-21 | issue #174 |
@@ -76,3 +77,4 @@ Path, type, status, date, and related issues and pull requests. The convention i
 | [docs/lab/2026-12-27-kommune-services.md](lab/2026-12-27-kommune-services.md) | lab | proposed | 2026-12-27 | issues #866 |
 | [docs/lab/2026-12-27-state-services.md](lab/2026-12-27-state-services.md) | lab | proposed | 2026-12-27 | issues #866, #23 |
 | [docs/notes/2026-12-22-decisions.md](notes/2026-12-22-decisions.md) | notes | draft | 2026-12-22 | issues #121, #152, #258, #271; PR #444 |
+| [docs/notes/2026-12-28-rebuilding-the-workbenches.md](notes/2026-12-28-rebuilding-the-workbenches.md) | notes | draft | 2026-12-28 | issues #160, #161, #162, #163, #166, #647, #753, #756, #851, #913; PRs #475, #929, #948, #991 |

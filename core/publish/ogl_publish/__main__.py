@@ -143,6 +143,11 @@ def _build(args: argparse.Namespace) -> int:
             inputs.append(Input(name=outdatedreferences.CHECKS, path=str(args.reference_checks), source="this project's checks of possible outdated references", licence="Apache-2.0", licence_verified=False,
                                 attribution="Kontrollene av mulige utdaterte henvisninger er skrevet i prosjektet, fra leseres meldinger med lenke til kilden."))
         steps.append(outdatedreferences.run)
+        announcements = args.repeals.with_name(changedsections.FILE)
+        if announcements.exists():
+            # The day each act was announced, and what it says takes effect "straks": the connector writes it beside repeals.jsonl, from the same files (issue #1089).
+            inputs.append(Input(name=changedsections.ANNOUNCEMENTS, path=str(announcements), source="lovdata-lovtidend", licence="NLOD-2.0 (not stated for these files by the publisher)",
+                                licence_verified=False, reuse_basis=NOT_PROTECTED, attribution=LOVTIDEND, content_sha256=changedsections.records_sha256(announcements), sha256_covers=changedsections.COVERS))
     lengths = args.law_changes.with_name(lawstack.FILE) if args.law_changes and args.repeals and args.in_force_decrees else None
     if lengths and lengths.exists():
         # How long the sections of each law were and are made: the connector writes it beside law_changes.jsonl, from the same files (issue #963).
@@ -503,10 +508,11 @@ def _load(args: argparse.Namespace) -> int:
 
 def _export(args: argparse.Namespace) -> int:
     from .export import ExportError, export
+    from .tvilling import TvillingError
 
     try:
-        print(json.dumps(export(args.database, args.out, args.site, args.site_url, args.section_history, args.kommune_borders, args.hazard_map, args.earlier_law_versions), indent=2))
-    except ExportError as error:
+        print(json.dumps(export(args.database, args.out, args.site, args.site_url, args.section_history, args.kommune_borders, args.hazard_map, args.earlier_law_versions, args.tvilling_pack), indent=2))
+    except (ExportError, TvillingError) as error:
         print(str(error), file=sys.stderr)
         return 1
     return 0
@@ -531,6 +537,7 @@ def _serve(args: argparse.Namespace) -> int:
     from wsgiref.simple_server import make_server
 
     from .api import Api
+    from .portal import PARTS, served
 
     api = Api(args.database)
     site = args.site.resolve() if args.site else None
@@ -541,10 +548,11 @@ def _serve(args: argparse.Namespace) -> int:
         if site is None or path.startswith("/v1"):
             return api(environ, start_response)
         if path in ("/", "/index.html"):  # the page joined from its parts on each request, so an edit shows at once
-            from .portal import page
-
             start_response("200 OK", [("Content-Type", kinds[".html"]), ("Cache-Control", "no-cache")])
-            return [page(site).encode("utf-8")]
+            return [served(site)[0].encode("utf-8")]
+        if path.startswith(f"/{PARTS}/") and (part := served(site)[1].get(path[1:])) is not None:  # what the page fetches when it is opened (issue #1072)
+            start_response("200 OK", [("Content-Type", kinds[path[path.rindex("."):]]), ("Cache-Control", "no-cache")])
+            return [part.encode("utf-8")]
         target = (site / path.lstrip("/")).resolve()
         if path.endswith("/"):  # a folder's own page, such as demo/<slug>/, as a static host serves it
             target = target / "index.html"
@@ -639,6 +647,7 @@ def main(argv: list[str] | None = None) -> int:
     exporter.add_argument("--site-url", help="the address the folder is served at; with it the feeds of last changes are written")
     exporter.add_argument("--earlier-law-versions", type=Path, help="earlier_law_versions.json from the connector lexifina; with it a section of the laws in it shows what it said before")
     exporter.add_argument("--hazard-map", type=Path, help="hazard_map.jsonl.gz from the connector hazard_map; with it the page #farekart shows the zones on schools and nursing homes")
+    exporter.add_argument("--tvilling-pack", type=Path, help="a folder with pack.json: what /tvilling/ shows from sources outside the build; without it that page is published and says what is missing")
     exporter.add_argument("--kommune-borders", type=Path, help="kommunegrenser.json from the connector kartverket; with it the page can find the reader's kommune from the place")
     exporter.add_argument("--section-history", type=Path, help="the file python -m ogl_publish history wrote: the earlier wordings of sections")
     exporter.set_defaults(run=_export)
