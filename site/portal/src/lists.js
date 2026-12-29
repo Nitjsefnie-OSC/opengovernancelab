@@ -505,7 +505,7 @@ async function ministriesView() {
     ministryFinding(body.data, page), caveats(body), duties ? el("p", {}, link("duties", "Se paragrafene, lov for lov")) : null,
     others && others.page.found ? el("p", {}, others.page.found_by_a_model ? el("span", { class: "tag draft merke-ki" }, "Funnet av KI") : null, link(moreAddress("law"), "Se " + number(others.page.found) + " paragrafer i lov til"), " som er funnet senere" + (others.page.found_by_a_model ? ", de fleste av KI" : "") + ". De er ikke validert, og de er ikke med i tallene her.") : null,
     el("p", { class: "soft" }, REGULATIONS_HOLD),
-    dataTable("Departementene Lovdata oppgir for lover og sentrale forskrifter. «Kan gi plikt» er dokumenter med minst én paragraf der et program har funnet ord som kan legge en plikt på kommunen eller fylkeskommunen. Ingen av dem er validert av en person.", [
+    dataTable("Departementene Lovdata oppgir for lover og sentrale forskrifter. «Kan gi plikt» er dokumenter med minst én paragraf der et program har funnet ord som kan legge en plikt på kommunen eller fylkeskommunen. " + (others && others.page.found ? "Tallene gjelder bare den første listen over mulige plikter. " : "") + "Ingen av dem er validert av en person.", [
       { head: "Departement", value: r => r.ministry, cell: r => link("departementer/" + enc(r.ministry), r.ministry) },
       { head: "Lover", number: true, value: r => r.laws },
       duties ? { head: "Lover som kan gi plikt", number: true, value: r => r.laws_with_duty_candidates, cell: withShare("laws_with_duty_candidates", "laws") } : null,
@@ -516,19 +516,38 @@ async function ministriesView() {
     ].filter(Boolean), body.data, { id: "departement", label: "Avgrens på navn", hint: "f.eks. helse", empty: "Ingen departementer passer med det du har skrevet." }), duties || pages ? reviewIt() : null));
   foot(body);
 }
+// A document's sections on the second list of possible duties (/v1/more-duties). They are counted beside the first list, never in it.
+const laterFound = d => d.more_duties ? d.more_duties.found : 0;
+const laterBy = rows => whoFound(rows.some(d => d.more_duties.found_by_a_model), rows.some(d => d.more_duties.found_by_words));
+function ministryDutyCell(d) {
+  const first = d.duty_candidates, later = laterFound(d);
+  if (!first && !later) return "ingen funnet";
+  return link("duties-doc/" + enc(d.id), later ? number(first) + " på den første listen, " + number(later) + " funnet senere" : number(first) + (first === 1 ? " paragraf" : " paragrafer"));
+}
+// How many of the ministry's documents have sections on the second list only: without this the counts before it read as all there is.
+function ministryLater(documents) {
+  const only = documents.filter(d => !d.duty_candidates && laterFound(d));
+  if (!only.length) return null;
+  const of = (kind, one, many) => { const n = only.filter(d => (d.kind === "law") === (kind === "law")).length; return n ? number(n) + (n === 1 ? one : many) : null; };
+  return [" " + [of("law", " lov", " lover"), of("forskrift", " forskrift", " forskrifter")].filter(Boolean).join(" og ") + " til har bare paragrafer på den andre listen, funnet senere av " + laterBy(only) + ". ",
+    only.some(d => d.more_duties.found_by_a_model) ? [el("span", { class: "tag draft merke-ki" }, "Funnet av KI"), " "] : null, notReviewed()];
+}
+const ministryAsks = (m, name) => m.own_page && m.documents.some(d => d.duty_candidates || laterFound(d))
+  ? el("p", { class: "go" }, link("arbeidsbenk/departement/" + enc(name) + "/kommunekrav", "Se hvilke krav til kommunene som kan bli enklere")) : null;
 // The laws and regulations of one ministry, under everything else on its page (ministry.js).
 function ministryLaws(m, name) {
-  const duties = m.law_duty_candidates !== null;
+  const duties = m.law_duty_candidates !== null, later = m.documents.filter(laterFound);
   const table = (kind, head, id) => {
     const rows = m.documents.filter(d => d.kind === kind);
     return rows.length ? el("details", {}, el("summary", {}, (kind === "law" ? "Lover" : "Sentrale forskrifter") + " (" + number(rows.length) + ")"),
-      dataTable((kind === "law" ? "Lover" : "Sentrale forskrifter") + " der Lovdata oppgir " + name + "." + (duties ? " De med flest paragrafer som kan legge en plikt på kommunen eller fylkeskommunen, står først. Paragrafene er ikke validert." : ""), [
+      dataTable((kind === "law" ? "Lover" : "Sentrale forskrifter") + " der Lovdata oppgir " + name + "." + (duties ? " De med flest paragrafer " + (later.length ? "på den første listen over mulige plikter for" : "som kan legge en plikt på") + " kommunen eller fylkeskommunen, står først. "
+        + (later.length ? "«Funnet senere» er paragrafer funnet av " + laterBy(later) + ". De er ikke med i det første tallet. " : "") + "Paragrafene er ikke validert." : ""), [
         { head, value: d => docName(d.title, d.short_title), cell: d => [link("document/" + enc(d.id), docName(d.title, d.short_title)), " ", inForceTag(d.in_force_state, d.in_force_next, d.kind, d.in_force_decree)] },
-        duties ? { head: "Kan gi plikt", number: true, value: d => d.duty_candidates, cell: d => d.duty_candidates ? link("duties-doc/" + enc(d.id), number(d.duty_candidates) + (d.duty_candidates === 1 ? " paragraf" : " paragrafer")) : "ingen funnet" } : null,
+        duties ? { head: "Kan gi plikt", number: true, value: d => d.duty_candidates, cell: ministryDutyCell } : null,
         rows.some(d => d.ministries.length > 1) ? { head: "Også under", value: d => d.ministries.filter(x => x !== name).join(", ") } : null,
       ].filter(Boolean), rows, { id, label: "Avgrens på navn", hint: "et ord i navnet", empty: "Ingen passer med det du har skrevet." })) : null; };
   return [el("p", {}, number(m.laws) + (m.laws === 1 ? " lov" : " lover") + " og " + number(m.regulations) + (m.regulations === 1 ? " sentral forskrift" : " sentrale forskrifter") + ". " + REGULATIONS_HOLD,
-    duties ? [" " + number(m.laws_with_duty_candidates) + " av lovene og " + number(m.regulations_with_duty_candidates) + " av forskriftene har paragrafer som kan legge en plikt på kommunen eller fylkeskommunen. ", notReviewed()] : null),
+    duties ? [" " + number(m.laws_with_duty_candidates) + " av lovene og " + number(m.regulations_with_duty_candidates) + " av forskriftene har paragrafer " + (later.length ? "på den første listen over mulige plikter for" : "som kan legge en plikt på") + " kommunen eller fylkeskommunen. ", notReviewed(), ministryLater(m.documents)] : null),
     table("law", "Lov", "lover"), table("forskrift", "Forskrift", "forskrifter")];
 }
 
