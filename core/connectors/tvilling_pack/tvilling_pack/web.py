@@ -7,11 +7,13 @@ import hashlib
 import io
 import json
 import re
+import time
 import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
+from urllib.robotparser import RobotFileParser
 
 from hazard_map import web as asked
 from hazard_map.web import SourceError
@@ -19,26 +21,49 @@ from ssb_pxweb import pxweb
 
 from . import __version__
 
-NAME = {"User-Agent": f"opengovernancelab-tvilling-pack/{__version__}"}
+ROBOT = "opengovernancelab-tvilling-pack"
+NAME = {"User-Agent": f"{ROBOT}/{__version__}"}
 PAGE = 1000  # features in one answer from a map service
 
 __all__ = ["SourceError", "Web"]
 
 
+def without_question(text: str) -> str:
+    """What was asked can hold the numbers of one-person firms, and both the log and the pack are public."""
+    return re.sub(r"\?\S+", "?…", text)
+
+
 class Web:
     def __init__(self, cache: Path | None = None) -> None:
         self.cache = cache
+        self.pauses: dict[str, float] = {}  # seconds between two questions to a host whose robots.txt asks for it
 
     def bytes(self, address: str, timeout: float = 120.0, headers: dict[str, str] | None = None) -> bytes:
         name = hashlib.sha256(address.encode("utf-8")).hexdigest()[:24]
-        return asked.kept(self.cache, name, lambda: asked.fetch(address, headers={**NAME, **(headers or {})}, timeout=timeout))
+
+
+        def fetch() -> bytes:
+            time.sleep(self.pauses.get(urlsplit(address).netloc, 0))
+            try:
+                return asked.fetch(address, headers={**NAME, **(headers or {})}, timeout=timeout)
+            except SourceError as error:
+                raise SourceError(without_question(str(error))) from error.__cause__
+        return asked.kept(self.cache, name, fetch)
+
+    def robots(self, site: str, *paths: str) -> None:
+        """Read a site's robots.txt before anything else there, and keep the pause it asks for. When it cannot be read, or closes one of the paths, nothing is asked."""
+        rules = RobotFileParser()
+        rules.parse(self.text(f"{site}/robots.txt").splitlines())
+        if closed := [path for path in paths if not rules.can_fetch(ROBOT, f"{site}{path}")]:
+            raise SourceError(f"{site}/robots.txt closes {', '.join(closed)} to programs")
+        self.pauses[urlsplit(site).netloc] = float(rules.crawl_delay(ROBOT) or 0)
 
     def json(self, address: str, **question: Any) -> Any:
         whole = f"{address}?{urlencode(question)}" if question else address
         try:
             return json.loads(self.bytes(whole, headers={"Accept": "application/json"}))
         except ValueError as error:
-            raise SourceError(f"{whole[:200]} did not answer with JSON") from error
+            raise SourceError(f"{without_question(whole)[:200]} did not answer with JSON") from error
 
     def text(self, address: str) -> str:
         return self.bytes(address).decode("utf-8", "replace")

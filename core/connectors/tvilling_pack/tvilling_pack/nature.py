@@ -128,12 +128,7 @@ WEIGHT = {"internasjonalBetydning": 4, "nasjonalBetydning": 3, "regionalBetydnin
 
 
 def _allowed(web: Web) -> None:
-    """NGU's robots.txt is read first. When it cannot be read, nothing else is asked for."""
-    from urllib.robotparser import RobotFileParser
-    rules = RobotFileParser()
-    rules.parse(web.text(f"{NGU}/robots.txt").splitlines())
-    if not all(rules.can_fetch("opengovernancelab-tvilling-pack", f"{NGU}{path}") for path in ("/mapserver/MetallerWMS2", "/api/faktaark/mineralressurser2/visImiNasOreOmr.php")):
-        raise SourceError("NGU's robots.txt closes the map services or the fact sheets to programs")
+    web.robots(NGU, "/mapserver/MetallerWMS2", "/api/faktaark/mineralressurser2/visImiNasOreOmr.php")
 
 
 def _map(service: str, **question: Any) -> str:

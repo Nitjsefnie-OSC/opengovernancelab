@@ -37,8 +37,8 @@ None of them needs a key.
 ## Rules it keeps
 
 - **A source that fails is not filled in.** What it gave last time is used again for at most 95 days, with the day it was read. After that, and the first time, the file is not in the pack, `om.json` names it, and the page says so.
-- **NGU's robots.txt is read first**, and when it cannot be read NGU is not asked for anything. On 28 December 2026 the server answered 503 there, so the pack made that day has no minerals from NGU.
-- **Nobody's home is named.** A family barnehage has no name and no count, and stands within 100 metres. So does one that a single person owns, by Enhetsregisteret, one the register does not know, and one whose name ends in somebody's. A name beside the address of a shelter is left out. The privacy check reads every finished layer with the same rule (`ogl_publish/tvilling/named.py`). Who holds a mineral right is left out.
+- **The robots.txt of NGU and of Brønnøysundregistrene is read first**, the pause it asks for is kept, and when it cannot be read the site is not asked for anything. On 28 December 2026 the server answered 503 there, so the pack made that day has no minerals from NGU.
+- **Nobody's home is named.** A family barnehage has no name and no count, and stands within 100 metres. So does one that a single person owns, by Enhetsregisteret, one the register does not know, and one whose name ends in somebody's. The address of a shelter is left out when somebody's name can stand in it; a street called after somebody keeps its name only where a word for a street follows. `make` puts no layer in the pack that names somebody, since the pack is public too. The privacy check reads every finished layer with the same rule (`ogl_publish/tvilling/named.py`). Who holds a mineral right is left out.
 - **What AI tied or wrote is marked in the pack** (`ai` in `pack.json`): `TIES` and the columns in `ks.py`, and `LINKS` in `energy.py`. Nobody has checked them.
 
 ## Limits

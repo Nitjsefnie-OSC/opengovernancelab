@@ -31,10 +31,11 @@ from urllib.error import HTTPError
 
 from hazard_map import web as asked
 from ogl_publish.tvilling.common import MAX_FILE_BYTES, TvillingError
+from ogl_publish.tvilling.named import names_somebody
 from ogl_publish.tvilling.pack import Pack
 
 from . import __version__, energy, ks, land, nature, places, statistics
-from .web import SourceError, Web
+from .web import SourceError, Web, without_question
 
 FILE = "tvilling_pack.tar.gz"
 STORED = f"https://github.com/yazzamanz/opengovernancelab/releases/download/tvilling-pack/{FILE}"
@@ -135,14 +136,19 @@ def make(out: Path, before: Path | None, web: Web, today: date, only: list[str] 
         began, day = time.monotonic(), today.isoformat()
         try:
             made = job()
-        except (SourceError, ValueError, KeyError, StopIteration, OSError) as error:  # an answer with another shape is a source that could not be read
-            say(f"{name} NOT READ: {type(error).__name__}: {str(error)[:300]}")
-            pack["not_read"].append({"job": name, "why": f"{type(error).__name__}: {str(error)[:300]}"})
+        except (SourceError, ValueError, LookupError, TypeError, AttributeError, StopIteration, OSError) as error:  # an answer with another shape is a source that could not be read
+            why = f"{type(error).__name__}: {without_question(str(error))[:300]}"
+            say(f"{name} NOT READ: {why}")
+            pack["not_read"].append({"job": name, "why": why})
             if (kept := _from_before(name, before, today)) is None:
                 continue
             made, day = kept
             say(f"{name}: what was read on {day} is used again")
         content, parts = made
+        for file in [file for file, value in content.items() if file.startswith("lag-") and names_somebody(f"tvilling/{file}", value)]:  # the pack is public too, and not only the page
+            say(f"{file} LEFT OUT: it names somebody")
+            pack["not_read"].append({"job": name, "why": f"{file} named somebody and was left out"})
+            content = {other: value for other, value in content.items() if other != file}
         packed = {file: _compact(value) for file, value in content.items()}
         if large := [f"{file} is {len(data)} bytes" for file, data in packed.items() if len(data) > MAX_FILE_BYTES]:
             print(f"error: {'; '.join(large)}; the limit is {MAX_FILE_BYTES}. Nothing is written.", file=sys.stderr)

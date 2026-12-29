@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from ogl_publish.tvilling.named import address, names_an_owner
+from ogl_publish.tvilling.named import SHELTER, address, names_an_owner
 
 from .shape import word
 from .web import SourceError, Web, blocks
@@ -16,8 +16,8 @@ LEAST_COMPANIES = 1800
 # A family barnehage is somebody's home, and one that a single person owns has that person's name in the register, often after its own. Who owns it is asked of
 # Enhetsregisteret. The words are looked at too, for the families and for the day the register and the name do not agree.
 SOMEBODYS_NAME = re.compile(r"\bv/(?!.*kommune)|\bENK\b|familieb", re.I)
-REGISTER = "https://data.brreg.no/enhetsregisteret/api"
-ASKED_AT_ONCE = 100  # organisation numbers
+BRREG, REGISTER = "https://data.brreg.no", "https://data.brreg.no/enhetsregisteret/api"
+ASKED_AT_ONCE = 400  # organisation numbers
 SORTS = {"OrdinærBarnehage": "Barnehage", "ÅpenBarnehage": "Åpen barnehage"}
 
 
@@ -51,10 +51,11 @@ def _entries(web: Web, kind: str, numbers: set[str]) -> dict[str, dict[str, Any]
 
 def owned_by_a_company(web: Web, numbers: set[str]) -> set[str]:
     """Those of the barnehager that somebody else than one person owns, by Enhetsregisteret. One the register does not know is not among them: nobody can say then whose it is."""
+    web.robots(BRREG, "/enhetsregisteret/api/underenheter", "/enhetsregisteret/api/enheter")
     units = _entries(web, "underenheter", numbers)
     owner = {number: units[number].get("overordnetEnhet", number) if number in units else number for number in numbers}
     owners = _entries(web, "enheter", set(owner.values()))
-    return {number for number, main in owner.items() if main in owners and owners[main]["organisasjonsform"]["kode"] != "ENK"}
+    return {number for number, main in owner.items() if ((owners.get(main) or {}).get("organisasjonsform") or {}).get("kode") not in (None, "ENK")}
 
 
 def _kindergarten(text: str, x: int, y: int, companies: set[str]) -> list[Any]:
@@ -75,7 +76,7 @@ def layers(web: Web) -> dict[str, list[list[Any]]]:
         "skole": [_school(*row, 0) for row in _each(web, "Befolkning", "Grunnskoler", "Grunnskole")] + [_school(*row, 1) for row in _each(web, "Befolkning", "Videregaendeskoler", "VideregåendeSkole")],
         "bhg": [_kindergarten(*row, companies) for row in kindergartens],
         "brann": [[word(t, "brannstasjon"), x, y, word(t, "brannvesen"), word(t, "stasjonstype")] for t, x, y in _each(web, "Samfunnssikkerhet", "Brannstasjoner", "Brannstasjon")],
-        "tilf": [[address(word(t, "adresse") or "Tilfluktsrom"), x, y, _number(word(t, "plasser"))] for t, x, y in _each(web, "Samfunnssikkerhet", "TilfluktsromOffentlige", "Tilfluktsrom")],
+        "tilf": [[address(word(t, "adresse") or SHELTER), x, y, _number(word(t, "plasser"))] for t, x, y in _each(web, "Samfunnssikkerhet", "TilfluktsromOffentlige", "Tilfluktsrom")],
     }
     for name, least in LEAST.items():
         if len(out[name]) < least:

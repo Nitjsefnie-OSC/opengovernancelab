@@ -167,21 +167,25 @@ def test_an_ordinary_barnehage_keeps_its_name(row: list[Any]):
 
 def test_who_owns_a_barnehage_is_asked_of_the_register():
     units = [{"organisasjonsnummer": "11", "overordnetEnhet": "21"}, {"organisasjonsnummer": "12", "overordnetEnhet": "22"}, {"organisasjonsnummer": "13", "overordnetEnhet": "23"}]
-    owners = [{"organisasjonsnummer": n, "organisasjonsform": {"kode": k}} for n, k in (("21", "ENK"), ("22", "AS"), ("14", "SA"))]
-    web = Answers({"/underenheter": {"_embedded": {"underenheter": units}, "page": {}}, "/enheter": {"_embedded": {"enheter": owners}, "page": {}}})
-    assert places.owned_by_a_company(web, {"11", "12", "13", "14", "15"}) == {"12", "14"}  # 13: an owner the register does not know. 15: not in it at all
+    owners = [{"organisasjonsnummer": n, "organisasjonsform": {"kode": k}} for n, k in (("21", "ENK"), ("22", "AS"), ("14", "SA"))] + [{"organisasjonsnummer": "16", "organisasjonsform": None}]
+    rules = {"robots.txt": b"User-agent: *\nCrawl-delay: 10\n"}
+    web = Answers({**rules, "/underenheter": {"_embedded": {"underenheter": units}, "page": {}}, "/enheter": {"_embedded": {"enheter": owners}, "page": {}}})
+    assert places.owned_by_a_company(web, {"11", "12", "13", "14", "15", "16"}) == {"12", "14"}  # 13: an owner the register does not know. 15: not in it at all. 16: no form
+    assert web.pauses == {"data.brreg.no": 10.0}
     with pytest.raises(SourceError, match="something else"):
-        places.owned_by_a_company(Answers({"enhet": {"feil": "x"}}), {"11"})
+        places.owned_by_a_company(Answers({**rules, "enhet": {"feil": "x"}}), {"11"})
 
 
-@pytest.mark.parametrize(("text", "said"), [("Kari Hansen/ Solveien 92", "[navn utelatt]/ Solveien 92"), ("Ole Bulls plass 1", "Ole Bulls plass 1"), ("Skolen /Kari Hansens gate 4", "Skolen /Kari Hansens gate 4"), ("Tilfluktsrom", "Tilfluktsrom")])
+@pytest.mark.parametrize(("text", "said"), [
+    *((text, "Tilfluktsrom") for text in ("Kari Hansen/ Solveien 92", "Kari Hansen 12", "Skolen / Kari Hansen 4", "Kari Hansen Storgata 4", "Zxyra Qvalle 12", "Zxyra Qvabakken 12", "Lokalet - Kari Hansen")),
+    *((text, text) for text in ("Ole Bulls plass 1", "Skolen /Kari Hansens gate 4", "Tilfluktsrom", "Nedre Storgate 3", "Øvre Torv 1", "Solveien 92", "RØROS SKOLE", "Krapfoss skole"))])
 def test_an_address_keeps_the_street_and_not_who_is_there(text: str, said: str):
     assert named.address(text) == said
 
 
 @pytest.mark.parametrize(("name", "layer", "stopped"), [
     ("lag-bhg.json", [["Solstua barnehage Kari Hansen", 1, 1, "0301", 4, 1, "Barnehage", "Privat"]], True), ("lag-bhg.json", [["Ole Brumm barnehage AS", 1, 1, "0301", 4, 1, "Barnehage", "Privat"]], False),
-    ("lag-tilf.json", [["Kari Hansen/ Solveien 92", 1, 1, 50]], True), ("lag-tilf.json", [["Ole Bulls plass 1", 1, 1, 50]], False),
+    ("lag-tilf.json", [["Kari Hansen/ Solveien 92", 1, 1, 50]], True), ("lag-tilf.json", [["Kari Hansen 12", 1, 1, 50]], True), ("lag-tilf.json", [["Ole Bulls plass 1", 1, 1, 50]], False), ("lag-skole.json", [["Solvika skole", 1, 1, "Kari Hansen"]], True),
     ("lag-farm.json", [["Solvika", 1, 1, "Kari Hansen"]], True), ("lag-kabel.json", {"links": [{"note": "saksbehandler Kari Hansen"}]}, True), ("lag-skole.json", [["Ole Vig videregående skole", 1, 1]], False)])
 def test_a_layer_that_names_somebody_is_stopped_before_it_is_published(tmp_path: Path, name: str, layer: Any, stopped: bool):
     path = tmp_path / name
@@ -295,6 +299,21 @@ def test_a_source_that_fails_is_missing_the_first_time_and_kept_with_its_day_aft
     assert said["read_on"] == "2026-12-28" and pack.read_on == "2026-11-28" and pack.file_days == {"oil.json": "2026-11-28"}  # no figure looks newer than it is
     assert program.make(tmp_path / "c", before, Web(), date(2027, 6, 1)) == 0  # then it is too old to be used again
     assert "oil" not in json.loads((tmp_path / "c" / "unpacked" / "pack.json").read_text())["jobs"]
+
+
+def test_a_layer_that_names_somebody_is_not_in_the_public_pack(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    jobs(monkeypatch, oil=({"lag-farm.json": [["Solvika", 1, 1, "Kari Hansen"]], "lag-wind.json": [["Solvika", 1, 1]]}, {}))
+    assert program.make(tmp_path / "a", None, Web(), TODAY) == 0
+    said = (tmp_path / "a" / "unpacked" / "pack.json").read_text("utf-8")
+    assert sorted(p.name for p in (tmp_path / "a" / "unpacked").iterdir()) == ["lag-wind.json", "pack.json"] and "lag-farm.json named somebody" in said and "Hansen" not in said
+    assert json.loads(said)["jobs"]["oil"]["files"] == ["lag-wind.json"]
+
+
+def test_what_was_asked_is_not_in_the_public_pack_nor_the_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
+    jobs(monkeypatch, oil=SourceError("https://register.example/enheter?organisasjonsnummer=123456789%2C987654321 could not be read"), ks=({}, {"ks": {}}))
+    assert program.make(tmp_path / "a", None, Web(), TODAY) == 0
+    told = capsys.readouterr()
+    assert "123456789" not in (tmp_path / "a" / "unpacked" / "pack.json").read_text("utf-8") + told.out + told.err and "register.example" in told.err
 
 
 def test_nothing_is_written_when_no_source_answers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
