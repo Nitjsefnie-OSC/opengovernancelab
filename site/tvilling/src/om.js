@@ -96,6 +96,15 @@ function omBody(t) {
       ),
       el("div", { class: "acts" }, fb("Meld fra om en feil i dataene")),
     ];
+  if (t === "verktoy")
+    return [
+      p("Her lager du et notat, et svar eller en plan, og ser hele landet samlet. Verktøyene åpnes i et nytt vindu."),
+      toolAll(),
+      h("Sider for hvert område"),
+      p("Hva som er på vei, og hva som må bestemmes, for den som arbeider med området."),
+      areaAll(),
+      p("Tekst KI har skrevet i verktøyene, er merket der den står. Du bestemmer hva som blir med."),
+    ];
   if (t === "bidra")
     return [
       p("Prosjektet blir bedre når flere bruker det, stiller spørsmål og retter opp. Du trenger ikke kunne programmere for å bidra."),
