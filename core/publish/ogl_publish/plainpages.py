@@ -1296,7 +1296,8 @@ def _appeal(pages: _Pages, here: str, found: dict[str, Any]) -> list[str]:
     if not known:
         out.append(p("Vi vet ikke hvilke klageregler som gjelder, for vi har ingen paragraf for tjenesten." + (f" Den vanlige regelen for enkeltvedtak står i {general}." if general else "")))
     else:
-        out.append(p(f"Oppsummert av KI ({escape(known[0]['generated_by']['model'])} {escape(known[0]['generated_by']['version'])}, {day(known[0]['written_on'])}). {DRAFT}" + (" Det gjelder når du har fått et enkeltvedtak, altså en avgjørelse om dine egne rettigheter eller plikter." if usual and all(r["no_appeal"] or r in usual for r in known) else "")))
+        makers = "; ".join(dict.fromkeys(f"{escape(r['generated_by']['model'])} {escape(r['generated_by']['version'])}, {day(r['written_on'])}" for r in known))   # each model and day once (ki.js kiMakers)
+        out.append(p(f"Oppsummert av KI ({makers}). {DRAFT}" + (" Det gjelder når du har fått et enkeltvedtak, altså en avgjørelse om dine egne rettigheter eller plikter." if usual and all(r["no_appeal"] or r in usual for r in known) else "")))
     for r in known:
         acts = escape(" og ".join(doc_name(d["document_title"], d["document_short_title"]) for d in r["documents"]))
         if r["about"] or len(known) > 1:
