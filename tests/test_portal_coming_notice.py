@@ -90,3 +90,23 @@ def test_the_pages_put_the_line_above_the_text_and_the_workbench_reads_it_for_wh
     assert explorer.index("coming.documentNotice(soon.data)") < explorer.index('el("h3", { id: "liste-paragraf"')
     bench = (SRC / "workbench_duties.js").read_text("utf-8")
     assert 'api(path + "/coming-changes")' in bench and "const news = [...ahead," in bench
+
+
+def test_the_tense_of_the_note_is_read_case_blind_and_in_nynorsk_and_an_unknown_verb_says_nothing():
+    """QA on PR 1243: «Vert endra ved» and a lowercase «oppheves» were read as past, and the page said the old text had the new words."""
+    for note in ("Vert endra ved lov 19 juni 2026 nr. 48 (i kraft 1 jan 2999).", "Vert oppheva ved lov 19 juni 2026 nr. 48 (i kraft 1 jan 2999).", "oppheves ved forskrift 1 des 2026 nr. 9 (i kraft 1 jan 2999)."):
+        said = text(notice([entry(parts=[part(note=note)])]))
+        assert "Teksten under er slik den er før endringen." in said and "allerede" not in said, note
+    for note in ("Endra ved lov 19 juni 2026 nr. 48 (i kraft 1 jan 2999).", "opphevet ved lov 19 juni 2026 nr. 48 (i kraft 1 jan 2999)."):
+        said = text(notice([entry(parts=[part(note=note)])]))
+        assert "allerede har de nye ordene" in said and "før endringen" not in said, note
+    unknown = text(notice([entry(parts=[part(note="Se lov 19 juni 2026 nr. 48 (i kraft 1 jan 2999).")])]))
+    assert "før endringen" not in unknown and "allerede" not in unknown
+
+
+def test_a_section_without_text_gets_no_sentence_about_the_text_under():
+    """Elmålerforskriften § 41b: added on one day and repealed on a later one, with no text in the data."""
+    added = part(change="add", note="Tilføyes ved forskrift 1 des 2026 nr. 9 (i kraft 1 jan 2999).")
+    repealed = part(id="r", change="repeal", note="oppheves ved forskrift 2 des 2026 nr. 10 (i kraft 1 jan 3000).")
+    said = text(notice([entry(parts=[added]), entry(date="3000-01-01", act_id="forskrift:2026-12-02-10", parts=[repealed])], {"id": S1, "text": ""}))
+    assert "Paragrafen gjelder ikke ennå, og vi har ikke teksten i dataene." in said and "Teksten under" not in said and "allerede" not in said

@@ -156,11 +156,12 @@ const coming = (() => {
   const verbOf = p => p.change === "add" ? "Ny paragraf" : p.change === "repeal" ? "Oppheves" : p.change === "heading" ? "Får ny overskrift" : "Endres";
   const byAct = e => e.act_id && e.act_id !== e.document_id ? [" ved ", act(e)] : "";
   // Lovdata writes the future ("Endres ved") while the text shown is the old one, and the past ("Endret ved") when it already has the new words.
-  const ahead = p => /^(Endres|Tilføyes|Oppheves)\b/.test(p.note || "");
+  // Both are read case-blind and in nynorsk too («Vert endra ved», and «oppheves» after another act in the same note); a verb that is neither says nothing.
+  const ahead = p => /^(endres|tilføyes|oppheves|vert)\b/i.test(p.note || ""), done = p => /^(endret|endra|tilføyd|tilføydd|opphevet|oppheva)\b/i.test(p.note || "");
   function sectionNotice(entries, s) {
     const found = ofSection(entries, s.id);
     if (!found.length) return null;
-    const added = found.some(x => x.p.change === "add"), old = found.some(x => x.p.change !== "add" && ahead(x.p)), told = found.some(x => !ahead(x.p) && x.p.change !== "add");
+    const added = found.some(x => x.p.change === "add"), shown = Boolean((s.text || "").trim()), old = shown && found.some(x => x.p.change !== "add" && ahead(x.p)), told = shown && found.some(x => x.p.change !== "add" && done(x.p));
     return el("div", { class: "note coming-notice", role: "note" },
       found.map(({ e, p }) => el("p", {}, el("strong", {}, verbOf(p) + (e.date ? whenWords(e, p) : "")), byAct(e), e.date ? "" : whenWords(e, p), ". ", link(addressOf(e), "Se hva som endres"), ".")),
       added && !(s.text || "").trim() ? el("p", { class: "soft" }, "Paragrafen gjelder ikke ennå, og vi har ikke teksten i dataene. De nye ordene står i endringen.") : null,
