@@ -541,6 +541,22 @@ def test_the_power_across_the_border_has_the_years_and_the_day_of_the_file():
     assert 'l.now == null ? "Ikke målt"' in code and "if (kNow() && l.now == null) return null;" in code, "a figure that did not come is not a cable that stands still"
 
 
+def test_a_year_with_a_month_that_was_not_measured_says_which():
+    if not (SRC / "om.js").is_file():
+        pytest.skip("comes with a later part")
+    if not shutil.which("node"):
+        pytest.skip("no node")
+    source = (SRC / "om.js").read_text("utf-8")
+    hole = source[source.index("function kHole("): source.index("function kLoad(")]
+    program = """const M = [...Array(12)].map((_, i) => "m" + (i + 1)), kY0 = () => 2024, x = [1, 1];
+""" + hole + """
+const l = {m: [null, x, x, null, x, x, x, x, x, x, x, x, x, x, null]};
+console.log(JSON.stringify([kHole(l, 2024), kHole(l, 2025)]));"""
+    done = run_node(program, timeout=30)
+    assert done.returncode == 0, done.stderr[-800:]
+    assert json.loads(done.stdout) == [", uten m4", ""], "not the month before the first one, and not the one after the last"
+
+
 def test_a_file_that_did_not_come_is_said():
     if not (SRC / "om.js").is_file():
         pytest.skip("comes with a later part")

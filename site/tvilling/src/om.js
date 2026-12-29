@@ -408,6 +408,16 @@ function kVal(l) {
 const KBY = ["Energy-Charts, Fraunhofer ISE", "https://www.energy-charts.info/charts/power/chart.htm?c=NO"],
   kSince = () => (LAG.kabel?.since ? "siden " + say(num(LAG.kabel.since)) : ""),
   kFrom = () => kSince() || "siden " + kY0();
+/* The months of a year that were not measured whole, between the first and the last that were. A sum for the year is without them, and says so. */
+function kHole(l, y) {
+  const a = l.m.findIndex(Boolean),
+    b = l.m.findLastIndex(Boolean),
+    L = M.filter((_, i) => {
+      const j = (y - kY0()) * 12 + i;
+      return j > a && j < b && !l.m[j];
+    });
+  return L.length ? ", uten " + L.join(", ") : "";
+}
 function kLoad(raw) {
   if (!/^\d{4}-01$/.test(raw.m0 || "")) throw new Error("no first month"); // months that no one can date are not shown
   LAG.kabel.m0 = raw.m0;
@@ -670,7 +680,8 @@ function kBody(l) {
                 (LAG.kabel.since?.startsWith(y + "-") ? ", fra " + say(num(LAG.kabel.since)).replace(" " + y, "") : "") +
                 (y === new Date(LAG.kabel.t).getFullYear()
                   ? ", til " + new Date(LAG.kabel.t).toLocaleDateString("nb-NO", { timeZone: "Europe/Oslo", day: "numeric", month: "long" })
-                  : ""),
+                  : "") +
+                kHole(l, y),
             ),
             el("td", {}, tw(a)),
             el("td", {}, tw(b)),
