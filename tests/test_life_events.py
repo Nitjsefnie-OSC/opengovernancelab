@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -84,18 +85,28 @@ def test_a_line_that_is_not_as_it_must_be_fails_a_check(tmp_path: Path, lines: l
 
 
 def test_the_route_the_file_and_the_reader_give_the_same(tmp_path: Path):
-    database = load(built(tmp_path, EVENT, SERVICE, PROPOSAL).write(tmp_path / "builds"), tmp_path / "served")
+    uncounted = {**EVENT, "id": "life-event-uten", "typical_age": 50, "count": None, "count_words": None}   # nobody has counted it: 19 of the 40 real ones
+    database = load(built(tmp_path, EVENT, SERVICE, PROPOSAL, uncounted, {**SERVICE, "id": "life-event-service-uten-1", "life_event": "life_event:uten"}).write(tmp_path / "builds"), tmp_path / "served")
     dist = tmp_path / "dist"
     export(database, dist)
     body = get(Api(database), "/v1/life-events")
-    [event] = body["data"]
+    event, without = body["data"]
+    assert without["id"] == "life_event:uten" and without["count"] is None, "no figure is not zero"
     assert event["count"]["count"] == 1200 and event["services"][0]["label"] and event["services"][0]["usual"] is True and event["proposals"][0]["prototypes"] and event["links"]["section"]
     assert body["caveats"] == [LIFE_EVENTS_ARE] and LIFE_EVENTS_ARE in NORWEGIAN and len(NORWEGIAN_SHORT[LIFE_EVENTS_ARE].split()) <= 20
-    assert json.loads((dist / "data/life_events.json").read_text("utf-8")) == body["data"]
+    written = json.loads((dist / "data/life_events.json").read_text("utf-8"))
+    assert written == body["data"] and written[1]["count"] is None
+    assert body["statements"]["review_status"] == json.loads((dist / "data/build.json").read_text("utf-8"))["statements"]["life_events"]["review_status"] == "unreviewed"
     if NODE is None:
         pytest.skip("node is not here: the reader is not run")
     (answer,), _ = run_reader(dist, [("/life-events", {})])
     assert answer["ok"] and all(answer["body"][k] == body[k] for k in ("data", "caveats", "caveats_nb", "provenance", "statements"))
+
+
+def test_every_table_the_counts_are_from_is_named_in_the_attribution():
+    from ogl_publish.__main__ import SSB
+    from ssb_pxweb.life_events import COUNTS
+    assert {table for table, _, _ in COUNTS.values()} <= set(re.findall(r"\d{5}", SSB))
 
 
 def test_a_build_without_life_events_says_so(tmp_path: Path):
