@@ -42,7 +42,7 @@ function omBody(t) {
         "div",
         { class: "acts" },
         out(REPO2, "Koden på GitHub"),
-        out(LIVE + "/#forside", "Den tidligere forsiden"),
+        out("../#forside", "Den tidligere forsiden"),
         out(REPO2 + "/blob/main/Lovgraf_Norge_Digdir_Strategi.pdf", "Forslaget til Digdir, mars 2026 (PDF)"),
         out("https://www.youtube.com/watch?v=VBG6SRoD7wg", "Video om Jan Eivind, fra Cognite"),
       ),

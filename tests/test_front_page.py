@@ -35,6 +35,18 @@ const { chromium } = require("playwright");
   await tab.evaluate(() => { history.replaceState(null, "", "/les/lov/side.html#lover"); location.hash = ""; });
   await tab.waitForTimeout(400);
   at.plain = tab.url().slice(base.length);
+  // The area chosen in the menu, and with the buttons on the page: the reader stays, and the address left in the bar opens the same page again
+  const settled = async () => { await tab.waitForTimeout(400); const now = tab.url().slice(base.length); await tab.reload(); await tab.waitForTimeout(400); return [now, tab.url().slice(base.length)]; };
+  for (const from of ["#lover", "#forside"]) {
+    await where(from);
+    await tab.locator("#rolle-meny [data-role]").last().evaluate(item => item.click());
+    at["area " + from] = await settled();
+  }
+  for (const from of ["#forside", "#for/innbygger"]) {
+    await where(from);
+    await tab.locator('[id^="rolle-"]:not(#rolle-bytt)').last().evaluate(b => b.click());
+    at["button " + from] = await settled();
+  }
   console.log(JSON.stringify(at));
   await browser.close();
 })();
@@ -71,4 +83,6 @@ def test_nothing_after_the_sign_leads_to_the_new_page_and_an_old_address_stays(t
     at = json.loads(done.stdout)
     assert {k: at[k] for k in ("", "#", "index.html", "menu", "plain")} == dict.fromkeys(("", "#", "index.html", "menu", "plain"), "tvilling/")
     assert [at[k].removeprefix("index.html") for k in ("#forside", "#lover", "#section/a:b", "#kommune/0301", "index.html#personvern")] == ["#forside", "#lover", "#section/a:b", "#kommune/0301", "#personvern"]
+    for way in ("area #lover", "area #forside", "button #forside", "button #for/innbygger"):
+        assert [address.removeprefix("index.html") for address in at[way]] == ["#forside", "#forside"], (way, at[way])
     assert at["tvilling/"] == "tvilling/" and at["tvilling/#lover"] == "tvilling/#lover"
