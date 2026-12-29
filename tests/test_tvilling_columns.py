@@ -459,6 +459,9 @@ def test_robek_is_said_only_with_the_day_of_the_list():
     assert "M.rb == null || !rbOn() ? null : el(" in code["kommune.js"] and '"ROBEK-listen per " + rbOn() + ": "' in code["kommune.js"]
     # it is read from a copy, and the copy is named beside it (AGENTS.md rule 2)
     assert code["olje.js"].count("rbLink()") == 1 and code["olje.js"].count("rbFrom()") == 1 and code["kommune.js"].count("rbLink()") == 1 and 'tip: ROBEKIS + " " + rbFrom()' in code["temaer.js"]
+    begins = code["start.js"]
+    assert 'ROBEKBY = "Kommunal- og distriktsdepartementets liste";' in begins and 'ROBEKBY + ", lest fra kopien hos " + DATA.kom.robek_from[0]' in begins
+    assert 'out(DATA.kom.robek_from[2], ROBEKBY), ", lest fra ", out(DATA.kom.robek_from[1], "kopien hos "' in begins, "the ministry's own list first, then the copy"
     said = [(name, m[0]) for name, text in code.items() for m in re.finditer(r"ROBEK-listen[^,;]{0,14}", text)]
     assert len(said) == 3 and all("rbOn()" in words or name == "kommune.js" for name, words in said), said
     assert not re.search(r"ubalanse|står (?:ikke )?på (?:listen|ROBEK)|\"ROBEK\",", " ".join(code.values()))
@@ -515,7 +518,7 @@ def test_the_marks_get_their_models_and_dates_from_the_data():
 const before = madeBy('a.json x', 'da', 'M');
 ABOUT = {ai: [{file: 'a.json', part: 'x', written_on: '2027-01-02', generated_by: [{model: 'claude-opus-5-6'}, {model: 'Claude', version: 'Fable 5.2'}]},
               {file: 'a.json', part: 'x', written_on: '2027-02-03T10:00', generated_by: [{model: 'Claude Opus', version: '5.6'}, {model: 'program', version: '1'}]},
-              {file: 'a.json', part: 'y', written_on: null, generated_by: [{model: 'program', version: '1'}]}]};
+              {file: 'a.json', part: 'x', written_on: '2027-01-01'}, {file: 'a.json', part: 'y', written_on: null, generated_by: [{model: 'program', version: '1'}]}]};
 console.log(JSON.stringify([before, madeBy('a.json x', 'da', 'M'), madeBy('a.json y', 'da')]));""")
     done = subprocess.run([node, "-e", program], capture_output=True, text=True, timeout=30)
     assert done.returncode == 0, done.stderr[-800:]
@@ -572,3 +575,10 @@ def test_the_mark_beside_a_picture_is_there_on_a_small_screen():
         if "display: none" in rule[1]:   # what is left out: the longer words on a phone, the headings beside the mark, and in a table and on the page about the marks, where the words stand below
             assert rule[0].strip().split("*/")[-1].strip() in {".saym .how", "#say:has(.saym) > :not(.saym)", "td .kiw, .omk .kiw"}, rule[0]
     assert "#lead, .omd footer { flex-wrap: wrap;" in style, "the summary over a ministry stands beside its sign, with the words under both"
+
+
+def test_a_barnehage_one_person_owns_has_no_name():
+    """The file gives such a place its sort in place of a name, so two of them on the same spot are told apart by a number."""
+    if not (SRC / "samme-tid.js").is_file():
+        pytest.skip("comes with a later part")
+    assert '(q[0] === q[6] ? j : "")' in _code("samme-tid.js") and "Familiebarnehager og barnehager som én person eier, vises uten navn" in _code("kart-filter.js")
