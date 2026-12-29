@@ -441,6 +441,6 @@ const simPage = (() => {
     if (movedOn()) return;
     visit("SIM Norge");
     const page = draw(body), node = page.node(code, more);
-    show(trailBar(), node); page.start();
+    show(trailBar(), node); foot(body); page.start();
   } };
 })();
