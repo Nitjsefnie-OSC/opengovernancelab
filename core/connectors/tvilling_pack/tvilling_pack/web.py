@@ -107,7 +107,13 @@ class Web:
     def robots(self, site: str, *paths: str) -> None:
         """Read a site's robots.txt before anything else there, and keep the pause it asks for. When it cannot be read, or closes one of the paths, nothing is asked."""
         rules = RobotFileParser()
-        rules.parse(self.text(f"{site}/robots.txt").splitlines())
+        try:
+            said = self.bytes(f"{site}/robots.txt", patience=Patience(until=time.monotonic() + 600, timeout=60, waits=(60.0, 300.0)))
+            rules.parse(said.decode("utf-8", "replace").splitlines())
+        except SourceError as error:
+            if not isinstance(error.__cause__, HTTPError) or error.__cause__.code not in (404, 410):
+                raise
+            rules.parse([])  # a site that has none closes nothing
         if closed := [path for path in paths if not rules.can_fetch(ROBOT, f"{site}{path}")]:
             raise SourceError(f"{site}/robots.txt closes {', '.join(closed)} to programs")
         self.pauses[urlsplit(site).netloc] = float(rules.crawl_delay(ROBOT) or 0)
