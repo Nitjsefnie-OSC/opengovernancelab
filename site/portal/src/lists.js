@@ -31,6 +31,16 @@ function statedAct(l) {
   const words = actWords(l.to_document_id.replace(/^law:/, "lov/").replace(":", "/")), sure = / nr\. /.test(words);
   return { words: sure ? words : words + " uten nummer", sure };
 }
+// What an act says in its own words of a stated basis it repeals (issue #1014), as one sentence with the address of the words. Null where the
+// build has no such sentence: then nothing is said of a repeal. The day is the act's own, and is told only when the build knows it.
+function repealSaid(l) {
+  const r = l.repeal;
+  if (!r) return null;
+  const law = r.act_id.startsWith("law:"), href = r.act_id.replace(/^law:/, "lov/").replace(":", "/"), name = docName(r.act_title, r.act_short_title), act = name + " (" + actWords(href) + ")";
+  const place = r.section_id ? sectionHead(r.section_number) + " i " + act : act + " i Norsk Lovtidend", on = r.act_in_force_on;
+  return { law, day: r.section_id ? null : "Slik det sto i Norsk Lovtidend. " + (law ? "Loven" : "Forskriften") + " er fra " + day(href.split("/")[1].slice(0, 10)), text: place + " sier: «" + r.words + "»" + (/[.!?]$/.test(r.words) ? " " : ". ") + (on ? (law ? "Loven " : "Forskriften ") + (notBegun(on) ? "trer" : "trådte") + " i kraft " + day(on) + "." : "Vi vet ikke hvilken dag det begynte å gjelde."),
+    title: r.section_id ? name + " " + sectionHead(r.section_number) : name + ", Norsk Lovtidend", url: (r.section_id ? r.lovdata_url : announcedAt(href)) || "https://lovdata.no/" + href };
+}
 function basisItem(l) {
   const target = l.to_id
     ? link(l.to_kind === "section" ? "section/" + enc(l.to_id) : "document/" + enc(l.to_id), (l.to_kind === "section" && l.section_number ? sectionHead(l.section_number) + " " : "") + docName(l.to_document_title, l.to_document_short_title))
@@ -40,7 +50,11 @@ function basisItem(l) {
   return el("li", {}, status, target, l.to_id && l.to_kind !== "section" && l.section_number ? el("span", { class: "soft" }, " (oppgir § " + l.section_number + ", som ikke er plassert på en paragraf)") : null,
     el("div", { class: "soft" }, "Registeret skriver: ", [l.title_as_written, l.reference_as_written].filter(Boolean).join(", ") || "ingenting", l.may_be_a_span ? " · kan være et spenn av paragrafer, som ikke er regnet ut" : "",
       l.title_names_another_document ? " · tittelen registeret skriver, har ingen ord felles med tittelen på dokumentet koden peker på" : "",
-      !l.to_id && l.target_url ? [" · ", outside(l.target_url, "åpne adressen hos Lovdata")] : null));
+      !l.to_id && l.target_url ? [" · ", outside(l.target_url, "åpne adressen hos Lovdata")] : null), repealItem(l));
+}
+function repealItem(l) {
+  const said = repealSaid(l);
+  return said ? el("div", {}, "Funnet av et program ", notReviewed(), ": " + said.text + " ", l.repeal.section_id ? [link("section/" + enc(l.repeal.section_id), "Les paragrafen"), " · "] : null, outside(said.url, "Les hos Lovdata")) : null;
 }
 // The form's own page in the register comes first: it is there for every form. The address at the body is the register's own; where the
 // last check gave no page we could be sure of, the register's name for the form stands under it, so that a reader can search (issue #424).
@@ -88,7 +102,7 @@ async function formView(id) {
   const movedOn = pageWatch();
   const body = await api("/forms/" + enc(id));
   if (movedOn()) return;
-  const f = body.data, inside = f.legal_basis.filter(l => l.to_id), outside = f.legal_basis.filter(l => !l.to_id && statedAct(l).sure), unsure = f.legal_basis.length - inside.length - outside.length;
+  const f = body.data, inside = f.legal_basis.filter(l => l.to_id), outside = f.legal_basis.filter(l => !l.to_id && statedAct(l).sure), unsure = f.legal_basis.length - inside.length - outside.length, untold = outside.filter(l => !l.repeal).length;
   visit(short(f.number || f.title, 26));
   const picture = focusGraph({ label: f.number || f.title, sub: "Skjema" }, [
     { key: "skjemahjemmel", nodes: inside.map(l => ({ label: l.to_kind === "section" ? sectionHead(l.section_number) : docName(l.to_document_title, l.to_document_short_title),
@@ -104,7 +118,7 @@ async function formView(id) {
     inside.length ? [el("p", { class: "overline" }, "Utforsker"), el("h2", { class: "small" }, "Skjemaet og lovhjemlene det oppgir"), picture] : null,
     el("h3", { id: "liste-skjemahjemmel", tabindex: "-1" }, "Lovhjemler skjemaet oppgir (" + number(f.legal_bases) + ")"),
     el("ul", { class: "list" }, f.legal_basis.map(basisItem)),
-    outside.length ? el("p", { class: "soft" }, number(outside.length) + " av hjemlene er ikke i dataene våre. Det betyr ikke at loven eller forskriften er opphevet.") : null,
+    outside.length ? el("p", { class: "soft" }, number(outside.length) + " av hjemlene er ikke i dataene våre. " + (untold === outside.length ? "Det betyr ikke at loven eller forskriften er opphevet." : untold ? "For " + number(untold) + " av dem fant vi ingen lov eller forskrift som opphever hjemmelen. Det betyr ikke at den er opphevet." : "")) : null,
     unsure ? el("p", { class: "soft" }, "Vi vet ikke om " + number(unsure) + " av hjemlene er i dataene. Lenken i registeret mangler nummer eller kunne ikke leses.") : null,
     caveats(body));
   foot(body);

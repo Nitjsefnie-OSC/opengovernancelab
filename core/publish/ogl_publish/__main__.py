@@ -47,6 +47,7 @@ def _build(args: argparse.Namespace) -> int:
         euacts,
         euchanges,
         formpreviews,
+        formrepeals,
         forms,
         groups,
         hearings,
@@ -143,6 +144,8 @@ def _build(args: argparse.Namespace) -> int:
             inputs.append(Input(name=outdatedreferences.CHECKS, path=str(args.reference_checks), source="this project's checks of possible outdated references", licence="Apache-2.0", licence_verified=False,
                                 attribution="Kontrollene av mulige utdaterte henvisninger er skrevet i prosjektet, fra leseres meldinger med lenke til kilden."))
         steps.append(outdatedreferences.run)
+        if args.forms:
+            steps.append(formrepeals.run)  # which act repeals a basis a form states (issue #1014)
         announcements = args.repeals.with_name(changedsections.FILE)
         if announcements.exists():
             # The day each act was announced, and what it says takes effect "straks": the connector writes it beside repeals.jsonl, from the same files (issue #1089).

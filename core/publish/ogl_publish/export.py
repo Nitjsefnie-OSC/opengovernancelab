@@ -503,11 +503,12 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
     writer.write("data/eu_acts.json", acts)
 
     # --- reporting forms and the legal basis each states (only when the build has them) ---------------------------
+    repeal_tables, repeals_say = api.form_basis_says(db)
     has_forms = bool(_rows(db, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'form'"))
     forms_on: dict[str, int] = {}
     if has_forms:
         writer.write("data/forms.json", [api.form_of(r) for r in db.execute('SELECT * FROM "form" ORDER BY id')])
-        writer.write("data/form_links.json", [dict(r) for r in db.execute(api.FORM_LINK_ROW + " ORDER BY l.id")])
+        writer.write("data/form_links.json", api.with_repeals(db, db.execute(api.FORM_LINK_ROW + " ORDER BY l.id")))
         forms_on = {r[0]: r[1] for r in db.execute('SELECT to_document_id, COUNT(DISTINCT form_id) FROM "form_link" WHERE to_document_id IS NOT NULL GROUP BY to_document_id')}
 
     # --- law decisions from proposal to vote: each whole, newest first (only when the build has cases from Stortinget) ----
@@ -902,9 +903,9 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
         "link_status": ([api.LINKS_ARE] if has_links else []),
         "forms": [api.FORMS_ARE, api.FORMS_HOURS],
         "forms_list": [api.FORMS_ARE, api.FORMS_HOURS],
-        "form": [api.FORMS_ARE, api.FORMS_NOT_IN_PACK, api.FORMS_HOURS],
-        "forms_outside": [api.FORMS_NOT_IN_PACK, api.FORMS_ARE, api.FORMS_HOURS],
-        "form_links": [api.FORMS_ARE, api.FORMS_NOT_IN_PACK, api.FORMS_HOURS],
+        "form": [api.FORMS_ARE, api.FORMS_NOT_IN_PACK, *repeals_say, api.FORMS_HOURS],
+        "forms_outside": [api.FORMS_NOT_IN_PACK, api.FORMS_ARE, *repeals_say, api.FORMS_HOURS],
+        "form_links": [api.FORMS_ARE, api.FORMS_NOT_IN_PACK, *repeals_say, api.FORMS_HOURS],
         "explore": [api.EXPLORE_IS, api.SERVICE_TYPES_ARE, api.CURRENT_LAW_ONLY],
         **({"lab_cases": [api.LAB_CASES_ARE]} if api._has_table(db, "lab_case") else {}),
         **({"scenario_laws": [api.SCENARIO_LAWS_ARE]} if api._has_table(db, "scenario_choice") else {}),
@@ -985,7 +986,7 @@ def export(database: Path, out: Path, site: Path | None = None, site_url: str | 
                        **({"outdated_references": provenance(*api.outdated_tables(db))} if has_outdated else {}),
                        **({"supervision_powers": provenance("supervision_power", "section")} if has_supervision else {}),
                        "screening": provenance("document_indicator", "document"), "document_screening": provenance("section_indicator", "section"), "forms_list": provenance("form"),
-                       "forms": provenance("form_link", "form"), "form": provenance("form", "form_link"), "forms_outside": provenance("form_link", "form"), "form_links": provenance("form_link", "form"),
+                       "forms": provenance("form_link", "form"), "form": provenance("form", "form_link", *repeal_tables), "forms_outside": provenance("form_link", "form", *repeal_tables), "form_links": provenance("form_link", "form", *repeal_tables),
                        "explore": provenance(*api.EXPLORE_TABLES),
                        "pyramid": provenance(*pyramid.tables(db)),
                        **({"state_budget": provenance(statebudget.TABLE)} if budget else {}),
