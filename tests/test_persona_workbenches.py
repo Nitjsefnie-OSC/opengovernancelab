@@ -1021,6 +1021,22 @@ def test_the_notice_has_the_acts_own_words_and_asks_only_what_the_change_means_w
     assert "Fakta: Endringen gjelder fra 1.7.2027. Lovdata skriver: «i kraft 1 juli 2027»." in told and "Endringer av paragrafer i forskrifter er ikke med her." not in told
 
 
+
+@needs_node
+def test_when_on_the_notice_bench_is_built_from_every_change_it_tells_and_not_only_the_newest():
+    """QA on #1254: the newest act had no day, an older one 1.1.2027, and «Når» said only that the day was not set."""
+    note = "Endres ved lover 6 feb 2026 nr. 3 (i kraft 1 jan 2027), 18 des 2026 nr. 81 (i kraft fra den tid Kongen bestemmer)."
+    rows = [act(1, **{"act_id": "law:2026-12-18-81", "act_href": "lov/2026-12-18-81", "act_date": "2026-12-18", "note": note}), act(1, **{"act_id": "law:2026-02-06-3", "act_href": "lov/2026-02-06-3", "act_date": "2026-02-06", "note": note})]
+    assert notice("clientNotice.whenLine(c.told)", rows, today="2026-12-29") == "Endringen ved lov 6.2.2026 nr. 3 gjelder fra 1.1.2027. For endringen ved lov 18.12.2026 nr. 81 er datoen ikke satt."
+    assert notice("clientNotice.whenLine(c.told)", [seven_three()], today="2026-12-29") == "Endringen gjelder fra 1.1.2027."
+
+
+@needs_node
+def test_words_a_program_placed_are_its_finding_and_the_reader_is_asked_what_they_mean_for_the_client():
+    placed = background("n.changes[0].wording.map(x => x.label)", [seven_three()], coming=[coming_part(wording_by="heading")], today="2026-12-29")
+    assert placed == ["Funnet av et program"] and background("n.changes[0].wording.map(x => x.label)", [seven_three()], coming=[coming_part()], today="2026-12-29") == ["Fakta"]
+    assert "Må fylles ut av dere: hva endringen betyr for kunden." in notice("clientNotice.missingOf(c, v)", [seven_three()], coming=[coming_part()], today="2026-12-29")
+
 def notice_list(then: str, entries: list, links: list, changed: list, today: str = "2026-12-29"):
     found = re.search(r"const noticeList = .+?\n}\)\(\);\n", (ROOT / "site/portal/src/workbench_notice.js").read_text("utf-8"), re.S).group(0)
     return background(f"(() => {{ {found}\nconst items = noticeList.comingItems({json.dumps(entries)}, {json.dumps(links)}, {json.dumps(today)}), all = noticeList.together(items, {json.dumps(changed)}); return {then}; }})()")

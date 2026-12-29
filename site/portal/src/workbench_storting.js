@@ -30,8 +30,9 @@ const backgroundReport = (() => {
   // The amending act's own words for the section, as the list of coming changes holds them (issue #568). `cut` shortens each for the copied note, and says so.
   function wordingOf(parts, words, refs, cut) {
     return parts.flatMap(p => (p.wording || []).map(w => { const all = [w.says, ...w.words].join(" "), short = cut && all.length > cut;
-      return fact(capital(words) + " skriver: «" + (short ? all.slice(0, cut).replace(/\s+\S*$/, "") + " …" : all) + "»" + (!short && /[.!?:]$/.test(all) ? "" : ".") + (short || p.wording_cut ? " Teksten er kuttet her. Hele står i kilden." : "")
-        + (p.wording_by === "heading" ? " Et program har koblet ordene til paragrafen ut fra linjen som innleder endringen." : ""), refs); }));
+      return { ...fact(capital(words) + " skriver: «" + (short ? all.slice(0, cut).replace(/\s+\S*$/, "") + " …" : all) + "»" + (!short && /[.!?:]$/.test(all) ? "" : ".") + (short || p.wording_cut ? " Teksten er kuttet her. Hele står i kilden." : "")
+        + (p.wording_by === "heading" ? " Et program har koblet ordene til paragrafen ut fra linjen som innleder endringen." : ""), refs),
+        label: p.wording_by === "heading" ? LABEL.found : LABEL.fact }; }));   // words a program placed by the line that opens the change are the program's finding
   }
   const hrefOf = id => String(id).replace(/^law:/, "lov/").replace(/^forskrift:/, "forskrift/");
 
@@ -158,7 +159,7 @@ async function backgroundBench(id) {
   const [coming, ...asked] = await Promise.all([api("/documents/" + enc(d.id) + "/coming-changes").catch(notThere), ...named.map(x => api("/law-decisions/" + enc(x)).catch(notThere))]), decisions = asked.filter(Boolean), read = [list, ...decisions].filter(Boolean).flatMap(b => b.provenance).find(p => p.input === "storting_law_cases" && p.retrieved_at);
   if (movedOn()) return;
   const written = found.written, from = history && history.page ? history.page.every_act_marked_from : undefined;
-  const m = backgroundReport.matterOf(found.m, { changes: rows, decisions: decisions.map(b => b.data), sessions: list ? list.page.sessions_read : null, read: read ? read.retrieved_at : null, ministries: d.ministries || [], isLaw: d.kind === "law", coming: coming ? backgroundReport.comingOn(coming.data, id) : [], today: new Date().toLocaleDateString("sv-SE"), limits: from === undefined ? notComplete : checkedAgainstActs(from),
+  const m = backgroundReport.matterOf(found.m, { changes: rows, decisions: decisions.map(b => b.data), sessions: list ? list.page.sessions_read : null, read: read ? read.retrieved_at : null, ministries: d.ministries || [], isLaw: d.kind === "law", coming: coming ? backgroundReport.comingOn(coming.data, id) : [], today: new Date().toLocaleDateString("sv-SE"), limits: d.kind !== "law" ? "" : from === undefined ? notComplete : checkedAgainstActs(from),   // the check against the acts is of laws only
     texts: written ? { ways: written.ways.filter(kiMarked), questions: written.questions.filter(kiMarked) } : null });
   const R = backgroundReport, ways = R.WAYS.map(w => w[0]), choice = sectionChoice(R.alternativesOf, "Hva foreslår dere?", "Notatet har færre enn to handlemåter i tillegg til å beholde regelen. Den som skal bestemme, bør ha noe å velge mellom.");
   const affected = consequence.block({ sections: [id], name: "paragrafen" }, {});   // made once: the workbench draws its parts again as the reader writes

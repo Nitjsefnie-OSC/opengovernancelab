@@ -53,6 +53,13 @@ const clientNotice = (() => {
   const worded = m => m.told.length > 0 && m.told.every(c => c.wording.length);
   const unsaid = m => worded(m) ? "Ordene er fra endringen selv. Les hele kunngjøringen før du varsler." : m.told.some(c => c.wording.length) ? "For noen av endringene sier ikke dataene hva endringen går ut på. Les lovteksten og kunngjøringen før du varsler."
     : "Dataene sier ikke hva endringen går ut på. Les lovteksten og kunngjøringen før du varsler.";
+  // When the changes the notice tells apply, all of them and the soonest day first: the newest act may have no day while an older one has (QA on #1254). One change keeps the plain words.
+  const oneWhen = st => st.date ? "Endringen gjelder fra " + day(st.date) + "." : st.several ? "Deler av endringen har ulik dato." : st.open ? "Datoen er ikke satt." : "Lovdata oppgir ingen egen dato for denne paragrafen.";
+  function whenLine(told) {
+    if (told.length < 2) return told.length ? oneWhen(told[0].st) : "";
+    return [...told].sort((a, b) => (a.st.date || "9999").localeCompare(b.st.date || "9999")).map(c => c.st.date ? "Endringen ved " + c.words + " gjelder fra " + day(c.st.date) + "."
+      : c.st.several ? "Deler av endringen ved " + c.words + " har ulik dato." : c.st.open ? "For endringen ved " + c.words + " er datoen ikke satt." : "For endringen ved " + c.words + " oppgir Lovdata ingen egen dato.").join(" ");
+  }
   const NONE = "Vi har ingen endringer av paragrafen i dataene. Det betyr ikke at den aldri er endret.";
   const NO_FORMS = { null: "Vi har ikke data om skjemaene nå.", none: "Ingen skjemaer i Oppgaveregisteret oppgir paragrafen som hjemmel." };
   const empty = () => ({ v: 1, what: "", todo: "", due: "", skip: [], ask: [], asks: "", simpler: "", own: { title: "" }, choice: "", why: "" });
@@ -60,7 +67,7 @@ const clientNotice = (() => {
   const askedOf = (m, s) => m.questions.filter(q => s.ask.includes(q.id)), formsIn = (m, s) => (m.forms || []).filter(f => !s.skip.includes(f.id));
   function missingOf(m, s) {
     const need = what => "Må fylles ut av dere: " + what + ".", agency = TO_AGENCY[s.choice];
-    return [s.choice ? null : "Dere har ikke valgt hva dere vil gjøre. Teksten er et kundevarsel til dere velger noe annet.", s.choice === "wait" ? "Dere har valgt å vente. Send ikke varselet ennå." : null, agency || filled(s.what) ? null : need("hva endringen går ut på"), agency || filled(s.todo) ? null : need("hva kunden bør gjøre"),
+    return [s.choice ? null : "Dere har ikke valgt hva dere vil gjøre. Teksten er et kundevarsel til dere velger noe annet.", s.choice === "wait" ? "Dere har valgt å vente. Send ikke varselet ennå." : null, agency || filled(s.what) ? null : need(worded(m) ? "hva endringen betyr for kunden" : "hva endringen går ut på"), agency || filled(s.todo) ? null : need("hva kunden bør gjøre"),
       s.choice === "ask" && !askedOf(m, s).length && !filled(s.asks) ? need("hva dere vil spørre om") : null, s.choice === "simplify" && !filled(s.simpler) ? need("hva som kan bli enklere") : null].filter(Boolean);
   }
 
@@ -97,7 +104,7 @@ const clientNotice = (() => {
     p("Opplysninger kan mangle eller være endret. Åpne kildene for å kontrollere dem.");
     return list();
   }
-  return { WAYS, TO_AGENCY, SAME_FOR_ALL, NONE, NO_FORMS, standingOf, worded, unsaid, groupOf, whenOf, changesFor, formOf, matterOf, empty, alternativesOf, formsIn, missingOf, textOf };
+  return { WAYS, TO_AGENCY, SAME_FOR_ALL, NONE, NO_FORMS, standingOf, worded, unsaid, whenLine, groupOf, whenOf, changesFor, formOf, matterOf, empty, alternativesOf, formsIn, missingOf, textOf };
 })();
 
 // The changed sections that forms rest on, by when the change applies as the note under each section says it. What is still to come is read from the list of
@@ -162,7 +169,7 @@ async function noticeBench(id) {
   if (movedOn()) return;
   const at = links && links.provenance.find(p => String(p.source).includes("oppgaveregisteret")), from = history && history.page ? history.page.every_act_marked_from : undefined, named = links ? new Set(links.data.map(l => l.form_id)) : null, texts = written ? written.data : null;
   const base = sectionReport.matterOf({ section: body.data, asOf: body.build.law_data_as_of, registerAsOf: at && at.as_of, forms: links ? links.data : null });
-  const m = { ...clientNotice.matterOf(base, { changes: history && d.kind === "law" ? history.data : null, isLaw: d.kind === "law", coming: coming ? backgroundReport.comingOn(coming.data, id) : [], today: new Date().toLocaleDateString("sv-SE"), head: changed ? changed.data.find(r => r.section_id === id) : null, limits: from === undefined ? notComplete : checkedAgainstActs(from),
+  const m = { ...clientNotice.matterOf(base, { changes: history && d.kind === "law" ? history.data : null, isLaw: d.kind === "law", coming: coming ? backgroundReport.comingOn(coming.data, id) : [], today: new Date().toLocaleDateString("sv-SE"), head: changed ? changed.data.find(r => r.section_id === id) : null, limits: d.kind !== "law" ? "" : from === undefined ? notComplete : checkedAgainstActs(from),   // the check against the acts is of laws only
     forms: named && forms ? forms.data.filter(f => named.has(f.id)).sort((a, b) => a.title.localeCompare(b.title, "nb")) : null, texts: texts ? { ways: texts.ways.filter(kiMarked), questions: texts.questions.filter(kiMarked) } : null }), code: "", areas: [], figures: null, duties: null, lawSource: {} };
   const N = clientNotice, choice = sectionChoice(N.alternativesOf, "Hva vil dere gjøre?", ""), only = {};
   const showFor = ui => { for (const [way, box] of Object.entries(only)) box.hidden = way === "client" ? !!N.TO_AGENCY[ui.s.choice] : ui.s.choice !== way; };
@@ -190,5 +197,5 @@ async function noticeBench(id) {
     tidy: s => { s.skip = s.skip.filter(x => (m.forms || []).some(f => f.id === x)); if (s.choice && !N.alternativesOf(s).some(a => a.id === s.choice && a.on)) s.choice = ""; },
     redraw: (ui, where) => { if (where === "alt-own") choice.draw(ui); if (["alt-own", "valg"].includes(where)) showFor(ui); }, filled: ui => { choice.clear(); choice.draw(ui); showFor(ui); }, visited: "Kundevarsel: " + short(m.name, 24), bodies: [body, links, forms, history, changed, written, coming].filter(Boolean),
     heads: () => [el("p", {}, link("arbeidsbenk/naering", "Velg en annen endring"), " · ", link("section/" + enc(id), "Paragrafen i Forvaltningstvilling Norge")), el("p", { class: "overline" }, "Arbeidsbenk · Næringsrådgivning"), el("h1", { class: "small" }, "Hvem skal dere varsle, om hva, og når?"), el("p", { class: "lead" }, m.name + (m.own ? ": " + m.own : "")),
-      first ? el("p", { class: "wb-when" }, el("strong", {}, "Når: "), first.st.date ? "Endringen gjelder fra " + day(first.st.date) + "." : first.st.several ? "Deler av endringen har ulik dato." : first.st.open ? "Datoen er ikke satt." : "Lovdata oppgir ingen egen dato for denne paragrafen.") : null] });
+      first ? el("p", { class: "wb-when" }, el("strong", {}, "Når: "), N.whenLine(m.told)) : null] });
 }
