@@ -27,7 +27,7 @@ from ogl_publish.tvilling.pack import FILES, PARTS, Pack
 from tvilling_pack import __main__ as program
 from tvilling_pack import energy, ks, nature, places, shape, statistics
 from tvilling_pack import web as web_module
-from tvilling_pack.web import Patience, SourceError, Web, _once, again, blocks
+from tvilling_pack.web import Patience, SourceError, Web, blocks
 
 TODAY = date(2026, 12, 28)
 ROOT = Path(__file__).resolve().parents[1]
@@ -206,7 +206,7 @@ def test_the_species_are_read_however_the_field_is_spelled():
 # --- a server that does not behave
 
 class Fake:
-    """A web server on this machine. ``answers`` has, by path, what it says each time it is asked; the last is said for ever. A number is a status, ``None`` cuts the line, ``...`` says nothing."""
+    """A web server on this machine. ``answers`` has, by path, what it says each time it is asked; the last is said for ever. A number is a status, ``None`` cuts the line, ``...`` says nothing, b"trickle" says a little all the time, and b"cut" promises more than it says."""
 
     def __init__(self, answers: dict[str, list[Any]]) -> None:
         self.asked: list[str] = []
@@ -222,9 +222,18 @@ class Fake:
                 if answer is None:
                     return self.connection.shutdown(2)
                 if answer is ...:
-                    return fake.quiet.wait(5) and None
+                    return fake.quiet.wait(4) and None
                 self.send_response(answer if isinstance(answer, int) else 200)
+                if answer == b"cut":
+                    self.send_header("Content-Length", "10")
                 self.end_headers()
+                if answer == b"trickle":
+                    for _ in range(80):  # four seconds
+                        if fake.quiet.wait(0.05):
+                            break
+                        self.wfile.write(b" ")
+                        self.wfile.flush()
+                    return
                 if not isinstance(answer, int):
                     self.wfile.write(answer if isinstance(answer, bytes) else json.dumps(answer).encode())
 
@@ -244,47 +253,102 @@ class Fake:
         self.server.server_close()
 
 
+class Clock:
+    """Time that goes on only while somebody waits. A program that would wait for ever is stopped after three hours of it."""
+
+    def __init__(self) -> None:
+        self.now, self.waits = 1000.0, []
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        if seconds:
+            self.waits.append(seconds)
+            self.now += seconds
+        assert self.now < 1000 + 3 * 3600, f"still asking after {self.waits}"
+
+
 @pytest.fixture
-def slept(monkeypatch: pytest.MonkeyPatch) -> list[float]:
-    """Nobody waits in a test. The waits are written down; the ones of nothing are left out."""
-    waits: list[float] = []
-    monkeypatch.setattr(web_module.time, "sleep", lambda seconds: waits.append(seconds) if seconds else None)
-    return waits
+def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
+    clock = Clock()
+    for module in (web_module, energy):
+        monkeypatch.setattr(module, "time", clock)
+    monkeypatch.setattr(web_module.asked.again, "__defaults__", (clock.sleep,))  # the way the other sources take, which this one must not
+    return clock
 
 
-def patient(seconds: float = 3600, timeout: float = 5) -> Patience:
-    return Patience(until=time.monotonic() + seconds, timeout=timeout)
+def ask(fake: Fake, clock: Any, seconds: float = 3600, timeout: float = 5) -> Any:
+    """By the way the program takes: ``Web.json``."""
+    return Web().json(f"{fake.address}/a", patience=Patience(until=clock.monotonic() + seconds, timeout=timeout))
 
 
-def test_a_source_that_is_away_is_asked_again_with_growing_waits(slept: list[float]):
-    with Fake({"/a": [503, None, ..., 429, {"n": 1}]}) as fake:
-        assert Web().json(f"{fake.address}/a", patience=patient(timeout=0.3)) == {"n": 1}
-    assert slept == [30, 60, 120, 300] and len(fake.asked) == 5
+def test_a_source_that_is_away_is_asked_again_with_growing_waits(clock: Clock):
+    with Fake({"/a": [503, None, 429, 504, 502, 500, 503, {"n": 1}]}) as fake:
+        assert ask(fake, clock) == {"n": 1}
+    assert clock.waits == [30, 60, 120, 300, 600, 600, 600] and len(fake.asked) == 8
 
 
-def test_a_source_that_stays_away_is_given_up_when_the_time_is_out(slept: list[float]):
+def test_a_source_that_stays_away_is_given_up_when_the_time_is_out(clock: Clock):
     with Fake({"/a": [503]}) as fake, pytest.raises(SourceError, match="503"):
-        again(lambda: _once(f"{fake.address}/a", {}, 5), patient(100))
-    assert slept == [30, 60]  # the next wait would end after the time is out
+        ask(fake, clock)
+    assert sum(clock.waits) <= 3600 and len(fake.asked) == len(clock.waits) + 1 == 10  # no wait that would end after the time, and nobody else who asks again
 
 
 @pytest.mark.parametrize("status", [403, 404])
-def test_a_refusal_is_not_asked_for_again(slept: list[float], status: int):
-    with Fake({"/a": [status]}) as fake:
-        with pytest.raises(SourceError, match=str(status)):
-            again(lambda: _once(f"{fake.address}/a", {}, 5), patient())
-    assert len(fake.asked) == 1 and slept == []
+def test_a_refusal_is_not_asked_for_again(clock: Clock, status: int):
+    with Fake({"/a": [status]}) as fake, pytest.raises(SourceError, match=str(status)):
+        ask(fake, clock)
+    assert len(fake.asked) == 1 and clock.waits == []
 
 
-def test_energy_charts_is_waited_for(slept: list[float], monkeypatch: pytest.MonkeyPatch):
+@pytest.mark.parametrize("said", [..., b"trickle"])
+def test_an_answer_that_never_ends_is_given_up(said: Any):
+    """On the real clock: a server that says nothing, and one that says a little all the time."""
+    began = time.monotonic()
+    with Fake({"/a": [said]}) as fake, pytest.raises(SourceError, match="TimeoutError"):
+        ask(fake, time, seconds=1, timeout=0.3)
+    assert time.monotonic() - began < 3 and len(fake.asked) == 1
+
+
+def test_an_answer_that_is_cut_short_is_no_answer(clock: Clock):
+    with Fake({"/a": [b"cut", {"n": 1}]}) as fake:
+        assert ask(fake, clock) == {"n": 1} and clock.waits == [30]
+
+
+def test_a_patient_answer_is_kept_for_work_on_the_program(clock: Clock, tmp_path: Path):
+    with Fake({"/a": [503, {"n": 1}, {"n": 2}]}) as fake:
+        web, patience = Web(tmp_path), Patience(until=clock.now + 3600)
+        assert [web.json(f"{fake.address}/a", patience=patience) for _ in range(2)] == [{"n": 1}, {"n": 1}] and len(fake.asked) == 2
+
+
+def flows() -> dict[str, Any]:
     start = int(datetime(2026, 1, 1, tzinfo=UTC).timestamp())
     seconds = [start + 900 * i for i in range(2 * energy.QUARTERS_A_WEEK)]
-    whole = {"unix_seconds": seconds, "countries": [{"name": link["api"], "data": [-1.0] * len(seconds)} for link in energy.LINKS]}
+    return {"unix_seconds": seconds, "countries": [{"name": link["api"], "data": [-1.0] * len(seconds)} for link in energy.LINKS]}
+
+
+def test_energy_charts_is_waited_for(clock: Clock, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(energy, "FIRST_YEAR", 2026)
-    with Fake({"/cbpf": [None, 504, whole]}) as fake:
+    with Fake({"/cbpf": [None, 504, flows()]}) as fake:
         monkeypatch.setattr(energy, "FLOWS", f"{fake.address}/cbpf")
         assert len(energy.cables(Web(), date(2026, 1, 14))["links"]) == len(energy.LINKS)
-    assert slept == [30, 60]
+    assert clock.waits == [30, 60]
+
+
+def test_the_hour_is_for_all_the_years_together(clock: Clock, monkeypatch: pytest.MonkeyPatch):
+    """A source that fails and comes back every year must not hold the run past the time a workflow has: then there is no pack at all."""
+    with Fake({"/cbpf": [answer for _ in range(12) for answer in (503, 503, 503, 503, flows())]}) as fake:
+        monkeypatch.setattr(energy, "FLOWS", f"{fake.address}/cbpf")
+        with pytest.raises(SourceError):
+            energy.cables(Web(), date(2026, 1, 14))
+    assert sum(clock.waits) <= energy.ENERGY_CHARTS_SECONDS and len({asked for asked in fake.asked}) == 8  # 510 seconds of waiting for each year: the eighth is given up
+
+
+def test_nothing_is_asked_when_the_time_is_out(clock: Clock):
+    with Fake({"/a": [{"n": 1}]}) as fake, pytest.raises(SourceError, match="time for this source is out"):
+        ask(fake, clock, seconds=0)
+    assert fake.asked == []
 
 
 def test_a_fact_sheet_without_a_place_is_left_out_and_tonnes_are_read():

@@ -10,7 +10,7 @@ import re
 import sys
 import time
 import zipfile
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass
 from http.client import HTTPException
 from itertools import chain, repeat
@@ -41,36 +41,41 @@ def without_question(text: str) -> str:
 
 @dataclass
 class Patience:
-    """For one source: how long one answer may take, and until when it is asked again (``time.monotonic``). The waits grow, and the last one is used for the rest."""
+    """For one source: how long a whole answer may take, and until when it is asked (``time.monotonic``), for all its questions together. The waits grow, and the last one is used for the rest."""
     until: float
     timeout: float = 300.0
     waits: tuple[float, ...] = (30.0, 60.0, 120.0, 300.0, 600.0)
 
 
-def status_of(error: BaseException) -> int | None:
-    return error.__cause__.code if isinstance(error.__cause__, HTTPError) else None
-
-
-def _once(address: str, headers: dict[str, str], timeout: float) -> bytes:
+def _once(address: str, headers: dict[str, str], seconds: float) -> bytes:
+    """One question, and no more than ``seconds`` for the whole answer. The timeout of ``urlopen`` is for each piece of it alone."""
+    end, pieces = time.monotonic() + seconds, []
     try:
-        with urlopen(Request(address, headers=headers), timeout=timeout) as answer:
-            return answer.read()
+        with urlopen(Request(address, headers=headers), timeout=seconds) as answer:
+            while piece := answer.read1(1 << 16):
+                pieces.append(piece)
+                if time.monotonic() > end:
+                    raise TimeoutError("the whole answer had not come in time")
+            if answer.length:  # ``read1`` says nothing of an answer that was cut short
+                raise ConnectionError(f"{answer.length} bytes did not come")
     except (OSError, HTTPException) as error:
         raise SourceError(f"{without_question(address)} could not be read: {type(error).__name__}: {error}") from error
+    return b"".join(pieces)
 
 
-def again(get: Callable[[], bytes], patience: Patience) -> bytes:
-    """Ask, and ask again after a while when the source did not answer. A refusal (403) or a page that is not there is an answer, and is not asked for again."""
+def patiently(address: str, headers: dict[str, str], patience: Patience) -> bytes:
+    """Ask, and ask again after a while when the source did not answer. A refusal (403) or a page that is not there is an answer, and is not asked for again. Nothing is asked when the time is out."""
     waits = chain(patience.waits, repeat(patience.waits[-1]))
-    while True:
+    while (left := patience.until - time.monotonic()) > 0:
         try:
-            return get()
+            return _once(address, headers, min(patience.timeout, left))
         except SourceError as error:
-            code, wait = status_of(error), next(waits)
-            if (code is not None and 400 <= code < 500 and code != 429) or (time.monotonic() + wait > patience.until):
+            code, wait = error.__cause__.code if isinstance(error.__cause__, HTTPError) else None, next(waits)
+            if (code is not None and 400 <= code < 500 and code != 429) or time.monotonic() + wait >= patience.until:
                 raise
             print(f"{str(error)[-200:]}. Asked again in {wait:.0f} seconds.", file=sys.stderr, flush=True)
             time.sleep(wait)
+    raise SourceError(f"{without_question(address)} was not asked: the time for this source is out")
 
 
 class Web:
@@ -84,11 +89,20 @@ class Web:
         def fetch() -> bytes:
             time.sleep(self.pauses.get(urlsplit(address).netloc, 0))
             try:
-                asking = {**NAME, **(headers or {})}
-                return again(lambda: _once(address, asking, patience.timeout), patience) if patience else asked.fetch(address, headers=asking, timeout=timeout)
+                return asked.fetch(address, headers={**NAME, **(headers or {})}, timeout=timeout)
             except SourceError as error:
                 raise SourceError(without_question(str(error))) from error.__cause__
-        return asked.kept(self.cache, name, fetch)
+        if patience is None:
+            return asked.kept(self.cache, name, fetch)
+        # Not through ``kept``: it asks three times on its own, whatever the answer was, and knows of no time that is out.
+        file = self.cache / name if self.cache else None
+        if file and file.is_file():
+            return file.read_bytes()
+        body = patiently(address, {**NAME, **(headers or {})}, patience)
+        if file:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(body)
+        return body
 
     def robots(self, site: str, *paths: str) -> None:
         """Read a site's robots.txt before anything else there, and keep the pause it asks for. When it cannot be read, or closes one of the paths, nothing is asked."""
