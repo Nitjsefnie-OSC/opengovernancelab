@@ -583,9 +583,9 @@ ALL_TEXT = "formMessage.textOf(m, formMessage.empty(), '2026-12-23')"
 def test_a_basis_an_act_repeals_is_shown_with_the_acts_acts_own_words():
     """Statistikkloven § 22 repeals the act of 1989 that form NG states (issue #1014)."""
     m = form_matter([STATISTICS])
-    assert m["short"]["text"] == "Skjemaet oppgir 1 hjemmel. Den finnes ikke i dataene: lov 16.6.1989 nr. 54 («Statistikkloven»). En nyere lov sier at den oppheves."
+    assert m["short"]["text"] == "Skjemaet oppgir 1 hjemmel. Den finnes ikke i dataene: lov 16.6.1989 nr. 54 («Statistikkloven»). En nyere lov sier at den oppheves (ikke validert)."
     said = m["found"][1]
-    assert said["label"] == "Funnet av et program" and said["text"] == "Om lov 16.6.1989 nr. 54: § 22 i Statistikkloven (lov 21.6.2019 nr. 32) sier: «" + SECTION_22["words"] + "» Vi vet ikke hvilken dag det begynte å gjelde. Ikke validert."
+    assert said["label"] == "Funnet av et program" and said["text"] == "Om lov 16.6.1989 nr. 54: § 22 i Statistikkloven (lov 21.6.2019 nr. 32) sier: «" + SECTION_22["words"] + "» Vi vet ikke når opphevingen gjelder fra. Ikke validert."
     assert said["refs"] == [{"publisher": "Lovdata", "title": "Statistikkloven § 22", "url": SECTION_22["lovdata_url"], "date": "Vi vet ikke hvilken dag filene ble hentet"}]
     text = " ".join(b["text"] for b in form_matter([STATISTICS], then=ALL_TEXT))
     assert SECTION_22["words"] in text and "betyr ikke at den er opphevet" not in text and "At en hjemmel oppheves, betyr ikke at skjemaet er uten hjemmel." in text
@@ -602,7 +602,7 @@ def test_a_local_regulation_keeps_the_caution_and_no_word_of_repeal_is_added():
 @needs_node
 def test_a_form_with_both_says_which_basis_nothing_was_found_to_repeal():
     m = form_matter([STATISTICS, LOCAL])
-    assert m["short"]["text"].endswith("Nyere lover eller forskrifter sier at 1 av disse oppheves.")
+    assert m["short"]["text"].endswith("Nyere lover eller forskrifter sier at 1 av disse oppheves (ikke validert).")
     assert m["means"].startswith("Vi fant ingen lov eller forskrift som opphever forskrift 2.4.1993 nr. 268. At en hjemmel ikke finnes i dataene, betyr ikke") and "At en hjemmel oppheves, betyr ikke" in m["means"]
 
 
@@ -613,6 +613,13 @@ def test_words_from_lovtidend_lead_to_the_announcement_and_the_acts_own_day_is_t
     said = form_matter([customs])["found"][1]
     assert said["text"].endswith("Forskrift om oppheving (forskrift 13.12.2022 nr. 2162) i Norsk Lovtidend sier: «Forskrift 17. desember 2008 nr. 1502 oppheves». Forskriften trådte i kraft 1.1.2023. Ikke validert.")
     assert said["refs"][0]["url"] == "https://lovdata.no/dokument/LTI/forskrift/2022-12-13-2162" and said["refs"][0]["date"] == "Slik det sto i Norsk Lovtidend. Forskriften er fra 13.12.2022"
+
+
+@needs_node
+@pytest.mark.parametrize(("title", "shown"), [("Forskrift om levering av ligningsoppgaver til ligningsmyndighetene.", "Forskrift om levering av ligningsoppgaver til ligningsmyndighetene ("), ("Forskrift om eksport av luftfartøy mv.", "Forskrift om eksport av luftfartøy mv. (")])
+def test_a_full_stop_after_a_title_is_left_out_but_not_that_of_an_abbreviation(title: str, shown: str):
+    repeal = {**SECTION_22, "act_id": "forskrift:2003-12-22-1779", "act_title": title, "act_short_title": None, "section_id": None}
+    assert shown in form_matter([{**STATISTICS, "repeal": repeal}])["found"][1]["text"]
 
 
 @needs_node
