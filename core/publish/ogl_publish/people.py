@@ -27,16 +27,14 @@ _SEP = r"[ \t]*[:–—-][ \t]*(?:\n[ \t]*)?"
 _STRONG = rf"\b(?:(?:{_ROLE}|(?i:kontakt))(?: [a-zæøå]+){{1,3}}{_SEP}|{_ROLE}(?: er| heter)?(?:{_SEP}| er | heter )|(?i:kontakt)(?: med)?{_SEP}|(?i:behandlet av){_SEP})"
 _LEAD = rf"(?:{_STRONG}|\b{_ROLE}[ ,]+|\b(?i:kontakt)(?: med)? |[vV]/ ?)"
 _IN_A_ROLE = re.compile(rf"({_LEAD})({_NAMED})")
-# One word alone after a strong lead is a name when it is a known first name, or when nothing follows it on the line and it is not a word a form
-# uses there. A name in lower case is taken when it starts with a known first name that is not also an everyday word.
+# One word alone after a strong lead is a name only when it is a known first name: a word the list does not know can be a body or a role
+# ("Rektor", "Lånekassen"). A name in lower case is taken when it starts with a known first name that is not also an everyday word.
 _GIVEN_RE = "|".join(_GIVEN)
 _EVERYDAY = {"per", "else", "dag", "odd", "mark", "finn", "bent", "tone", "stein", "liv", "gro", "rune", "frank", "tom", "kim", "eva"}
 _LOW_GIVEN = "|".join(sorted({g.lower() for g in _GIVEN} - _EVERYDAY))
 _SMALL = r"(?:og|eller|i|på|hos|for|til|med|som|er|kan|vil|skal|om|av|fra|ved|tlf|telefon|e-post|epost)"
-_FORM_WORD = r"(?i:navn|telefon(?:nummer)?|tlf|e-?post(?:adresse)?|adresse|ingen|ukjent|ja|nei|se|fyll|oppgi|skriv|søker(?:en)?|deg|dere|oss|hvem|kommunen|fylkeskommunen|staten|virksomheten|foretaket|eier(?:en)?|leder(?:en)?)"
 _ONE_NAME = re.compile(
-    rf"({_STRONG})((?:{_GIVEN_RE})(?![\w-])|(?!{_BODY}|{_FORM_WORD}(?![\w-]))[A-ZÆØÅ][\w-]+(?=[ \t]*(?:[.,;:!?)]|$))"
-    rf"|(?:{_LOW_GIVEN})(?: (?!{_SMALL}(?![\w-]))[a-zæøå][\w-]*){{0,2}}(?![\w-]))", re.MULTILINE)
+    rf"({_STRONG})((?:{_GIVEN_RE})(?![\w-])|(?:{_LOW_GIVEN})(?: (?!{_SMALL}(?![\w-]))[a-zæøå][\w-]*){{0,2}}(?![\w-]))")
 
 
 def without_people(text: str | None) -> str | None:

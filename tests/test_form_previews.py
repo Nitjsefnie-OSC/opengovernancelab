@@ -344,18 +344,18 @@ _FIRST = next(g for g in people._GIVEN if g.lower() not in people._EVERYDAY)
 
 @pytest.mark.parametrize(("text", "cleaned"), [
     (f"saksbehandler: {_FIRST}", "saksbehandler: [navn utelatt]"),   # one first name alone
-    ("Saksbehandler: Plassholdine.", "Saksbehandler: [navn utelatt]."),   # one word alone, which the list does not know
+    (f"Saksbehandler: {_FIRST}.", "Saksbehandler: [navn utelatt]."),
     (f"Saksbehandler: {_FIRST.lower()} oppdiktet på 99 99 99 99", "Saksbehandler: [navn utelatt] på (telefonnummer utelatt)"),   # lower case
     (f"kontaktperson: {_FIRST.lower()}", "kontaktperson: [navn utelatt]"),
     ("Kontakt – Plassholdine Oppdiktet", "Kontakt – [navn utelatt]"),   # a dash for the colon
     ("Behandlet av — Plassholdine Oppdiktet", "Behandlet av — [navn utelatt]"),
-    ("Saksbehandler - Plassholdine", "Saksbehandler - [navn utelatt]"),
+    (f"Saksbehandler - {_FIRST}", "Saksbehandler - [navn utelatt]"),
     ("Saksbehandler:\nPlassholdine Oppdiktet, 99 99 99 99", "Saksbehandler:\n[navn utelatt], (telefonnummer utelatt)"),   # a line break after the colon
-    ("Kontaktperson:\n Plassholdine", "Kontaktperson:\n [navn utelatt]"),
+    (f"Kontaktperson:\n {_FIRST}", "Kontaktperson:\n [navn utelatt]"),
     ("Saksbehandler: Plassholdine von Oppdiktet", "Saksbehandler: [navn utelatt]"),   # "von" and the like
     ("Kontakt: Plassholdine K. de la Oppdiktet", "Kontakt: [navn utelatt]"),
     ("Kontaktperson i kommunen: Plassholdine Oppdiktet", "Kontaktperson i kommunen: [navn utelatt]"),   # other words for a role
-    ("Kontaktperson i kommunen: Plassholdine", "Kontaktperson i kommunen: [navn utelatt]"),
+    (f"Kontaktperson i kommunen: {_FIRST}", "Kontaktperson i kommunen: [navn utelatt]"),
     ("Spesialrådgiver Plassholdine Oppdiktet svarer", "Spesialrådgiver [navn utelatt] svarer"),
     ("Fagansvarlig: Plassholdine Oppdiktet", "Fagansvarlig: [navn utelatt]"),
 ])
@@ -372,7 +372,7 @@ def test_a_made_up_name_in_another_shape_is_left_out_and_the_check_stops_it(text
     "Kontaktperson: Den Norske Kirke", "Kontakt: Statistisk Sentralbyrå", "Kontaktperson: Undervisningsbygg Oslo KF", "Kontakt: Sykehusinnkjøp SF", "Kontakt – Nordre Follo kommune",
     # words a form puts after the word for a role, which are no name
     "saksbehandler: Navn", "Kontaktperson: Navn og telefon", "Kontaktperson: Kommunen", "Kontaktperson: per telefon", "Kontaktperson 1", "Kontaktperson for søknaden",
-    "Kontakt med SSB.", "Saksbehandleren vurderer forklaringen.", "Ta kontakt med kommunen eller sjekk kommunens nettside.", "Kontaktpersonen for dette skjemaet.\nDersom opplysningene er feil",
+    "Kontakt med SSB.", "Saksbehandler: Fylkesmannen", "Kontakt: Lånekassen", "Kontaktperson: Styreleder", "Kontaktperson: Rektor", "Kontakt: Kommuneoverlegen", "Saksbehandler: Byggesak", "Saksbehandler: Plassholdine.", "Saksbehandleren vurderer forklaringen.", "Ta kontakt med kommunen eller sjekk kommunens nettside.", "Kontaktpersonen for dette skjemaet.\nDersom opplysningene er feil",
 ])
 def test_a_body_or_a_word_of_the_form_after_the_word_for_a_role_stays(text):
     assert formpreviews.without_people(text) == text
