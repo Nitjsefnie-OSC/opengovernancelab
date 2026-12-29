@@ -8,9 +8,12 @@ import os
 import re
 import subprocess
 import tarfile
+import time
 import zipfile
 from datetime import UTC, date, datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Event, Thread
 from typing import Any
 from urllib.error import HTTPError
 
@@ -23,7 +26,8 @@ from ogl_publish.tvilling.common import Files, Source
 from ogl_publish.tvilling.pack import FILES, PARTS, Pack
 from tvilling_pack import __main__ as program
 from tvilling_pack import energy, ks, nature, places, shape, statistics
-from tvilling_pack.web import SourceError, Web, blocks
+from tvilling_pack import web as web_module
+from tvilling_pack.web import Patience, SourceError, Web, _once, again, blocks
 
 TODAY = date(2026, 12, 28)
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,7 +40,7 @@ class Answers(Web):
         super().__init__(None)
         self.answers = answers
 
-    def bytes(self, address: str, timeout: float = 120.0, headers: dict[str, str] | None = None) -> bytes:
+    def bytes(self, address: str, timeout: float = 120.0, headers: dict[str, str] | None = None, patience: Patience | None = None) -> bytes:
         found = next((answer for part, answer in self.answers.items() if part in address), None)
         if found is None:
             raise SourceError(f"no answer for {address}")
@@ -197,6 +201,90 @@ def test_a_layer_that_names_somebody_is_stopped_before_it_is_published(tmp_path:
 def test_the_species_are_read_however_the_field_is_spelled():
     row = {"art_norsk_1": "615 BRISLING", "tidsstart_1": "AUG", "tidsstopp_1": "DES", "art_norsk2": "1022 TORSK", "tidsstart2": "JAN", "tidsslutt2": None}
     assert nature._species(row) == [("Brisling", "AUG", "DES"), ("Torsk", "JAN", None)]
+
+
+# --- a server that does not behave
+
+class Fake:
+    """A web server on this machine. ``answers`` has, by path, what it says each time it is asked; the last is said for ever. A number is a status, ``None`` cuts the line, ``...`` says nothing."""
+
+    def __init__(self, answers: dict[str, list[Any]]) -> None:
+        self.asked: list[str] = []
+        self.answers = answers
+        fake = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                path = self.path.partition("?")[0]
+                fake.asked.append(self.path)
+                said = fake.answers.get(path, [404])
+                answer = said.pop(0) if len(said) > 1 else said[0]
+                if answer is None:
+                    return self.connection.shutdown(2)
+                if answer is ...:
+                    return fake.quiet.wait(5) and None
+                self.send_response(answer if isinstance(answer, int) else 200)
+                self.end_headers()
+                if not isinstance(answer, int):
+                    self.wfile.write(answer if isinstance(answer, bytes) else json.dumps(answer).encode())
+
+            def log_message(self, *_: Any) -> None:
+                pass
+        self.quiet = Event()
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.address = f"http://127.0.0.1:{self.server.server_port}"
+        Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def __enter__(self) -> "Fake":
+        return self
+
+    def __exit__(self, *_: Any) -> None:
+        self.quiet.set()
+        self.server.shutdown()
+        self.server.server_close()
+
+
+@pytest.fixture
+def slept(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """Nobody waits in a test. The waits are written down; the ones of nothing are left out."""
+    waits: list[float] = []
+    monkeypatch.setattr(web_module.time, "sleep", lambda seconds: waits.append(seconds) if seconds else None)
+    return waits
+
+
+def patient(seconds: float = 3600, timeout: float = 5) -> Patience:
+    return Patience(until=time.monotonic() + seconds, timeout=timeout)
+
+
+def test_a_source_that_is_away_is_asked_again_with_growing_waits(slept: list[float]):
+    with Fake({"/a": [503, None, ..., 429, {"n": 1}]}) as fake:
+        assert Web().json(f"{fake.address}/a", patience=patient(timeout=0.3)) == {"n": 1}
+    assert slept == [30, 60, 120, 300] and len(fake.asked) == 5
+
+
+def test_a_source_that_stays_away_is_given_up_when_the_time_is_out(slept: list[float]):
+    with Fake({"/a": [503]}) as fake, pytest.raises(SourceError, match="503"):
+        again(lambda: _once(f"{fake.address}/a", {}, 5), patient(100))
+    assert slept == [30, 60]  # the next wait would end after the time is out
+
+
+@pytest.mark.parametrize("status", [403, 404])
+def test_a_refusal_is_not_asked_for_again(slept: list[float], status: int):
+    with Fake({"/a": [status]}) as fake:
+        with pytest.raises(SourceError, match=str(status)):
+            again(lambda: _once(f"{fake.address}/a", {}, 5), patient())
+    assert len(fake.asked) == 1 and slept == []
+
+
+def test_energy_charts_is_waited_for(slept: list[float], monkeypatch: pytest.MonkeyPatch):
+    start = int(datetime(2026, 1, 1, tzinfo=UTC).timestamp())
+    seconds = [start + 900 * i for i in range(2 * energy.QUARTERS_A_WEEK)]
+    whole = {"unix_seconds": seconds, "countries": [{"name": link["api"], "data": [-1.0] * len(seconds)} for link in energy.LINKS]}
+    monkeypatch.setattr(energy, "FIRST_YEAR", 2026)
+    with Fake({"/cbpf": [None, 504, whole]}) as fake:
+        monkeypatch.setattr(energy, "FLOWS", f"{fake.address}/cbpf")
+        assert len(energy.cables(Web(), date(2026, 1, 14))["links"]) == len(energy.LINKS)
+    assert slept == [30, 60]
 
 
 def test_a_fact_sheet_without_a_place_is_left_out_and_tonnes_are_read():

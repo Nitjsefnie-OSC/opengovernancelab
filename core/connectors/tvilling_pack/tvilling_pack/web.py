@@ -7,12 +7,18 @@ import hashlib
 import io
 import json
 import re
+import sys
 import time
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from http.client import HTTPException
+from itertools import chain, repeat
 from pathlib import Path
 from typing import Any
+from urllib.error import HTTPError
 from urllib.parse import urlencode, urlsplit
+from urllib.request import Request, urlopen
 from urllib.robotparser import RobotFileParser
 
 from hazard_map import web as asked
@@ -25,7 +31,7 @@ ROBOT = "opengovernancelab-tvilling-pack"
 NAME = {"User-Agent": f"{ROBOT}/{__version__}"}
 PAGE = 1000  # features in one answer from a map service
 
-__all__ = ["SourceError", "Web"]
+__all__ = ["Patience", "SourceError", "Web"]
 
 
 def without_question(text: str) -> str:
@@ -33,19 +39,53 @@ def without_question(text: str) -> str:
     return re.sub(r"\?\S+", "?…", text)
 
 
+@dataclass
+class Patience:
+    """For one source: how long one answer may take, and until when it is asked again (``time.monotonic``). The waits grow, and the last one is used for the rest."""
+    until: float
+    timeout: float = 300.0
+    waits: tuple[float, ...] = (30.0, 60.0, 120.0, 300.0, 600.0)
+
+
+def status_of(error: BaseException) -> int | None:
+    return error.__cause__.code if isinstance(error.__cause__, HTTPError) else None
+
+
+def _once(address: str, headers: dict[str, str], timeout: float) -> bytes:
+    try:
+        with urlopen(Request(address, headers=headers), timeout=timeout) as answer:
+            return answer.read()
+    except (OSError, HTTPException) as error:
+        raise SourceError(f"{without_question(address)} could not be read: {type(error).__name__}: {error}") from error
+
+
+def again(get: Callable[[], bytes], patience: Patience) -> bytes:
+    """Ask, and ask again after a while when the source did not answer. A refusal (403) or a page that is not there is an answer, and is not asked for again."""
+    waits = chain(patience.waits, repeat(patience.waits[-1]))
+    while True:
+        try:
+            return get()
+        except SourceError as error:
+            code, wait = status_of(error), next(waits)
+            if (code is not None and 400 <= code < 500 and code != 429) or (time.monotonic() + wait > patience.until):
+                raise
+            print(f"{str(error)[-200:]}. Asked again in {wait:.0f} seconds.", file=sys.stderr, flush=True)
+            time.sleep(wait)
+
+
 class Web:
     def __init__(self, cache: Path | None = None) -> None:
         self.cache = cache
         self.pauses: dict[str, float] = {}  # seconds between two questions to a host whose robots.txt asks for it
 
-    def bytes(self, address: str, timeout: float = 120.0, headers: dict[str, str] | None = None) -> bytes:
+    def bytes(self, address: str, timeout: float = 120.0, headers: dict[str, str] | None = None, patience: Patience | None = None) -> bytes:
         name = hashlib.sha256(address.encode("utf-8")).hexdigest()[:24]
-
 
         def fetch() -> bytes:
             time.sleep(self.pauses.get(urlsplit(address).netloc, 0))
             try:
-                return asked.fetch(address, headers={**NAME, **(headers or {})}, timeout=timeout)
+                asking = {**NAME, **(headers or {})}
+                return again(lambda: _once(address, asking, patience.timeout), patience) if patience else asked.fetch(address, headers=asking, timeout=timeout)
             except SourceError as error:
                 raise SourceError(without_question(str(error))) from error.__cause__
         return asked.kept(self.cache, name, fetch)
@@ -58,10 +98,10 @@ class Web:
             raise SourceError(f"{site}/robots.txt closes {', '.join(closed)} to programs")
         self.pauses[urlsplit(site).netloc] = float(rules.crawl_delay(ROBOT) or 0)
 
-    def json(self, address: str, **question: Any) -> Any:
+    def json(self, address: str, patience: Patience | None = None, **question: Any) -> Any:
         whole = f"{address}?{urlencode(question)}" if question else address
         try:
-            return json.loads(self.bytes(whole, headers={"Accept": "application/json"}))
+            return json.loads(self.bytes(whole, headers={"Accept": "application/json"}, patience=patience))
         except ValueError as error:
             raise SourceError(f"{without_question(whole)[:200]} did not answer with JSON") from error
 
