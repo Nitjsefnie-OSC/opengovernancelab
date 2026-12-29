@@ -276,6 +276,39 @@ def test_a_law_and_a_service_show_the_open_hearings_that_lead_to_them_and_nothin
     assert view(tmp_path, about, "law", "law:2", body, TODAY) == "INGEN"
 
 
+AREAS = {"service_type:barnehageplass": "service_area:barnehage", "service_type:plass-i-sykehjem": "service_area:omsorgstjenester"}
+BY_AREA = Reader(LAWS, [{**s, "service_area_id": AREAS.get(s["id"])} for s in SERVICES], {"law:2005-06-17-64": DUTY_SECTIONS})
+
+
+def test_a_word_for_a_service_says_the_service_area_and_null_where_the_service_has_none():
+    assert [(s["word"], s["service_area_id"]) for s in BY_AREA.read("Barnehageplass, sykehjem og støtte til pårørende")["service_words"]] == [
+        ("Barnehageplass", "service_area:barnehage"), ("sykehjem", "service_area:omsorgstjenester"), ("pårørende", None)]
+
+
+@pytest.mark.skipif(NODE is None, reason="node is needed to run the page's own functions")
+def test_a_topic_lists_the_open_hearings_on_its_laws_and_on_the_services_of_its_area_and_says_why(tmp_path: Path):
+    """Issue #1022: barnehage said that none was found while one on barnehageplass was open."""
+    def row(number: int, title: str, deadline: str) -> dict:
+        return {**open_hearing(number, title, deadline), **BY_AREA.read(title)}
+    rows = [row(1, "Lovfestet rett til barnehageplass", "2027-01-19T23:59:00+01:00"), row(2, "Barnehageplass til alle", "2027-01-02T23:59:00+01:00"),
+            row(3, "Endringer i barnehageloven", "2027-01-08T23:59:00+01:00"), row(4, "Støtte til pårørende", "2027-01-08T23:59:00+01:00")]
+    body = {"data": {"storting_hearings": rows, "ministry_consultations": None}}
+    shows = "(function (topic, body, now) { return topicPages.parts.lawsOf(topic, body, now); })"
+
+    def page(laws: list[str], area: str | None, given: dict | None = body) -> str:
+        return view(tmp_path, shows, {"laws": [{"id": law, "title": "En lov", "short_title": None} for law in laws], "service_area_id": area}, given, TODAY)
+    kindergarten = page(["law:2005-06-17-64"], "service_area:barnehage")
+    assert "Åpne høringer på området" in kindergarten and "Vi fant ingen" not in kindergarten and "til alle" not in kindergarten and "pårørende" not in kindergarten   # the second is over
+    assert kindergarten.index("Endringer i barnehageloven") < kindergarten.index("Lovfestet rett")   # the nearest deadline first
+    assert "«barnehageplass» kan høre til tjenesten" in kindergarten and "Lover teksten nevner: barnehageloven" in kindergarten and "Tjenestelisten er skrevet av KI" in kindergarten
+    assert kindergarten.count("Ikke validert") == 3   # over the list, and on each row
+    care = page(["law:1"], "service_area:omsorgstjenester")
+    assert "barnehage" not in care and "Vi fant ingen åpen høring som nevner lovene eller en tjeneste på området i tittelen eller omtalen. Det kan likevel finnes en." in care
+    no_area = page(["law:1"], None)   # a service without an area, and a topic without one, are not the same area
+    assert "Åpne høringer om lovene" in no_area and "pårørende" not in no_area and "nevner lovene i tittelen" in no_area
+    assert "Høringene er ikke med akkurat nå." in page(["law:1"], None, None)
+
+
 def test_the_front_page_and_the_page_of_the_stortings_decisions_ask_for_them():
     source = ROOT / "site" / "portal" / "src"
     assert 'hearingsNow(answer, FIRST_THING[role] === "kommune")' in (source / "front.js").read_text("utf-8") and "hearingsNow(answer, false)" in (source / "storting.js").read_text("utf-8")

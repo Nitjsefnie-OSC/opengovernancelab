@@ -223,7 +223,7 @@ const floorPage = (() => {
     visit("SIM Norge: gulvet først");
     if (!(body.data.floor || []).length) return simPage.open();
     const page = draw(body, cases && cases.data.find(c => c.case === "ferdige-boenheter")), node = page.node(parts.filter(Boolean));
-    show(trailBar(), node); page.start();
+    show(trailBar(), node); foot(body); page.start();
   } };
 })();
 // The two ways into SIM Norge, the floor first.
