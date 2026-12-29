@@ -53,12 +53,11 @@ def has_page(site: Path) -> bool:
     return (site / "src" / "page.html").is_file()
 
 
-def lead_front_here(out: Path) -> None:
-    """Lets ``index.html`` lead on to ``/tvilling/``. Called when that page has been written, and only then."""
-    page = (out / "index.html").read_text("utf-8")
+def lead_front_here(page: str) -> str:
+    """The portal's page (``index.html``), leading on to ``/tvilling/``. Used when that page has been written, and only then."""
     if page.count(HEAD) != 1:
         raise TvillingError("index.html has no single place in its head for the way to the front page")
-    (out / "index.html").write_text(page.replace(HEAD, HEAD + TO_FRONT), "utf-8")
+    return page.replace(HEAD, HEAD + TO_FRONT)
 
 
 def write(out: Path, site: Path, portal_site: Path, pack_folder: Path | None = None) -> dict[str, Any]:

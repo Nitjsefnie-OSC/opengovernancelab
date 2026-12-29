@@ -41,27 +41,23 @@ const { chromium } = require("playwright");
 """
 
 
-def test_the_way_is_put_in_once_and_only_where_it_belongs(tmp_path: Path):
+def test_the_way_is_put_in_once_and_only_where_it_belongs():
     whole = page(ROOT / "site" / "portal")
-    (tmp_path / "index.html").write_text(whole, "utf-8")
-    tvilling.lead_front_here(tmp_path)
-    led = (tmp_path / "index.html").read_text("utf-8")
+    led = tvilling.lead_front_here(whole)
     assert led.replace(tvilling.TO_FRONT, "", 1) == whole and led.index(tvilling.TO_FRONT) < led.index("<title>")
-    (tmp_path / "index.html").write_text("<!doctype html><title>portal</title>", "utf-8")
     with pytest.raises(tvilling.TvillingError):
-        tvilling.lead_front_here(tmp_path)
+        tvilling.lead_front_here("<!doctype html><title>portal</title>")
 
 
 def test_the_export_leads_there_only_when_the_page_was_written():
     code = re.sub(r"\s+", " ", (ROOT / "core" / "publish" / "ogl_publish" / "export.py").read_text("utf-8"))
-    assert 'if "files" in new_surfaces[tvilling.FOLDER]: tvilling.lead_front_here(out)' in code and code.count("lead_front_here") == 1
+    assert 'if "files" in new_surfaces[tvilling.FOLDER]: (out / "index.html").write_text(tvilling.lead_front_here(' in code and code.count("lead_front_here") == 1
 
 
 def test_nothing_after_the_sign_leads_to_the_new_page_and_an_old_address_stays(tmp_path: Path):
     if not shutil.which("node") or run_node("require('playwright')", cwd=tmp_path).returncode:
         pytest.skip("Playwright is not here")
-    (tmp_path / "index.html").write_text(page(ROOT / "site" / "portal").replace(READER, NO_BUILD), "utf-8")
-    tvilling.lead_front_here(tmp_path)
+    (tmp_path / "index.html").write_text(tvilling.lead_front_here(page(ROOT / "site" / "portal").replace(READER, NO_BUILD)), "utf-8")
     (tmp_path / "tvilling").mkdir()
     (tmp_path / "tvilling" / "index.html").write_text("<!doctype html><title>ny</title>", "utf-8")
     server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(tmp_path)))
