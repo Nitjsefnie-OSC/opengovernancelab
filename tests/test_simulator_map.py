@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 
 import pytest
 
@@ -135,19 +136,38 @@ class Whole:
         return self.tables[name]
 
 
-def test_the_constitutions_words_are_looked_up_and_an_act_a_whole_build_lacks_is_left_out():
+def test_the_constitutions_words_are_looked_up_and_an_act_a_whole_build_lacks_is_named():
     grounded = [{"id": r["key"], "laws": [law for law in r["laws"] if law["document_id"] == CONSTITUTION]} for r in ROWS]
     grounded = [r for r in grounded if r["laws"]]
     words = {law["place"]: law["quote"] for r in grounded for law in r["laws"]}
     assert len(grounded) == 2 and not [law for r in ROWS for law in r["laws"] if law["document_id"] == "law:1814-05-17"]
 
-    kept, changed = step._laws(Whole(words), grounded, every=True)
+    kept, changed = step._laws(Whole(words), grounded)
     assert changed == [] and all(law["section_id"] for laws in kept.values() for law in laws)
     assert {law["url"] for laws in kept.values() for law in laws} == {"https://lovdata.no/lov/1814-05-17/§26", "https://lovdata.no/lov/1814-05-17/§112"}
 
-    kept, changed = step._laws(Whole(dict.fromkeys(words, "Andre ord.")), grounded, every=True)
+    kept, changed = step._laws(Whole(dict.fromkeys(words, "Andre ord.")), grounded)
     assert len(changed) == 2 and not any(kept.values())
 
-    short = [{"id": "usa", "laws": [{**grounded[0]["laws"][0], "document_id": "law:1814-05-17"}]}]
-    assert step._laws(Whole(words), short, every=True) == ({"usa": []}, [short[0]["laws"][0]["title"]])
-    assert step._laws(Whole(words, ids=("law:2001-01-01-1",)), short, every=True)[1] == []      # a small build cannot tell
+
+
+@pytest.mark.parametrize("kind", [simulator.EVENT, simulator.FLOOR, simulator.MAP])
+def test_any_act_a_simulator_row_names_and_a_whole_build_lacks_is_found(kind):
+    rows = [r for r in DRAFTS if r["kind"] in (simulator.EVENT, simulator.FLOOR, simulator.MAP)]
+    acts = tuple(sorted({law["document_id"] for r in rows for law in r["laws"]} | {CONSTITUTION}))
+    assert step._unknown_acts(Whole({}, ids=acts), rows) == []
+    row = copy.deepcopy(next(r for r in rows if r["kind"] == kind and r["laws"]))
+    row["laws"][0]["document_id"] = "law:1814-05-17"
+    assert step._unknown_acts(Whole({}, ids=acts), [row]) == [(row["id"], "law:1814-05-17")]
+    assert step._unknown_acts(Whole({}, ids=("law:2001-01-01-1",)), [row]) == []      # a small build cannot tell
+
+
+def test_every_act_a_simulator_row_names_is_written_as_the_build_writes_ids():
+    """Without Lovdata's packs: an id with no number at the end, as the Grunnlov had in one row, names no document."""
+    ids = {(r["id"], law["document_id"]) for r in DRAFTS for law in r.get("laws", [])}
+    assert not [(row, act) for row, act in ids if not re.fullmatch(r"(law|forskrift):\d{4}-\d{2}-\d{2}-\d+", act)]
+
+
+def test_a_whole_build_stops_on_an_act_it_lacks(tmp_path, monkeypatch):
+    monkeypatch.setattr(step, "CONSTITUTION", "law:2001-01-01-1")      # an act make_build has stands in for the sign of a whole build
+    assert "simulator: every act a row names is a document in the build" in failed(built(tmp_path))
