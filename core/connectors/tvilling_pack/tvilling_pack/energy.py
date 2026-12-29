@@ -8,7 +8,7 @@ import re
 import sys
 import time
 import zipfile
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date, datetime, timezone
 from typing import Any
 from xml.etree import ElementTree
@@ -109,20 +109,26 @@ STATNETT = ["Statnett", "https://www.statnett.no/for-aktorer-i-kraftbransjen/tal
 STATNETT_SECONDS = 1800
 ENERGY_CHARTS_SECONDS = 3600  # on 29 December 2026 it gave no answer from 04:16 to 04:53 UTC, nor just after 06. The run waits an hour for it, and then asks Statnett
 QUARTERS_A_WEEK, QUARTERS_A_YEAR = 4 * 24 * 7, 4 * 24 * 365
+ENOUGH = 0.98  # of the quarters of a month
 STILL = 0.0005  # GW: less than this is no flow
 OSLO = ZoneInfo("Europe/Oslo")
 
 
-def _link(about: dict[str, Any], flow: list[float | None], when: list[datetime], last: int, first_year: int, since: date | None) -> dict[str, Any]:
+def _link(about: dict[str, Any], flow: list[float | None], when: list[datetime], last: int, first_year: int, whole_months: bool) -> dict[str, Any]:
     """``m``: GWh out and in for each month from ``m0`` on. ``h``: MW out, hour by hour for the last week. ``ut`` and ``inn``: per cent of the last year, or of the time since ``since``.
-    ``flow`` is in GW, and import is positive. A month that was under way when the figures begin is not a month."""
+    ``flow`` is in GW, and import is positive. With ``whole_months`` the figures may begin or stop inside a month: such a month is not shown, for its sum would be too low."""
     sums: dict[int, list[float]] = {}
     for at in range(last + 1):
         if (gigawatt := flow[at]) is not None:
             month = sums.setdefault((when[at].year - first_year) * 12 + when[at].month - 1, [0.0, 0.0])
             month[gigawatt >= 0] += abs(gigawatt) / 4
-    if since and since.day > 1:
-        sums.pop((since.year - first_year) * 12 + since.month - 1, None)
+    if whole_months:
+        asked = Counter((moment.year - first_year) * 12 + moment.month - 1 for moment in when[:last + 1])
+        begins = (when[0].year - first_year) * 12 + when[0].month - 1
+        if when[0].day > 1:
+            sums.pop(begins, None)
+        measured = Counter((when[at].year - first_year) * 12 + when[at].month - 1 for at in range(last + 1) if flow[at] is not None)
+        sums = {month: sums[month] for month in sums if measured[month] >= ENOUGH * asked[month]}
     start = last - QUARTERS_A_WEEK + 1
     hours = [[v for v in flow[start + 4 * h:start + 4 * h + 4] if v is not None] for h in range(24 * 7)]
     year = [v for v in flow[max(0, last - QUARTERS_A_YEAR):last + 1] if v is not None]
@@ -134,7 +140,7 @@ def _link(about: dict[str, Any], flow: list[float | None], when: list[datetime],
             "now": None if flow[last] is None else round(-1000 * flow[last]), "ut": share(lambda v: v < -STILL), "inn": share(lambda v: v > STILL), "top": [round(-1000 * min(year)), round(1000 * max(year))]}
 
 
-def _layer(by: list[str], seconds: list[int], flows: dict[str, list[float | None]], first_year: int) -> dict[str, Any]:
+def _layer(by: list[str], seconds: list[int], flows: dict[str, list[float | None]], first_year: int, whole_months: bool = False) -> dict[str, Any]:
     """The page's file. ``by`` is who measured or published the flow, by name and address: the page names it."""
     if len(seconds) <= QUARTERS_A_WEEK or any(b - a != 900 for a, b in zip(seconds[-QUARTERS_A_WEEK:], seconds[-QUARTERS_A_WEEK + 1:])):
         raise SourceError(f"{by[0]} does not answer with a figure for every quarter of an hour")
@@ -145,7 +151,7 @@ def _layer(by: list[str], seconds: list[int], flows: dict[str, list[float | None
     when = [datetime.fromtimestamp(second, OSLO) for second in seconds]
     since = when[0].date() if last < QUARTERS_A_YEAR else None
     return {"by": by, "since": since and since.isoformat(), "t": when[last].isoformat(), "m0": f"{first_year}-01", "h0": when[last - QUARTERS_A_WEEK + 1].isoformat(),
-            "links": [_link(about, flows[about["id"]], when, last, first_year, since) for about in LINKS]}
+            "links": [_link(about, flows[about["id"]], when, last, first_year, whole_months) for about in LINKS]}
 
 
 def _energy_charts(web: Web, today: date) -> dict[str, Any]:
@@ -166,8 +172,9 @@ BORDERS = {"dk": {("NO2", "DK1")}, "nl": {("NO2", "NL")}, "de": {("NO2", "DE")},
 
 
 def _statnett(web: Web, today: date) -> dict[str, Any]:
-    """The flow Statnett publishes for each border, for every quarter of an hour since 27 January 2026. MW, and out of the first area is positive. It is asked for what has been
-    updated since the first of January last year, which is all that was measured since then and a little more. Statnett calls this question temporary."""
+    """The flow Statnett publishes for each border. MW, and out of the first area is positive. Some borders have one figure for each hour until 2025, and then one for each quarter.
+    It is asked for everything updated since the first of January last year. On 29 December 2026 that was all it had, back to January 2024, 335 MB in seven minutes. Statnett calls
+    this question temporary."""
     start = datetime(today.year - 1, 1, 1, tzinfo=OSLO)
     web.robots(STATNETT_DATA, "/restapi/PhysicalFlow/GetTranFlowUpdatedSince")
     body = web.bytes(f"{STATNETT_DATA}/restapi/PhysicalFlow/GetTranFlowUpdatedSince?UpdatedSince={start.astimezone(timezone.utc):%Y-%m-%dT%H:%M:%SZ}",
@@ -175,20 +182,28 @@ def _statnett(web: Web, today: date) -> dict[str, Any]:
     if not body.rstrip().endswith(b"]"):
         raise SourceError("Statnett's answer is not a whole list")
     border = {pair: (country, 1) for country, pairs in BORDERS.items() for pair in pairs} | {pair[::-1]: (country, -1) for country, pairs in BORDERS.items() for pair in pairs}
-    found: dict[int, dict[str, dict[frozenset[str], float]]] = defaultdict(lambda: defaultdict(dict))
+    borders: dict[tuple[str, int], dict[int, dict[int, float]]] = defaultdict(lambda: defaultdict(dict))  # by country and which border, and by day: the second and the MW
     for m in re.finditer(rb"\{[^{}]*\}", body):  # one row at a time: a year is some hundred megabytes, most of it between other countries
         if b'"NO' not in m[0]:
             continue
         row = json.loads(m[0])
         pair = (row["OutAreaElspotId"], row["InAreaElspotId"])
-        if pair in border and row["Value"] is not None and row["MeasureDate"] >= start.timestamp() * 1000:
+        if pair in border and row["Value"] is not None:
             country, way = border[pair]
-            found[int(row["MeasureDate"] // 1000)][country][frozenset(pair)] = way * row["Value"]
+            second = int(row["MeasureDate"] // 1000)
+            borders[country, hash(frozenset(pair))][second // 86400][second] = way * row["Value"]
+    found: dict[int, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
+    for (country, _), days in borders.items():
+        for measured in days.values():
+            hourly = all(second % 3600 == 0 for second in measured)  # a figure for an hour is the mean of it, and holds for each of its quarters
+            for second, megawatt in measured.items():
+                for quarter in range(4 if hourly else 1):
+                    found[second + 900 * quarter][country].append(megawatt)
     if not found:
         raise SourceError("Statnett gave no flow over the Norwegian borders")
     seconds = list(range(min(found), max(found) + 1, 900))
-    whole = lambda at, country: -sum(found[at][country].values()) / 1000 if at in found and len(found[at][country]) == len(BORDERS[country]) else None  # noqa: E731
-    return _layer(STATNETT, seconds, {about["id"]: [whole(at, about["id"]) for at in seconds] for about in LINKS}, datetime.fromtimestamp(seconds[0], OSLO).year)
+    whole = lambda at, country: -sum(found[at][country]) / 1000 if at in found and len(found[at][country]) == len(BORDERS[country]) else None  # noqa: E731
+    return _layer(STATNETT, seconds, {about["id"]: [whole(at, about["id"]) for at in seconds] for about in LINKS}, datetime.fromtimestamp(seconds[0], OSLO).year, whole_months=True)
 
 
 def cables(web: Web, today: date) -> dict[str, Any]:

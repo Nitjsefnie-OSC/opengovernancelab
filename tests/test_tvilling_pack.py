@@ -405,6 +405,23 @@ def test_a_country_has_no_figure_when_one_of_its_borders_has_none(clock: Clock, 
     assert by["se"] is None and by["fi"] == 100
 
 
+def test_a_figure_for_an_hour_holds_for_the_whole_hour(clock: Clock, monkeypatch: pytest.MonkeyPatch):
+    """Statnett has one figure an hour for Sweden until September 2025. Counted as a quarter it made the flow four times too small."""
+    hourly = [row for row in statnett() if row["InAreaElspotId"][:2] != "SE" or row["MeasureDate"] % 3_600_000 == 0 or row["MeasureDate"] > 1000 * datetime(2026, 3, 1, tzinfo=UTC).timestamp()]
+    with Fake({UPDATED: [hourly]}) as fake:
+        monkeypatch.setattr(energy, "STATNETT_DATA", fake.address)
+        by = {link["id"]: link["m"][1] for link in energy._statnett(Web(), date(2026, 3, 8))["links"]}
+    assert by["se"] == [400 * 24 * 28 / 1000, 0.0] and by["fi"] == [100 * 24 * 28 / 1000, 0.0]
+
+
+def test_a_month_with_a_hole_in_it_has_no_sum(clock: Clock, monkeypatch: pytest.MonkeyPatch):
+    gone = [1000 * datetime(2026, 2, day, tzinfo=UTC).timestamp() for day in (10, 12)]
+    with Fake({UPDATED: [[row for row in statnett() if row["InAreaElspotId"] != "FI" or not gone[0] < row["MeasureDate"] < gone[1]]]}) as fake:
+        monkeypatch.setattr(energy, "STATNETT_DATA", fake.address)
+        by = {link["id"]: link["m"][1] for link in energy._statnett(Web(), date(2026, 3, 8))["links"]}
+    assert by["fi"] is None and by["de"] is not None
+
+
 @pytest.mark.parametrize("said", [403, {"Message": "gone"}, [], statnett(3), b'[{"OutAreaElspotId":"NO2"'])
 def test_an_answer_from_statnett_that_is_no_flow_is_not_used(clock: Clock, monkeypatch: pytest.MonkeyPatch, said: Any):
     with Fake({UPDATED: [said]}) as fake, pytest.raises(SourceError):
