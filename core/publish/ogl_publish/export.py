@@ -39,7 +39,7 @@ API answers from is also written as a folder of JSON files, shaped by what the p
     data/pyramid.json          every law and regulation with what stands under it, by layer and ministry, for the pyramid in Utforsk
     data/pyramid_picture.json  the part of it the small pyramid on the front page draws
     data/state_budget.json     the state budget by chapter and post, spending and income, this year and the next; only when the build has it
-    data/reference_series.json  oil and gas, and electricity, year by year, with the publishers' own forecasts; only when the build has them
+    data/reference_series.json  oil and gas, electricity, fish and minerals, year by year, with the publishers' own forecasts; only when the build has them
     data/service_use.json      the users of eleven public services by age, what one costs, and the hours worked since 1970; only when the build has them
     data/simulator.json        what SIM Norge starts from: figures with their sources, and every assumption an AI wrote; only when the build has it
     data/catalogue_services.json  the services registered in Felles datakatalog
