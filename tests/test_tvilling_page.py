@@ -15,6 +15,7 @@ import pytest
 
 from ogl_publish.portal import served
 
+from node_script import run_node
 from test_portal_layout import Quiet
 
 SITE = Path(__file__).resolve().parents[1] / "site" / "tvilling"
@@ -79,7 +80,7 @@ const { chromium } = require("playwright");
 def test_without_its_data_the_page_says_so_and_nothing_else(tmp_path: Path):
     """What a reader meets when the files do not come: one sentence. No error in the code, no control that does nothing, and no request to anyone else."""
     node = shutil.which("node")
-    if not node or subprocess.run([node, "-e", "require('playwright')"], cwd=tmp_path, capture_output=True).returncode:
+    if not node or run_node("require('playwright')", cwd=tmp_path).returncode:
         pytest.skip("Playwright is not here")
     (tmp_path / "index.html").write_text(PAGE, "utf-8")
     (tmp_path / "look.js").write_text(LOOK, "utf-8")
