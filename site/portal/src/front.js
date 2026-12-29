@@ -496,10 +496,8 @@ async function search(asked, q) {   // asked: "alt" (everything), "section" (the
     const node = notFetched("tjenestene og kommunene", async () => { const now = beside(await lookThere()); now ? node.replaceWith(now) : node.remove(); }); return node; };
   const looking = citing ? null : lookThere();
   // The portal's own pages, the ministries, the bills and law decisions a reference names, and the consultations stand first (issue #1005).
-  const lookPages = () => lookOwn(q).catch(error => error && error.failed ? { failed: true } : null);
-  const pagesOf = got => { if (!got || !got.failed) return got ? ownBlock(got, q) : null;
-    const node = el("div", {}, ownBlock({}, q), notFetched("alle sidene som kan passe", async () => { const now = pagesOf(await lookPages()); now ? node.replaceWith(now) : node.remove(); })); return node; };
-  const lookingPages = citing ? null : lookPages();
+  // Their code comes with the first search. A file that is gone says so in its own place, and the word hits still stand.
+  const lookingPages = citing ? null : fetchPart("search").then(() => ownHits(q)).catch(error => error && error.reload ? notFetched("sidene våre som kan passe", () => location.reload(), "Last siden på nytt") : null);
   // The texts outside the sections are searched beside the sections and stand in a list of their own (issue #619). null: a build that cannot search them.
   const lookOutside = () => api("/search", { q, in: "outside_text", limit: 50 }).catch(error => error && error.failed ? { failed: true } : null);
   const asideOf = found => { if (!found || !found.failed) return found ? outsideHits(found) : null;
@@ -512,7 +510,7 @@ async function search(asked, q) {   // asked: "alt" (everything), "section" (the
   const lookingNames = all && !citing ? lookNames() : null;
   const body = await api("/search", { q, in: where, limit: 50 });
   const cited = citing ? block(await citing) : null;
-  const own = pagesOf(await lookingPages), found = looking ? await looking : null, near = beside(found), named = await lookingNames, names = namesOf(named), apart = await lookingOutside, aside = asideOf(apart), many = apart && apart.data ? apart.data.length : 0;
+  const own = await lookingPages, found = looking ? await looking : null, near = beside(found), named = await lookingNames, names = namesOf(named), apart = await lookingOutside, aside = asideOf(apart), many = apart && apart.data ? apart.data.length : 0;
   if (movedOn()) return;
   const items = body.data.map(row => where === "section"
     ? el("li", {}, link("section/" + enc(row.id), sectionLabel(row.number, row.title)),

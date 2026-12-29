@@ -1,7 +1,7 @@
 // ---- the portal's own pages in the search (issue #1005) ------------------------------------------------------------------
 // The word search reads the texts of the law. A reader who asks for a page we have, a ministry, a bill, a law decision or a
 // consultation gets the way there first, on the page of hits (front.js) and, for the pages and the ministries, while they type
-// (suggest.js).
+// (suggest.js). Both fetch this file when the reader first searches or types (core.js, fetchPart).
 //
 // `named` holds the page's own name in its forms. `linked` holds words that we have tied to it: like the lists in find.js they
 // are a DRAFT written by an AI session, unreviewed, and the page says so where one is used.
@@ -95,3 +95,16 @@ function ownBlock(got, q, now = Date.now()) {
         rest.length ? el("details", {}, el("summary", {}, "Vis " + number(rest.length) + " til"), el("ul", { class: "list" }, rest.map(h => openHearing(h, now)))) : null]
         : el("p", {}, "Ingen åpen høring har disse ordene i tittelen."), readNotes(got.hearings)));
 }
+// All of it for the page of hits. Where a list did not get through, the pages that need none stand beside a button that asks again.
+async function ownHits(q) {
+  const got = await lookOwn(q).catch(error => { if (error && error.failed) return null; throw error; });
+  if (got) return ownBlock(got, q);
+  const node = el("div", {}, ownBlock({}, q), notFetched("alle sidene som kan passe", async () => { const now = await ownHits(q); now ? node.replaceWith(now) : node.remove(); }));
+  return node;
+}
+
+let ministriesHeld = null;   // the names of the ministries, once for the visit
+const ministriesOnce = () => ministriesHeld || (ministriesHeld = api("/ministries").catch(notThere).then(body => body ? body.data : []).catch(error => { ministriesHeld = null; throw error; }));
+// The lines of the list under the search bar; `option` makes one (suggest.js).
+const ownSuggestions = (ministries, q, option) => [...ministriesFor(ministries, q).slice(0, fewer(SUGGEST.pages)).map(m => option("#departementer/" + enc(m.ministry), typedBold(m.ministry, q))),
+  ...ownPagesFor(q).map(p => option("#" + p.hash, typedBold(p.title, q), linkedWords([p], q).length ? "koblet av KI, ikke validert" : null))];
