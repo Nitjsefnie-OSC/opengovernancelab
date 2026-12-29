@@ -156,10 +156,13 @@ const READ = [
   };
 function sources() {
   const first = A.src.match(/^.*?\.(?= |$)/)?.[0] || A.src,
-    gone = ABOUT ? [...new Set((ABOUT.missing || []).map((m) => m.what))] : ["Opplysninger om når dataene ble hentet"];
+    gone = ABOUT
+      ? [...new Set((ABOUT.missing || []).map((m) => m.what + (m.source ? " (" + m.source + ")" : "")))]
+      : ["Opplysninger om når dataene ble hentet"];
   $("kfrom").textContent = (/ (er|bygger|har) |:/.test(first) ? "" : "Kilder: ") + first + " " + readOn(A.src);
   $("gone").hidden = !gone.length;
-  $("gone").textContent = "Mangler akkurat nå: " + gone.join("; ") + ".";
+  $("gone").textContent =
+    "Mangler akkurat nå: " + gone.join("; ") + "." + (ABOUT ? " Vi fikk ikke dette fra kilden da dataene ble hentet." : "");
   $("src").textContent =
     A.src +
     (A.geo
