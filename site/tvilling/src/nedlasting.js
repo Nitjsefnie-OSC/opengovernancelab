@@ -449,7 +449,8 @@ async function pack() {
     many = I.length > MAXDOCS;
     text = make();
     const len = text.length + roughly(wait, on.notes),
-      f = fitOf(len);
+      f = fitOf(len),
+      pages = Math.max(1, Math.round(len / 2800));
     meter.className = "fitb " + f[1];
     meter.setAttribute("aria-busy", busy);
     meter.replaceChildren(
@@ -461,8 +462,8 @@ async function pack() {
         "Omtrent " +
           about(tokensOf(len)) +
           " tokens (biter av ord, slik KI teller), eller " +
-          nf(Math.max(1, Math.round(len / 2800))) +
-          (Math.round(len / 2800) > 1 ? " sider" : " side") +
+          nf(pages) +
+          (pages > 1 ? " sider" : " side") +
           ". Dette er anslag, og grensene for fargene er våre egne.",
       ),
       ...(busy
