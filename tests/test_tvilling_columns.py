@@ -472,6 +472,9 @@ def test_what_was_not_read_is_not_counted_as_none():
     assert 'lok ? nf(lok.length) : "Ikke lest"' in desk and 'L ? nf(L.length) : "Ikke lest"' in desk and desk.count(": notRead(),") == 2
     if (SRC / "vindu-innhold.js").is_file():
         assert "const L = await readLok(r.code);" in _code("vindu-innhold.js") and "!L ? notRead() : ulist(" in _code("vindu-innhold.js")
+    several = _code("kart-filter.js")
+    assert "noOwn: !own0," in side and "noOwn: P.some((p) => p.noOwn)," in several and 'A.noOwn && i === 2 ? "–" : nf(N[i])' in side
+    assert ': !read ? "Ikke lest" : read < C.length ? "Ikke funnet hos de " + nf(read) + " vi har lest" : "Ikke funnet"' in several and "...(has ? [[nf(sum(" in several
     assert 'if (!own0) toast("Kommunens egne forskrifter kom ikke fram.' in side
     assert 'read ? nf(fnd.length) + " av " + nf(q.sv.length) : "Ikke lest"' in desk and "q.sv.length && read ? [" in desk and 'read ? "ikke funnet" : "ikke lest"' in desk
     assert 'svN ? nf(svN) : "–"' in desk and 'svcOf(i) ? [nf(svcOf(i)), "tjenester vi har funnet"' in desk
