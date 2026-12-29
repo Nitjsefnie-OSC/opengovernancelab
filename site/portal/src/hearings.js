@@ -23,7 +23,7 @@ const dayAndHour = when => { const m = /T(\d{2}):(\d{2})/.exec(when || ""); retu
 const hearingCount = n => number(n) + (n === 1 ? " høring" : " høringer");
 // The KOSTRA functions of a service word, from SSB's own list (issue #1164); null in a build without the list, which says nothing either way.
 const functionsOf = s => !s.kostra_functions ? null : !s.kostra_functions.length ? " (ingen KOSTRA-funksjon i SSBs liste)"
-  : " (" + (s.kostra_functions.length === 1 ? "KOSTRA-funksjon " : "KOSTRA-funksjonene ") + s.kostra_functions.map(f => f.code + " " + f.label).join(", ") + " i SSBs liste)";
+  : " (" + (s.kostra_functions.length === 1 ? "KOSTRA-funksjon " : "KOSTRA-funksjonene ") + s.kostra_functions.map(f => f.code + " «" + f.label + "»").join(", ") + " i SSBs liste)";
 // Why a row is marked, in the words the mark rests on. It is the project's own reading and says so beside every row.
 function kommuneSigns(h) {
   const parts = [];

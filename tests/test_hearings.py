@@ -568,7 +568,7 @@ def test_a_hearing_on_paaroerende_stands_on_omsorg_by_its_function_and_not_on_ba
     def page(topic: str) -> str:
         return view(tmp_path, shows, {"laws": [], "service_area_id": None, "functions": TOPICS[topic]}, body, TODAY)
     care = page("omsorg")
-    assert "Åpne høringer på området" in care and "pårørende" in care and "KOSTRA-funksjon 258 SSBs navn på 258 i SSBs liste" in care
+    assert "Åpne høringer på området" in care and "pårørende" in care and "KOSTRA-funksjon 258 «SSBs navn på 258» i SSBs liste" in care
     assert "En tjeneste hører til temaet når den har en av temaets KOSTRA-funksjoner (234, 253, 257, 258, 261) i SSBs liste." in care and "Ikke validert" in care
     kindergarten = page("barnehage")
     assert "pårørende" not in kindergarten and "Vi fant ingen åpen høring som nevner lovene eller en tjeneste på området" in kindergarten
