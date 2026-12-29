@@ -59,7 +59,7 @@ function shortGroups(root) {
   return { always, groups: groups.filter(g => g.lines.length) };
 }
 function shortSource() {
-  const pill = document.getElementById("status"), from = view.querySelector(".sources"), plain = plainAddress(location.hash, documentHere());
+  const pill = document.getElementById("status"), from = view.querySelector(SOURCE_LINE), plain = plainAddress(location.hash, documentHere());
   return (from ? oneLine(from).replace(/\.$/, "") + ". " : "") + "Hentet via Forvaltningstvilling Norge, et privat initiativ: " + hereIs() + " (" + new Date().toLocaleDateString("nb-NO") + (pill && !pill.hidden ? "; " + pill.textContent.replace(" · ", ", ") : "") +
     ")." + (plain ? " For en KI-assistent: " + plain + " ." : "") + " «Ikke validert» betyr at ingen fagperson har gått gjennom det. Notatet er ikke en juridisk vurdering.";
 }
