@@ -228,7 +228,8 @@ def test_a_layer_on_the_map_says_when_it_was_read():
     assert 'lagRead = (k) => dayRead(HAZ4.includes(k) ? MAP?.read : ABOUT?.outside_files?.["lag-" + k + ".json"] || ABOUT?.outside_read_on);' in layers and "read: m.read," in page
     assert 'NOLAG.has(k) ? "Dette laget kom ikke fram. Slå det av og på for å prøve igjen. " : "Henter … "' in layers and "NOLAG.add(k);" in layers
     state = _code("tilstand.js")   # what is missing is named with its source, and with a reason only when the build has one
-    assert 'm.what + (m.source ? " (" + m.source + ")" : "")' in state and '(layers ? " kartlag" : " kartlag og tall")' in state
+    assert 'm.what + (m.source ? " (" + m.source + ")" : "")' in state and '(layers ? " kartlag" : " kartlag og tall")' in state and '/lag-(?!ref|folk)|krets-|farekart/.test(m.file || "")' in state   # those two are figures
+    assert 'const D = k === "oil" || KR[k] ? { L: [] } : LAG[k];' in layers, "the neighbourhoods say what to do, and not that they are on their way"
     assert 'not_read: "Vi fikk ikke dette fra kilden da dataene ble hentet.",' in state and '"": "Dette er ikke med i denne utgaven.",' in state
     assert "mx = wide ? most(\"k\") : lev === \"b\" ? most(\"b\")" in page, "the size of a sign follows the largest kommune in the data"
 
