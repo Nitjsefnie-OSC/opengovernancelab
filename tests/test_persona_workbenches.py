@@ -294,7 +294,16 @@ def test_a_law_with_only_the_fylkeskommunes_sections_and_one_without_them_say_so
 
 @needs_node
 def test_oslo_is_a_fylkeskommune_too_so_every_section_stays_there():
-    assert bench_duties(MIXED, "0301", "[m.duties.length, m.county.length, foundWords(m, lawNames(m))]") == [4, 0, "Et program har funnet 4 paragrafer i Prøveloven som kan legge en plikt på kommunen."]
+    why = "ser ut til å gjelde bare fylkeskommunen, og er med her fordi Oslo er det eneste fylket som ikke er en fylkeskommune, etter kommuneloven § 3-1."
+    found = "Et program har funnet 4 paragrafer i Prøveloven som kan legge en plikt på kommunen."
+    assert bench_duties(MIXED, "0301", "[m.duties.length, m.county.length, foundWords(m, lawNames(m)), textWith([])[0]]") == [4, 0, f"{found} 1 av de 4 {why}",
+        f"Ingen av de 4 mulige pliktene et program har funnet i Prøveloven, er valgt. Det betyr ikke at ingen av dem gjelder. 1 av de 4 {why}"]
+    assert bench_duties(["kommune"] * 4, "0301", "foundWords(m, lawNames(m))") == found   # nothing to explain
+    assert [bench_duties(["fylkeskommune"] * n, "0301", "countyWords(m)") for n in (1, 2)] == [f" Den {why}", f" Alle {why}"]
+    # On the page the name of the section is the link to it, and a text without it is left as it is.
+    linked = bench_duties(MIXED, "0301", "(() => { globalThis.link = (to, words) => ({ to, words }); globalThis.enc = String; return [ruleLinked(foundWords(m, lawNames(m))), ruleLinked('Uten.')]; })()")
+    assert linked[0][1] == {"to": "section/section:2018-06-22-83:kapittel-1-kapittel-3-paragraf-1", "words": "kommuneloven § 3-1"} and linked[0][2] == "." and linked[1] == "Uten."
+    assert "ruleLinked(foundWords(m, laws))" in PAGE
 
 
 def firm_form(n: int, title: str, **content) -> dict:
@@ -725,6 +734,17 @@ def test_a_section_with_no_eu_act_says_what_its_whole_document_says_of_itself():
     own = [{"act": "32008r1331", "mentions": 1, "carries_out": 1, "names": 0}]
     assert says not in section_report("said().join(' ')", section=regulation, acts=own, documentCarriesOut=28)
     assert section_report("documentCarriesOut({ kind: 'law' }, 1)") == "Loven sier selv at den gjennomfører 1 EU-rettsakt. Vi vet ikke om den har noe med paragrafen å gjøre."
+
+
+@needs_node
+@pytest.mark.parametrize(("levels", "title", "one", "words"), [
+    (["fylkeskommune"], "mulige plikter for fylkeskommunen i paragrafen", "mulig plikt for fylkeskommunen i paragrafen", "«fylkeskommunen skal»"),
+    (["kommune"], "mulige plikter for kommunen i paragrafen", "mulig plikt for kommunen i paragrafen", "«kommunen skal»"),
+    (["fylkeskommune+kommune"], "mulige plikter for kommunen i paragrafen", "mulig plikt for kommunen i paragrafen", "«kommunen skal»")])
+def test_a_duty_of_the_fylkeskommune_alone_is_not_called_the_kommunes(levels: list[str], title: str, one: str, words: str):
+    """What QA and the builder left from PR #1178 (issue #1023)."""
+    rows = [{"levels": level, "statements": [{"sentence": "Fylkeskommunen skal prøve."}]} for level in levels]
+    assert section_report("(l => [l.title, l.one, l.short[0].text])(layer('plikter'))", duties=rows) == [title, one, f"1 setning i paragrafen har ord som {words}."]
 
 
 @needs_node
