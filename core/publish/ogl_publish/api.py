@@ -1695,7 +1695,10 @@ def kommuner(request: Request) -> Answer:
 
 
 PRODUCTION_IS = ("Running cost is what the kommune spent on producing the service in the accounting year: its own production and what it bought in place of it "
-                 "(SSB's KOSTRA, table 12367, the kommune with its enterprises). Payouts to people stand apart and are not in it. Which KOSTRA functions make "
+                 "(SSB's KOSTRA, table 12367, the kommune with its enterprises), never more than SSB's gross running expenditure less transfers (AGD10 less AG34), "
+                 "so that what the kommune and its enterprises sell to each other is not counted twice. Payouts to people stand apart and are not in it. "
+                 "Refunds from the state, fylkeskommuner and other kommuner (AG9) are not taken off, and are given beside it: a kommune that runs a service "
+                 "for its neighbours and is paid back has the whole service in its running cost. Which KOSTRA functions make "
                  "up a service, what is a payout and what is counted, is this project's own list, and nobody who knows the field has reviewed it. The "
                  "cost of administration is shown by itself and is not spread over the services, so what a service costs in full is higher. The "
                  "national figure is the sum of the kommuner whose payouts are known.")
@@ -4943,7 +4946,9 @@ NORWEGIAN: dict[str, str] = {
                        "Forslaget er regjeringens fra oktober. Departementet fant senere en feil i det, og rettelsen står på en egen linje. Penger staten deler ut i løpet av året, er ikke med. "
                        "Tilskuddet er ikke sammenlignet med årets, fordi oppgaver og skatt kan ha endret seg."),
     PRODUCTION_IS: ("Drift er det kommunen brukte på å lage tjenesten i regnskapsåret: det den gjorde selv, og det den kjøpte i stedet (SSBs KOSTRA, tabell "
-                    "12367, kommunen med foretakene sine). Det som er betalt ut til folk, står for seg og er ikke med i driften. Hvilke regnskapsposter som hører til en "
+                    "12367, kommunen med foretakene sine), aldri mer enn SSBs brutto driftsutgifter minus overføringer, så salg mellom kommunen og foretakene "
+                    "ikke telles to ganger. Det som er betalt ut til folk, står for seg og er ikke med i driften. Refusjoner fra staten, fylkeskommuner og andre "
+                    "kommuner er ikke trukket fra, og vises ved siden av: en kommune som driver en tjeneste for nabokommuner og får betalt, har hele tjenesten i sin drift. Hvilke regnskapsposter som hører til en "
                     "tjeneste, hva som er utbetaling, og hva som er talt, er vårt eget oppsett. Ingen som kjenner fagfeltet, har gått gjennom det. "
                     "Administrasjonen vises for seg og er ikke fordelt på tjenestene, så den fulle kostnaden for en tjeneste er høyere. Tallet for landet er "
                     "summen av kommunene der utbetalingen er kjent."),
