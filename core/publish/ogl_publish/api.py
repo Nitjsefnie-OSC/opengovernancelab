@@ -5259,7 +5259,7 @@ NORWEGIAN_SHORT: dict[str, str] = {
     CHECKLIST_DOUBTS_ARE: "Der KI stiller spørsmål ved en hjemmel, er det en analyse fra KI som ingen har validert.",
     STATE_MORE_ARE: "KI har skrevet tjenestene, ingen har validert dem, og en tjeneste uten paragraf hos oss kan likevel ha hjemmel.",
     FORM_PREVIEWS_ARE: "Forhåndsvisningen er tegnet ut fra eierens egen definisjon i Altinn, og er ikke selve skjemaet.",
-    LIFE_EVENTS_ARE: "KI har valgt hendelsene og lest hva de krever. Tallene er SSBs. Ikke validert.",
+    LIFE_EVENTS_ARE: "KI har valgt hendelsene og lest hva de krever, tallene er SSBs, og ingen fagperson har validert dem.",
     PROTOTYPES_ARE: "Demoene er bygd av KI, sakene er oppdiktet, og ingen fagperson har kontrollert reglene.",
     WHO_CAN_CHANGE_IS: "Setningene er lovens egne, funnet av et program og ikke validert, og makten kan være gitt videre til andre.",
     ROLE_BRIEFS_ARE: "Oppsummeringen er skrevet av KI og ikke validert, og ingen i rollen er intervjuet.",

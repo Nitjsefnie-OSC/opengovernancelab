@@ -815,6 +815,7 @@ NO_SUCH_TABLE = (
     "/v1/form-previews/{id}",
     "/v1/hazard-texts",
     "/v1/kommune-spending",
+    "/v1/life-events",
     "/v1/kommuner/{code}/service-pages",
     "/v1/kostra-functions",
     "/v1/kostra-functions/{code}",

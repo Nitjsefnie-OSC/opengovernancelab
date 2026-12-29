@@ -33,6 +33,12 @@ COUNTS: dict[str, tuple[str, str, Mapping[str, list[str]]]] = {
     "nye-ufoere": ("11742", "UforetygdPers", {"Alder": ["18-67"], "Uforegrad": ["00"]}),
     "nye-foretak": ("13702", "Foretak", {"Alder": ["000"], "ForetakVer": ["reg"], "OrgFormer": ["0"], "Sektor": ["ALLE"], "Overleving": ["00"]}),
     "boligsalg": ("06726", "Oms", COUNTRY),
+    "utvandringer": ("06913", "Utflyttinger", COUNTRY),
+    "psykisk-helsevern": ("14821", "Pasient", {"Kjonn": ["0"], "Alder": ["Ialt"], "Aktor": ["_T"], "InnvandrKat": ["A-G"]}),
+    "voldsofre": ("11628", "PersOfferVoMi", {"AntallLovbr": ["0-9999"], "Alder": ["0-151"]}),
+    "arbeidsulykker": ("10914", "ArbUlykker", {"Kjonn": ["1-2"], "Alder": ["Ialt"], "VarighetFrav": ["00"], "NACE": ["01-99"]}),
+    "adopsjoner": ("06683", "Adopsjoner", {"Adopsjonstype": ["*"]}),
+    "voksne-i-videregaaende": ("13586", "KOSelevlaerlvgo20000", {"KOKfylkesregion0000": ["EAFK"]}),
 }
 
 
