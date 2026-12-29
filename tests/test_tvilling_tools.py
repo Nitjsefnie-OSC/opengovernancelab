@@ -21,7 +21,7 @@ def tools() -> dict:
     if not shutil.which("node"):
         pytest.skip("no node")
     program = ("const location = {href: 'https://portal.example/tvilling/#lover'}, store = {lock: ''}, out = (u, w) => [u, w];\n" + (SRC / "verktoy.js").read_text("utf-8")
-               + "\nconst all = () => Object.keys(TOOL).map(toolLink); const free = all(); store.lock = '1103'; console.log(JSON.stringify({TOOL, TOOLS, free, locked: all()}));")
+               + "\nconst all = () => Object.keys(TOOL).map(toolLink); const free = all(); store.lock = '1103'; console.log(JSON.stringify({TOOL, TOOLS, AREA, free, locked: all()}));")
     done = run_node(program, timeout=30)
     assert done.returncode == 0, done.stderr[-800:]
     return json.loads(done.stdout)
@@ -34,6 +34,39 @@ def test_every_workbench_can_be_reached_and_every_address_is_one_the_portal_know
     assert {"arbeidsbenk", *(f"arbeidsbenk/{name}" for name in benches)} <= there and "landet" in there
     routes = set(re.findall(r'name === "([\w-]+)"', (OLD / "share.js").read_text("utf-8")))
     assert {at.split("/")[0] for at in there} | {"duties-doc"} <= routes
+
+
+def test_the_page_of_every_area_of_work_can_be_reached_by_its_own_name(tools):
+    front = (OLD / "front.js").read_text("utf-8")
+    areas = dict(re.findall(r'^  (\w+): \{ group: "\w+", name: "([^"]+)"', front[front.index("const ROLES = {"):], re.M))
+    assert len(areas) == 11 and tools["AREA"] == areas
+    assert "areaAll()," in (SRC / "om.js").read_text("utf-8")
+
+
+# What a reader sees: each link in the window «Alle verktøy», drawn by the page's own code.
+SEEN = """
+const { chromium } = require("playwright");
+(async () => {
+  const browser = await chromium.launch(), page = await browser.newPage({ viewport: { width: 375, height: 800 } });
+  await page.goto("about:blank");
+  await page.setContent("<div id=box></div>");
+  const seen = await page.evaluate(code => { new Function(code)(); return [...document.querySelectorAll("#box a")].filter(a => a.offsetWidth && a.offsetHeight && a.textContent.trim()).map(a => a.getAttribute("href").split("#")[1]); }, %s);
+  console.log(JSON.stringify(seen));
+  await browser.close();
+})();
+"""
+
+
+def test_every_tool_and_every_area_is_a_link_one_can_see(tools, tmp_path: Path):
+    if run_node("require('playwright')", cwd=tmp_path).returncode:
+        pytest.skip("Playwright is not here")
+    base = (SRC / "grunn.js").read_text("utf-8")
+    code = (base[: base.index("const T0 =")] + base[base.index("  out = (u, w)"): base.index("let DATA, DEP;")].replace("  out =", "const out =", 1)
+            + "const location = {href: 'https://portal.example/tvilling/'}, store = {lock: ''};\n" + (SRC / "verktoy.js").read_text("utf-8")
+            + "\ndocument.getElementById('box').append(toolAll(), areaAll());")
+    done = run_node(SEEN % json.dumps(code), timeout=60)
+    assert done.returncode == 0, done.stderr[-800:]
+    assert json.loads(done.stdout) == [at for at, _ in tools["TOOL"].values()] + [f"for/{name}" for name in tools["AREA"]]
 
 
 def test_the_links_stay_in_the_same_build_and_take_the_kommune_along(tools):

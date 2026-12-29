@@ -31,6 +31,20 @@ const old = (at) => new URL("../#" + at, location.href).href,
     min: ["kommunesak", "motet", "jurist", "landet"],
     simnorge: ["landet", "kommunesak"],
   };
+/* The portal's pages for each area of work, by the names they have there */
+const AREA = {
+  kommuneleder: "Kommunalledelse",
+  folkevalgt: "Kommunalpolitikk",
+  jurist: "Juss og internkontroll",
+  storting: "Stortingspolitikk",
+  departement: "Statlig styring",
+  utreder: "Regelutvikling",
+  skjemaeier: "Skjemaforvaltning",
+  bedrift: "Bedriftsledelse",
+  naering: "Næringsrådgivning",
+  innbygger: "Rettigheter og tjenester",
+  horingsinstans: "Demokrati og medbestemmelse",
+};
 /* The kommune the reader has locked goes with them, where the tool is about one */
 function toolLink(k) {
   const [at, w] = TOOL[k];
@@ -47,4 +61,10 @@ const toolAll = () =>
     "ul",
     {},
     Object.keys(TOOL).map((k) => el("li", {}, toolLink(k))),
+  );
+const areaAll = () =>
+  el(
+    "ul",
+    {},
+    Object.entries(AREA).map(([k, w]) => el("li", {}, out(old("for/" + k), w))),
   );
