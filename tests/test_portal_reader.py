@@ -128,6 +128,7 @@ REQUESTS: list[tuple[str, dict]] = [
     ("/eu-changes", {}),
     ("/changes", {"limit": 200}),
     (f"/sections/{S1}/eu-acts", {}),
+    (f"/sections/{S2}/eu-acts", {}),
     (f"/sections/{R1}/eu-acts", {}),
     (f"/sections/{S2}/referred-by", {"limit": 200, "type": "HJEMLER"}),
     (f"/sections/{R1}/refers-to", {"limit": 200}),
@@ -237,7 +238,7 @@ def test_the_reader_gives_what_the_api_gives(both):
         elif route.startswith("/sections/") and route.endswith("/eu-acts"):
             keys = ("act", "mentions", "carries_out", "names")
             assert [tuple(r[k] for k in keys) for r in mine["data"]] == [tuple(r[k] for k in keys) for r in theirs["data"]], route
-            assert mine["data"] or route.endswith(f"{S1}/eu-acts") is False or True
+            assert mine["page"] == theirs["page"], route   # how many acts the whole document says it carries out (issue #1029)
         elif "eu-acts" in route:
             keys = ("act", "document_id", "mentions", "carries_out")
             assert [tuple(r[k] for k in keys) for r in mine["data"]] == [tuple(r[k] for k in keys) for r in theirs["data"]], route

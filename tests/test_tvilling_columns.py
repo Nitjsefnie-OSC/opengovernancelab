@@ -5,10 +5,11 @@ from __future__ import annotations
 import json
 import re
 import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
+
+from node_script import run_node
 
 SRC = Path(__file__).resolve().parents[1] / "site" / "tvilling" / "src"
 # file: the headings whose column AI filled ("ki") or a program found ("pr"), as they stand in the code, and how many times.
@@ -181,14 +182,14 @@ def test_the_column_of_money_stands_under_the_economy():
     """The group goes by the column's name, so the years must be in the list of names before the first column is asked for its group."""
     begins = _code("temaer.js").split("function addAspects() { if (!KOM) return; ", 1)[1]
     assert begins.startswith("fillYears(GMAP); ")
-    if not (node := shutil.which("node")):
+    if not shutil.which("node"):
         pytest.skip("no node")
     themes, start = (SRC / "temaer.js").read_text("utf-8"), (SRC / "start.js").read_text("utf-8")
     program = ("const DATA = {money: {years: [2030, 2031]}}, rbOn = () => '1. des. 2030';\n" + start[start.index("const bY ="):] + themes[: themes.index("let KOM = null")]
                + themes[themes.index("const aspOf ="): themes.index("function addAspects()")]
                + "fillYears(GMAP);\nconst own = {a: '{Y}', get b() { return '{Y}'; }, c: {'Kroner i {Y}': ['{Y-1}', 1]}}; fillYears(own);\n"
                "console.log(JSON.stringify([['Kroner i 2031', 'Fra 2030', 'Endring fra 2030', 'Budsjett 2031', 'ROBEK per 1. des. 2030', 'Kroner i 2027'].map((h) => aspOf({h})), own.a, own.b, own.c]))")
-    done = subprocess.run([node, "-e", program], capture_output=True, text=True, timeout=30)
+    done = run_node(program, timeout=30)
     assert done.returncode == 0, done.stderr[-800:]
     assert json.loads(done.stdout) == [["Økonomi"] * 5 + ["Annet"], "2031", "{Y}", {"Kroner i 2031": ["2030", 1]}]
 
@@ -417,12 +418,12 @@ def test_a_topic_shows_the_model_and_the_date_that_come_with_it():
         pytest.skip("comes with a later part")
     desk, side = _code("kommune.js"), _code("samme-tid.js")
     assert not re.search(r"\bkib\([^()]*\.mark\)", desk + side) and (desk + side).count("kibT(") == 5
-    if not (node := shutil.which("node")):
+    if not shutil.which("node"):
         pytest.skip("no node")
     source = (SRC / "kommune.js").read_text("utf-8")
     one = source[source.index("  kibT = (what, mark) => {"): source.index("async function getKm")].strip().rstrip(";")
     program = f"const kib = (...a) => a, say = (d) => 'dag ' + d, num = (s) => s, {one};\nconsole.log(JSON.stringify([kibT('a', 'Forslag fra KI (Claude Opus 5.6, 6.2.2027). Ikke validert.'), kibT('a', '')]))"
-    done = subprocess.run([node, "-e", program], capture_output=True, text=True, timeout=30)
+    done = run_node(program, timeout=30)
     assert done.returncode == 0, done.stderr[-800:]
     assert json.loads(done.stdout) == [["a", "dag 2027-02-06", "Claude Opus 5.6"], ["a"]]
 
@@ -511,7 +512,7 @@ def test_the_marks_get_their_models_and_dates_from_the_data():
     assert start.index("ABOUT = await aboutFile; if (ABOUT?.law_read_to) setToday(ABOUT.law_read_to);") < read < years < surfaces, "the day, the marks and the years are there before the first surface"
     asked = {part for path in SRC.glob("*.js") for part in re.findall(r'madeBy\( ?"([^"]+)"', _code(path.name))}
     assert asked == {"data.json services", "six.json feil", "six.json lab.laws", "six.json sim.assumptions", "six.json sol", "win.json tj.app", "lag-kabel.json links"}
-    if not (node := shutil.which("node")):
+    if not shutil.which("node"):
         pytest.skip("no node")
     source = (SRC / "forslag.js").read_text("utf-8")
     program = ("let ABOUT = null; const say = (d) => 'dag ' + d, num = (s) => s;\n" + source[source.index("const madeBy ="): source.index("/* ---- What to look at first")] + """
@@ -520,7 +521,7 @@ ABOUT = {ai: [{file: 'a.json', part: 'x', written_on: '2027-01-02', generated_by
               {file: 'a.json', part: 'x', written_on: '2027-02-03T10:00', generated_by: [{model: 'Claude Opus', version: '5.6'}, {model: 'program', version: '1'}]},
               {file: 'a.json', part: 'x', written_on: '2027-01-01'}, {file: 'a.json', part: 'y', written_on: null, generated_by: [{model: 'program', version: '1'}]}]};
 console.log(JSON.stringify([before, madeBy('a.json x', 'da', 'M'), madeBy('a.json y', 'da')]));""")
-    done = subprocess.run([node, "-e", program], capture_output=True, text=True, timeout=30)
+    done = run_node(program, timeout=30)
     assert done.returncode == 0, done.stderr[-800:]
     assert json.loads(done.stdout) == [["da", "M"], ["dag 2027-02-03", "Claude Fable 5.2 og Claude Opus 5.6"], ["da", None]]
 
