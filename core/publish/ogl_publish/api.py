@@ -771,6 +771,7 @@ HEARINGS_READING = ("Whether a hearing may concern kommuner is this project's ow
                     "service in the project's draft list, and names of laws where its readers marked at least ten sections that may put a duty on a kommune. Nobody has "
                     "reviewed it and how often it is right is not measured. A title is short: a hearing without a sign can still concern kommuner. "
                     "The ministries' consultations from a saved list have no short text, so for them only the title was searched. "
+                    "A word for a service carries the KOSTRA functions of its service type that are in SSB's own list, with SSB's names; which functions a service type has is the same draft. "
                     "A consultation is also marked when a language model's summary of a kommune takes it up as a change or a decision there; ``cited_by`` names those summaries, and nobody has reviewed them.")
 HEARINGS_STATEMENTS = {"link_class": "candidate", "review_status": "unreviewed"}
 HEARING_SIGNS = ("kommune_words", "service_words", "laws")
@@ -782,7 +783,8 @@ def _hearing(row: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def hearing_tables(db: sqlite3.Connection) -> tuple[str, ...]:
-    return tuple(t for t in ("storting_hearing", "ministry_consultation", "kommune_brief") if _has_table(db, t))
+    # SSB's list of KOSTRA functions is a source of the answer too: a service word carries the functions from it (issue #1164).
+    return tuple(t for t in ("storting_hearing", "ministry_consultation", "kommune_brief", "kostra_function", "kostra_function_fylkeskommune") if _has_table(db, t))
 
 
 _NOU = re.compile(r"\bNOU\s*((?:19|20)\d\d)\s*:\s*(\d+)\b")
@@ -4892,6 +4894,7 @@ NORWEGIAN: dict[str, str] = {
                        "til liste, og navn på lover der prosjektets lesere har merket minst ti paragrafer som kan gi kommuner en plikt. Ingen har gått gjennom det, og det er ikke "
                        "målt hvor ofte det stemmer. Titler er korte: en høring uten treff kan likevel angå kommuner. "
                        "Departementenes høringer fra en lagret liste har ingen omtale, så der er bare tittelen lest. "
+                       "Et ord for en tjeneste har med seg tjenestens KOSTRA-funksjoner som står i SSBs egen liste, med SSBs navn. Hvilke funksjoner en tjeneste har, er det samme utkastet. "
                        "En høring er også merket når KI har tatt den med i oppsummeringen av en kommune, som en endring eller et valg der. Da står det hvilke kommuner. Heller ikke det er validert."),
     EU_CHANGES_ARE: ("En rettsakt her er vedtatt i EU de siste tre årene, EUs egne data merker den som relevant for EØS, og ingen lov eller sentral forskrift i dataene våre lenker til den. Den står her fordi den er "
                      "vedtatt av Europaparlamentet og Rådet, eller fordi den endrer eller opphever en EU-rettsakt som en norsk lov eller forskrift sier at den gjennomfører. EU-kommisjonens detaljregler som ikke gjør noen av delene, er ikke med."),
