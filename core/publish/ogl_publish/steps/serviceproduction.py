@@ -6,7 +6,7 @@ functions make up a service, what is a payout and what is counted, is this proje
 
 **Running cost is not payouts.** ``operations`` is what the kommune spent on producing the service: its own production and what it
 buys in place of it, on each function never more than SSB's gross less transfers (AGD10 - AG34). ``payouts`` is money passed on to
-people. ``refunds`` is what other public bodies paid back (AG9); it is inside the running cost, not taken off it. All are in 1000
+people. ``refunds`` is what other public bodies paid back (AG9) on the functions; it is not taken off the running cost, and is not a part of it, since it can be a refund of payouts. All are in 1000
 kroner, for one accounting year.
 
 **A figure per unit is not a grade.** It moves with what the users need, with how the kommune books its costs, and with how small
@@ -66,7 +66,7 @@ SERVICE_PRODUCTION_KOMMUNE = Table(
         Column("wages", "integer", description="the part of it that is wages less sick pay refunds; empty when payouts are booked as wages"),
         Column("payouts", "integer", description="what was paid out to people, 1000 NOK"),
         Column("refunds", "integer", description="what the kommune got back from the state, fylkeskommuner and other kommuner on the service's functions (KOSTRA AG9), 1000 NOK; "
-               "inside operations, not taken off it; empty when SSB gives no figure"),
+               "not taken off operations and not a part of it: it can be a refund of payouts, larger than operations; empty when SSB gives no figure"),
         Column("count", "integer", description="empty when SSB gives no count for the kommune"),
         Column("kroner_per_unit", "integer", description="running cost in kroner per unit; empty when either is missing"),
         Column("few_units", "integer", nullable=False, description=f"1 when there are fewer than {FEWEST_UNITS} units, so that one more or less moves the figure a lot"),

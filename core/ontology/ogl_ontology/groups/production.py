@@ -16,7 +16,8 @@ list is this project's own and no person who knows the field has gone through it
 * ``payouts`` (1000 kroner): what the kommune paid to people in the scheme.
 * ``refunds`` (1000 kroner): what the kommune got back from the state, fylkeskommuner and other kommuner on the service's functions
   (AG9, refunds from other public bodies, not sick pay). It is shown beside the running cost and is **not** taken off it: a kommune
-  that runs a service for its neighbours and is paid back for it has the whole service in its running cost.
+  that runs a service for its neighbours and is paid back for it has the whole service in its running cost. It is not a part of the
+  running cost either: AG9 also holds refunds of what was paid out, and can then be larger than the running cost.
 * ``produced`` and ``ceiling`` (1000 kroner): own production and purchases as counted, and SSB's gross less transfers (AGD10 - AG34)
   on the service's functions, so that a check can hold the one under the other. ``ceiling`` is empty when SSB gives no gross. Where SSB
   books transfers below nought (a correction), own production and purchases may be above AGD10 itself, as in SSB's own sum.
