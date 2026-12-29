@@ -1060,6 +1060,101 @@ def test_a_form_without_an_estimate_is_not_told_to_the_client_as_sent_in_zero_ti
     assert "at én innsending tar" in str(unknown) and "innsendinger" not in str(unknown)
 
 
+
+# --- coming changes on both workbenches (issue #1000) ----------------------------------------------------------------------
+
+SEVEN_THREE = "Endret ved lov 18 des 2015 nr. 102 (ikr. 1 jan 2016). Endres ved lov 21 des 2026 nr. 93 (i kraft 1 jan 2027)."
+
+
+def coming_part(act_id: str = "law:2026-12-21-93", date: str | None = "2027-01-01", **more) -> dict:
+    """A part of the list of coming changes for the section, as `comingOn` gives it: the entry's act, title and day with the part."""
+    return {"id": "cc-1", "section_id": "s1", "act_id": act_id, "act_title": "Lov om endringer i prøveloven", "date": date, "timing": "in_force" if date else "not_decided", "change": "change",
+            "note": SEVEN_THREE, "wording_by": "mark", "wording_cut": False, "wording": [{"says": "§ 7-3 første ledd skal lyde:", "words": ["Egenandelen er 20 prosent av full stønad."]}], **more}
+
+
+def seven_three(**more) -> dict:
+    return act(1, **{"act_id": "law:2026-12-21-93", "act_href": "lov/2026-12-21-93", "act_date": "2026-12-21", "note": SEVEN_THREE, **more})
+
+
+@needs_node
+def test_a_change_still_to_come_gives_its_day_and_that_it_does_not_apply_yet_in_the_facts_and_in_the_note():
+    old = act(1, act_id="law:2015-12-18-102", act_href="lov/2015-12-18-102", act_date="2015-12-18", note=SEVEN_THREE)
+    first, note = background("[n.changes[0].statement.text, note()]", [seven_three(), old], today="2026-12-29")
+    assert first == "Lov 21.12.2026 nr. 93. Den gjelder fra 1.1.2027, og gjelder ikke ennå. Vi har ikke hvilket vedtak som står bak."
+    assert "Fakta: " + first in note and "Fakta: Lov 18.12.2015 nr. 102. Den gjelder fra 1.1.2016. Vi har ikke hvilket vedtak som står bak." in note
+    # A day not set is not a day passed, and on the day itself the change applies.
+    kongen = seven_three(note="Endres ved lov 21 des 2026 nr. 93 (i kraft fra den tid Kongen bestemmer).")
+    assert "Datoen er ikke satt, så den gjelder ikke ennå." in background("n.changes[0].statement.text", [kongen], today="2026-12-29")
+    assert "gjelder ikke ennå" not in background("n.changes[0].statement.text", [seven_three()], today="2027-01-01")
+
+
+@needs_node
+def test_the_note_has_the_acts_own_words_where_the_list_of_coming_changes_has_them_and_says_so_where_not():
+    note = background("note()", [seven_three()], coming=[coming_part()], today="2026-12-29")
+    assert "Fakta: Lov 21.12.2026 nr. 93 skriver: «§ 7-3 første ledd skal lyde: Egenandelen er 20 prosent av full stønad.»" in note
+    assert not any("Dataene sier ikke hva" in line for line in note)
+    bare = background("note()", [seven_three()], coming=[coming_part(wording=[])], today="2026-12-29")
+    assert any(line.startswith("Dataene sier ikke hva hver endring gikk ut på.") for line in bare)
+    # A long text is cut in the note, and the note says so; the page has it whole.
+    long = coming_part(wording=[{"says": "§ 7-3 skal lyde:", "words": ["Ord " * 200]}])
+    short, whole = background("[note().find(l => l.includes('skriver: «')), n.changes[0].wording[0].text]", [seven_three()], coming=[long], today="2026-12-29")
+    assert "…». Teksten er kuttet her. Hele står i kilden." in short and len(short) < 520 and len(whole) > 800
+
+
+@needs_node
+def test_a_section_of_a_regulation_has_its_coming_changes_and_says_that_only_those_are_there():
+    rule = coming_part(act_id="forskrift:2026-12-20-3000", date="2027-07-01", note="Endres ved forskrift 20 des 2026 nr. 3000 (i kraft 1 juli 2027).", wording_by="heading")
+    note = background("note()", changes=None, isLaw=False, coming=[rule], today="2026-12-29")
+    assert "Fakta: Forskrift 20.12.2026 nr. 3000, «Lov om endringer i prøveloven». Den gjelder fra 1.7.2027, og gjelder ikke ennå. Den står i listen over endringer som kommer." in note
+    assert "Endringer av paragrafer i forskrifter er ikke med her." not in note and any("For paragrafer i forskrifter har vi bare endringer som ikke gjelder ennå." in line for line in note)
+    assert any("Et program har koblet ordene til paragrafen" in line for line in note)
+
+
+@needs_node
+def test_the_notice_has_the_acts_own_words_and_asks_only_what_the_change_means_where_it_has_them():
+    told = notice("letter()", [seven_three()], coming=[coming_part()], today="2026-12-29")
+    assert "Fakta: Lov 21.12.2026 nr. 93 skriver: «§ 7-3 første ledd skal lyde: Egenandelen er 20 prosent av full stønad.»" in told
+    assert "Må fylles ut av dere: hva endringen betyr for kunden, kort og med egne ord." in told and not any("Det sier ikke dataene" in line for line in told)
+    assert notice("clientNotice.unsaid(c)", [seven_three()], coming=[coming_part()], today="2026-12-29") == "Ordene er fra endringen selv. Les hele kunngjøringen før du varsler."
+    bare = notice("[letter(), clientNotice.unsaid(c)]", [seven_three()], coming=[coming_part(wording=[])], today="2026-12-29")
+    assert "Må fylles ut av dere: hva endringen går ut på. Det sier ikke dataene." in bare[0] and bare[1].startswith("Dataene sier ikke hva endringen går ut på.")
+    # A regulation: its coming change is told, with its day, and not that changes in regulations are not in the data.
+    rule = coming_part(act_id="forskrift:2026-12-20-3000", date="2027-07-01", note="Endres ved forskrift 20 des 2026 nr. 3000 (i kraft 1 juli 2027).")
+    told = notice("letter()", changes=None, isLaw=False, coming=[rule], today="2026-12-29")
+    assert "Fakta: Endringen gjelder fra 1.7.2027. Lovdata skriver: «i kraft 1 juli 2027»." in told and "Endringer av paragrafer i forskrifter er ikke med her." not in told
+
+
+
+@needs_node
+def test_when_on_the_notice_bench_is_built_from_every_change_it_tells_and_not_only_the_newest():
+    """QA on #1254: the newest act had no day, an older one 1.1.2027, and «Når» said only that the day was not set."""
+    note = "Endres ved lover 6 feb 2026 nr. 3 (i kraft 1 jan 2027), 18 des 2026 nr. 81 (i kraft fra den tid Kongen bestemmer)."
+    rows = [act(1, **{"act_id": "law:2026-12-18-81", "act_href": "lov/2026-12-18-81", "act_date": "2026-12-18", "note": note}), act(1, **{"act_id": "law:2026-02-06-3", "act_href": "lov/2026-02-06-3", "act_date": "2026-02-06", "note": note})]
+    assert notice("clientNotice.whenLine(c.told)", rows, today="2026-12-29") == "Endringen ved lov 6.2.2026 nr. 3 gjelder fra 1.1.2027. For endringen ved lov 18.12.2026 nr. 81 er datoen ikke satt."
+    assert notice("clientNotice.whenLine(c.told)", [seven_three()], today="2026-12-29") == "Endringen gjelder fra 1.1.2027."
+
+
+@needs_node
+def test_words_a_program_placed_are_its_finding_and_the_reader_is_asked_what_they_mean_for_the_client():
+    placed = background("n.changes[0].wording.map(x => x.label)", [seven_three()], coming=[coming_part(wording_by="heading")], today="2026-12-29")
+    assert placed == ["Funnet av et program"] and background("n.changes[0].wording.map(x => x.label)", [seven_three()], coming=[coming_part()], today="2026-12-29") == ["Fakta"]
+    assert "Må fylles ut av dere: hva endringen betyr for kunden." in notice("clientNotice.missingOf(c, v)", [seven_three()], coming=[coming_part()], today="2026-12-29")
+
+def notice_list(then: str, entries: list, links: list, changed: list, today: str = "2026-12-29"):
+    found = re.search(r"const noticeList = .+?\n}\)\(\);\n", (ROOT / "site/portal/src/workbench_notice.js").read_text("utf-8"), re.S).group(0)
+    return background(f"(() => {{ {found}\nconst items = noticeList.comingItems({json.dumps(entries)}, {json.dumps(links)}, {json.dumps(today)}), all = noticeList.together(items, {json.dumps(changed)}); return {then}; }})()")
+
+
+@needs_node
+def test_a_section_changed_ahead_by_an_act_that_is_not_the_laws_last_is_on_the_notice_list_once():
+    entry = lambda act_id, date, *ids: {"document_id": "law:x", "kind": "law", "title": "Prøveloven", "short_title": None, "date": date, "act_id": act_id, "act_title": None,
+                                        "parts": [{"section_id": i, "number": i[1:], "section_title": None, "timing": "in_force" if date else "not_decided"} for i in ids]}
+    entries = [entry("law:2026-06-19-40", "2027-01-01", "s82", "s84", "s9"), entry("law:2026-06-20-41", "2027-07-01", "s82"), entry("law:2026-06-21-42", None, "s10")]
+    links = [{"to_id": i, "form_id": "f" + i, "form_title": "Skjema " + i, "owner_name": "PRØVEETATEN"} for i in ("s82", "s84", "s10", "s1")]
+    changed = [{"r": {"section_id": "s1"}, "group": "now", "on": "2026-07-01"}, {"r": {"section_id": "s84"}, "group": "now", "on": "2026-07-01"}]
+    said = notice_list("all.map(i => [i.r.section_id, i.group, i.on, i.words])", entries, links, changed)
+    assert said == [["s82", "ahead", "2027-01-01", "lov 19.6.2026 nr. 40"], ["s84", "ahead", "2027-01-01", "lov 19.6.2026 nr. 40"], ["s10", "open", "", "lov 21.6.2026 nr. 42"], ["s1", "now", "2026-07-01", None]]
+
 # --- the check of a case paper, on the plain functions ---------------------------------------------------------------------
 
 def paper(then: str, **more):
