@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import json
-import subprocess
 from pathlib import Path
 
 import pytest
 
-from test_rundskriv_comments_portal import NODE, needs_node
+from node_script import run_node
+from test_rundskriv_comments_portal import needs_node
 
 ROOT = Path(__file__).resolve().parents[1]
 DRAFTS = ROOT / "core" / "publish" / "drafts" / "model_drafts.jsonl"
@@ -16,7 +16,7 @@ DRAFTS = ROOT / "core" / "publish" / "drafts" / "model_drafts.jsonl"
 
 def ask(expression: str):
     code = f"import * as m from {json.dumps((ROOT / 'scripts' / 'source_passages.mjs').as_uri())}; console.log(JSON.stringify({expression}));"
-    return json.loads(subprocess.run([NODE, "--input-type=module", "-e", code], capture_output=True, text=True, check=True, timeout=30).stdout)
+    return json.loads(run_node(code, "--input-type=module", check=True, timeout=30).stdout)
 
 
 @needs_node
