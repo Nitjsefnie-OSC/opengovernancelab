@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   # The two packs of Lovdata's open data the tests are pinned to. Lovdata serves only its newest packs, so an older pinned
   # one is read from the cache, or else from the release test-packs of this repository (issue #610). To move to newer packs,
