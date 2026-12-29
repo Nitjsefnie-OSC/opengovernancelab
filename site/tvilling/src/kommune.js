@@ -295,7 +295,7 @@ function deskDraw() {
       el(
         "span",
         { class: "saym" },
-        kib("KI har koblet sidene og reglene til tjenestene og temaene. Tallene er kildenes egne.", "desember 2026", MIXED),
+        kib("KI har koblet sidene og reglene til tjenestene og temaene. Tallene er kildenes egne.", WHEN, MIXED),
         el("small", { class: "kiw how" }, "KI har koblet sidene og reglene til tjenestene."),
       ),
     ),
@@ -576,7 +576,7 @@ Object.assign(WT2, {
       ai: [
         "",
         "KI har koblet sidene og reglene til tjenestene, og skrevet spørsmålene, det dere avgjør og veivalgene. Tallene er kildenes egne.",
-        "desember 2026",
+        WHEN,
         MIXED,
       ],
       facts: [
@@ -681,7 +681,7 @@ Object.assign(WT2, {
                 el(
                   "div",
                   { class: "aih" },
-                  kib("KI har koblet sidene til tjenestene.", "desember 2026", MIXED),
+                  kib("KI har koblet sidene til tjenestene.", WHEN, MIXED),
                   el("h3", {}, "Funnet hos " + nm + " (" + nf(fnd.length) + ")"),
                 ),
                 el("p", { class: "soft" }, "«Ikke funnet» betyr at vi ikke har funnet den, ikke at den mangler."),
@@ -711,7 +711,7 @@ Object.assign(WT2, {
             el(
               "div",
               { class: "aih" },
-              kib("KI har koblet reglene til tjenestene. Et program har funnet de mulige pliktene.", "desember 2026", MIXED),
+              kib("KI har koblet reglene til tjenestene. Et program har funnet de mulige pliktene.", WHEN, MIXED),
               el("h3", {}, "Lover og forskrifter bak (" + nf(q.rules.length) + ")"),
             ),
             ulist(
@@ -766,7 +766,7 @@ Object.assign(WT2, {
                   ? el(
                       "div",
                       { class: "aih" },
-                      kib("KI har koblet tallene til lovene. Tallene er kildenes egne.", "desember 2026", MIXED),
+                      kib("KI har koblet tallene til lovene. Tallene er kildenes egne.", WHEN, MIXED),
                       el("h3", {}, "Tallene, og kravet i loven"),
                     )
                   : null,
@@ -816,12 +816,7 @@ Object.assign(WT2, {
       A,
       type: nm,
       name: "Reglene i " + nm,
-      ai: [
-        "",
-        "KI har koblet reglene til kommunale tjenester. Forskriftene og det de bygger på, er fra Norsk Lovtidend.",
-        "desember 2026",
-        MIXED,
-      ],
+      ai: ["", "KI har koblet reglene til kommunale tjenester. Forskriftene og det de bygger på, er fra Norsk Lovtidend.", WHEN, MIXED],
       go: [],
       facts: [
         ["Lokale forskrifter", L ? nf(L.length) : "Ikke lest"],
@@ -864,12 +859,7 @@ Object.assign(WT2, {
           "Det som kommer",
           com.length,
           [
-            el(
-              "div",
-              { class: "aih" },
-              kib("KI har koblet reglene til tjenestene.", "desember 2026", MIXED),
-              el("h3", {}, "Regler som endres"),
-            ),
+            el("div", { class: "aih" }, kib("KI har koblet reglene til tjenestene.", WHEN, MIXED), el("h3", {}, "Regler som endres")),
             el(
               "p",
               { class: "soft" },
@@ -952,7 +942,7 @@ const faultCard = (f) =>
     el(
       "div",
       { class: "aih" },
-      kib("KI har funnet feilen. Ordene fra loven er hentet fra kilden.", "25. til 27. desember 2026"),
+      kib("KI har funnet feilen. Ordene fra loven er hentet fra kilden.", ...madeBy("six.json feil", "27. desember 2026")),
       el("h4", {}, wbtn(f.name, { t: "feil", k: +f.id.replace(/\D/g, "") })),
     ),
     el("p", {}, f.wrong),
