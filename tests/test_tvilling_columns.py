@@ -454,9 +454,11 @@ def test_robek_is_said_only_with_the_day_of_the_list():
     if not (SRC / "kommune.js").is_file():
         pytest.skip("comes with a later part")
     code = {p.name: _code(p.name) for p in SRC.glob("*.js")}
-    assert 'rbOn = () => (DATA.kom.robek_on ? say(num(DATA.kom.robek_on)) : "");' in code["start.js"]
+    assert 'rbOn = () => (DATA.kom.robek_on ? say(num(DATA.kom.robek_on)) : ""),' in code["start.js"]
     assert "robek: rbOn() ? r[4] : null," in code["olje.js"] and '{ h: bY("{ROBEK}"), off: 1' in code["olje.js"]
     assert "M.rb == null || !rbOn() ? null : el(" in code["kommune.js"] and '"ROBEK-listen per " + rbOn() + ": "' in code["kommune.js"]
+    # it is read from a copy, and the copy is named beside it (AGENTS.md rule 2)
+    assert code["olje.js"].count("rbLink()") == 1 and code["olje.js"].count("rbFrom()") == 1 and code["kommune.js"].count("rbLink()") == 1 and 'tip: ROBEKIS + " " + rbFrom()' in code["temaer.js"]
     said = [(name, m[0]) for name, text in code.items() for m in re.finditer(r"ROBEK-listen[^,;]{0,14}", text)]
     assert len(said) == 3 and all("rbOn()" in words or name == "kommune.js" for name, words in said), said
     assert not re.search(r"ubalanse|står (?:ikke )?på (?:listen|ROBEK)|\"ROBEK\",", " ".join(code.values()))
@@ -486,6 +488,15 @@ def test_a_small_gap_to_the_others_is_not_nought():
         pytest.skip("comes with a later part")
     assert 'pc = (x) => sg(x) + " %",' in _code("samme-tid.js"), "sg goes through nf, which never writes nought for something"
     assert 'g[1] == null ? "ikke oppgitt" : g[1] ? (g[1] > 0 ? "+" : "−") + krn(Math.abs(g[1]) * 1000) : "nei"' in _code("kommune.js")
+
+
+def test_the_grant_for_each_resident_is_the_grant_divided():
+    """``g[2]`` in the kommune's file is what Stortinget added, in thousands, by an equal sum for each resident. It is not the grant per resident."""
+    if not (SRC / "kommune.js").is_file():
+        pytest.skip("comes with a later part")
+    desk = _code("kommune.js")
+    assert '"Delt på innbyggerne i " + KS.now + ": ", el("b", {}, nf((g[0] * 1000) / r.people) + " kr")' in desk and "nf(g[2])" not in desk
+    assert '"Endret fra regjeringens forslag i oktober: "' in desk and "Endret av Stortinget" not in desk, "a corrected error is part of it, and that was not Stortinget's"
 
 
 def test_the_marks_get_their_models_and_dates_from_the_data():
