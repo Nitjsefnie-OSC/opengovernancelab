@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 from ogl_ontology.services.compliance import fingerprint
-from ogl_publish import api
+from ogl_publish import api, factwords
 from ogl_publish.build import Build, Input, sha256_of
 from ogl_publish.decisionsheet import sections_fingerprint
 from ogl_publish.export import export
@@ -31,12 +31,13 @@ from ogl_publish.steps import decisionsheet, ministries, ministrybrief, ministry
 from ogl_publish.store import load
 
 import test_publish
+from node_script import run_node
 from test_accessibility_check import NODE, Quiet, needs_browser
 from test_decision_sheet import sheet as decision_sheet
 from test_kommune_brief import held, with_briefs
 from test_meeting import on_small_build
 from test_ministry import HOD, audit, brief, built, figures_of
-from test_ministry_issues import FACTS, PROPOSALS, REQUESTS, TOPICS, draft as issue_draft, issue
+from test_ministry_issues import FACTS, PROPOSALS, REQUESTS, TOPICS, draft as issue_draft, issue, words_read
 from test_publish import S2, small_graph
 from test_service_ideas import idea
 from test_rundskriv_comments_portal import find, needs_node, render, text
@@ -110,7 +111,7 @@ KILDER
 ])
 def test_a_copied_text_is_judged_by_its_labels_sources_and_words(old: str, new: str, fault: str | None):
     text = GOOD.replace(old, new) if old else GOOD
-    done = subprocess.run([NODE, "--input-type=module", "-e", f"import {{ judge }} from {json.dumps(SCRIPT.as_uri())}; console.log(JSON.stringify(judge({json.dumps(text)}).checks))"], capture_output=True, text=True, timeout=30)
+    done = run_node(f"import {{ judge }} from {json.dumps(SCRIPT.as_uri())}; console.log(JSON.stringify(judge({json.dumps(text)}).checks))", "--input-type=module", timeout=30)
     assert done.returncode == 0, done.stderr
     failed = [c["name"] for c in json.loads(done.stdout) if c["verdict"] == "FAIL"]
     assert (not failed) if fault is None else failed and all(f.startswith(fault) for f in failed)
@@ -215,7 +216,7 @@ def with_a_ministry(folder: Path, *drafts: dict) -> Build:
     of, report = built(folder / "figures"), {**audit(7, HOD), "id": "storting:audit:dok3-2025-2026-7"}   # the first only for the figures the summary is sealed with
     summary = brief(figures_of(of))
     summary["sources"]["rr"]["url"] = report["document_url"]
-    issues = issue_draft(issue("koe", topics=TOPICS, requests=[REQUESTS[0]["id"]], priority=f"{HOD}:koe", chapters=["0710"]), issue("rapport", audits=[report["id"]], priority=f"{HOD}:koe"))
+    issues = issue_draft(issue("koe", topics=TOPICS, requests=[REQUESTS[0]["id"]], priority=f"{HOD}:koe", chapters=["0710"], laws=["law:2001-01-01-1"]), issue("rapport", audits=[report["id"]], priority=f"{HOD}:koe"))
     build = with_briefs(folder, *drafts, summary, issues, graph=json.loads(json.dumps(with_forvaltningsloven(small_graph())).replace('"Kunnskapsdepartementet"', f'"{HOD}"')))
     for name in (ministries.BUDGET, ministries.DECISIONS, ministries.SSB, ministries.AUDITS):
         path = folder / "figures" / f"{name}.jsonl"
@@ -225,7 +226,7 @@ def with_a_ministry(folder: Path, *drafts: dict) -> Build:
         build.input_sha256[name] = sha256_of(path)
     ministries.run(build, {})
     ministrybrief.run(build, {})
-    for name, rows in ((ministryissue.REQUESTS, REQUESTS), (ministryissue.PROPOSALS, PROPOSALS), (ministryissue.FACTS, FACTS)):
+    for name, rows in ((ministryissue.REQUESTS, REQUESTS), (ministryissue.PROPOSALS, PROPOSALS), (ministryissue.FACTS, FACTS), (factwords.INPUT, words_read())):
         path = folder / f"{name}.jsonl"
         path.write_text("".join(json.dumps(r) + "\n" for r in rows), "utf-8")
         build.inputs.append(Input(name=name, path=str(path), source="prøve", licence="NLOD", licence_verified=False, attribution="Prøve"))
@@ -378,7 +379,7 @@ def test_the_day_an_oral_hearing_is_held_is_never_called_a_deadline(change: dict
     lines = (ROOT / "site/portal/src/workbench_hearing.js").read_text("utf-8"), (ROOT / "site/portal/src/hearings.js").read_text("utf-8")
     script = """const day = w => { const [y, m, d] = w.slice(0, 10).split("-").map(Number); return d + "." + m + "." + y; };
       const workbench = {}, lowerFirst = t => t.charAt(0).toLowerCase() + t.slice(1);""" + lines[1] + lines[0] + f"\nconst m = hearingAnswer.matterOf({json.dumps(row)}, Date.parse('2026-12-22T12:00:00+01:00')); console.log(JSON.stringify([m.whenIs, m.end.text, m.facts.map(f => f.text)]));"
-    done = subprocess.run([NODE, "-e", script], capture_output=True, text=True)
+    done = run_node(script)
     assert done.returncode == 0, done.stderr[-800:]
     assert json.loads(done.stdout)[:2] == [heading, says]
     assert "Fristen for å be om å delta er" not in done.stdout   # it has passed
@@ -394,7 +395,7 @@ def answer_to(consultation: dict, fields: dict, matter: dict = {}) -> dict:
       """ + part["hearings"] + shared + part["workbench_hearing"] + f"""
       const m = {{ ...hearingAnswer.matterOf({json.dumps(consultation)}, Date.parse('2026-12-28T12:00:00+01:00')), kommune: "", figures: null, duties: null, lawSource: {{}}, ...{json.dumps(matter)} }}, s = {{ ...hearingAnswer.empty(), ...{json.dumps(fields)} }}, by = hearingAnswer.besideOf(m, s);
       console.log(JSON.stringify({{ text: workbench.plainOf(hearingAnswer.textOf(m, s, "2026-12-28")), missing: hearingAnswer.missingOf(m, s), beside: by.map(wordsOf).join(" "), links: by.flatMap(linksOf) }}));"""
-    done = subprocess.run([NODE, "-e", script], capture_output=True, text=True)
+    done = run_node(script)
     assert done.returncode == 0, done.stderr[-1500:]
     return json.loads(done.stdout)
 
@@ -453,7 +454,7 @@ def form_matter(links: list[dict], changed: list[dict] = [], then: str = "m", mo
     form = {"id": "f1", "title": "Prøveskjema", "number": "P-1", "owner_name": "PRØVEETATEN", "source_uri": "https://data.brreg.no/oppgaveregisteret/api/skjema/1", "hours_per_year": None, **more}
     base = {"form_id": "f1", "form_title": "Prøveskjema", "owner_name": "PRØVEETATEN", "title_as_written": None, "reference_as_written": None, "section_number": None, "to_id": None, "to_kind": None, "to_document_id": None, "to_document_title": None, "to_document_short_title": None, "target_status": "not_in_current_pack"}
     rows = [{**base, **link} for link in links]
-    done = subprocess.run([NODE, "-e", f"{helpers}\n{source}\nconst m = formMessage.matterOf({json.dumps(form)}, {json.dumps(rows)}, {json.dumps(changed)}, {{ register: '2026-12-16', laws: null, regulations: null }});\nconsole.log(JSON.stringify({then}))"], capture_output=True, text=True)
+    done = run_node(f"{helpers}\n{source}\nconst m = formMessage.matterOf({json.dumps(form)}, {json.dumps(rows)}, {json.dumps(changed)}, {{ register: '2026-12-16', laws: null, regulations: null }});\nconsole.log(JSON.stringify({then}))")
     assert done.returncode == 0, done.stderr[-800:]
     return json.loads(done.stdout)
 
@@ -568,7 +569,7 @@ def test_the_short_of_it_is_right_for_one_basis_and_for_several(links: list[dict
 def test_the_text_counts_the_possible_duties_in_plain_words_also_when_there_is_one_or_none(picked: int, found: int, says: str):
     """QA's second review of PR #475: "Ingen av de 1 mulige pliktene"."""
     source = re.search(r"  function pickedOf\(.+?\n  }\n", (ROOT / "site/portal/src/workbench.js").read_text("utf-8"), re.S).group(0)
-    done = subprocess.run([NODE, "-e", f"const number = String; {source} process.stdout.write(pickedOf({picked}, {found}, 'Prøveloven'))"], capture_output=True, text=True, check=True)
+    done = run_node(f"const number = String; {source} process.stdout.write(pickedOf({picked}, {found}, 'Prøveloven'))", check=True)
     assert done.stdout == says
 
 
@@ -595,7 +596,7 @@ def section_report(then: str, **more):
       lowerFirst = t => t.charAt(0).toLowerCase() + t.slice(1), citedAct = p => { const [, y, m, d, n] = p.match(/lov\\/(\\d+)-(\\d+)-(\\d+)-(\\d+)/); return "lov " + Number(d) + ". " + { "06": "juni" }[m] + " " + y + " nr. " + n; }, issuedUnder = r => r.type === "HJEMLER", basisInText = r => r.type === "HJEMMEL_IN_TEXT", lineName = l => l.label, kroner = n => n + " tusen kr", groupWords = g => g;"""
     source = WAYS + "".join(re.search(rf"const {name} = .+?\n}}\)\(\);\n", (ROOT / "site/portal/src" / file).read_text("utf-8"), re.S).group(0) for name, file in (("workbench", "workbench.js"), ("sectionReport", "workbench_section.js")))
     d = {"section": {"id": "s1", "number": "2", "title": "Prøving", "text": "Kommunen skal prøve.", "lovdata_url": "https://lovdata.no/lov/x/§2", "document": {"id": "law:x", "title": "Prøveloven", "short_title": None}}, "asOf": {"laws": "2026-12-22T00:00:00Z", "regulations": "2026-12-21T00:00:00Z"}, "incoming": [], **more}
-    done = subprocess.run([NODE, "-e", f"{helpers}\n{source}\nconst m = sectionReport.matterOf({json.dumps(d)}), s = sectionReport.empty(), said = () => sectionReport.textOf(m, s, '2026-12-24').map(b => (b.label ? b.label + ': ' : '') + b.text), layer = id => m.layers.find(l => l.id === id);\nconsole.log(JSON.stringify({then}))"], capture_output=True, text=True)
+    done = run_node(f"{helpers}\n{source}\nconst m = sectionReport.matterOf({json.dumps(d)}), s = sectionReport.empty(), said = () => sectionReport.textOf(m, s, '2026-12-24').map(b => (b.label ? b.label + ': ' : '') + b.text), layer = id => m.layers.find(l => l.id === id);\nconsole.log(JSON.stringify({then}))")
     assert done.returncode == 0, done.stderr[-800:]
     return json.loads(done.stdout)
 
@@ -1047,6 +1048,20 @@ def assignment(then: str, **more):
 
 
 @needs_node
+def test_a_script_may_be_longer_than_one_argument_can_be():
+    """The parts of the portal these tests paste together passed 128 KiB on 28 Dec 2026, and Linux refused the one argument they were in."""
+    done = run_node("const pasted = '" + "ø" * 200_000 + "'; console.log(pasted.length)", check=True)
+    assert done.stdout.strip() == "200000"
+
+
+@needs_node
+def test_a_script_that_fails_is_not_taken_for_one_that_ran():
+    assert run_node("console.log(1); throw new Error('x')").returncode != 0
+    with pytest.raises(subprocess.CalledProcessError):
+        run_node("process.exit(2)", check=True)
+
+
+@needs_node
 def test_the_money_and_the_counts_behind_an_issue_are_the_builds_and_what_we_worked_out_says_so():
     listed, bench = (re.search(rf"const {name} = .+?\n}}\)\(\);\n", (ROOT / f"site/portal/src/{file}.js").read_text("utf-8"), re.S).group(0) for name, file in (("ministryIssues", "ministry_issues"), ("issueTask", "workbench_issue")))
     row = {**issue("koe"), "issue": "koe", "signs": ["money", "change"], "chapters": ["0732", "0733"], "lines": [{"id": "stays", "from_year": "2015", "year": "2025", "since": 12.0}], "findings": {}, "share": 61.5, "laws": [{"document_id": "law:2001-01-01-1", "title": "Prøveloven"}]}
@@ -1058,7 +1073,7 @@ def test_the_money_and_the_counts_behind_an_issue_are_the_builds_and_what_we_wor
     assert said["facts"][3:] == ["Fakta: Opphold: 200 opphold, 2025.", "Regnestykke fra Forvaltningstvilling Norge: Opphold: endringen fra 2015 til 2025 er +12 %."]
     assert said["lacks"] == ["et funn fra Riksrevisjonen", "et åpent vedtak fra Stortinget", "et mål i departementets budsjettforslag"] and said["law"] == "https://lovdata.no/lov/2001-01-01-1"
     assert said["bench"] is False   # the bench looks for possible duties of the kommune in a matter's own `laws`; a ministry's issue has none for it to look in
-    source = {"id": "a", "what": "Antallet", "figure": None, "how": None, "quote": "Det gjelder køen.", "note": None, "publisher": "Kilden", "title": "Rapport", "url": "https://example.org/r", "page": 3}
+    source = {"id": "a", "what": "Antallet", "figure": None, "how": None, "passages": ["Det gjelder køen."], "no_proof": None, "retold": None, "note": None, "publisher": "Kilden", "title": "Rapport", "url": "https://example.org/r", "page": 3}
     row |= {"posts": {"0732": [{"chapter": "0732", "post": 70, "title": "Tilskudd", "amount": 400}], "0733": []}, "lines": [], "sources": [source], "share": 9}
     said = assignment(f"""(() => {{ const kroner = n => n * 1000 + " kroner", pct = n => n + " %"; {listed} {bench}
       return issueTask.issueOf({json.dumps(HOD)}, {json.dumps(row)}, {{ ...{json.dumps(data)}, dated: () => "I dag" }}).facts.flatMap(f => f.says.map(x => [x.label + ": " + x.text, x.refs.length])); }})()""")
@@ -1069,15 +1084,19 @@ def test_the_money_and_the_counts_behind_an_issue_are_the_builds_and_what_we_wor
 @needs_node
 def test_a_point_on_the_bench_is_ais_and_its_figures_are_the_sources_or_our_sum():
     bench = re.search(r"const issueTask = .+?\n}\)\(\);\n", (ROOT / "site/portal/src/workbench_issue.js").read_text("utf-8"), re.S).group(0)
-    facts = [{"id": "a", "what": "Rammen", "figure": "24,3 milliarder kroner", "how": None, "quote": "Vogner 24 253", "note": "I millioner.", "publisher": "Kilden", "title": "Rapport", "url": "https://example.org/r", "page": 3},
-             {"id": "b", "what": "Hver", "figure": "449,1 millioner kroner", "how": "24,3 milliarder kroner delt på 54", "quote": None, "note": None, "publisher": None, "title": None, "url": None, "page": None}]
-    row = {**issue("koe"), "issue": "koe", "signs": [], "findings": {}, "topics": [{"title": "Kostnad", "points": [{"text": "Vognene er bestilt.", "kind": "analyse", "facts": facts}, {"text": "Kjøp færre.", "kind": "forslag", "facts": facts[:1]}], "lacks": None}]}
-    said = assignment(f"""(() => {{ const ministryIssues = {{ matterOf: r => "sak-" + r.issue, paid: () => ({{ counted: [], others: [], whole: 0 }}), lacksOf: () => [] }}; {bench}
-      const i = issueTask.issueOf({json.dumps(HOD)}, {json.dumps(row)}, {{ audits: [], lines: [], budget: null, dated: () => "I dag" }}); return {{ proposed: i.facts[1].says[0].label, says: i.facts[0].says.map(x => [x.label, x.text, x.refs.map(r => r.title).join()]), refs: i.refs.length }}; }})()""")
+    facts = [{"id": "a", "what": "Rammen", "figure": "24,3 milliarder kroner", "how": None, "passages": ["Vogner 24 253"], "no_proof": None, "retold": None, "note": "I millioner.", "publisher": "Kilden", "title": "Rapport", "url": "https://example.org/r", "page": 3},
+             {"id": "b", "what": "Hver", "figure": "449,1 millioner kroner", "how": "24,3 milliarder kroner delt på 54", "passages": [], "no_proof": None, "retold": None, "note": None, "publisher": None, "title": None, "url": None, "page": None}]
+    closed = {**facts[0], "id": "c", "what": "Forsøket", "figure": None, "passages": [], "no_proof": "refused", "retold": {"text": "Dronene er raske.", "generated_by": {"model": "Prøvemodell", "version": "1"}, "written_on": "2026-12-28", "review_status": "unreviewed"}, "note": None}
+    unread = {"id": "r", "number": 7, "session": "2025-2026", "decided": "2026-11-01", "url": "https://www.stortinget.no/r", "passages": [], "no_proof": "not_read", "unfinished": None}
+    row = {**issue("koe"), "issue": "koe", "signs": [], "findings": {}, "requests": [unread], "sources": [closed], "topics": [{"title": "Kostnad", "points": [{"text": "Vognene er bestilt.", "kind": "analyse", "facts": facts}, {"text": "Kjøp færre.", "kind": "forslag", "facts": facts[:1]}], "lacks": None}]}
+    said = assignment(f"""(() => {{ const ministryIssues = {{ matterOf: r => "sak-" + r.issue, paid: () => ({{ counted: [], others: [], whole: 0 }}), lacksOf: () => [], wordsOf: s => s.passages.map(q => "«" + q + "»").join(" "), unread: () => "Kilden svarte ikke." }}, PROOF = {{ none: "Ikke vist med kildens ord" }}, kiMade = r => r.generated_by.model + " " + r.generated_by.version + ", " + r.written_on.split("-").reverse().join("."); {bench}
+      const i = issueTask.issueOf({json.dumps(HOD)}, {json.dumps(row)}, {{ audits: [], lines: [], budget: null, dated: () => "I dag" }}); return {{ unproved: i.facts.slice(0, 2).map(f => [f.says[0].label, f.says[0].text]), proposed: i.facts[3].says[0].label, says: i.facts[2].says.map(x => [x.label, x.text, x.refs.map(r => r.title).join()]), refs: i.refs.length }}; }})()""")
+    # What AI read where the build could not is told as AI's, never as a fact.
+    assert said["unproved"] == [["Gjengitt av KI fra kilden", "Stortinget har bedt om dette. Ikke vist med kildens ord. Kilden svarte ikke."], ["Gjengitt av KI fra kilden", "Forsøket: Dronene er raske. (Prøvemodell 1, 28.12.2026. Ikke validert.) Ikke vist med kildens ord. Kilden svarte ikke."]]
     assert said["says"] == [["Analyse fra KI", "Vognene er bestilt.", "Rapport, side 3 i PDF-en"], ["Fakta", "Rammen: 24,3 milliarder kroner. «Vogner 24 253». I millioner.", "Rapport, side 3 i PDF-en"],
                             ["Regnestykke fra Forvaltningstvilling Norge", "Hver: 449,1 millioner kroner. Det er 24,3 milliarder kroner delt på 54.", "Rapport, side 3 i PDF-en"]]
     assert said["proposed"] == "Forslag fra KI"
-    assert said["refs"] == 0   # a point has its own sources; they do not stand under every way
+    assert said["refs"] == 2   # the request and the closed source; a point has its own sources; they do not stand under every way
 
 
 @needs_node

@@ -2453,7 +2453,7 @@ REFERENCE_STATEMENTS = {"link_class": "asserted", "review_status": "unreviewed",
 
 
 def reference_series(request: Request) -> Answer:
-    """Oil and gas, and electricity, year by year: measured, and what the publisher itself expects."""
+    """Oil and gas, electricity, fish and minerals, year by year: measured, and what the publisher itself expects."""
     found = referenceseries.of(ministry_figures.rows_of(request.db))
     if found is None:
         raise ApiError(404, "this build has no reference series")
@@ -5222,7 +5222,7 @@ ROUTES: tuple[Route, ...] = (
           ministries, (), ("document", "duty_candidate", *ministry_figures.TABLES, ministrybrief.KIND)),
     Route("/v1/ministries/{name}", "One ministry: its state budget, its staff, the people its services are for and what the ages alone will bring, what Riksrevisjonen found, an AI summary, the issues to look at first, work that automation and AI might ease, and its laws and regulations",
           ministry, (), ("document", "duty_candidate", *ministry_figures.TABLES, ministrybrief.KIND, ministryissue.TABLE, ministrywork.TABLE, "in_force_decree")),
-    Route("/v1/reference-series", "Oil and gas, and electricity, year by year: what was measured and what the publisher itself expects, with the source of each series and what was not found", reference_series, (), REFERENCE_TABLES),
+    Route("/v1/reference-series", "Oil and gas, electricity, fish and minerals, year by year: what was measured and what the publisher itself expects, with the source of each series and what was not found", reference_series, (), REFERENCE_TABLES),
     Route("/v1/service-use", "The users of eleven public services by age, what one user costs, and the hours worked since 1970 by what the work is for", service_use, (), SERVICE_USE_TABLES),
     Route("/v1/simulator", "What SIM Norge starts from: figures with their sources, residents by age, fish, weather, the state budget by what drives it, and every assumption an AI wrote", simulated, (), SIMULATOR_TABLES),
     Route("/v1/state-budget", "The state budget by chapter and post, spending and income, for this year and the next, with the sums per ministry and per source of income", state_budget, (), (statebudget.TABLE,)),

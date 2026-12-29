@@ -231,9 +231,9 @@ Hard checks: SSB's projection has no alternative the step does not know; a proje
 
 Route: `/v1/service-areas/{id}/kommuner/{code}` gives the kommune's lines in the area, each with today's figures and `forecast`. Its statements say `link_class: derived`. The export writes `data/service_area_forecasts.json`. The page has a view per kommune, reached from the list of kommuner: per line a sentence on the last year, two line charts (residents, and net expenditure at an unchanged amount per resident; the main alternative as a line, low to high as a band, each scale from zero) and the same figures as a table. On 20 December 2026: 16,065 rows, five lines, 357 kommuner.
 
-### Oil, gas and electricity year by year
+### Oil, gas, electricity, fish and minerals year by year
 
-`#simnorge/ressurser` draws the reference series (issue #1120): what was measured, and with a dashed line what Sokkeldirektoratet, NVE and Statnett themselves expect. Each picture has its figures in a table, its source and the day it was read. The page says what was looked for and is not there. The same figures are in `data/reference_series.json`.
+`#simnorge/ressurser` draws the reference series (issue #1120): what was measured, and with a dashed line what Sokkeldirektoratet, NVE and Statnett themselves expect. For fish and minerals no forecast was found, and the page says so. Each picture has its figures in a table, its source and the day it was read. The page says what was looked for and is not there. The same figures are in `data/reference_series.json`.
 
 ### What a service costs to run
 
