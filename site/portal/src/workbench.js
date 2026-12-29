@@ -79,8 +79,16 @@ const workbench = (() => {
   function missingOf(m, s) {
     return [s.choice ? null : "Innstillingen er ikke fylt ut.", s.when.trim() ? null : m.when ? (m.whenSaid ? "Når saken må avgjøres, er gjengitt av KI." : "Når saken bør avgjøres, er et forslag fra KI.") + " Dere har ikke skrevet en egen frist." : "Frist er ikke fylt ut.", s.area ? null : "Tjenesteområde er ikke valgt.", s.area && m.duties && !s.duties.length ? "Ingen mulige plikter er valgt." : null].filter(Boolean);
   }
+  // The rows that can lie on the kommune, and those the words put on the fylkeskommune alone (issue #1023), told apart as in dutyLead. Oslo is both, so there every row stays.
+  const OSLO = "0301";
+  function split(rows, code) {
+    const county = code === OSLO ? [] : rows.filter(r => r.levels === "fylkeskommune");
+    return { duties: rows.filter(r => !county.includes(r)), county };
+  }
+  const countyWords = (m, own = m.duties.length, n = (m.county || []).length) => !n ? "" : " " + number(n) + (own ? " til" : n === 1 ? " paragraf" : " paragrafer") + " ser ut til å gjelde bare fylkeskommunen, og er ikke med her.";
+  const foundWords = (m, laws, n = m.duties.length) => (n ? "Et program har funnet " + number(n) + (n === 1 ? " paragraf i " : " paragrafer i ") : "Et program har ikke funnet noen paragraf i ") + laws + " som kan legge en plikt på kommunen." + countyWords(m);
   function pickedOf(n, of, laws) {   // how many of the possible duties are in the text, also where there is one or none to pick from
-    if (!of) return "Et program har ikke funnet mulige plikter i " + laws + ". Det betyr ikke at det ikke finnes noen.";
+    if (!of) return "Et program har ikke funnet mulige plikter for kommunen i " + laws + ". Det betyr ikke at det ikke finnes noen.";
     if (of === 1) return n ? "Den ene paragrafen et program har funnet i " + laws + ", er valgt." : "Den ene mulige plikten et program har funnet i " + laws + ", er ikke valgt. Det betyr ikke at den ikke gjelder.";
     return n ? "Valgt er " + number(n) + " av " + number(of) + " paragrafer et program har funnet i " + laws + "." : "Ingen av de " + number(of) + " mulige pliktene et program har funnet i " + laws + ", er valgt. Det betyr ikke at ingen av dem gjelder.";
   }
@@ -97,13 +105,13 @@ const workbench = (() => {
       if (!m.duties) { p(m.lost ? LOST : none, "plikter"); return; }
       const ticked = m.duties.filter(d => s.duties.includes(d.section_id));
       for (const d of ticked) say(dutyOf(d, m.lawSource[d.document_id]), "plikter");
-      p(pickedOf(ticked.length, m.duties.length, laws || "lovene"), "plikter");
+      p(pickedOf(ticked.length, m.duties.length, laws || "lovene") + countyWords(m), "plikter");
       p("Listen er ikke komplett. Programmet finner ikke alle plikter, og forskrifter er ikke med. Teksten viser ikke om kommunen følger loven.", "plikter");
     }
     const list = () => { if (sources.length) { head("KILDER"); sources.forEach((r, i) => blocks.push({ kind: "source", n: i + 1, text: r.publisher + ": " + r.title.replace(/\.$/, "") + ".", url: r.url, date: r.date + "." })); } return blocks; };
     return { blocks, head, sub, p, say, mine, made, duties, list };
   }
-  const lawNames = m => andList([...new Set((m.duties || []).map(d => docName(d.document_title, d.document_short_title)))]);
+  const lawNames = m => andList([...new Set([...(m.duties || []), ...(m.county || [])].map(d => docName(d.document_title, d.document_short_title)))]);
   // The matter's title: the reader's own where they have written one. What AI proposed says so.
   const titleOf = (m, s) => s.title.trim() || m.title + (m.decision ? PROPOSED : "");
   // The kommuneleder's text.
@@ -286,7 +294,7 @@ const workbench = (() => {
       if (turn !== asked) return;
       if (!got) { Object.assign(m, { figures: null, duties: null, lost: true }); drawArea(); return; }   // what the reader has ticked is kept for the next try
       const [figures, docs, found] = got;
-      m.figures = figures && figuresOf(area, figures, m.kommune); m.duties = laws.length ? found : null;
+      m.figures = figures && figuresOf(area, figures, m.kommune); Object.assign(m, laws.length && found ? split(found, m.code) : { duties: null, county: [] });
       docs.filter(Boolean).forEach(d => { const as = (d.build.law_data_as_of || {}).laws; if (d.data.eli) m.lawSource[d.data.id] = { publisher: "Lovdata", title: docName(d.data.title, d.data.short_title), url: d.data.eli, date: as ? "Slik loven sto i Lovdatas åpne data " + day(as.slice(0, 10)) : "Vi vet ikke hvilken dag loven ble hentet" }; });
       s.duties = s.duties.filter(id => (m.duties || []).some(d => d.section_id === id)); drawArea();
     }
@@ -308,7 +316,8 @@ const workbench = (() => {
       const behind = area ? "lovene bak " + lower(area.label) : "lovene saken nevner";
       const heading = el("h3", {}, "Mulige plikter ", notReviewed());
       if (!m.duties) { dutyBox.replaceChildren(heading, el("p", {}, "Vi har ikke lest etter mulige plikter i " + behind + ".")); return; }
-      const laws = lawNames(m), total = m.duties.length;
+      const laws = lawNames(m) || behind, total = m.duties.length;
+      if (!total) { dutyBox.replaceChildren(heading, el("p", {}, foundWords(m, laws) + " Det betyr ikke at det ikke finnes noen. Forskrifter er ikke med.")); return; }
       const box = el("fieldset", { class: "wb-duties" }), count = el("p", { role: "status", class: "soft" }), input = el("input", { type: "search", id: "wb-duty", class: "wb-field", autocomplete: "off", value: search });
       const matches = d => { const w = search.trim().toLowerCase(); return !w || (dutyName(d) + " " + saidIn(d).join(" ")).toLowerCase().includes(w); };
       const say = () => { count.textContent = number(m.duties.filter(matches).length) + " treff. Du har valgt " + number(s.duties.length) + " av " + number(total) + "."; };
@@ -323,7 +332,7 @@ const workbench = (() => {
           !rest.length && search.trim() ? el("p", {}, "Ingen " + (chosen.length ? "flere " : "") + "treff på «" + search.trim() + "». Det betyr ikke at det ikke finnes en plikt.") : null, more].filter(Boolean)); say(); };
       input.addEventListener("input", () => { search = input.value; list(); });
       list();
-      dutyBox.replaceChildren(heading, el("p", {}, "Et program har funnet " + number(total) + (total === 1 ? " paragraf i " : " paragrafer i ") + laws + " som kan legge en plikt på kommunen. Det tar feil, og det finner ikke alle. Forskrifter er ikke med. Kryss av for dem som betyr noe for saken."),
+      dutyBox.replaceChildren(heading, el("p", {}, foundWords(m, laws) + " Programmet tar feil, og det finner ikke alle. Forskrifter er ikke med. Kryss av for dem som betyr noe for saken."),
         el("p", { class: "wb-p" }, el("label", { for: "wb-duty" }, "Finn en mulig plikt"), input, el("span", { class: "soft" }, "Søk etter et ord, for eksempel «plan» eller «samarbeid».")), count, box);
     }
 
@@ -431,7 +440,7 @@ const workbench = (() => {
       return [saken, analysen, alternativene];
     }
   }
-  return { LOST, drafts, sourcesOf, pickedOf, drawn, open, way, address, bench, writer, lawNames, areaKey, LABEL, sheetMatter, textOf, plainOf, wordsIn, figuresOf, factOf, slug };
+  return { LOST, drafts, sourcesOf, split, foundWords, pickedOf, drawn, open, way, address, bench, writer, lawNames, areaKey, LABEL, sheetMatter, textOf, plainOf, wordsIn, figuresOf, factOf, slug };
 })();
 
 const lawDated = build => { const as = build.law_data_as_of || {}; return id => { const on = kindOfId(id) === "law" ? as.laws : as.regulations; return on ? "Slik teksten sto " + day(on.slice(0, 10)) : "Vi vet ikke hvilken dag teksten ble hentet"; }; };
