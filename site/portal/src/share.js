@@ -459,7 +459,7 @@ function route() {
     : name === "changes" ? changesView()
     : name === "decision" ? decisionView(args[0])
     : name === "departementer" ? (args.length ? ministry.open(...args) : ministriesView())
-    : name === "document" ? documentView(args.join("/"))
+    : name === "document" ? documentView(args[0], args[1])
     : name === "duties" ? dutiesView(args[0])
     : name === "duties-doc" ? dutiesDocument(args[0])
     : name === "duty-services" ? dutyServicesView(args.join("/"))
