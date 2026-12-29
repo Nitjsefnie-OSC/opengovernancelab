@@ -113,6 +113,24 @@ def test_what_may_concern_kommuner_is_read_from_the_words_and_says_which(text, c
     assert found["review_status"] == "unreviewed"
 
 
+GRUNNSKOLE, UPPER = "service_type:grunnskoleopplaering", "service_type:videregaaende-opplaering"
+
+
+@pytest.mark.parametrize(("title", "services"), [
+    ("Representantforslag om justering av fraværsreglene i videregående skole", [UPPER]),   # storting:hearing:10005622, as written (issue #1188)
+    ("Fleire elevplassar ved vidaregåande skular", [UPPER]),
+    ("Inntak til den videregående skolen", [UPPER]),
+    ("Rettar for elevane i den vidaregåande skulen", [UPPER]),
+    ("Fravær for skoleelever på videregående skoler", [UPPER]),
+    ("Leksehjelp i grunnskolen og i videregående skole", [GRUNNSKOLE, UPPER]),
+    ("Mobilbruk i grunnskole og videregående skole", [GRUNNSKOLE, UPPER]),
+    ("Fysisk aktivitet i grunn- og videregående skole", [GRUNNSKOLE, UPPER]),
+    ("Skole og videregående opplæring", [GRUNNSKOLE, UPPER]),
+    ("Elever og lærlinger i videregående opplæring", [GRUNNSKOLE, UPPER])])
+def test_upper_secondary_school_is_not_read_as_grunnskole(title, services):
+    assert sorted(s["service_type_id"] for s in READER.read(title)["service_words"]) == sorted(services)
+
+
 def test_every_word_for_a_service_belongs_to_a_service_of_the_draft_list():
     listed = [json.loads(line)["id"] for line in (ROOT / "core/publish/drafts/service_types.jsonl").read_text("utf-8").splitlines()]
     assert {service for _, service in SUBJECTS} <= {"service_type:" + name.removeprefix("service-type-") for name in listed}

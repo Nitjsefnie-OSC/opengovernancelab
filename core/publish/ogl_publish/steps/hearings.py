@@ -45,12 +45,16 @@ FEWEST_HEARINGS = 50   # a session has some hundred; the build reads the one bef
 # Names of a ministry and of a committee that hold "kommunal" and say nothing of what the matter is about.
 _BODIES = re.compile(r"\bkommunal- og [a-zæøå]+(?:departement|komit[eé])\w*", re.IGNORECASE)
 _KOMMUNE = re.compile(r"(?<!\w)(?:(?:fylkes)?kommun\w*|fylkesting\w*)", re.IGNORECASE)
+# Upper secondary school is the fylkeskommune's (issue #1188), so «skole» and «elever» said of it are not words for grunnskole.
+_UPPER = r"(?:videregående|vidaregåande)"
+_NOT_UPPER_PUPILS = rf"(?!(?: (?:i|på|ved))?(?: den)? {_UPPER} )"
 # A word for a service -> the service type of the project's draft list it belongs to. A word is matched from its start.
 SUBJECTS: tuple[tuple[str, str], ...] = (
     (r"(?:privat)?barnehage\w*", "service_type:barnehageplass"),
-    (r"(?:grunn)?skole(?:n|ne|r|ene|elev\w*|miljø\w*|dag\w*)?|grunnskule\w*|elev(?:er|ene|ane|ar)?|leksehjelp\w*|smågruppe\w*", "service_type:grunnskoleopplaering"),
+    (rf"(?<!videregående )(?<!vidaregåande )(?:grunn)?skole(?:n|ne|r|ene|miljø\w*|dag\w*)?|grunn- og(?= {_UPPER} )|grunnskule\w*|leksehjelp\w*|smågruppe\w*"
+     rf"|(?:skoleelev\w*|elev(?:er|ene|ane|ar)?){_NOT_UPPER_PUPILS}", "service_type:grunnskoleopplaering"),
     (r"skolefritidsordning\w*|sfo", "service_type:skolefritidsordning"),
-    (r"videregående opplæring|vidaregåande opplæring\w*", "service_type:videregaaende-opplaering"),
+    (rf"{_UPPER} (?:opplæring(?:a|en)?|skole(?:n|ne|r|ene)?|skul(?:e|en|er|ar|ane))", "service_type:videregaaende-opplaering"),
     (r"eldreomsorg\w*|hjemmetjeneste\w*|omsorgstjeneste\w*", "service_type:helse-og-omsorgstjenester-i-hjemmet"),
     (r"sykehjem\w*|sjukeheim\w*", "service_type:plass-i-sykehjem"),
     (r"pårørende\w*|pårørande\w*", "service_type:stoette-til-paaroerende"),
