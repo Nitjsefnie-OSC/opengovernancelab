@@ -12,6 +12,7 @@ import pytest
 from ogl_publish import factwords
 from ogl_publish.build import BuildFailed
 from ogl_publish.factwords import Words, faults, is_place, key, rows_with, sentence_with
+from ogl_publish.issuefacts import Facts
 from ogl_publish.kommunebrief import check, proof_faults
 
 from test_kommune_brief import figures, held, with_briefs  # noqa: F401
@@ -93,6 +94,19 @@ def test_a_fact_whose_source_did_not_give_the_words_says_so(figures, given, why)
     assert reasons == [] and (bygg(row)["proof"], bygg(row)["no_proof"], bygg(row)["passages"]) == (None, why, [])
 
 
+def test_a_row_over_several_lines_goes_on_to_the_line_that_ends_it():
+    lines = ["2025–2026 8 Et tilbod for barn som gjer", "gjenteken kriminalitet", "Nei", "2025–2026 9 Noe annet Nei", "2025–2026 10 Uten slutt", *["mer"] * 6]
+    assert rows_with(lines, "2025–2026 8", until="Nei") == ["2025–2026 8 Et tilbod for barn som gjer gjenteken kriminalitet Nei"] and rows_with(lines, "2025–2026 9", until="Nei") == ["2025–2026 9 Noe annet Nei"]
+    assert rows_with(lines, "2025–2026 10", until="Nei") is None and rows_with(lines, "2025–2026", until="Nei") is None
+    assert is_place({"rows": ["2025–2026 8"], "until": "Nei"}) and not is_place({"words": ["2025–2026 8"], "until": "Nei"}) and not is_place({"rows": ["12"], "every": True, "until": "Nei"})
+    assert key(URL, {"rows": ["12"]}) != key(URL, {"rows": ["12"], "until": "Nei"})
+
+
+def test_a_paragraph_of_a_section_ends_where_the_next_number_begins():
+    said = "(1) Kommunen kan gi forskrift etter § 1-1 .\n(2) Avgiften gjelder for alle. (3) Den er lav."
+    assert sentence_with([said], "Avgiften gjelder") == "Avgiften gjelder for alle." and sentence_with([said], "kan gi forskrift") == "(1) Kommunen kan gi forskrift etter § 1-1 ."
+
+
 def test_half_a_proof_is_none(figures):  # noqa: F811
     row, _ = check(looking(PLACE, {"words": ["står ikke der"]}), figures, words=Words([read([SAID])]))
     assert bygg(row)["passages"] == [] and bygg(row)["no_proof"] == "not_read"
@@ -162,6 +176,15 @@ def test_every_fact_in_the_repositorys_summaries_has_its_proof():
     briefs = [d for line in DRAFTS.read_text("utf-8").splitlines() if (d := json.loads(line))["kind"] in ("kommune_brief", "country_brief", "ministry_brief")]
     assert len(briefs) > 36 and [(b["id"], wrong) for b in briefs if (wrong := proof_faults(b))] == []
     assert sorted(f"{b['id']} {n}" for b in briefs for n, f in b["facts"].items() if f.get("no_proof")) == ["country_brief-EAK budsjett", "kommune_brief-3212 budsjett27", "ministry_brief-Landbruks- og matdepartementet dansk"]
+
+
+def test_no_fact_about_loans_in_robek_rests_on_the_file_that_is_closed_to_programs():
+    """Issue #1042: Statsforvalteren's file is closed by robots.txt. An open NOU says the same, and so does kommuneloven § 28-3, which the build holds."""
+    briefs = {d["region_code"]: d for line in DRAFTS.read_text("utf-8").splitlines() if (d := json.loads(line))["kind"] == "kommune_brief"}
+    for code in ("1515", "1517", "5610"):
+        fact = briefs[code]["facts"]["sf-lan"]
+        assert "statsforvalteren.no" not in briefs[code]["sources"][fact["source"]]["url"]
+        assert [p.get("section_id") for p in fact["find"]] == [None, "section:2018-06-22-83:kapittel-8-kapittel-2-paragraf-3"]
 
 
 def test_every_fact_a_new_summary_may_name_says_where_its_words_stand():
@@ -263,6 +286,28 @@ def test_the_page_shows_the_words_or_says_why_it_cannot(fact: dict, said: list[s
     assert all(words in shown for words in said) and not_said not in shown, shown
 
 
+def test_stortingets_list_of_decisions_gives_one_line_for_each_decision():
+    page = """<?xml version="1.0"?><stortingsvedtak_oversikt><stortingsvedtak_liste><stortingsvedtak><stortingsvedtak_tekst>&lt;p&gt;
+      Stortinget ber om &amp;quot;noe&amp;quot;.&lt;/p&gt;&lt;p&gt;Det haster.&lt;/p&gt;</stortingsvedtak_tekst></stortingsvedtak></stortingsvedtak_liste></stortingsvedtak_oversikt>""".encode()
+    assert fact_words.text_of("https://data.stortinget.no/x", lambda _: page)[1] == ['Stortinget ber om "noe". Det haster.']
+
+
+def test_a_table_that_sets_the_whole_page_is_not_read_as_a_row():
+    page = b"<html><table><tr><td><h3>Article 1</h3><p>A ship is a ship.</p></td></tr></table></html>"
+    assert "A ship is a ship." in " ".join(fact_words.text_of(URL, lambda _: page)[0])
+
+
+def test_what_a_ministrys_issues_are_tied_to_is_read_too():
+    asked = fact_words.issue_places([{"kind": "ministry_issues"}])
+    assert fact_words.issue_places([{"kind": "ministry_brief"}]) == {} and len(asked) > 400
+    assert not [u for u, _ in asked.values() if "regjeringen.no" in u or "lovdata.no" in u] and {u.split("?")[0] for u, _ in asked.values()} >= {"https://data.stortinget.no/eksport/stortingsvedtak"}
+
+
+def test_the_central_banks_file_of_rates_gives_a_line_for_each_day_and_currency():
+    page = b'<?xml version="1.0"?><gesmes:Envelope><Cube><Cube time="2026-12-23"><Cube currency="USD" rate="1.0678"/><Cube currency="NOK" rate="10.625"/></Cube>\n<Cube time="2026-12-22"><Cube currency="NOK" rate="10.6"/></Cube></Cube></gesmes:Envelope>'
+    assert fact_words.text_of(URL, lambda _: page)[1] == ["2026-12-23 | USD | 1.0678", "2026-12-23 | NOK | 10.625", "2026-12-22 | NOK | 10.6"]
+
+
 # --- each source keeps its own words (issue #1097) ----------------------------------------------------------------------------
 
 NEW_ACT = {**TABLES, "section": [{**TABLES["section"][0], "document_id": "law:2025-06-20-81"}], "document": [{**TABLES["document"][0], "id": "law:2025-06-20-81"}],
@@ -298,6 +343,12 @@ def test_pages_beside_the_facts_own_page_stay_in_its_line_and_a_fact_without_wor
     place, = places_of(figures, PLACE, other, given=[read([SAID]), read(["Bygg | 12"], other, day="2026-12-25")])["places"]
     assert place["words"] == [SAID, "Bygg | 12"] and place["read_on"] == "2026-12-25" and place["also"] == [{"title": "Tabellen", "url": other["url"]}]
     assert places_of(figures, PLACE)["places"] == []
+
+
+def test_a_row_of_a_ministrys_issues_has_the_fields_of_the_contract_and_no_places():
+    row = {"id": "x", "url": "https://lovdata.no/x/§11", "publisher": "Lovdata", "title": "Prøveloven § 11", "find": [LAW]}
+    seen = Facts([row], Words(rows=lambda name: NEW_ACT.get(name, []))).seen("x")
+    assert seen["passages"][0] == "Et organ kan bruke systemer." and seen["also"] == [] and "places" not in seen
 
 
 def test_the_name_of_an_act_has_its_date_and_number():

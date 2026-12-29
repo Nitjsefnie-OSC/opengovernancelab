@@ -93,7 +93,7 @@ function changeItem(r) {
   return el("li", {}, el("span", { class: "tag" }, day(r.in_force)), el("span", { class: "tag" }, KIND[r.kind] || r.kind), link("document/" + enc(r.document_id), docName(r.title, r.short_title)),
     el("div", { class: "soft" }, "Endret ved ", announced(r.act_href, changeWords(r.kind, r.act_href)), ". ",
       r.sections_naming_the_act ? [link("changed-doc/" + enc(r.document_id), number(r.sections_naming_the_act) + (r.sections_naming_the_act === 1 ? " paragraf nevner" : " paragrafer nevner") + " endringen i sin note"), ". "] : "",
-      r.referred_by_others ? number(r.referred_by_others) + " henvisninger og hjemler fra andre dokumenter lander på dokumentet eller paragrafer i det." : "Ingen andre dokumenter viser til det i datagrunnlaget.",
+      r.referred_by_others ? number(r.referred_by_others) + " henvisninger og hjemler fra andre dokumenter lander på dokumentet eller paragrafer i det." : "Ingen andre dokumenter viser til det i dataene våre.",
       r.forms ? [" ", el("strong", {}, number(r.forms) + (r.forms === 1 ? " skjema" : " skjemaer") + " i Oppgaveregisteret oppgir dokumentet eller en paragraf i det som lovhjemmel.")] : null));
 }
 async function changesView() {
@@ -141,14 +141,26 @@ const DAY_UNKNOWN = "en del i kraft, dag ikke kjent";
 // Whether a day is still to come, by the reader's own date: on the day itself the change applies (issue #1037).
 const notBegun = d => !!d && d > new Date().toLocaleDateString("sv-SE");
 const dayTag = r => r.applies_from ? (notBegun(r.applies_from) ? "Trer i kraft " : "") + day(r.applies_from) : dayUnknown(r) ? "En del i kraft, dag ikke kjent" : null;
+// What the note says of effect, which is not the day of entry into force (issue #1091): a plain day, else the note's own words.
+function effectWords(r) {
+  const days = r.effect_from || [];
+  return (days.length && !(r.day_from === "note" && days.join() === r.applies_from) ? "Noten sier at endringen har virkning fra " + days.map(day).join(" og ") + ". " : "")
+    + (r.effect_words || []).map(words => "Noten sier om virkningen: «" + words + "». ").join("");
+}
 // Where the day of a changed section is read, when it is not the note under the section, and the other days when parts of the change have their own.
+// For a change without a day (issue #1089): the act's own sentence that it takes effect "straks", with the day it was announced. No day is worked out from it.
+// Where the build has no announcement of the act, the page says that. A row from a build without these fields says nothing of it.
+const actSays = r => r.at_once ? "Endringen ble kunngjort " + day(r.announced) + " med ordene «" + r.at_once + "» " : r.announced === null ? "Kunngjøringen er ikke i dataene våre, så datoen mangler. " : "";
+const announcementLink = r => r.at_once && announcedAt(r.act_href) ? [" ", announced(r.act_href, "Les kunngjøringen i Norsk Lovtidend"), "."] : null;
 function dayWords(r) {
   const head = r.kind === "law" ? "hodet i loven" : "hodet i forskriften", begun = r.other_days.filter(d => !notBegun(d)).map(day), ahead = r.other_days.filter(notBegun).map(day);
   const have = who => (begun.length ? who + " har " + (begun.length === 1 ? "en annen dato: " : "andre datoer: ") + begun.join(", ") + ". " : "")
     + (ahead.length ? who + " trer i kraft " + ahead.join(", ") + ". " : "");
-  if (dayUnknown(r)) return "En del av endringen er i kraft, men noten oppgir ingen dato for den. " + have("Andre deler av endringen");
-  return (r.day_from === "header" ? "Noten oppgir ingen dato, så datoen er fra " + head + ". " : r.day_from ? "" : "Noten oppgir ingen dato for når endringen gjelder fra. ")
-    + have("Deler av endringen");
+  const effect = effectWords(r), atOnce = effect && !r.at_once ? "" : actSays(r);   // beside a day of effect, a missing announcement is not told
+  if (dayUnknown(r)) return "En del av endringen er i kraft, men " + (effect ? "vi vet ikke fra hvilken dag. " : "noten oppgir ingen dato for den. ") + effect + atOnce + have("Andre deler av endringen");
+  const from = r.day_from === "header" ? (!effect ? "Noten oppgir ingen dato, så datoen er fra " + head + ". " : (r.effect_from || []).includes(r.applies_from) ? "" : "Datoen " + day(r.applies_from) + " er fra " + head + ". ")
+    : r.day_from ? "" : (!effect ? "Noten oppgir ingen dato for når endringen gjelder fra. " : r.at_once ? "" : "Vi vet ikke når endringen trer i kraft. ") + atOnce;
+  return effect + from + have("Deler av endringen");
 }
 const sectionWords = r => /^art\.?\s/i.test(r.section_title || "") ? sectionName(r.number) : sectionLabel(r.number, r.section_title, "art. ");
 const CHANGED_ON = { forms: "med skjema", "service-types": "med tjenestetype (utkast)", duties: "mulig kommuneplikt (utkast)" };
@@ -162,7 +174,7 @@ async function changedSectionsView(on, kind) {
     const body = await api("/changed-sections", { limit: 100, after, ...(on ? { on } : {}), ...(kind ? { kind: CHANGED_KIND[kind][0] } : {}) });
     list.append(...body.data.map(r => el("li", {}, dayTag(r) ? el("span", { class: "tag" }, dayTag(r)) : null, el("span", { class: "tag" }, KIND[r.kind] || r.kind), link("section/" + enc(r.section_id), sectionWords(r)),
       " i ", link("document/" + enc(r.document_id), docName(r.title, r.short_title)),
-      el("div", { class: "soft" }, "Noten nevner " + changeWords(r.kind, r.act_href) + roleWords(r.roles) + ". " + dayWords(r)), restsOn(r) ? el("div", { class: "soft" }, restsOn(r)) : null, consequence.way(r.section_id))));
+      el("div", { class: "soft" }, "Noten nevner " + changeWords(r.kind, r.act_href) + roleWords(r.roles) + ". " + dayWords(r), announcementLink(r)), restsOn(r) ? el("div", { class: "soft" }, restsOn(r)) : null, consequence.way(r.section_id))));
     if (button) button.remove();
     const next = more(body, load); if (next) wrap.append(next);
     return body;
@@ -203,9 +215,10 @@ async function changedDocumentView(id) {
   show(trailBar(), el("p", { class: "overline" }, "Paragrafer der noten nevner den siste endringen av " + it), el("h1", { class: "small" }, link("document/" + enc(id), docName(d.title, d.short_title))),
     atLovdata(d),
     first ? el("p", { class: "lead" }, "Lovdatas noter nevner ", [...new Set(body.data.map(r => r.act_href))].map((href, i) => [i ? ", " : "", announced(href, changeWords(d.kind, href))]), " under " + number(body.data.length)
-        + (body.data.length === 1 ? " paragraf" : " paragrafer") + (days.length === 1 && days[0] ? ". Endringen " + (notBegun(days[0]) ? "trer i kraft " : "gjelder fra ") + day(days[0]) + "." : days.length > 1 ? ". Datoen er ikke den samme for alle, og står ved hver paragraf." : "."))
+        + (body.data.length === 1 ? " paragraf" : " paragrafer") + (days.length === 1 && days[0] ? ". Endringen " + (notBegun(days[0]) ? "trer i kraft " : "gjelder fra ") + day(days[0]) + "." : days.length > 1 ? ". Datoen er ikke den samme for alle, og står ved hver paragraf." : ".")
+        + (body.data.some(effectWords) ? " Noten sier også noe om når endringen har virkning. Det står ved paragrafene." : ""))
       : el("p", { class: "lead" }, "Ingen note under en paragraf nevner den siste endringen av " + it + ". Det sier ikke at ingenting ble endret. En paragraf som er opphevet helt, kan være borte fra filene, og en note under et kapittel eller et vedlegg sier ikke hvilke paragrafer den gjelder."),
-    el("ul", { class: "list" }, body.data.map(r => el("li", {}, dayUnknown(r) || notBegun(r.applies_from) || (days.length > 1 && r.applies_from) ? el("span", { class: "tag" }, dayTag(r)) : null, link("section/" + enc(r.section_id), sectionWords(r)), roleWords(r.roles) ? el("span", { class: "soft" }, " (nevnt" + roleWords(r.roles) + ")") : null, dayWords(r) ? el("div", { class: "soft" }, dayWords(r)) : null, restsOn(r) ? el("div", { class: "soft" }, restsOn(r)) : null, consequence.way(r.section_id)))),
+    el("ul", { class: "list" }, body.data.map(r => el("li", {}, dayUnknown(r) || notBegun(r.applies_from) || (days.length > 1 && r.applies_from) ? el("span", { class: "tag" }, dayTag(r)) : null, link("section/" + enc(r.section_id), sectionWords(r)), roleWords(r.roles) ? el("span", { class: "soft" }, " (nevnt" + roleWords(r.roles) + ")") : null, dayWords(r) ? el("div", { class: "soft" }, dayWords(r), announcementLink(r)) : null, restsOn(r) ? el("div", { class: "soft" }, restsOn(r)) : null, consequence.way(r.section_id)))),
     body.data.length ? consequence.ofChange(body.data.map(r => r.section_id)) : null,
     caveats(body));
   foot(body);

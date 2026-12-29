@@ -823,6 +823,7 @@ NO_SUCH_TABLE = (
     "/v1/ministry-texts",
     "/v1/notice-texts",
     "/v1/outdated-references",
+    "/v1/reference-series",
     "/v1/role-briefs",
     "/v1/rule-faults",
     "/v1/scenario-laws",
@@ -1149,6 +1150,14 @@ def test_acts_per_document_and_documents_per_act_are_the_same_pairs(api: Api):
     assert (both["mentions"], both["carries_out"], both["names"]) == (2, 0, 2)
     assert get(api, "/v1/eu-acts/32008r1331")["data"][0]["title"].startswith("Forskrift om prøving")
     assert api.answer("GET", "/v1/eu-acts/39999r0001", "")[0] == 404
+
+
+def test_a_section_with_no_eu_act_says_how_many_its_document_carries_out(api: Api):
+    """Issue #1029: an empty list hid that the regulation or law itself says that it carries out EU acts."""
+    for section, document, own in ((S2, LAW, 0), (S1, LAW, 1), (R1, REG, 6)):
+        answer = get(api, f"/v1/sections/{section}/eu-acts")
+        assert len(answer["data"]) == own and answer["page"] == {"document_carries_out": len(get(api, f"/v1/documents/{document}/eu-acts", "relation=carries_out")["data"])}
+    assert get(api, f"/v1/sections/{S2}/eu-acts")["page"] == {"document_carries_out": 1} and get(api, f"/v1/sections/{R1}/eu-acts")["page"] == {"document_carries_out": 2}
 
 
 def test_mentions_come_in_the_order_of_the_file_and_say_what_they_are(api: Api):
@@ -2261,7 +2270,7 @@ def test_the_changed_sections_are_counted_the_way_the_changes_step_counted_them(
     rows = build.rows("changed_section")
     assert sum(r["sections_naming_the_act"] for r in build.rows("document_change")) == len(rows) == 1
     assert build.notes["changed_sections"]["law"]["documents_whose_last_change_names_no_section"] == 0
-    assert all(c["passed"] for c in build.checks if c["check"].startswith("changed sections:")) and sum(1 for c in build.checks if c["check"].startswith("changed sections:")) == 5
+    assert all(c["passed"] for c in build.checks if c["check"].startswith("changed sections:")) and sum(1 for c in build.checks if c["check"].startswith("changed sections:")) == 6
     assert {"forms", "form_links", "service_types", "kommune_duties"} <= set(build.tables["changed_section"].sources)
 
 
