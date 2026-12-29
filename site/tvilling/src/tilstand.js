@@ -154,12 +154,42 @@ const READ = [
       .filter(Boolean)
       .join(" ");
   };
+/* Why a part is not there, as the build has it (``why`` in om.json). When it does not say, no cause is given. */
+const GONE = {
+  not_read: "Vi fikk ikke dette fra kilden da dataene ble hentet.",
+  names_somebody: "Vi tok dette ut, fordi det kunne vise navn på privatpersoner.",
+  unread: "Vi fikk ikke lest filen som sier det.",
+  "": "Dette er ikke med i denne utgaven.",
+};
 function sources() {
   const first = A.src.match(/^.*?\.(?= |$)/)?.[0] || A.src,
-    gone = ABOUT ? [...new Set((ABOUT.missing || []).map((m) => m.what))] : ["Opplysninger om når dataene ble hentet"];
+    miss = ABOUT ? ABOUT.missing || [] : [{ what: "Opplysninger om når dataene ble hentet", why: "unread" }],
+    layers = miss.every((m) => /lag-(?!ref|folk)|krets-|farekart/.test(m.file || ""));
   $("kfrom").textContent = (/ (er|bygger|har) |:/.test(first) ? "" : "Kilder: ") + first + " " + readOn(A.src);
-  $("gone").hidden = !gone.length;
-  $("gone").textContent = "Mangler akkurat nå: " + gone.join("; ") + ".";
+  $("gone").hidden = !miss.length;
+  // One line. What is missing, from whom and why stands under it when it is more than one thing.
+  const said = (m) => m.what + (m.source ? " (" + m.source + ")" : ""),
+    one = miss.length === 1;
+  $("gone").replaceChildren(
+    one
+      ? "Mangler akkurat nå: " + said(miss[0]) + ". " + (GONE[miss[0].why] ?? GONE[""])
+      : el(
+          "details",
+          { open: $("gone").querySelector("details")?.open ? "" : null },
+          el("summary", {}, "Mangler akkurat nå: " + miss.length + (layers ? " kartlag" : " kartlag og tall")),
+          Object.keys(GONE)
+            .map((why) => [why, miss.filter((m) => (GONE[m.why] != null ? m.why : "") === why)])
+            .filter(([, L]) => L.length)
+            .map(([why, L]) => [
+              el(
+                "ul",
+                {},
+                L.map((m) => el("li", {}, said(m))),
+              ),
+              el("p", {}, GONE[why]),
+            ]),
+        ),
+  );
   $("src").textContent =
     A.src +
     (A.geo
@@ -226,7 +256,7 @@ function recall(k) {
   const s = fresh();
   if (A.geo) s.gm = A.geo[0];
   if (A.over && !(k && Array.isArray(k.over))) {
-    s.over = new Set(A.over);
+    s.over = new Set(A.over.filter(ov));
     Object.assign(s, sets(s.over));
   }
   if (!k) return s;
@@ -339,6 +369,7 @@ function open(id, clean) {
   $("app").classList.toggle("notime", !!A.notime);
   $("app").classList.toggle("yr", !!A.yearly);
   sources();
+  toolRail();
   [...$("top").querySelectorAll("[data-u]")].forEach((b) =>
     NAV.find((n) => n[0] === b.dataset.u)[1].includes(partOf(A.id))
       ? b.setAttribute("aria-current", "page")
