@@ -2161,8 +2161,13 @@ def consequences(request: Request) -> Answer:
     for of in documents:
         parts.update(held.of(of))
     places = consequence.places_in(request.db, document) if document else consequence.places_of(request.db, sections)
-    return Answer(consequence.answer_of(parts, sections, places, section_services_of(request.db)["services"], documents, whole=bool(document)),
-                  consequence.tables(request.db), statements=CURATED_TYPES, caveats=consequence_caveats())
+    answer = consequence.answer_of(parts, sections, places, section_services_of(request.db)["services"], documents, whole=bool(document))
+    # The page names the regulation or section a further service is reached through (issue #1168).
+    through = sorted({row["through_document_id"] for row in answer["further"]})
+    titles = {r[0]: (r[1], r[2]) for r in request.db.execute(f'SELECT id, title, short_title FROM "document" WHERE id IN ({", ".join("?" * len(through))})', through)}   # noqa: S608  (question marks alone)
+    for row in answer["further"]:
+        row["through_title"], row["through_short_title"] = titles.get(row["through_document_id"], (None, None))
+    return Answer(answer, consequence.tables(request.db), statements=CURATED_TYPES, caveats=consequence_caveats())
 
 
 def consequence_caveats() -> tuple[str, ...]:
